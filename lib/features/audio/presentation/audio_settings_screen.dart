@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../audio_services.dart';
 import '../data/audio_library.dart';
+import '../data/audio_store.dart';
 import '../playback/audio_controller.dart';
 import 'audio_common.dart';
 import 'equalizer_screen.dart';
@@ -80,6 +81,79 @@ class AudioSettingsScreen extends StatelessWidget {
                 () => store.setResumePositions(value),
               ),
             ),
+            ListTile(
+              title: const Text('Crossfade tracks'),
+              subtitle: const Text('Blend the end of one track into the next.'),
+              trailing: DropdownButton<int>(
+                value: const [0, 2, 4, 6, 8, 10, 12].contains(store.crossfadeSeconds)
+                    ? store.crossfadeSeconds
+                    : 0,
+                onChanged: (value) {
+                  if (value == null) return;
+                  runAudioAction(
+                    context,
+                    () => store.setCrossfadeSeconds(value),
+                  );
+                },
+                items: [
+                  for (final seconds in const [0, 2, 4, 6, 8, 10, 12])
+                    DropdownMenuItem(
+                      value: seconds,
+                      child: Text(seconds == 0 ? 'Off' : '$seconds s'),
+                    ),
+                ],
+              ),
+            ),
+            ListTile(
+              title: const Text('ReplayGain volume leveling'),
+              subtitle: const Text(
+                'Balances loudness using embedded ReplayGain tags (applies on next track).',
+              ),
+              trailing: DropdownButton<ReplayGainMode>(
+                value: store.replayGain,
+                onChanged: (value) {
+                  if (value == null) return;
+                  runAudioAction(
+                    context,
+                    () => audio.controller.setReplayGain(value),
+                  );
+                },
+                items: [
+                  for (final mode in ReplayGainMode.values)
+                    DropdownMenuItem(value: mode, child: Text(mode.label)),
+                ],
+              ),
+            ),
+            if (store.replayGain != ReplayGainMode.off)
+              ListTile(
+                title: const Text('ReplayGain preamp'),
+                subtitle: const Text('Extra gain applied to tagged tracks.'),
+                trailing: DropdownButton<double>(
+                  value: const [-6.0, -3.0, 0.0, 3.0, 6.0]
+                          .contains(store.replayGainPreampDb)
+                      ? store.replayGainPreampDb
+                      : 0.0,
+                  onChanged: (value) {
+                    if (value == null) return;
+                    runAudioAction(
+                      context,
+                      () => audio.controller.setReplayGain(
+                        store.replayGain,
+                        preampDb: value,
+                      ),
+                    );
+                  },
+                  items: [
+                    for (final db in const [-6.0, -3.0, 0.0, 3.0, 6.0])
+                      DropdownMenuItem(
+                        value: db,
+                        child: Text(
+                          '${db > 0 ? '+' : ''}${db.round()} dB',
+                        ),
+                      ),
+                  ],
+                ),
+              ),
             const ListTile(
               leading: Icon(Icons.info_outline),
               title: Text('Audio engine'),

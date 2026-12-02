@@ -129,6 +129,7 @@ class VideoSettings {
     this.savePositions = true,
     this.thumbnails = true,
     this.resumeAudioAfterVideo = false,
+    this.backgroundPlay = false,
   });
 
   final ResumeMode resume;
@@ -163,6 +164,7 @@ class VideoSettings {
   final bool savePositions;
   final bool thumbnails;
   final bool resumeAudioAfterVideo;
+  final bool backgroundPlay;
 
   static VideoSettings decode(Object? value) {
     if (value is! Map<String, dynamic>) return const VideoSettings();
@@ -203,6 +205,7 @@ class VideoSettings {
       savePositions: value['savePositions'] != false,
       thumbnails: value['thumbnails'] != false,
       resumeAudioAfterVideo: value['resumeAudioAfterVideo'] == true,
+      backgroundPlay: value['backgroundPlay'] == true,
     );
   }
 
@@ -229,6 +232,7 @@ class VideoSettings {
     'savePositions': savePositions,
     'thumbnails': thumbnails,
     'resumeAudioAfterVideo': resumeAudioAfterVideo,
+    'backgroundPlay': backgroundPlay,
   };
 
   /// Returns a copy with [changes] applied through the JSON form, which keeps

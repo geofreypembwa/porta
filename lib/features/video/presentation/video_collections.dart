@@ -1,11 +1,12 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:file_selector/file_selector.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../audio/domain/m3u.dart' show parseM3u;
+import '../../audio/domain/m3u.dart' show formatVideoM3u, parseM3u;
 import '../../files/file_details.dart';
+import '../../files/system_file_picker.dart';
 import '../../library/local_library.dart';
 import '../data/video_library.dart';
 import '../data/video_store.dart';
@@ -362,7 +363,6 @@ class VideoPlaylistsView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final store = VideoScope.of(context).store;
-    final desktop = !Platform.isAndroid && !Platform.isIOS;
     return ListView(
       key: const PageStorageKey('video-playlists'),
       padding: const EdgeInsets.only(bottom: 24),
@@ -390,7 +390,7 @@ class VideoPlaylistsView extends StatelessWidget {
                   }
                 },
               ),
-              if (desktop)
+              if (!Platform.isIOS)
                 OutlinedButton.icon(
                   icon: const Icon(Icons.file_open_outlined),
                   label: const Text('Import M3U'),
@@ -434,18 +434,9 @@ class VideoPlaylistsView extends StatelessWidget {
 /// Imports a local M3U or M3U8 file. Remote entries are skipped, never fetched.
 Future<void> importVideoPlaylist(BuildContext context) async {
   final video = VideoScope.of(context);
-  final file = await openFile(
-    acceptedTypeGroups: const [
-      XTypeGroup(label: 'Playlists', extensions: ['m3u', 'm3u8']),
-    ],
-  );
-  if (file == null || !context.mounted) return;
-  final String text;
+  final ({String name, String text, String? playlistPath})? file;
   try {
-    if (await File(file.path).length() > 4 * 1024 * 1024) {
-      throw const FormatException();
-    }
-    text = await File(file.path).readAsString();
+    file = await pickPlaylistTextFile();
   } on Exception {
     if (context.mounted) {
       showVideoMessage(
@@ -455,7 +446,8 @@ Future<void> importVideoPlaylist(BuildContext context) async {
     }
     return;
   }
-  final parsed = parseM3u(text, playlistPath: file.path);
+  if (file == null || !context.mounted) return;
+  final parsed = parseM3u(file.text, playlistPath: file.playlistPath);
   final library = video.loadedLibrary;
   final files = [
     for (final reference in parsed.references.take(
@@ -470,6 +462,12 @@ Future<void> importVideoPlaylist(BuildContext context) async {
   final dot = file.name.lastIndexOf('.');
   final name = dot > 0 ? file.name.substring(0, dot) : file.name;
   if (!context.mounted) return;
+  final notes = <String>[
+    if (parsed.skippedRemote > 0)
+      '${plural(parsed.skippedRemote, 'web address', 'web addresses')} skipped; PORTA doesn’t fetch online entries.',
+    if (parsed.skippedRelative > 0)
+      '${plural(parsed.skippedRelative, 'relative entry', 'relative entries')} skipped without a folder path.',
+  ];
   await runVideoAction(
     context,
     () async {
@@ -484,9 +482,9 @@ Future<void> importVideoPlaylist(BuildContext context) async {
         }
       }
     },
-    success: parsed.skippedRemote > 0
-        ? 'Playlist imported. ${plural(parsed.skippedRemote, 'web address', 'web addresses')} skipped; PORTA doesn’t fetch online entries.'
-        : 'Playlist imported.',
+    success: notes.isEmpty
+        ? 'Playlist imported.'
+        : 'Playlist imported. ${notes.join(' ')}',
   );
 }
 
@@ -747,7 +745,6 @@ class _VideoPlaylistScreenState extends State<VideoPlaylistScreen> {
     List<VideoItem> items,
   ) {
     final store = video.store;
-    final desktop = !Platform.isAndroid && !Platform.isIOS;
     return PopupMenuButton<String>(
       tooltip: 'Playlist options',
       onSelected: (value) async {
@@ -803,7 +800,7 @@ class _VideoPlaylistScreenState extends State<VideoPlaylistScreen> {
       itemBuilder: (_) => [
         const PopupMenuItem(value: 'rename', child: Text('Rename')),
         const PopupMenuItem(value: 'describe', child: Text('Edit description')),
-        if (desktop)
+        if (!Platform.isIOS)
           const PopupMenuItem(value: 'export', child: Text('Export as M3U8')),
         const PopupMenuItem(value: 'delete', child: Text('Delete playlist')),
       ],
@@ -816,39 +813,26 @@ class _VideoPlaylistScreenState extends State<VideoPlaylistScreen> {
     List<VideoItem> items,
   ) async {
     final safe = playlist.name.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
-    final location = await getSaveLocation(
-      suggestedName: '$safe.m3u8',
-      acceptedTypeGroups: const [
-        XTypeGroup(label: 'Playlists', extensions: ['m3u8']),
-      ],
-    );
-    if (location == null || !context.mounted) return;
-    final buffer = StringBuffer('#EXTM3U\n');
-    var skipped = 0;
-    for (final item in items) {
-      if (item.reference.scheme != 'file') {
-        skipped++;
-        continue;
-      }
-      final seconds = item.duration?.inSeconds ?? -1;
-      buffer
-        ..writeln(
-          '#EXTINF:$seconds,${item.title.replaceAll(RegExp(r'[\r\n]'), ' ')}',
-        )
-        ..writeln(item.reference.toFilePath());
-    }
+    final (text, skipped) = formatVideoM3u(items);
     try {
-      // The system save dialog asks before replacing an existing file.
-      await File(location.path).writeAsString(buffer.toString(), flush: true);
-      if (context.mounted) {
-        showVideoMessage(
-          context,
-          skipped == 0
-              ? 'Playlist exported.'
-              : 'Playlist exported. ${plural(skipped, 'entry', 'entries')} without a local path left out.',
-        );
-      }
+      final saved = await saveTextDocument(
+        suggestedName: '$safe.m3u8',
+        extensions: const ['m3u8'],
+        mimeType: 'application/vnd.apple.mpegurl',
+        contents: text,
+      );
+      if (!saved || !context.mounted) return;
+      showVideoMessage(
+        context,
+        skipped == 0
+            ? 'Playlist exported.'
+            : 'Playlist exported. ${plural(skipped, 'entry', 'entries')} without a local path left out.',
+      );
     } on FileSystemException {
+      if (context.mounted) {
+        showVideoMessage(context, 'PORTA couldn’t write the playlist file.');
+      }
+    } on PlatformException {
       if (context.mounted) {
         showVideoMessage(context, 'PORTA couldn’t write the playlist file.');
       }

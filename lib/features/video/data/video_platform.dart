@@ -4,18 +4,25 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 
 import '../domain/video_item.dart';
+import 'desktop_thumbnails.dart';
 
-/// PORTA's native video helpers. On platforms without them every method
-/// reports "unavailable" rather than pretending to succeed.
+/// PORTA's native video helpers. On desktop without Android's platform channel,
+/// thumbnails run offline through [DesktopThumbnails] while Android-only actions
+/// cleanly report unavailable.
 class VideoPlatform {
-  VideoPlatform({MethodChannel? channel, bool? android})
-    : _channel = channel ?? const MethodChannel('porta/video'),
-      android = android ?? Platform.isAndroid {
+  VideoPlatform({
+    MethodChannel? channel,
+    bool? android,
+    this.desktopThumbnails,
+  }) : _channel = channel ?? const MethodChannel('porta/video'),
+       android = android ?? Platform.isAndroid {
     if (this.android) _channel.setMethodCallHandler(_handle);
   }
 
   final MethodChannel _channel;
   final bool android;
+  final DesktopThumbnails? desktopThumbnails;
+  DesktopThumbnails? _ownedThumbnails;
   final _pip = StreamController<bool>.broadcast();
 
   /// True while PORTA is shown in a picture-in-picture window.
@@ -47,9 +54,16 @@ class VideoPlatform {
     }
   }
 
+  DesktopThumbnails get _thumbnails =>
+      desktopThumbnails ?? (_ownedThumbnails ??= DesktopThumbnails());
+
   /// The path of a cached thumbnail image, or null when none can be made.
   Future<String?> thumbnail(Uri reference, {int width = 320}) async {
-    if (!android || reference.scheme != 'file') return null;
+    if (reference.scheme != 'file') return null;
+    if (!android) {
+      if (Platform.isIOS) return null;
+      return _thumbnails.thumbnail(reference, width: width);
+    }
     try {
       return await _channel.invokeMethod<String>('thumbnail', {
         'uri': reference.toString(),
@@ -62,7 +76,18 @@ class VideoPlatform {
     }
   }
 
-  Future<void> clearThumbnails() => _call('clearThumbnails');
+  Future<void> clearThumbnails() async {
+    if (android) {
+      await _call<void>('clearThumbnails');
+    } else if (!Platform.isIOS) {
+      final active = desktopThumbnails ?? _ownedThumbnails;
+      if (active != null) {
+        await active.clear();
+      } else {
+        await _thumbnails.clear();
+      }
+    }
+  }
 
   Future<bool> pipSupported() async =>
       android && (await _call<bool>('pipSupported') ?? false);
@@ -120,6 +145,7 @@ class VideoPlatform {
 
   void dispose() {
     if (android) _channel.setMethodCallHandler(null);
+    _ownedThumbnails?.dispose();
     unawaited(_pip.close());
   }
 }

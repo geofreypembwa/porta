@@ -34,7 +34,14 @@ internal class SharedStorage(private val activity: Context) {
 
     fun granted() = available && Environment.isExternalStorageManager()
 
-    data class Volume(val root: Path, val name: String, val removable: Boolean, val readOnly: Boolean)
+    data class Volume(
+        val id: String,
+        val root: Path,
+        val name: String,
+        val primary: Boolean,
+        val removable: Boolean,
+        val readOnly: Boolean,
+    )
 
     fun mountedVolumes(): List<Volume> =
         activity.getSystemService(StorageManager::class.java).storageVolumes.mapNotNull { volume ->
@@ -46,13 +53,67 @@ internal class SharedStorage(private val activity: Context) {
             try {
                 val root = directory.toPath().toRealPath()
                 if (!Files.isReadable(root)) return@mapNotNull null
-                Volume(root, volume.getDescription(activity), volume.isRemovable, state == Environment.MEDIA_MOUNTED_READ_ONLY)
+                val id = if (volume.isPrimary) "primary" else volume.uuid ?: root.toString()
+                Volume(
+                    id = id,
+                    root = root,
+                    name = volume.getDescription(activity),
+                    primary = volume.isPrimary,
+                    removable = volume.isRemovable,
+                    readOnly = state == Environment.MEDIA_MOUNTED_READ_ONLY,
+                )
             } catch (_: IOException) {
                 null
             } catch (_: SecurityException) {
                 null
             }
         }
+
+    fun describedVolumes(): List<Map<String, Any?>> {
+        val grantedNow = granted()
+        val readable = if (grantedNow) mountedVolumes() else emptyList()
+        val downloads = if (grantedNow) downloadsDirectory(readable)?.let { Uri.fromFile(it.toFile()).toString() } else null
+        val readableById = readable.associateBy { it.id }
+        return activity.getSystemService(StorageManager::class.java).storageVolumes.mapNotNull { volume ->
+            val state = volume.state
+            if (state != Environment.MEDIA_MOUNTED && state != Environment.MEDIA_MOUNTED_READ_ONLY) {
+                return@mapNotNull null
+            }
+            val volumeId = if (volume.isPrimary) "primary" else volume.uuid
+            val readableVolume = volumeId?.let { readableById[it] }
+            mapOf(
+                "id" to (readableVolume?.root?.toString() ?: volumeId ?: volume.getDescription(activity)),
+                "volumeId" to volumeId,
+                "name" to volume.getDescription(activity),
+                "primary" to volume.isPrimary,
+                "removable" to volume.isRemovable,
+                "readOnly" to (state == Environment.MEDIA_MOUNTED_READ_ONLY),
+                "rootUri" to readableVolume?.let { Uri.fromFile(it.root.toFile()).toString() },
+                "downloadsUri" to if (volume.isPrimary) downloads else null,
+            )
+        }
+    }
+
+    fun downloadsDirectory(volumes: List<Volume> = mountedVolumes()): Path? {
+        val primary = volumes.firstOrNull { it.primary } ?: return null
+        val candidates = listOf(
+            primary.root.resolve(Environment.DIRECTORY_DOWNLOADS),
+            primary.root.resolve("Downloads"),
+        )
+        for (candidate in candidates) {
+            try {
+                val real = candidate.toRealPath(NOFOLLOW_LINKS)
+                if (inScope(real, primary.root) && Files.isDirectory(real) && Files.isReadable(real)) {
+                    return real
+                }
+            } catch (_: IOException) {
+                // Ignore missing or unreadable directory candidates.
+            } catch (_: SecurityException) {
+                // Ignore out-of-scope or restricted candidates.
+            }
+        }
+        return null
+    }
 
     // Keep the entire top-level Android directory out of this browser,
     // including data, obb, and media. Never traverse filesystem aliases.
@@ -172,13 +233,32 @@ internal class SharedStorage(private val activity: Context) {
                     if (!granted()) throw SecurityException()
                     val volumes = mountedVolumes()
                     when (call.method) {
-                        "sharedStorageRoots" -> volumes.map { volume ->
+                        "sharedStorageRoots" -> {
+                            val downloadsUri = downloadsDirectory(volumes)?.let { Uri.fromFile(it.toFile()).toString() }
+                            volumes.map { volume ->
+                                mapOf(
+                                    "id" to volume.id,
+                                    "uri" to Uri.fromFile(volume.root.toFile()).toString(),
+                                    "name" to volume.name,
+                                    "directory" to true,
+                                    "primary" to volume.primary,
+                                    "removable" to volume.removable,
+                                    "readOnly" to volume.readOnly,
+                                    if (volume.primary && downloadsUri != null) {
+                                        "downloadsUri" to downloadsUri
+                                    } else {
+                                        "downloadsUri" to null
+                                    },
+                                )
+                            }
+                        }
+                        "sharedStorageDownloads" -> {
+                            val downloads = downloadsDirectory(volumes)
+                                ?: throw IOException("Downloads folder unavailable")
                             mapOf(
-                                "uri" to Uri.fromFile(volume.root.toFile()).toString(),
-                                "name" to volume.name,
+                                "uri" to Uri.fromFile(downloads.toFile()).toString(),
+                                "name" to "Downloads",
                                 "directory" to true,
-                                "removable" to volume.removable,
-                                "readOnly" to volume.readOnly,
                             )
                         }
                         "sharedStorageFolder" -> {
@@ -193,8 +273,13 @@ internal class SharedStorage(private val activity: Context) {
                 Handler(Looper.getMainLooper()).post {
                     response.fold(
                         onSuccess = { result.success(it) },
-                        onFailure = {
-                            val code = if (granted()) "storage_unavailable" else "storage_access_required"
+                        onFailure = { error ->
+                            val code = when {
+                                !granted() -> "storage_access_required"
+                                call.method == "sharedStorageDownloads" -> "downloads_unavailable"
+                                error is IOException -> "storage_unavailable"
+                                else -> "storage_unavailable"
+                            }
                             result.error(code, "Shared storage could not be read.", null)
                         },
                     )

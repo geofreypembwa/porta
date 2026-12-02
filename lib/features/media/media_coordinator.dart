@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+
 enum MediaKind { audio, video }
 
 /// Decides which PORTA playback session may be audible.
@@ -14,12 +16,16 @@ enum MediaKind { audio, video }
 /// - Audio pauses Video; the video keeps its saved position.
 /// - When the video player closes, Audio resumes only if [resumeAudioAfterVideo]
 ///   is on and Audio was paused by that video.
-class MediaCoordinator {
+class MediaCoordinator extends ChangeNotifier {
   final _sessions = <MediaKind, _Session>{};
   final _pausedBy = <MediaKind, MediaKind>{};
+  MediaKind? _activeKind;
 
   /// Listener preference: resume music after a video that paused it closes.
   bool resumeAudioAfterVideo = false;
+
+  /// The player that most recently claimed audio focus.
+  MediaKind? get activeKind => _activeKind;
 
   void register(
     MediaKind kind, {
@@ -33,15 +39,22 @@ class MediaCoordinator {
   void unregister(MediaKind kind) {
     _sessions.remove(kind);
     _pausedBy.remove(kind);
+    if (_activeKind == kind) {
+      _activeKind = null;
+      notifyListeners();
+    }
   }
 
   /// Pauses every other session that is playing, before [kind] plays.
   Future<void> claim(MediaKind kind) async {
+    final changed = _activeKind != kind;
+    _activeKind = kind;
     for (final MapEntry(key: other, value: session) in _sessions.entries) {
       if (other == kind || !session.isPlaying()) continue;
       _pausedBy[other] = kind;
       await session.pause();
     }
+    if (changed) notifyListeners();
   }
 
   /// Whether [kind] is paused because [by] started.
@@ -50,6 +63,11 @@ class MediaCoordinator {
   /// The session [kind] finished or closed. Resumes a session it paused when
   /// the listener asked for that.
   Future<void> release(MediaKind kind) async {
+    var changed = false;
+    if (_activeKind == kind) {
+      _activeKind = null;
+      changed = true;
+    }
     final paused = [
       for (final MapEntry(key: other, value: by) in _pausedBy.entries)
         if (by == kind) other,
@@ -60,8 +78,13 @@ class MediaCoordinator {
           other == MediaKind.audio &&
           kind == MediaKind.video &&
           resumeAudioAfterVideo;
-      if (resume) await _sessions[other]?.resume();
+      if (resume) {
+        _activeKind = other;
+        changed = true;
+        await _sessions[other]?.resume();
+      }
     }
+    if (changed) notifyListeners();
   }
 
   /// The listener resumed [kind] themselves, so it is no longer waiting.

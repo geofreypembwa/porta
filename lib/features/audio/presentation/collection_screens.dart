@@ -1,10 +1,11 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:file_selector/file_selector.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../files/file_details.dart';
+import '../../files/system_file_picker.dart';
 import '../../library/local_library.dart';
 import '../audio_services.dart';
 import '../data/audio_library.dart';
@@ -872,7 +873,6 @@ class PlaylistsView extends StatelessWidget {
     library,
   ) {
     final store = AudioScope.of(context).store;
-    final desktop = !Platform.isAndroid && !Platform.isIOS;
     return ListView(
       key: const PageStorageKey('playlists'),
       padding: const EdgeInsets.only(bottom: 24),
@@ -904,7 +904,7 @@ class PlaylistsView extends StatelessWidget {
                 spacing: 4,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  if (desktop)
+                  if (!Platform.isIOS)
                     TextButton.icon(
                       icon: const Icon(Icons.file_open_outlined),
                       label: const Text('Import'),
@@ -986,21 +986,20 @@ class PlaylistsView extends StatelessWidget {
   });
 }
 
-/// Imports an M3U or M3U8 file chosen by the listener. Desktop only.
+/// Imports an M3U or M3U8 file chosen by the listener.
 Future<void> importPlaylist(BuildContext context) async {
   final audio = AudioScope.of(context);
-  final file = await openFile(
-    acceptedTypeGroups: const [
-      XTypeGroup(label: 'Playlists', extensions: ['m3u', 'm3u8']),
-    ],
-  );
-  if (file == null || !context.mounted) return;
-  final String text;
+  final ({String name, String text, String? playlistPath})? file;
   try {
-    if (await File(file.path).length() > 4 * 1024 * 1024) {
-      throw const FormatException();
+    file = await pickPlaylistTextFile();
+  } on FormatException {
+    if (context.mounted) {
+      showAudioMessage(
+        context,
+        'PORTA couldn’t read this playlist file. M3U8 files must be UTF-8.',
+      );
     }
-    text = await File(file.path).readAsString();
+    return;
   } on Exception {
     if (context.mounted) {
       showAudioMessage(
@@ -1010,7 +1009,8 @@ Future<void> importPlaylist(BuildContext context) async {
     }
     return;
   }
-  final parsed = parseM3u(text, playlistPath: file.path);
+  if (file == null || !context.mounted) return;
+  final parsed = parseM3u(file.text, playlistPath: file.playlistPath);
   final files = [
     for (final reference in parsed.references.take(
       AudioStore.maxPlaylistEntries,
@@ -1026,6 +1026,12 @@ Future<void> importPlaylist(BuildContext context) async {
   final dot = file.name.lastIndexOf('.');
   final name = dot > 0 ? file.name.substring(0, dot) : file.name;
   if (!context.mounted) return;
+  final notes = <String>[
+    if (parsed.skippedRemote > 0)
+      '${countLabel(parsed.skippedRemote, 'web address', 'web addresses')} skipped; PORTA doesn’t fetch online entries.',
+    if (parsed.skippedRelative > 0)
+      '${countLabel(parsed.skippedRelative, 'relative entry', 'relative entries')} skipped without a folder path.',
+  ];
   await runAudioAction(
     context,
     () async {
@@ -1043,9 +1049,9 @@ Future<void> importPlaylist(BuildContext context) async {
         }
       }
     },
-    success: parsed.skippedRemote > 0
-        ? 'Playlist imported. ${countLabel(parsed.skippedRemote, 'web address', 'web addresses')} skipped; PORTA doesn’t fetch online entries.'
-        : 'Playlist imported.',
+    success: notes.isEmpty
+        ? 'Playlist imported.'
+        : 'Playlist imported. ${notes.join(' ')}',
   );
 }
 
@@ -1282,7 +1288,6 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
     List<AudioTrack> tracks,
   ) {
     final store = audio.store;
-    final desktop = !Platform.isAndroid && !Platform.isIOS;
     return PopupMenuButton<String>(
       tooltip: 'Playlist options',
       onSelected: (value) async {
@@ -1338,7 +1343,7 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
       itemBuilder: (_) => [
         const PopupMenuItem(value: 'rename', child: Text('Rename')),
         const PopupMenuItem(value: 'describe', child: Text('Edit description')),
-        if (desktop)
+        if (!Platform.isIOS)
           const PopupMenuItem(value: 'export', child: Text('Export as M3U8')),
         const PopupMenuItem(value: 'delete', child: Text('Delete playlist')),
       ],
@@ -1351,26 +1356,26 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
     List<AudioTrack> tracks,
   ) async {
     final safeName = playlist.name.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
-    final location = await getSaveLocation(
-      suggestedName: '$safeName.m3u8',
-      acceptedTypeGroups: const [
-        XTypeGroup(label: 'Playlists', extensions: ['m3u8']),
-      ],
-    );
-    if (location == null || !context.mounted) return;
     final (text, skipped) = formatM3u(tracks);
     try {
-      // The system save dialog asks before replacing an existing file.
-      await File(location.path).writeAsString(text, flush: true);
-      if (context.mounted) {
-        showAudioMessage(
-          context,
-          skipped == 0
-              ? 'Playlist exported.'
-              : 'Playlist exported. ${countLabel(skipped, 'entry', 'entries')} without a local path left out.',
-        );
-      }
+      final saved = await saveTextDocument(
+        suggestedName: '$safeName.m3u8',
+        extensions: const ['m3u8'],
+        mimeType: 'application/vnd.apple.mpegurl',
+        contents: text,
+      );
+      if (!saved || !context.mounted) return;
+      showAudioMessage(
+        context,
+        skipped == 0
+            ? 'Playlist exported.'
+            : 'Playlist exported. ${countLabel(skipped, 'entry', 'entries')} without a local path left out.',
+      );
     } on FileSystemException {
+      if (context.mounted) {
+        showAudioMessage(context, 'PORTA couldn’t write the playlist file.');
+      }
+    } on PlatformException {
       if (context.mounted) {
         showAudioMessage(context, 'PORTA couldn’t write the playlist file.');
       }

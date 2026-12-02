@@ -276,6 +276,11 @@ internal class DeviceIndex private constructor(context: Context) {
             }
         }
         val last = get(db, "last")?.toLongOrNull()
+        val downloadsUri = if (storage.granted()) {
+            storage.downloadsDirectory(volumes)?.let { Uri.fromFile(it.toFile()).toString() }
+        } else {
+            null
+        }
         return mapOf(
             "access" to access,
             "running" to running.get(),
@@ -285,7 +290,19 @@ internal class DeviceIndex private constructor(context: Context) {
             "skipped" to (get(db, "skipped")?.toIntOrNull() ?: 0),
             "last" to last,
             "counts" to counts,
-            "volumes" to volumes.map { mapOf("id" to it.root.toString(), "name" to it.name) },
+            "volumes" to volumes.map {
+                mapOf(
+                    "id" to it.root.toString(),
+                    "volumeId" to it.id,
+                    "name" to it.name,
+                    "rootUri" to Uri.fromFile(it.root.toFile()).toString(),
+                    "primary" to it.primary,
+                    "removable" to it.removable,
+                    "readOnly" to it.readOnly,
+                    "downloadsUri" to if (it.primary) downloadsUri else null,
+                )
+            },
+            "mountedVolumes" to storage.describedVolumes(),
             "hidden" to (get(db, "hidden") == "true"),
             "excluded" to excludedFolders(db).sorted(),
         )

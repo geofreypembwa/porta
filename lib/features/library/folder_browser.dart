@@ -4,7 +4,10 @@ import 'dart:io';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:path_provider/path_provider.dart';
 
+import '../device_library/device_library.dart';
+import '../device_library/device_library_screen.dart';
 import '../files/file_details.dart';
 import '../files/system_file_picker.dart' show storageVolumeChanges;
 import 'browse_preferences.dart';
@@ -56,14 +59,17 @@ Future<void> browseFolders(
   OpenLibraryFile open, {
   required LibraryBatchAction onBatch,
   Future<Directory?> Function()? initial,
+  DeviceLibrary? device,
+  VoidCallback? onOpenSettings,
 }) async {
   try {
     if (Platform.isAndroid) {
-      await Navigator.of(context).push<void>(
-        MaterialPageRoute(
-          builder: (context) =>
-              AndroidStorageLocations(open: open, onBatch: onBatch),
-        ),
+      await openStorageVolume(
+        context,
+        device: device,
+        open: open,
+        onBatch: onBatch,
+        onOpenSettings: onOpenSettings,
       );
       return;
     }
@@ -89,6 +95,364 @@ Future<void> browseFolders(
   }
 }
 
+/// Persisted Storage Access Framework folders granted by the user.
+Future<List<BrowserEntry>> listAuthorizedFolders({
+  MethodChannel channel = _pickerChannel,
+}) => _listProvider('listRoots', null, channel);
+
+/// Opens Android's folder grant picker for an optional [volumeId], returning the
+/// authorized folder or null when canceled.
+Future<BrowserEntry?> grantFolderAccess({
+  String? volumeId,
+  MethodChannel channel = _pickerChannel,
+}) async {
+  final root = await channel.invokeMapMethod<Object?, Object?>(
+    'pickFolder',
+    {'volume': ?volumeId},
+  );
+  return root == null ? null : BrowserEntry.fromProvider(root);
+}
+
+/// Revokes a previously granted Storage Access Framework tree URI.
+Future<bool> revokeFolderAccess(
+  Uri treeUri, {
+  MethodChannel channel = _pickerChannel,
+}) async =>
+    await channel.invokeMethod<bool>('revokeTree', {
+      'uri': treeUri.toString(),
+    }) ??
+    false;
+
+/// Opens a device storage volume directly inside PORTA's folder browser.
+/// When All files access is off on Android, falls back to any matching granted
+/// SAF tree or offers an in-place prompt with Settings & folder-grant actions
+/// without routing through an intermediate storage list page.
+Future<void> openStorageVolume(
+  BuildContext context, {
+  DeviceVolume? volume,
+  DeviceLibrary? device,
+  required OpenLibraryFile open,
+  required LibraryBatchAction onBatch,
+  VoidCallback? onOpenSettings,
+  @visibleForTesting bool? android,
+  @visibleForTesting MethodChannel? channel,
+  @visibleForTesting Future<void> Function(List<BrowserEntry> path)? navigate,
+}) async {
+  final isAndroid = android ?? Platform.isAndroid;
+  if (!isAndroid) {
+    await browseFolders(context, open, onBatch: onBatch);
+    return;
+  }
+  final activeChannel = channel ?? device?.channel ?? _pickerChannel;
+  final push =
+      navigate ??
+      (List<BrowserEntry> path) =>
+          openBrowserFolder(context, path, open, onBatch);
+  final label = volume?.name ?? 'Internal storage';
+  try {
+    final status = await activeChannel.invokeMethod<String>(
+      'sharedStorageStatus',
+    );
+    if (!context.mounted) return;
+    if (status == 'granted') {
+      final roots = await _listProvider('sharedStorageRoots', null, activeChannel);
+      if (!context.mounted) return;
+      final match = _matchSharedRoot(roots, volume);
+      if (match != null) {
+        await push([match]);
+        return;
+      }
+      if (volume?.rootUri != null) {
+        await push([
+          BrowserEntry(
+            LibraryFile(volume!.rootUri!, FileDetails(name: label)),
+            directory: true,
+            removable: volume.removable,
+            readOnly: volume.readOnly,
+          ),
+        ]);
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('$label is not currently available.')),
+      );
+      return;
+    }
+
+    final safRoots = await _listRootsWithTreeIds(activeChannel);
+    if (!context.mounted) return;
+    final targetId =
+        volume?.volumeId ?? (volume == null || volume.primary ? 'primary' : null);
+    final safMatch = _matchSafRoot(safRoots, targetId: targetId);
+    if (safMatch != null) {
+      await push([safMatch]);
+      return;
+    }
+    await _showStorageAccessPrompt(
+      context,
+      locationName: label,
+      volumeId: targetId,
+      device: device,
+      channel: activeChannel,
+      push: push,
+      onOpenSettings: onOpenSettings,
+    );
+  } on PlatformException catch (error) {
+    if (!context.mounted) return;
+    if (error.code == 'storage_access_required') {
+      final targetId =
+          volume?.volumeId ??
+          (volume == null || volume.primary ? 'primary' : null);
+      await _showStorageAccessPrompt(
+        context,
+        locationName: label,
+        volumeId: targetId,
+        device: device,
+        channel: activeChannel,
+        push: push,
+        onOpenSettings: onOpenSettings,
+      );
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('$label could not be opened.')),
+    );
+  }
+}
+
+/// Opens the device Downloads folder directly inside PORTA's folder browser
+/// (rooted at `[Downloads]`), never invoking the system file picker.
+Future<void> openDownloadsFolder(
+  BuildContext context, {
+  DeviceLibrary? device,
+  required OpenLibraryFile open,
+  required LibraryBatchAction onBatch,
+  VoidCallback? onOpenSettings,
+  @visibleForTesting bool? android,
+  @visibleForTesting MethodChannel? channel,
+  @visibleForTesting Future<void> Function(List<BrowserEntry> path)? navigate,
+}) async {
+  final isAndroid = android ?? Platform.isAndroid;
+  final push =
+      navigate ??
+      (List<BrowserEntry> path) =>
+          openBrowserFolder(context, path, open, onBatch);
+  if (!isAndroid) {
+    try {
+      final directory = await getDownloadsDirectory();
+      if (directory == null || !await directory.exists()) {
+        throw const FileSystemException('Downloads folder not found');
+      }
+      if (!context.mounted) return;
+      await push([
+        BrowserEntry(
+          LibraryFile(
+            directory.absolute.uri,
+            const FileDetails(name: 'Downloads'),
+          ),
+          directory: true,
+        ),
+      ]);
+    } on Exception {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Downloads folder could not be opened.'),
+          ),
+        );
+      }
+    }
+    return;
+  }
+
+  final activeChannel = channel ?? device?.channel ?? _pickerChannel;
+  try {
+    final entry = await activeChannel.invokeMapMethod<Object?, Object?>(
+      'sharedStorageDownloads',
+    );
+    if (!context.mounted) return;
+    if (entry != null) {
+      await push([BrowserEntry.fromProvider(entry)]);
+      return;
+    }
+  } on PlatformException catch (error) {
+    if (!context.mounted) return;
+    if (error.code == 'downloads_unavailable') {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Downloads folder is not available on this device.'),
+        ),
+      );
+      return;
+    }
+    if (error.code != 'storage_access_required') {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Downloads folder could not be opened.')),
+      );
+      return;
+    }
+  }
+
+  final safRoots = await _listRootsWithTreeIds(activeChannel);
+  if (!context.mounted) return;
+  final safDownloads = _matchSafRoot(
+    safRoots,
+    targetId: 'primary',
+    suffixes: const [':Download', ':Downloads'],
+  );
+  if (safDownloads != null) {
+    await push([safDownloads]);
+    return;
+  }
+  await _showStorageAccessPrompt(
+    context,
+    locationName: 'Downloads',
+    volumeId: 'primary',
+    device: device,
+    channel: activeChannel,
+    push: push,
+    onOpenSettings: onOpenSettings,
+  );
+}
+
+BrowserEntry? _matchSharedRoot(
+  List<BrowserEntry> roots,
+  DeviceVolume? volume,
+) {
+  if (roots.isEmpty) return null;
+  if (volume == null) {
+    return roots.firstWhere((r) => !r.removable, orElse: () => roots.first);
+  }
+  final uriString = volume.rootUri?.toString();
+  for (final root in roots) {
+    if (uriString != null && root.file.reference.toString() == uriString) {
+      return root;
+    }
+  }
+  if (volume.primary) {
+    return roots.firstWhere((r) => !r.removable, orElse: () => roots.first);
+  }
+  for (final root in roots) {
+    if (root.file.details.name == volume.name) return root;
+  }
+  return null;
+}
+
+Future<List<({BrowserEntry entry, String treeId})>> _listRootsWithTreeIds([
+  MethodChannel channel = _pickerChannel,
+]) async {
+  final raw =
+      await channel.invokeListMethod<Map<Object?, Object?>>('listRoots') ??
+      const [];
+  return [
+    for (final item in raw)
+      (
+        entry: BrowserEntry.fromProvider(item),
+        treeId: item['treeId'] as String? ?? '',
+      ),
+  ];
+}
+
+BrowserEntry? _matchSafRoot(
+  List<({BrowserEntry entry, String treeId})> roots, {
+  String? targetId,
+  List<String> suffixes = const [],
+}) {
+  if (roots.isEmpty) return null;
+  if (suffixes.isNotEmpty) {
+    for (final root in roots) {
+      for (final suffix in suffixes) {
+        if (root.treeId.toLowerCase() ==
+            '${(targetId ?? 'primary').toLowerCase()}${suffix.toLowerCase()}') {
+          return root.entry;
+        }
+      }
+    }
+  }
+  if (targetId != null) {
+    final exact = '$targetId:';
+    for (final root in roots) {
+      if (root.treeId == exact) return root.entry;
+    }
+  }
+  return null;
+}
+
+Future<void> _showStorageAccessPrompt(
+  BuildContext context, {
+  required String locationName,
+  String? volumeId,
+  DeviceLibrary? device,
+  required MethodChannel channel,
+  required Future<void> Function(List<BrowserEntry> path) push,
+  VoidCallback? onOpenSettings,
+}) async {
+  final choice = await showDialog<String>(
+    context: context,
+    builder: (dialog) => AlertDialog(
+      title: Text('Open $locationName'),
+      content: Text(
+        'Allow storage access in Settings to browse $locationName directly inside PORTA, or authorize a specific folder once.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialog),
+          child: const Text('Cancel'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(dialog, 'grant'),
+          child: const Text('Grant folder access'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(dialog, 'manage'),
+          child: const Text('Manage storage access'),
+        ),
+      ],
+    ),
+  );
+  if (!context.mounted || choice == null) return;
+  if (choice == 'manage') {
+    if (device != null) {
+      await requestDeviceStorage(context, device);
+      return;
+    }
+    if (onOpenSettings != null) {
+      onOpenSettings();
+      return;
+    }
+    try {
+      await channel.invokeMethod<void>('sharedStorageSettings');
+    } on PlatformException {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Android storage settings could not be opened.'),
+          ),
+        );
+      }
+    }
+    return;
+  }
+  try {
+    final granted = await grantFolderAccess(
+      volumeId: volumeId,
+      channel: channel,
+    );
+    if (granted == null || !context.mounted) return;
+    await push([granted]);
+  } on PlatformException {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'PORTA couldn’t get read access to that folder. Try a different location.',
+          ),
+        ),
+      );
+    }
+  }
+}
+
 Future<Directory?> _choose() async {
   final path = await getDirectoryPath();
   return path == null ? null : Directory(path);
@@ -98,8 +462,12 @@ String _name(FileSystemEntity entity) =>
     entity.uri.pathSegments.where((segment) => segment.isNotEmpty).lastOrNull ??
     entity.absolute.path;
 
-Future<List<BrowserEntry>> _listProvider(String method, [Uri? uri]) async =>
-    (await _pickerChannel.invokeListMethod<Map<Object?, Object?>>(method, {
+Future<List<BrowserEntry>> _listProvider(
+  String method, [
+  Uri? uri,
+  MethodChannel channel = _pickerChannel,
+]) async =>
+    (await channel.invokeListMethod<Map<Object?, Object?>>(method, {
               if (uri != null) 'uri': uri.toString(),
             }) ??
             [])
@@ -162,270 +530,6 @@ Future<void> openBrowserFolder(
     builder: (_) => BrowserFolderPage(path: path, open: open, onBatch: onBatch),
   ),
 );
-
-enum _SharedAccess { unavailable, limited, granted }
-
-class AndroidStorageLocations extends StatefulWidget {
-  const AndroidStorageLocations({
-    super.key,
-    required this.open,
-    required this.onBatch,
-  });
-  final OpenLibraryFile open;
-  final LibraryBatchAction onBatch;
-
-  @override
-  State<AndroidStorageLocations> createState() =>
-      _AndroidStorageLocationsState();
-}
-
-class _AndroidStorageLocationsState extends State<AndroidStorageLocations>
-    with WidgetsBindingObserver {
-  late var _locations = _loadLocations();
-  late final StreamSubscription<void> _volumes;
-
-  Future<
-    ({
-      List<BrowserEntry> roots,
-      List<Map<Object?, Object?>> volumes,
-      List<BrowserEntry> shared,
-      _SharedAccess access,
-    })
-  >
-  _loadLocations() async {
-    final (roots, volumes, status) = await (
-      _listProvider('listRoots'),
-      _pickerChannel.invokeListMethod<Map<Object?, Object?>>('storageVolumes'),
-      _pickerChannel.invokeMethod<String>('sharedStorageStatus'),
-    ).wait;
-    final access =
-        _SharedAccess.values.asNameMap()[status] ?? _SharedAccess.unavailable;
-    var shared = <BrowserEntry>[];
-    if (access == _SharedAccess.granted) {
-      try {
-        shared = await _listProvider('sharedStorageRoots');
-      } on PlatformException catch (error) {
-        if (error.code == 'storage_access_required') {
-          return (
-            roots: roots,
-            volumes: volumes ?? [],
-            shared: shared,
-            access: _SharedAccess.limited,
-          );
-        }
-        rethrow;
-      }
-    }
-    return (
-      roots: roots,
-      volumes: volumes ?? [],
-      shared: shared,
-      access: access,
-    );
-  }
-
-  Future<void> _openSettings() async {
-    try {
-      await _pickerChannel.invokeMethod<void>('sharedStorageSettings');
-    } on PlatformException {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Android storage settings could not be opened. You can still choose files or folders.',
-            ),
-          ),
-        );
-      }
-    }
-  }
-
-  void _refresh() {
-    final locations = _loadLocations();
-    setState(() {
-      _locations = locations;
-    });
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    _volumes = storageVolumeChanges.listen((_) => _refresh());
-  }
-
-  @override
-  void dispose() {
-    unawaited(_volumes.cancel());
-    WidgetsBinding.instance.removeObserver(this);
-    super.dispose();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _refresh();
-  }
-
-  bool _authorizing = false;
-
-  Future<void> _authorize([String? volume]) async {
-    setState(() => _authorizing = true);
-    try {
-      final root = await _pickerChannel.invokeMapMethod<Object?, Object?>(
-        'pickFolder',
-        {'volume': ?volume},
-      );
-      if (!mounted) return;
-      if (root == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'No folder access was granted. You can still open individual files.',
-            ),
-          ),
-        );
-        return;
-      }
-      _refresh();
-      await openBrowserFolder(
-        context,
-        [BrowserEntry.fromProvider(root)],
-        widget.open,
-        widget.onBatch,
-      );
-    } on PlatformException {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'PORTA couldn’t get read access to that folder. Try a different location.',
-            ),
-          ),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _authorizing = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('On this device'),
-      actions: [
-        IconButton(
-          tooltip: 'Refresh locations',
-          onPressed: _refresh,
-          icon: const Icon(Icons.refresh),
-        ),
-      ],
-    ),
-    body: FutureBuilder(
-      future: _locations,
-      builder: (context, snapshot) => ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          if (snapshot.connectionState == ConnectionState.done &&
-              snapshot.data?.access == _SharedAccess.limited) ...[
-            const Text(
-              'To browse shared storage directly, enable All files access in Android Settings. PORTA uses it to list and read files. You can also keep choosing individual files or folders.',
-            ),
-            OutlinedButton(
-              onPressed: _openSettings,
-              child: const Text('Open storage settings'),
-            ),
-          ] else if (snapshot.connectionState == ConnectionState.done &&
-              snapshot.data?.access == _SharedAccess.granted) ...[
-            const Text(
-              'Shared storage access is enabled. PORTA browses files read-only.',
-            ),
-            TextButton(
-              onPressed: _openSettings,
-              child: const Text('Manage storage access'),
-            ),
-          ] else
-            const Text(
-              'Choose a folder once, then browse it here. Android may restrict access to some folders.',
-            ),
-          FilledButton.icon(
-            onPressed: _authorizing ? null : () => _authorize(),
-            icon: const Icon(Icons.create_new_folder_outlined),
-            label: const Text('Grant folder access'),
-          ),
-          if (snapshot.hasError)
-            ListTile(
-              title: const Text('Storage locations could not be read.'),
-              trailing: TextButton(
-                onPressed: _refresh,
-                child: const Text('Retry'),
-              ),
-            )
-          else if (snapshot.connectionState != ConnectionState.done ||
-              !snapshot.hasData)
-            const LinearProgressIndicator()
-          else ...[
-            if (snapshot.data!.access == _SharedAccess.granted) ...[
-              if (snapshot.data!.shared.isEmpty)
-                const ListTile(title: Text('No shared volumes are available')),
-              for (final volume in snapshot.data!.shared)
-                ListTile(
-                  leading: Icon(
-                    volume.removable
-                        ? Icons.sd_storage_outlined
-                        : Icons.storage_outlined,
-                  ),
-                  title: Text(volume.file.details.name),
-                  subtitle: volume.readOnly
-                      ? const Text('Read-only volume')
-                      : null,
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => openBrowserFolder(
-                    context,
-                    [volume],
-                    widget.open,
-                    widget.onBatch,
-                  ),
-                ),
-            ],
-            for (final volume
-                in snapshot.data!.access == _SharedAccess.granted
-                    ? const <Map<Object?, Object?>>[]
-                    : snapshot.data!.volumes)
-              ListTile(
-                leading: Icon(
-                  volume['removable'] == true
-                      ? Icons.sd_storage_outlined
-                      : Icons.storage_outlined,
-                ),
-                title: Text(volume['name'] as String),
-                subtitle: const Text('Choose an accessible folder'),
-                onTap: _authorizing
-                    ? null
-                    : () => _authorize(volume['id'] as String?),
-              ),
-            if (snapshot.data!.roots.isEmpty)
-              const ListTile(
-                title: Text('No folders authorized'),
-                subtitle: Text('Choose a location above to start browsing.'),
-              ),
-            for (final root in snapshot.data!.roots)
-              ListTile(
-                leading: const Icon(Icons.folder_outlined),
-                title: Text(root.file.details.name),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => openBrowserFolder(
-                  context,
-                  [root],
-                  widget.open,
-                  widget.onBatch,
-                ),
-              ),
-          ],
-        ],
-      ),
-    ),
-  );
-}
 
 enum _FolderSort { name, largest, type, newest }
 
@@ -696,8 +800,8 @@ class _BrowserFolderPageState extends State<BrowserFolderPage>
                       snapshot.error is PlatformException &&
                               (snapshot.error as PlatformException).code ==
                                   'storage_access_required'
-                          ? 'Shared storage access is off. Return to On this device to re-enable it or choose a folder.'
-                          : 'This folder is unavailable. If access was removed, go back and choose it again.',
+                          ? 'Shared storage access is off. Enable it in Settings -> Library & storage or grant folder access.'
+                          : 'This folder is unavailable. If access was removed, return and choose it again.',
                       textAlign: TextAlign.center,
                     ),
                     TextButton(
@@ -712,7 +816,7 @@ class _BrowserFolderPageState extends State<BrowserFolderPage>
                             context,
                           ).popUntil((route) => count-- <= 0 || route.isFirst);
                         },
-                        child: const Text('Back to locations'),
+                        child: const Text('Go back'),
                       ),
                   ],
                 ),

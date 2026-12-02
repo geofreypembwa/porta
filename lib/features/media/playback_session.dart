@@ -44,11 +44,13 @@ class PlaybackSession extends ChangeNotifier implements TrackPlayer {
     this.file, {
     this.video = false,
     this.backgroundAudio = false,
+    this.initialProperties,
   });
 
   final SelectedFile file;
   final bool video;
   final bool backgroundAudio;
+  final Map<String, String> Function()? initialProperties;
   bool _resumeAfterInterruption = false;
   final _subscriptions = <StreamSubscription<dynamic>>[];
   Player? _player;
@@ -61,6 +63,7 @@ class PlaybackSession extends ChangeNotifier implements TrackPlayer {
   bool _closed = false;
   bool _foreground = true;
   bool _hasFocus = false;
+  static int _activeFocusCount = 0;
 
   @override
   PlaybackStatus status = PlaybackStatus.loading;
@@ -100,6 +103,16 @@ class PlaybackSession extends ChangeNotifier implements TrackPlayer {
           await native.setProperty('sub-auto', 'no');
           await native.setProperty('audio-file-auto', 'no');
           await native.setProperty('cache-on-disk', 'no');
+          final initial = initialProperties?.call();
+          if (initial != null) {
+            for (final MapEntry(:key, :value) in initial.entries) {
+              try {
+                await native.setProperty(key, value);
+              } on Object {
+                // Unsupported engine options are ignored cleanly.
+              }
+            }
+          }
           if (video && prepare == null) await native.setProperty('vid', 'auto');
           await prepare?.call(player);
           if (_closed) return;
@@ -258,7 +271,9 @@ class PlaybackSession extends ChangeNotifier implements TrackPlayer {
     }
     final session = _audioSession;
     if (session != null && !_hasFocus) {
-      _hasFocus = await session.setActive(true);
+      final acquired = _activeFocusCount > 0 || await session.setActive(true);
+      _hasFocus = acquired;
+      if (acquired) _activeFocusCount++;
       if (!_hasFocus) {
         error = 'Audio is in use by another app. Try again.';
         _refresh();
@@ -412,7 +427,10 @@ class PlaybackSession extends ChangeNotifier implements TrackPlayer {
   Future<void> _releaseFocus() async {
     if (_hasFocus) {
       _hasFocus = false;
-      await _audioSession?.setActive(false);
+      if (_activeFocusCount > 0) _activeFocusCount--;
+      if (_activeFocusCount == 0) {
+        await _audioSession?.setActive(false);
+      }
     }
   }
 

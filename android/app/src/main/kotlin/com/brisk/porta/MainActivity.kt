@@ -23,6 +23,7 @@ class MainActivity : AudioServiceActivity() {
     private val sharedStorage by lazy { SharedStorage(this) }
     private var fileChannel: MethodChannel? = null
     private var pendingSelection: MethodChannel.Result? = null
+    private var pendingCreateContents: String? = null
     private var selectedUri: Uri? = null
     private val batchUris = mutableSetOf<Uri>()
     private var sharedUri: Uri? = null
@@ -50,14 +51,22 @@ class MainActivity : AudioServiceActivity() {
                 "deviceIndexCancel", "deviceIndexClear", "deviceIndexHidden", "deviceIndexExclude" ->
                     DeviceIndex.get(applicationContext).handle(call, result)
                 "sharedStorageStatus", "sharedStorageSettings", "sharedStorageRoots",
-                "sharedStorageFolder" -> sharedStorage.handle(call, result)
+                "sharedStorageDownloads", "sharedStorageFolder" -> sharedStorage.handle(call, result)
                 "pickFile" -> openDocument(result, call.argument<Boolean>("downloads") == true)
                 "pickFiles" -> openDocument(result, downloads = false, multiple = true)
+                "createTextFile" -> openCreateDocument(
+                    result,
+                    suggestedName = call.argument<String>("suggestedName") ?: "playlist.m3u8",
+                    mimeType = call.argument<String>("mimeType") ?: "audio/x-mpegurl",
+                    contents = call.argument<String>("contents") ?: "",
+                )
                 "pickFolder" -> openTree(result, call.argument<String>("volume"))
+                "revokeTree" -> revokeTree(call.argument<String>("uri"), result)
                 "storageVolumes" -> result.success(storageVolumes().map { volume ->
                     mapOf(
                         "id" to volumeId(volume),
                         "name" to volume.getDescription(this),
+                        "primary" to volume.isPrimary,
                         "removable" to volume.isRemovable,
                     )
                 })
@@ -107,6 +116,7 @@ class MainActivity : AudioServiceActivity() {
         videoSupport?.dispose()
         videoSupport = null
         pendingSelection = null
+        pendingCreateContents = null
         selectedUri = null
         batchUris.clear()
         mediaUri = null
@@ -309,6 +319,41 @@ class MainActivity : AudioServiceActivity() {
     private fun volumeId(volume: StorageVolume): String? =
         if (volume.isPrimary) "primary" else volume.uuid
 
+    private fun openCreateDocument(
+        result: MethodChannel.Result,
+        suggestedName: String,
+        mimeType: String,
+        contents: String,
+    ) {
+        if (pendingSelection != null) {
+            result.error("picker_busy", "A document picker is already open.", null)
+            return
+        }
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = mimeType
+            putExtra(Intent.EXTRA_TITLE, suggestedName)
+            putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+        }
+        pendingCreateContents = contents
+        startPicker(intent, result, CREATE_DOCUMENT_REQUEST)
+    }
+
+    private fun revokeTree(rawUri: String?, result: MethodChannel.Result) {
+        val uri = rawUri?.let(Uri::parse)
+        if (uri == null || uri.scheme != "content" || !DocumentsContract.isTreeUri(uri)) {
+            result.success(false)
+            return
+        }
+        val revoked = try {
+            contentResolver.releasePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            true
+        } catch (_: SecurityException) {
+            false
+        }
+        result.success(revoked)
+    }
+
     private fun openTree(result: MethodChannel.Result, volume: String?) {
         val storage = volume?.let { id -> storageVolumes().firstOrNull { volumeId(it) == id } }
         if (volume != null && storage == null) {
@@ -339,9 +384,11 @@ class MainActivity : AudioServiceActivity() {
             startActivityForResult(intent, request)
         } catch (_: ActivityNotFoundException) {
             pendingSelection = null
+            pendingCreateContents = null
             result.error("picker_unavailable", "No system document picker is available.", null)
         } catch (_: SecurityException) {
             pendingSelection = null
+            pendingCreateContents = null
             result.error("picker_denied", "The system document picker could not be opened.", null)
         }
     }
@@ -349,11 +396,43 @@ class MainActivity : AudioServiceActivity() {
     @Suppress("DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode !in setOf(OPEN_DOCUMENT_REQUEST, OPEN_MULTIPLE_REQUEST, OPEN_TREE_REQUEST)) return
+        if (requestCode !in setOf(OPEN_DOCUMENT_REQUEST, OPEN_MULTIPLE_REQUEST, OPEN_TREE_REQUEST, CREATE_DOCUMENT_REQUEST)) return
         val result = pendingSelection ?: return
         if (resultCode != RESULT_OK) {
             pendingSelection = null
-            result.success(null)
+            pendingCreateContents = null
+            result.success(if (requestCode == CREATE_DOCUMENT_REQUEST) false else null)
+            return
+        }
+        if (requestCode == CREATE_DOCUMENT_REQUEST) {
+            val contents = pendingCreateContents ?: ""
+            pendingSelection = null
+            pendingCreateContents = null
+            val uri = data?.data
+            if (uri?.scheme != "content") {
+                result.error("invalid_selection", "No destination file was selected.", null)
+                return
+            }
+            val channel = fileChannel
+            Thread {
+                val wrote = runCatching {
+                    contentResolver.openOutputStream(uri, "wt")?.use { stream ->
+                        stream.write(contents.toByteArray(Charsets.UTF_8))
+                        stream.flush()
+                    } ?: throw java.io.IOException("Destination could not be opened.")
+                    true
+                }
+                runOnUiThread {
+                    if (channel != null && channel === fileChannel) {
+                        wrote.fold(
+                            onSuccess = { result.success(true) },
+                            onFailure = {
+                                result.error("write_failed", "PORTA couldn't write the playlist file.", null)
+                            },
+                        )
+                    }
+                }
+            }.start()
             return
         }
         if (requestCode == OPEN_MULTIPLE_REQUEST) {
@@ -424,6 +503,7 @@ class MainActivity : AudioServiceActivity() {
         val details = documentDetails(uri)
         return details + mapOf(
             "directory" to true,
+            "treeId" to id,
             "name" to ((details["name"] as? String)?.takeUnless { it == "Unnamed file" }
                 ?: id.substringAfterLast('/').substringAfterLast(':').ifBlank { "Shared folder" }),
         )
@@ -625,5 +705,6 @@ class MainActivity : AudioServiceActivity() {
         const val OPEN_DOCUMENT_REQUEST = 7412
         const val OPEN_MULTIPLE_REQUEST = 7413
         const val OPEN_TREE_REQUEST = 7414
+        const val CREATE_DOCUMENT_REQUEST = 7415
     }
 }

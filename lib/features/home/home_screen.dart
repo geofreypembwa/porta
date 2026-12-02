@@ -5,8 +5,6 @@ import 'package:file_selector/file_selector.dart' show getDirectoryPath;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'package:path_provider/path_provider.dart';
-
 import '../device_library/device_library.dart';
 import '../device_library/device_library_screen.dart';
 import '../documents/document_services.dart';
@@ -479,7 +477,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   void _deviceSettings() => Navigator.of(context).push<void>(
     MaterialPageRoute(
-      builder: (_) => DeviceLibrarySettings(library: _deviceLibrary),
+      builder: (_) => DeviceLibrarySettings(
+        library: _deviceLibrary,
+        open: _openSaved,
+        onBatch: _batchActions,
+      ),
     ),
   );
 
@@ -775,6 +777,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     browseStorage: _browseStorage,
     openDownloads: _downloads,
     manageStorage: _manageStorage,
+    openVolume: _openVolume,
     deviceSettings: Platform.isAndroid ? _deviceSettings : null,
   );
 
@@ -1085,83 +1088,130 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     onBatch: _batchActions,
   );
 
-  /// Storage volumes PORTA can browse directly, then the always-available
-  /// ways in: the system picker, authorized folders and Downloads.
+  /// Storage volumes PORTA opens directly in-app, plus Downloads and
+  /// Settings-managed storage access.
   List<Widget> _locations() => [
-    if (Platform.isAndroid)
+    if (Platform.isAndroid) ...[
       ListenableBuilder(
         listenable: _deviceLibrary,
-        builder: (context, _) => Column(
-          children: [
-            for (final MapEntry(key: root, value: name)
-                in _deviceLibrary.volumes.entries)
-              if (_deviceLibrary.access == DeviceAccess.granted)
+        builder: (context, _) {
+          final internal = _deviceLibrary.internalVolume;
+          final sdCard = _deviceLibrary.sdCardVolume;
+          final connected = _deviceLibrary.connectedVolumes;
+          return Column(
+            children: [
+              ListTile(
+                leading: const Icon(Icons.storage_outlined),
+                title: const Text('Internal storage'),
+                subtitle: Text(
+                  _deviceLibrary.access == DeviceAccess.granted
+                      ? 'Internal shared storage'
+                      : 'Open or enable access in Settings',
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => internal != null
+                    ? _openVolume(internal)
+                    : _browseStorage(),
+              ),
+              if (sdCard != null)
                 ListTile(
                   leading: const Icon(Icons.sd_storage_outlined),
-                  title: Text(name),
+                  title: const Text('SD storage'),
                   subtitle: Text(
-                    _deviceLibrary.running
-                        ? 'Scanning…'
-                        : 'Browse everything on this volume',
+                    sdCard.readOnly
+                        ? '${sdCard.name} · Read-only'
+                        : sdCard.name,
                   ),
                   trailing: const Icon(Icons.chevron_right),
-                  onTap: () => openBrowserFolder(
-                    context,
-                    [
-                      BrowserEntry(
-                        LibraryFile(
-                          Directory(root).uri,
-                          FileDetails(name: name),
-                        ),
-                        directory: true,
-                      ),
-                    ],
-                    _openSaved,
-                    _batchActions,
-                  ),
+                  onTap: () => _openVolume(sdCard),
                 ),
-            if (_deviceLibrary.access == DeviceAccess.limited)
               ListTile(
-                leading: const Icon(Icons.lock_open_outlined),
-                title: const Text('Allow storage access'),
-                subtitle: const Text(
-                  'Optional. Lets PORTA list every file on this device.',
+                leading: const Icon(Icons.download_outlined),
+                title: const Text('Downloads'),
+                subtitle: const Text('Downloads folder in internal storage'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: _downloads,
+              ),
+              for (final extra in connected)
+                ListTile(
+                  leading: const Icon(Icons.usb_outlined),
+                  title: Text(
+                    extra.name.isNotEmpty ? extra.name : 'Connected storage',
+                  ),
+                  subtitle: Text(
+                    extra.readOnly
+                        ? 'External storage · Read-only'
+                        : 'Connected storage',
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => _openVolume(extra),
                 ),
+              ListTile(
+                leading: const Icon(Icons.tune_outlined),
+                title: const Text('Storage & folder access'),
+                subtitle: const Text(
+                  'Manage storage access and grant folder access in Settings',
+                ),
+                trailing: const Icon(Icons.chevron_right),
                 onTap: _deviceSettings,
               ),
-          ],
+            ],
+          );
+        },
+      ),
+    ] else ...[
+      ListTile(
+        leading: const Icon(Icons.folder_open_outlined),
+        title: Text(
+          Platform.isIOS ? 'Choose a file' : 'Choose a local folder',
         ),
+        subtitle: Text(
+          Platform.isIOS
+              ? 'Browse with the system file picker'
+              : 'Browse a folder you select',
+        ),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: _browseStorage,
       ),
-    ListTile(
-      leading: const Icon(Icons.folder_open_outlined),
-      title: Text(
-        Platform.isAndroid || Platform.isIOS
-            ? 'Authorized folders'
-            : 'Choose a local folder',
+      ListTile(
+        leading: const Icon(Icons.download_outlined),
+        title: const Text('Downloads'),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: _downloads,
       ),
-      subtitle: Text(
-        Platform.isAndroid
-            ? 'Browse folders you gave PORTA, and SD cards or USB drives'
-            : Platform.isIOS
-            ? 'Browse with the system file picker'
-            : 'Browse a folder you select',
-      ),
-      trailing: const Icon(Icons.chevron_right),
-      onTap: _browseStorage,
-    ),
-    ListTile(
-      leading: const Icon(Icons.download_outlined),
-      title: const Text('Downloads'),
-      trailing: const Icon(Icons.chevron_right),
-      onTap: _downloads,
-    ),
+    ],
   ];
+
+  void _openVolume(DeviceVolume volume) {
+    if (Platform.isIOS) {
+      _openFile();
+    } else {
+      unawaited(
+        openStorageVolume(
+          context,
+          volume: volume,
+          device: _deviceLibrary,
+          open: _openSaved,
+          onBatch: _batchActions,
+          onOpenSettings: _deviceSettings,
+        ),
+      );
+    }
+  }
 
   void _browseStorage() {
     if (Platform.isIOS) {
       _openFile();
     } else {
-      browseFolders(context, _openSaved, onBatch: _batchActions);
+      unawaited(
+        browseFolders(
+          context,
+          _openSaved,
+          onBatch: _batchActions,
+          device: Platform.isAndroid ? _deviceLibrary : null,
+          onOpenSettings: Platform.isAndroid ? _deviceSettings : null,
+        ),
+      );
     }
   }
 
@@ -1178,22 +1228,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   void _downloads() {
-    if (Platform.isAndroid) {
-      _openFile(source: pickDownloadsFile);
-    } else if (Platform.isIOS) {
+    if (Platform.isIOS) {
       _openFile();
     } else {
-      browseFolders(
-        context,
-        _openSaved,
-        onBatch: _batchActions,
-        initial: () async {
-          final directory = await getDownloadsDirectory();
-          if (directory == null || !await directory.exists()) {
-            throw const FileSystemException();
-          }
-          return directory;
-        },
+      unawaited(
+        openDownloadsFolder(
+          context,
+          device: Platform.isAndroid ? _deviceLibrary : null,
+          open: _openSaved,
+          onBatch: _batchActions,
+          onOpenSettings: Platform.isAndroid ? _deviceSettings : null,
+        ),
       );
     }
   }

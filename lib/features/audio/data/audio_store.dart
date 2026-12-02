@@ -9,6 +9,16 @@ import '../domain/audio_track.dart';
 import '../domain/equalizer.dart';
 import 'json_file.dart';
 
+enum ReplayGainMode {
+  off('no', 'Off'),
+  track('track', 'Track'),
+  album('album', 'Album');
+
+  const ReplayGainMode(this.mpvValue, this.label);
+  final String mpvValue;
+  final String label;
+}
+
 class Playlist {
   Playlist({
     required this.id,
@@ -182,6 +192,9 @@ class AudioStore extends ChangeNotifier {
   double _lyricsScale = 1;
   bool _lyricsCentered = false;
   AudioEffects _effects = const AudioEffects();
+  ReplayGainMode _replayGain = ReplayGainMode.off;
+  double _replayGainPreampDb = 0;
+  int _crossfadeSeconds = 0;
 
   /// True when the last read or write failed. The previous state is kept.
   bool storageFailed = false;
@@ -216,6 +229,9 @@ class AudioStore extends ChangeNotifier {
   double get lyricsScale => _lyricsScale;
   bool get lyricsCentered => _lyricsCentered;
   AudioEffects get effects => _effects;
+  ReplayGainMode get replayGain => _replayGain;
+  double get replayGainPreampDb => _replayGainPreampDb;
+  int get crossfadeSeconds => _crossfadeSeconds;
   CatalogEntry? entry(Uri reference) => _entries[reference];
   Duration? position(Uri reference) => _positions[reference];
   List<Bookmark> bookmarks(Uri reference) =>
@@ -305,6 +321,17 @@ class AudioStore extends ChangeNotifier {
     };
     _lyricsCentered = data['lyricsCentered'] == true;
     _effects = AudioEffects.decode(data['effects']);
+    _replayGain =
+        ReplayGainMode.values.asNameMap()[data['replayGain']] ??
+        ReplayGainMode.off;
+    _replayGainPreampDb = switch (data['replayGainPreamp']) {
+      final num n => n.toDouble().clamp(-15.0, 15.0),
+      _ => 0,
+    };
+    _crossfadeSeconds = switch (data['crossfade']) {
+      final int s => s.clamp(0, 12),
+      _ => 0,
+    };
     if (data['playlists'] case final List playlists) {
       _playlists
         ..clear()
@@ -393,6 +420,9 @@ class AudioStore extends ChangeNotifier {
     'lyricsScale': _lyricsScale,
     'lyricsCentered': _lyricsCentered,
     'effects': _effects.toJson(),
+    'replayGain': _replayGain.name,
+    'replayGainPreamp': _replayGainPreampDb,
+    'crossfade': _crossfadeSeconds,
     'playlists': _playlists.map((playlist) => playlist.toJson()).toList(),
     'played': [
       for (final entry in _history)
@@ -544,6 +574,17 @@ class AudioStore extends ChangeNotifier {
 
   Future<void> setEffects(AudioEffects effects) =>
       _save(() => _effects = effects);
+
+  Future<void> setReplayGain(ReplayGainMode mode, {double? preampDb}) =>
+      _save(() {
+        _replayGain = mode;
+        if (preampDb != null) {
+          _replayGainPreampDb = preampDb.clamp(-15.0, 15.0);
+        }
+      });
+
+  Future<void> setCrossfadeSeconds(int seconds) =>
+      _save(() => _crossfadeSeconds = seconds.clamp(0, 12));
 
   // Playlists --------------------------------------------------------------
 

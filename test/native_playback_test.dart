@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:porta/features/files/file_access.dart';
 import 'package:porta/features/files/file_details.dart';
 import 'package:porta/features/media/playback_session.dart';
+import 'package:porta/features/video/data/desktop_thumbnails.dart';
 
 void main() {
   final enabled =
@@ -191,6 +192,27 @@ void main() {
     );
     expect(session.error, contains('could not decode'));
   }, skip: !enabled);
+
+  test(
+    'DesktopThumbnails extracts a real JPEG frame offline with libmpv',
+    () async {
+      final cache = await Directory.systemTemp.createTemp('porta-native-thumb');
+      addTearDown(() => cache.delete(recursive: true));
+      final thumbs = DesktopThumbnails(cacheDirectory: () async => cache);
+      addTearDown(thumbs.dispose);
+      final source = File('test/fixtures/media/video.mp4').absolute;
+      final path = await thumbs.thumbnail(source.uri, width: 160);
+      expect(path, isNotNull);
+      final output = File(path!);
+      expect(await output.exists(), isTrue);
+      final bytes = await output.readAsBytes();
+      expect(bytes.length, greaterThan(100));
+      // JPEG SOI marker 0xFF 0xD8
+      expect(bytes[0], 0xff);
+      expect(bytes[1], 0xd8);
+    },
+    skip: !enabled,
+  );
 }
 
 PlaybackSession _session(_TestMediaAccess access, {bool video = false}) =>

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:media_kit/media_kit.dart' show PlayerState;
@@ -63,6 +64,12 @@ class AudioController extends ChangeNotifier {
 
   TrackPlayer? _player;
   SelectedFile? _selection;
+  TrackPlayer? _outgoingPlayer;
+  SelectedFile? _outgoingSelection;
+  bool _ownsOutgoingSelection = false;
+  Timer? _fadeTimer;
+  Duration? _pendingFadeDuration;
+  bool _crossfadeStarted = false;
 
   /// Whether this controller opened [_selection] and must release it.
   bool _ownsSelection = false;
@@ -247,6 +254,7 @@ class AudioController extends ChangeNotifier {
 
   Future<void> pause() async {
     _playWhenReady = false;
+    await _cancelFade(restoreVolume: true);
     await _player?.pause();
     _savePosition(force: true);
   }
@@ -254,6 +262,7 @@ class AudioController extends ChangeNotifier {
   Future<void> togglePlay() => playing ? pause() : play();
 
   Future<void> seek(Duration position) async {
+    await _cancelFade(restoreVolume: true);
     await _player?.seek(position);
     _lastPosition = null;
   }
@@ -313,7 +322,9 @@ class AudioController extends ChangeNotifier {
 
   Future<void> setVolume(double value) async {
     _volume = value.clamp(0.0, 100.0);
-    await _player?.setVolume(_volume);
+    if (_fadeTimer == null) {
+      await _player?.setVolume(_volume);
+    }
     _notify();
   }
 
@@ -413,12 +424,22 @@ class AudioController extends ChangeNotifier {
 
   Future<void> _load({required bool autoplay}) async {
     final token = ++_token;
+    _pendingFadeDuration = null;
     await _release();
+    _crossfadeStarted = false;
     final entry = queue.current;
     if (entry == null || token != _token) {
       _notify();
       return;
     }
+    await _openEntry(entry, token: token, autoplay: autoplay);
+  }
+
+  Future<void> _openEntry(
+    QueueEntry<AudioTrack> entry, {
+    required int token,
+    required bool autoplay,
+  }) async {
     message = null;
     _playWhenReady = autoplay;
     _opening = true;
@@ -440,6 +461,8 @@ class AudioController extends ChangeNotifier {
     }
     if (selection == null) {
       _opening = false;
+      _pendingFadeDuration = null;
+      await _releaseOutgoing();
       await _failed(entry.id, 'This file is no longer available.');
       return;
     }
@@ -497,6 +520,7 @@ class AudioController extends ChangeNotifier {
           unawaited(_start(player));
         }
         _account(player.state);
+        _maybeCrossfade(player);
       // The player is notifying its listeners. Moving to another track
       // disposes it, so that work waits for the notification to finish.
       case PlaybackStatus.ended:
@@ -518,10 +542,18 @@ class AudioController extends ChangeNotifier {
 
   Future<void> _start(TrackPlayer player) async {
     if (_rate != 1) await player.setRate(_rate);
-    if (_volume != 100) await player.setVolume(_volume);
+    final pendingFade = _pendingFadeDuration;
+    _pendingFadeDuration = null;
+    final fadeOutgoing = pendingFade != null && _outgoingPlayer != null;
+    if (fadeOutgoing) {
+      await player.setVolume(0);
+    } else if (_volume != 100) {
+      await player.setVolume(_volume);
+    }
     // Each track has its own engine session, so the sound settings are
     // applied again to every new one.
     await _applyEffects(player);
+    await _applyReplayGain(player);
     final resume = _resumeAt;
     _resumeAt = null;
     final duration = player.state.duration;
@@ -532,7 +564,131 @@ class AudioController extends ChangeNotifier {
     }
     if (player != _player) return;
     await coordinator?.claim(MediaKind.audio);
-    if (player == _player) await player.play();
+    if (player == _player) {
+      await player.play();
+      if (fadeOutgoing && _outgoingPlayer != null) {
+        _runFade(player, _outgoingPlayer!, pendingFade);
+      }
+    }
+  }
+
+  void _maybeCrossfade(TrackPlayer player) {
+    final fadeSeconds = store.crossfadeSeconds;
+    if (fadeSeconds <= 0 ||
+        _crossfadeStarted ||
+        _fadeTimer != null ||
+        _sleepAfterTrack ||
+        !player.state.playing) {
+      return;
+    }
+    final total = player.state.duration;
+    final pos = player.state.position;
+    if (total < Duration(seconds: fadeSeconds * 2 + 2) ||
+        pos < const Duration(seconds: 1)) {
+      return;
+    }
+    final remaining = total - pos;
+    if (remaining > Duration(seconds: fadeSeconds)) return;
+    final nextIndex = queue.automaticNext;
+    if (nextIndex == null) return;
+    final capped = remaining < const Duration(milliseconds: 500)
+        ? const Duration(milliseconds: 500)
+        : remaining;
+    _crossfadeStarted = true;
+    unawaited(_beginCrossfade(nextIndex, capped));
+  }
+
+  Future<void> _beginCrossfade(int nextIndex, Duration fadeDuration) async {
+    final outgoing = _player;
+    if (outgoing == null) return;
+    final currentTrack = track;
+    if (currentTrack != null) {
+      if (!_recorded) _recordHistory(currentTrack);
+      if (!_counted && _listened > Duration.zero) {
+        _counted = true;
+        if (_isLibraryTrack(currentTrack)) store.countPlay(currentTrack.reference);
+      }
+      if (_isLibraryTrack(currentTrack) &&
+          store.position(currentTrack.reference) != null) {
+        unawaited(
+          store.savePosition(currentTrack.reference, null).catchError((Object _) {}),
+        );
+      }
+    }
+    final token = ++_token;
+    await _cancelFade(restoreVolume: false);
+    outgoing.removeListener(_onPlayer);
+    _outgoingPlayer = outgoing;
+    _outgoingSelection = _ownsSelection ? _selection : null;
+    _ownsOutgoingSelection = _ownsSelection && _outgoingSelection != null;
+    _player = null;
+    _selection = null;
+    _ownsSelection = false;
+    _playWhenReady = false;
+    _crossfadeStarted = false;
+    _pendingFadeDuration = fadeDuration;
+    queue.jump(nextIndex);
+    final entry = queue.current;
+    if (entry == null || token != _token) {
+      await _releaseOutgoing();
+      _notify();
+      return;
+    }
+    await _openEntry(entry, token: token, autoplay: true);
+  }
+
+  void _runFade(
+    TrackPlayer incoming,
+    TrackPlayer outgoing,
+    Duration duration,
+  ) {
+    _fadeTimer?.cancel();
+    const stepMs = 50;
+    final totalMs = math.max(stepMs, duration.inMilliseconds);
+    _fadeTimer = Timer.periodic(const Duration(milliseconds: stepMs), (timer) {
+      if (_disposed || _player != incoming || _outgoingPlayer != outgoing) {
+        timer.cancel();
+        if (_fadeTimer == timer) _fadeTimer = null;
+        return;
+      }
+      final t = ((timer.tick * stepMs) / totalMs).clamp(0.0, 1.0);
+      final inGain = math.sin(t * math.pi / 2);
+      final outGain = math.cos(t * math.pi / 2);
+      unawaited(incoming.setVolume((_volume * inGain).clamp(0.0, 100.0)));
+      if (outgoing.status == PlaybackStatus.ready) {
+        unawaited(outgoing.setVolume((_volume * outGain).clamp(0.0, 100.0)));
+      }
+      if (t >= 1.0 || outgoing.status == PlaybackStatus.ended) {
+        timer.cancel();
+        if (_fadeTimer == timer) _fadeTimer = null;
+        unawaited(incoming.setVolume(_volume));
+        unawaited(_releaseOutgoing());
+      }
+    });
+  }
+
+  Future<void> _cancelFade({required bool restoreVolume}) async {
+    _fadeTimer?.cancel();
+    _fadeTimer = null;
+    _pendingFadeDuration = null;
+    if (restoreVolume && _player != null) {
+      await _player!.setVolume(_volume);
+    }
+    await _releaseOutgoing();
+  }
+
+  Future<void> _releaseOutgoing() async {
+    final outgoing = _outgoingPlayer;
+    final selection = _ownsOutgoingSelection ? _outgoingSelection : null;
+    _outgoingPlayer = null;
+    _outgoingSelection = null;
+    _ownsOutgoingSelection = false;
+    if (outgoing != null) {
+      outgoing.removeListener(_onPlayer);
+      outgoing.dispose();
+      await outgoing.closed;
+    }
+    await _releaseSelection(selection);
   }
 
   /// Counts listening time from position updates. Jumps from seeking are
@@ -586,6 +742,28 @@ class AudioController extends ChangeNotifier {
       await _applyEffects(player);
     }
     _notify();
+  }
+
+  Future<void> setReplayGain(ReplayGainMode mode, {double? preampDb}) async {
+    await store.setReplayGain(mode, preampDb: preampDb);
+    final player = _player;
+    if (player != null && player.status == PlaybackStatus.ready) {
+      await _applyReplayGain(player);
+    }
+    _notify();
+  }
+
+  Future<void> _applyReplayGain(TrackPlayer player) async {
+    try {
+      await player.setProperty('replaygain', store.replayGain.mpvValue);
+      await player.setProperty(
+        'replaygain-preamp',
+        store.replayGainPreampDb.toStringAsFixed(1),
+      );
+      await player.setProperty('replaygain-clip', 'no');
+    } on Object {
+      // Unsupported ReplayGain properties never interrupt playback.
+    }
   }
 
   /// Sends the filter chain to the engine and reads it back. A build of the
@@ -671,6 +849,7 @@ class AudioController extends ChangeNotifier {
 
   Future<void> _release() async {
     _savePosition(force: true);
+    await _cancelFade(restoreVolume: false);
     final player = _player;
     final selection = _ownsSelection ? _selection : null;
     _player = null;
@@ -711,6 +890,11 @@ class AudioController extends ChangeNotifier {
     current.dispose();
     _token++;
     _sleepTimer?.cancel();
+    _fadeTimer?.cancel();
+    final outgoing = _outgoingPlayer;
+    _outgoingPlayer = null;
+    outgoing?.removeListener(_onPlayer);
+    outgoing?.dispose();
     final player = _player;
     _player = null;
     player?.removeListener(_onPlayer);

@@ -91,10 +91,11 @@ Since Milestone 16, MP3 durations come from the Xing/Info or VBRI header, or fro
 | Sleep timer, including end of track | Implemented | Implemented | Implemented | A Dart timer in the app process. Android keeps the process alive while the media service runs. A forced stop cancels it. |
 | Resume positions and bookmarks | Implemented | Implemented | Implemented | Long-form tracks only. |
 | Lyrics (embedded, sibling `.lrc`, a chosen local file) | Implemented | Implemented | Implemented | Synchronized highlighting and auto-scroll, tap a line to seek, saved size and alignment. Never downloaded. |
-| M3U/M3U8 import and export | Not implemented (no Android file chooser for it yet) | Implemented | Implemented | Remote entries are skipped, never fetched. |
+| M3U/M3U8 import and export | Implemented (Android SAF document/create picker & Desktop file selector) | Implemented | Implemented | Remote entries are skipped, never fetched. Relative entries without a local path on Android SAF imports are counted and skipped. |
 | 10-band equalizer, presets, custom presets, bass boost, balance, mono | Implemented, engine support not verified | Implemented, engine support not verified | Implemented, not verified | FFmpeg `equalizer`, `bass`, `pan` and `stereotools` with automatic headroom. Unit tests with a fake engine; opt-in native test for Linux. The screen says when the engine rejects the filters. |
-| Virtualizer, ReplayGain, normalisation, crossfade | Not implemented | Not implemented | Not implemented | Named as unavailable on the Equalizer screen. |
-| Gapless playback | Not supported | Not supported | Not supported | Each track uses its own session. |
+| ReplayGain & crossfade | Implemented | Implemented | Implemented | Track/Album/Off + Preamp (-6..+6 dB) via `libmpv` options + ID3v2 `TXXX` / Vorbis / MP4 tag reading; dual-session crossfade (2–12 s) with shared audio-focus handoff. |
+| Virtualizer | Not implemented | Not implemented | Not implemented | Named as unavailable on the Equalizer screen. |
+| Gapless playback | Not supported | Not supported | Not supported | Overlapping crossfade handles seamless track transitions when enabled. |
 | In-file tag editing | Not implemented | Not implemented | Not implemented | Needs a safe, format-aware writer. M16 adds PORTA-only edits of track details (files untouched). |
 | Output device selection | Not implemented | Not implemented | Not implemented | Android routes audio through the system output switcher. |
 

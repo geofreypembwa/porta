@@ -2,6 +2,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:porta/app/porta_app.dart';
+import 'package:porta/features/device_library/device_library.dart';
+import 'package:porta/features/device_library/device_library_screen.dart';
 import 'package:porta/features/documents/document_screen.dart';
 import 'package:porta/features/files/file_details.dart';
 import 'package:porta/features/library/folder_browser.dart';
@@ -14,104 +16,183 @@ LibraryFile file(String name) =>
     LibraryFile(Uri.file('/fixtures/$name'), FileDetails(name: name));
 
 void main() {
-  testWidgets('shared storage follows Android permission on start and resume', (
-    tester,
-  ) async {
-    const channel = MethodChannel('porta/file_picker');
-    final messenger = tester.binding.defaultBinaryMessenger;
-    var permission = 'limited';
-    var settingsRequests = 0;
-    var sharedRequests = 0;
-    messenger.setMockMethodCallHandler(channel, (call) async {
-      switch (call.method) {
-        case 'sharedStorageStatus':
-          return permission;
-        case 'sharedStorageSettings':
-          settingsRequests++;
-          return null;
-        case 'storageVolumes':
-          return [
-            {'name': 'Mounted device', 'id': 'primary'},
-          ];
-        case 'listRoots':
-          return [
-            {
-              'uri': 'content://provider/tree/test',
-              'name': 'Saved folder',
+  testWidgets(
+    'settings library hosts Manage storage access, Grant folder access, and direct volume open',
+    (tester) async {
+      const channel = MethodChannel('porta/file_picker');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      var permission = 'limited';
+      var settingsRequests = 0;
+      var folderGrants = 0;
+      var sharedRequests = 0;
+      var downloadsRequests = 0;
+      var pickFileDownloadsCalls = 0;
+      final roots = <Map<String, Object?>>[
+        {
+          'uri': 'content://provider/tree/test',
+          'name': 'Saved folder',
+          'directory': true,
+          'treeId': 'primary:Music',
+        },
+      ];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        switch (call.method) {
+          case 'deviceIndexStatus':
+            return {
+              'access': permission,
+              'mountedVolumes': [
+                {
+                  'id': '/storage/test',
+                  'volumeId': 'primary',
+                  'name': 'Internal storage',
+                  'primary': true,
+                  'removable': false,
+                  'rootUri': 'file:///storage/test',
+                },
+              ],
+            };
+          case 'sharedStorageStatus':
+            return permission;
+          case 'sharedStorageSettings':
+            settingsRequests++;
+            return null;
+          case 'listRoots':
+            return roots;
+          case 'pickFolder':
+            folderGrants++;
+            final added = {
+              'uri': 'content://provider/tree/docs',
+              'name': 'Granted docs',
               'directory': true,
-            },
-          ];
-        case 'sharedStorageRoots':
-          sharedRequests++;
-          return [
-            {
-              'uri': 'file:///storage/test',
-              'name': 'Shared device',
+              'treeId': 'primary:Documents',
+            };
+            roots.add(added);
+            return added;
+          case 'revokeTree':
+            final target = (call.arguments as Map)['uri'];
+            roots.removeWhere((r) => r['uri'] == target);
+            return true;
+          case 'sharedStorageRoots':
+            sharedRequests++;
+            return [
+              {
+                'id': 'primary',
+                'uri': 'file:///storage/test',
+                'name': 'Shared device',
+                'directory': true,
+                'primary': true,
+              },
+            ];
+          case 'sharedStorageDownloads':
+            downloadsRequests++;
+            return {
+              'uri': 'file:///storage/test/Download',
+              'name': 'Downloads',
               'directory': true,
-            },
-            {
-              'uri': 'file:///storage/card',
-              'name': 'Test card',
-              'directory': true,
-              'removable': true,
-              'readOnly': true,
-            },
-          ];
-      }
-      throw StateError(call.method);
-    });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+            };
+          case 'pickFile':
+            if (call.arguments is Map &&
+                (call.arguments as Map)['downloads'] == true) {
+              pickFileDownloadsCalls++;
+            }
+            return null;
+        }
+        throw StateError(call.method);
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
-    Widget app(Key key) => MaterialApp(
-      key: key,
-      home: AndroidStorageLocations(
-        open: (_) async {},
-        onBatch: (_) async => false,
-      ),
-    );
-    await tester.pumpWidget(app(const ValueKey(1)));
-    await tester.pumpAndSettle();
-    expect(find.text('Open storage settings'), findsOneWidget);
-    expect(find.text('Saved folder'), findsOneWidget);
-    expect(find.text('Shared device'), findsNothing);
-    expect(settingsRequests, 0);
-    expect(sharedRequests, 0);
+      final library = DeviceLibrary(android: true, channel: channel);
+      addTearDown(library.dispose);
+      await library.sync();
 
-    await tester.tap(find.text('Open storage settings'));
-    await tester.pumpAndSettle();
-    expect(settingsRequests, 1);
-    expect(sharedRequests, 0);
-
-    Future<void> resume() async {
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpWidget(
+        MaterialApp(home: DeviceLibrarySettings(library: library)),
+      );
       await tester.pumpAndSettle();
-    }
+      expect(find.text('Manage storage access'), findsOneWidget);
+      expect(find.text('Grant folder access'), findsOneWidget);
+      expect(find.text('Saved folder'), findsOneWidget);
+      expect(find.text('On this device'), findsNothing);
+      expect(settingsRequests, 0);
 
-    permission = 'granted';
-    await resume();
-    expect(find.text('Shared device'), findsOneWidget);
-    expect(find.text('Test card'), findsOneWidget);
-    expect(find.text('Read-only volume'), findsOneWidget);
-    expect(find.text('Saved folder'), findsOneWidget);
+      await tester.tap(find.text('Manage storage access'));
+      await tester.pumpAndSettle();
+      expect(find.text('Open Android settings'), findsOneWidget);
+      await tester.tap(find.text('Open Android settings'));
+      await tester.pumpAndSettle();
+      expect(settingsRequests, 1);
 
-    await tester.pumpWidget(app(const ValueKey(2)));
-    await tester.pumpAndSettle();
-    expect(find.text('Shared device'), findsOneWidget);
+      await tester.tap(find.text('Grant folder access'));
+      await tester.pumpAndSettle();
+      expect(folderGrants, 1);
+      expect(find.text('Granted docs'), findsOneWidget);
 
-    permission = 'limited';
-    await resume();
-    expect(find.text('Shared device'), findsNothing);
-    expect(find.text('Test card'), findsNothing);
-    expect(find.text('Saved folder'), findsOneWidget);
-    expect(find.text('Grant folder access'), findsOneWidget);
-    expect(settingsRequests, 1);
+      Future<void> resume() async {
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        await tester.pumpAndSettle();
+      }
 
-    permission = 'unavailable';
-    await resume();
-    expect(find.text('Open storage settings'), findsNothing);
-    expect(find.text('Grant folder access'), findsOneWidget);
-  });
+      permission = 'granted';
+      await resume();
+      expect(find.text('Enabled'), findsOneWidget);
+
+      final navigatedPaths = <List<BrowserEntry>>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Column(
+                children: [
+                  TextButton(
+                    onPressed: () => openStorageVolume(
+                      context,
+                      volume: library.internalVolume,
+                      device: library,
+                      open: (_) async {},
+                      onBatch: (_) async => false,
+                      android: true,
+                      channel: channel,
+                      navigate: (path) async => navigatedPaths.add(path),
+                    ),
+                    child: const Text('Tap Internal'),
+                  ),
+                  TextButton(
+                    onPressed: () => openDownloadsFolder(
+                      context,
+                      device: library,
+                      open: (_) async {},
+                      onBatch: (_) async => false,
+                      android: true,
+                      channel: channel,
+                      navigate: (path) async => navigatedPaths.add(path),
+                    ),
+                    child: const Text('Tap Downloads'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Tap Internal'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Tap Downloads'));
+      await tester.pumpAndSettle();
+
+      expect(sharedRequests, 1);
+      expect(downloadsRequests, 1);
+      expect(pickFileDownloadsCalls, 0);
+      expect(navigatedPaths.length, 2);
+      expect(navigatedPaths[0].single.file.reference.path, '/storage/test');
+      expect(navigatedPaths[1].single.file.reference.path, '/storage/test/Download');
+      expect(navigatedPaths[1].single.file.details.name, 'Downloads');
+
+      permission = 'limited';
+      await library.sync();
+      expect(library.access, DeviceAccess.limited);
+    },
+  );
 
   testWidgets(
     'system Back returns from Settings through More and Browse to Home',

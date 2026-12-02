@@ -83,6 +83,13 @@ class VideoSettingsScreen extends StatelessWidget {
                 'Keep the screen on while playing',
                 settings.keepScreenOn,
               ),
+              toggle(
+                'backgroundPlay',
+                'Continue video audio in background',
+                settings.backgroundPlay,
+                subtitle:
+                    'Keep playing video audio with notification controls when leaving PORTA.',
+              ),
               _heading(context, 'Player'),
               choice<int>('Hide controls after', settings.controlsTimeout, [
                 (0, 'Never'),

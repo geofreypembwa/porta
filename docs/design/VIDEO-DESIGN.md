@@ -74,11 +74,11 @@ Example: tapping the third video in Explore calls `playVideos(context, folderVid
 | Library from the device index, saved files and desktop folders; reconciliation on refresh; first-seen dates kept | Implemented (store tests) |
 | Android metadata: duration, size, rotation, bitrate, frame count, HDR transfer flag, embedded title | Implemented, not verified on device |
 | Android thumbnails (bounded 150 MB cache, invalidated by size and date, clear and disable in settings) | Implemented, not verified on device |
-| Desktop thumbnails | Not implemented |
+| Desktop thumbnails | Implemented (`DesktopThumbnails` offline `libmpv` frame capture, 150 MB LRU cache, clear in settings; tested with stub capture + opt-in native check) |
 | Player and Explore workspaces, adaptive bottom switch, list/grid, persisted sorts, filters, selection | Implemented (widget tests) |
 | Continue watching, Recently added, Recently watched, Most watched (with "1 view / N views"), Favorites | Implemented (controller and store tests) |
 | Playlists: create, rename, describe, add, remove, reorder, search, play, shuffle, add to queue, delete; unavailable entries kept with Retry and Remove | Implemented |
-| M3U/M3U8 import and export | Desktop only; remote entries skipped |
+| M3U/M3U8 import and export | Implemented on Android (SAF) and desktop; remote & unresolved relative entries skipped |
 | Custom playlist artwork | Not implemented |
 | Portrait player, fullscreen (immersive on Android), rotation lock, picture size, zoom and pan | Implemented, not verified on device |
 | Auto-hiding controls, screen lock, double-tap, swipe seek, brightness and volume gestures | Implemented (lock: widget test) |
@@ -101,7 +101,7 @@ Example: tapping the third video in Explore calls `playVideos(context, folderVid
 | Diagnostics from engine properties (decoder in use, codecs, frame rates, dropped frames, A/V sync); privacy-conscious copy | Implemented |
 | Android picture-in-picture (button and optional automatic) | Implemented, not verified on device |
 | In-app floating player | Implemented (widget test) |
-| Audio-only video playback with the screen off; video in the media notification | Blocked: needs the shared media session generalized |
+| Audio-only video playback with the screen off; video in the media notification | Implemented: shared `PortaMediaSession` + `Continue video audio in background` toggle in Video settings (default Off) |
 | Audio effects or equalizer for video, output-device information | Not implemented |
 | Rename, copy, move, delete, share of video files | Not implemented; PORTA has no file-operations framework yet |
 | Edit display title (PORTA only, file unchanged) | Implemented |

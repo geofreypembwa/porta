@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
@@ -10,8 +11,15 @@ import 'file_details.dart';
 
 const _androidPicker = MethodChannel('porta/file_picker');
 final _volumeEvents = StreamController<void>.broadcast();
+final _defaultHandlerRegistered = <bool>[false];
 
-Stream<void> get storageVolumeChanges => _volumeEvents.stream;
+Stream<void> get storageVolumeChanges {
+  if (Platform.isAndroid && !_defaultHandlerRegistered[0]) {
+    _defaultHandlerRegistered[0] = true;
+    listenForSharedFiles(null);
+  }
+  return _volumeEvents.stream;
+}
 
 Future<SelectedFile?> pickSystemFile() async {
   if (Platform.isAndroid) {
@@ -111,14 +119,77 @@ Future<SelectedFile?> takeSharedFile() async {
 
 void listenForSharedFiles(VoidCallback? onFile) {
   if (!Platform.isAndroid) return;
-  _androidPicker.setMethodCallHandler(
-    onFile == null
-        ? null
-        : (call) async {
-            if (call.method == 'sharedFileAvailable') onFile();
-            if (call.method == 'storageVolumesChanged') _volumeEvents.add(null);
-          },
+  _defaultHandlerRegistered[0] = true;
+  _androidPicker.setMethodCallHandler((call) async {
+    if (call.method == 'sharedFileAvailable') onFile?.call();
+    if (call.method == 'storageVolumesChanged') _volumeEvents.add(null);
+  });
+}
+
+/// Picks a playlist or plain UTF-8 text document up to [maxBytes] on any
+/// platform. Returns its filename, decoded text, and local filesystem path
+/// when available (`file://` or desktop), or null when canceled.
+Future<({String name, String text, String? playlistPath})?> pickPlaylistTextFile({
+  int maxBytes = 4 * 1024 * 1024,
+}) async {
+  if (Platform.isAndroid) {
+    final selection = await pickSystemFile();
+    if (selection == null) return null;
+    try {
+      final bytes = await selection.access.readAll(maxBytes: maxBytes);
+      final text = utf8.decode(bytes);
+      final path = selection.reference?.isScheme('file') == true
+          ? selection.reference!.toFilePath()
+          : null;
+      return (name: selection.details.name, text: text, playlistPath: path);
+    } on FileReadException catch (failure) {
+      throw FormatException(
+        failure.failure == FileReadFailure.tooLarge
+            ? 'Playlist file is too large.'
+            : 'Playlist file could not be read.',
+      );
+    } finally {
+      await selection.releaseSelection?.call();
+    }
+  }
+  final file = await openFile(
+    acceptedTypeGroups: const [
+      XTypeGroup(label: 'Playlists', extensions: ['m3u', 'm3u8']),
+    ],
   );
+  if (file == null) return null;
+  if (await File(file.path).length() > maxBytes) {
+    throw const FormatException('Playlist file is too large.');
+  }
+  final text = await File(file.path).readAsString();
+  return (name: file.name, text: text, playlistPath: file.path);
+}
+
+/// Saves UTF-8 text via the system save dialog on Android or desktop. Returns
+/// true when saved, false when canceled, and throws on write errors.
+Future<bool> saveTextDocument({
+  required String suggestedName,
+  required List<String> extensions,
+  required String mimeType,
+  required String contents,
+}) async {
+  if (Platform.isAndroid) {
+    return await _androidPicker.invokeMethod<bool>('createTextFile', {
+          'suggestedName': suggestedName,
+          'mimeType': mimeType,
+          'contents': contents,
+        }) ??
+        false;
+  }
+  final location = await getSaveLocation(
+    suggestedName: suggestedName,
+    acceptedTypeGroups: [
+      XTypeGroup(label: 'Playlists', extensions: extensions),
+    ],
+  );
+  if (location == null) return false;
+  await File(location.path).writeAsString(contents, flush: true);
+  return true;
 }
 
 Future<SelectedFile?> reopenFile(Uri uri, FileDetails details) async {

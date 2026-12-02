@@ -32,8 +32,15 @@ class AudioServices {
     final controller = AudioController(
       store: store,
       open: (track) => reopenFile(track.reference, track.details),
-      createPlayer: (file) =>
-          PlaybackSession(file, backgroundAudio: background),
+      createPlayer: (file) => PlaybackSession(
+        file,
+        backgroundAudio: background,
+        initialProperties: () => {
+          'replaygain': store.replayGain.mpvValue,
+          'replaygain-preamp': store.replayGainPreampDb.toStringAsFixed(1),
+          'replaygain-clip': 'no',
+        },
+      ),
       onDuration: (reference, duration) =>
           services._library?.learnDuration(reference, duration),
       coordinator: coordinator,
@@ -42,6 +49,7 @@ class AudioServices {
     final session = await startAndroidMediaSession(
       controller,
       artwork: (track) async => services._library?.artwork(track),
+      coordinator: coordinator,
     );
     background |= session != null;
     services = AudioServices(

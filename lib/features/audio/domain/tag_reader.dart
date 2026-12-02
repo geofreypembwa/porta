@@ -131,6 +131,8 @@ class _TagBuilder {
   int? year;
   int? track;
   int? disc;
+  double? replayGainTrackDb;
+  double? replayGainAlbumDb;
   bool hasArtwork = false;
   Uint8List? artwork;
   int artworkRank = -1;
@@ -165,6 +167,30 @@ class _TagBuilder {
   void trackFrom(String? value) => track ??= _leadingNumber(value);
   void discFrom(String? value) => disc ??= _leadingNumber(value);
 
+  void replayGain(String key, String? value) {
+    final normalized = key.trim().toUpperCase();
+    if (normalized == 'R128_TRACK_GAIN' || normalized == 'R128_ALBUM_GAIN') {
+      final q78 = int.tryParse((value ?? '').trim());
+      if (q78 == null) return;
+      // RFC 7845 stores gain in Q7.8 dB relative to -23 LUFS; shift +5 dB
+      // to align with standard ReplayGain (-18 LUFS).
+      final db = ((q78 / 256.0) + 5.0).clamp(-30.0, 30.0).toDouble();
+      if (normalized == 'R128_TRACK_GAIN') {
+        replayGainTrackDb ??= db;
+      } else {
+        replayGainAlbumDb ??= db;
+      }
+      return;
+    }
+    final db = parseReplayGainDb(value);
+    if (db == null) return;
+    if (normalized == 'REPLAYGAIN_TRACK_GAIN') {
+      replayGainTrackDb ??= db;
+    } else if (normalized == 'REPLAYGAIN_ALBUM_GAIN') {
+      replayGainAlbumDb ??= db;
+    }
+  }
+
   /// Records a picture. Front covers (type 3) win over other pictures.
   void picture(Uint8List? data, int type) {
     if (data == null || data.isEmpty) return;
@@ -190,6 +216,8 @@ class _TagBuilder {
       disc: disc,
       lyrics: _values['lyrics'],
       hasArtwork: hasArtwork,
+      replayGainTrackDb: replayGainTrackDb,
+      replayGainAlbumDb: replayGainAlbumDb,
     ),
     duration: duration,
     artwork: artwork,
@@ -200,6 +228,18 @@ int? _leadingNumber(String? value) {
   final match = RegExp(r'^\s*(\d{1,4})').firstMatch(value ?? '');
   final number = match == null ? null : int.parse(match.group(1)!);
   return number == null || number == 0 ? null : number;
+}
+
+/// Parses a ReplayGain text value such as `"-6.45 dB"` or `"+1.2"`.
+double? parseReplayGainDb(String? value) {
+  final match = RegExp(
+    r'^\s*([+-]?\d+(?:[.,]\d+)?)\s*(?:dB)?\s*$',
+    caseSensitive: false,
+  ).firstMatch(value ?? '');
+  if (match == null) return null;
+  final parsed = double.tryParse(match.group(1)!.replaceAll(',', '.'));
+  if (parsed == null || !parsed.isFinite) return null;
+  return parsed.clamp(-30.0, 30.0).toDouble();
 }
 
 String _ascii(Uint8List bytes, int start, int length) {
@@ -316,6 +356,7 @@ const _id3Wanted = {
   'TRCK',
   'TPOS',
   'USLT',
+  'TXXX',
 };
 
 /// A view of [source] that starts at [offset].
@@ -374,6 +415,13 @@ void _id3Frame(String id, Uint8List data, _TagBuilder builder) {
       final encoding = data[0];
       final (_, next) = _terminated(data, 4, encoding);
       builder.text('lyrics', _decode(data.sublist(next), encoding));
+    case 'TXXX':
+      if (data.length < 2) return;
+      final encoding = data[0];
+      final (description, next) = _terminated(data, 1, encoding);
+      if (next >= data.length) return;
+      final value = _decode(data.sublist(next), encoding).split('\u0000').first;
+      builder.replayGain(description, value);
     case 'APIC':
       final encoding = data[0];
       final position = data.indexOf(0, 1);
@@ -601,6 +649,11 @@ void _vorbisComments(Uint8List data, int offset, _TagBuilder builder) {
         builder.discFrom(value);
       case 'LYRICS' || 'UNSYNCEDLYRICS':
         builder.text('lyrics', value);
+      case 'REPLAYGAIN_TRACK_GAIN' ||
+          'REPLAYGAIN_ALBUM_GAIN' ||
+          'R128_TRACK_GAIN' ||
+          'R128_ALBUM_GAIN':
+        builder.replayGain(key, value);
       case 'METADATA_BLOCK_PICTURE':
         if (!builder.wantArtwork) {
           builder.hasArtwork = true;
@@ -896,6 +949,26 @@ Future<void> _readMp4(
 }
 
 void _mp4Item(String type, Uint8List data, _TagBuilder builder) {
+  if (type == '----') {
+    var position = 0;
+    String? name;
+    Uint8List? value;
+    while (position + 8 <= data.length) {
+      final size = _be32(data, position);
+      if (size < 8 || position + size > data.length) return;
+      final atom = _ascii(data, position + 4, 4);
+      if (atom == 'name' && size >= 12) {
+        name = _utf8(Uint8List.sublistView(data, position + 12, position + size));
+      } else if (atom == 'data' && size >= 16) {
+        value = Uint8List.sublistView(data, position + 16, position + size);
+      }
+      position += size;
+    }
+    if (name != null && value != null) {
+      builder.replayGain(name, _utf8(value));
+    }
+    return;
+  }
   var position = 0;
   while (position + 16 <= data.length) {
     final size = _be32(data, position);

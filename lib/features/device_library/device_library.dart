@@ -4,9 +4,75 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../files/file_details.dart';
+import '../files/system_file_picker.dart' show storageVolumeChanges;
 import '../library/local_library.dart';
 
 enum DeviceAccess { unavailable, limited, granted }
+
+enum StorageVolumeKind { internal, sdCard, connected }
+
+class DeviceVolume {
+  const DeviceVolume({
+    required this.id,
+    required this.name,
+    this.volumeId,
+    this.rootUri,
+    this.primary = false,
+    this.removable = false,
+    this.readOnly = false,
+    this.downloadsUri,
+  });
+
+  factory DeviceVolume.fromMap(Map<Object?, Object?> map) {
+    Uri? parseUri(Object? raw) =>
+        raw is String && raw.isNotEmpty ? Uri.tryParse(raw) : null;
+
+    final id = map['id'] as String? ?? '';
+    return DeviceVolume(
+      id: id,
+      volumeId: map['volumeId'] as String?,
+      name: map['name'] as String? ?? id,
+      rootUri:
+          parseUri(map['rootUri']) ??
+          (id.startsWith('/') ? DirectoryUri.fromPath(id) : null),
+      primary: map['primary'] == true,
+      removable: map['removable'] == true,
+      readOnly: map['readOnly'] == true,
+      downloadsUri: parseUri(map['downloadsUri']),
+    );
+  }
+
+  final String id;
+  final String? volumeId;
+  final String name;
+  final Uri? rootUri;
+  final bool primary;
+  final bool removable;
+  final bool readOnly;
+  final Uri? downloadsUri;
+
+  /// Classifies mounted Android storage into internal storage, SD card, or
+  /// another connected volume (for example a USB OTG drive).
+  StorageVolumeKind get kind {
+    if (primary) return StorageVolumeKind.internal;
+    final lower = name.toLowerCase();
+    if (lower.contains('usb') ||
+        lower.contains('otg') ||
+        lower.contains('mass storage') ||
+        lower.contains('flash') ||
+        (lower.contains('drive') && !lower.contains('sd'))) {
+      return StorageVolumeKind.connected;
+    }
+    if (removable) return StorageVolumeKind.sdCard;
+    return StorageVolumeKind.connected;
+  }
+}
+
+class DirectoryUri {
+  const DirectoryUri._();
+
+  static Uri fromPath(String path) => Uri.directory(path);
+}
 
 class DeviceFile {
   const DeviceFile(this.file, this.parent, this.volume, {this.modified});
@@ -47,10 +113,17 @@ class DeviceLibrary extends ChangeNotifier {
   DeviceLibrary({
     required this.android,
     this.channel = const MethodChannel('porta/file_picker'),
-  });
+  }) {
+    if (android && channel.name == 'porta/file_picker') {
+      _volumeSubscription = storageVolumeChanges.listen(
+        (_) => unawaited(sync()),
+      );
+    }
+  }
 
   final bool android;
   final MethodChannel channel;
+  StreamSubscription<void>? _volumeSubscription;
   Timer? _poll;
   bool _disposed = false;
   bool _checking = false;
@@ -70,7 +143,35 @@ class DeviceLibrary extends ChangeNotifier {
   /// Folders left out of the library. PORTA never lists or scans them.
   List<String> excluded = const [];
   Map<String, String> volumes = const {};
+  List<DeviceVolume> mountedVolumes = const [];
   DateTime? lastScan;
+
+  /// First internal primary storage volume, when available.
+  DeviceVolume? get internalVolume {
+    for (final volume in mountedVolumes) {
+      if (volume.primary) return volume;
+    }
+    return mountedVolumes.firstOrNull;
+  }
+
+  /// Removable SD card volume, when mounted.
+  DeviceVolume? get sdCardVolume {
+    for (final volume in mountedVolumes) {
+      if (!volume.primary && volume.kind == StorageVolumeKind.sdCard) {
+        return volume;
+      }
+    }
+    return null;
+  }
+
+  /// Additional removable/external storage (for example USB OTG or extra cards).
+  List<DeviceVolume> get connectedVolumes {
+    final primarySd = sdCardVolume;
+    return [
+      for (final volume in mountedVolumes)
+        if (!volume.primary && !identical(volume, primarySd)) volume,
+    ];
+  }
 
   int get count => counts.values.fold(0, (total, count) => total + count);
 
@@ -129,10 +230,16 @@ class DeviceLibrary extends ChangeNotifier {
           final int stamp => DateTime.fromMillisecondsSinceEpoch(stamp),
           _ => null,
         };
+        final rawVolumes = (data?['volumes'] as List? ?? []).cast<Map>();
         volumes = {
-          for (final volume in (data?['volumes'] as List? ?? []).cast<Map>())
+          for (final volume in rawVolumes)
             volume['id'] as String: volume['name'] as String,
         };
+        final rawMounted = (data?['mountedVolumes'] as List?)?.cast<Map>();
+        mountedVolumes = [
+          for (final volume in rawMounted ?? rawVolumes)
+            DeviceVolume.fromMap(volume),
+        ];
         _startWhenIdle = shouldStart && running;
         if (shouldStart &&
             access == DeviceAccess.granted &&
@@ -238,6 +345,7 @@ class DeviceLibrary extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _volumeSubscription?.cancel();
     _poll?.cancel();
     super.dispose();
   }

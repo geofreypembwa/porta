@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../library/folder_browser.dart';
 import '../library/library_view.dart';
 import '../library/local_library.dart';
 import '../search/search_history.dart';
@@ -48,10 +49,97 @@ Future<void> requestDeviceStorage(
   }
 }
 
-class DeviceLibrarySettings extends StatelessWidget {
-  const DeviceLibrarySettings({super.key, required this.library});
+class DeviceLibrarySettings extends StatefulWidget {
+  const DeviceLibrarySettings({
+    super.key,
+    required this.library,
+    this.open,
+    this.onBatch,
+  });
 
   final DeviceLibrary library;
+  final OpenLibraryFile? open;
+  final LibraryBatchAction? onBatch;
+
+  @override
+  State<DeviceLibrarySettings> createState() => _DeviceLibrarySettingsState();
+}
+
+class _DeviceLibrarySettingsState extends State<DeviceLibrarySettings>
+    with WidgetsBindingObserver {
+  DeviceLibrary get library => widget.library;
+  List<BrowserEntry> _authorizedFolders = const [];
+  bool _loadingFolders = false;
+  bool _authorizing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    unawaited(_refreshAuthorized());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(library.sync());
+      unawaited(_refreshAuthorized());
+    }
+  }
+
+  Future<void> _refreshAuthorized() async {
+    if (!library.android) return;
+    setState(() => _loadingFolders = true);
+    try {
+      final roots = await listAuthorizedFolders(channel: library.channel);
+      if (mounted) {
+        setState(() {
+          _authorizedFolders = roots;
+          _loadingFolders = false;
+        });
+      }
+    } on Object {
+      if (mounted) setState(() => _loadingFolders = false);
+    }
+  }
+
+  Future<void> _grantFolder() async {
+    setState(() => _authorizing = true);
+    try {
+      final granted = await grantFolderAccess(channel: library.channel);
+      if (!mounted) return;
+      if (granted == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No folder access was granted.')),
+        );
+        return;
+      }
+      await _refreshAuthorized();
+    } on PlatformException {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'PORTA couldn’t get read access to that folder. Try a different location.',
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _authorizing = false);
+    }
+  }
+
+  Future<void> _revokeFolder(BrowserEntry root) async {
+    await revokeFolderAccess(root.file.reference, channel: library.channel);
+    await _refreshAuthorized();
+  }
 
   Future<void> _confirmClear(BuildContext context) async {
     final clear = await showDialog<bool>(
@@ -136,10 +224,48 @@ class DeviceLibrarySettings extends StatelessWidget {
           ),
           if (library.access != DeviceAccess.unavailable)
             ListTile(
-              title: const Text('Manage storage permission'),
+              title: const Text('Manage storage access'),
+              subtitle: const Text(
+                'Enable or review All files access in Android Settings.',
+              ),
               leading: const Icon(Icons.sd_storage_outlined),
               onTap: () => requestDeviceStorage(context, library),
             ),
+          ListTile(
+            leading: const Icon(Icons.create_new_folder_outlined),
+            title: const Text('Grant folder access'),
+            subtitle: const Text(
+              'Authorize a folder once using Android’s folder picker.',
+            ),
+            enabled: !_authorizing,
+            onTap: _grantFolder,
+          ),
+          if (_loadingFolders)
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: LinearProgressIndicator(),
+            )
+          else if (_authorizedFolders.isNotEmpty) ...[
+            const _Heading('Authorized folders'),
+            for (final root in _authorizedFolders)
+              ListTile(
+                leading: const Icon(Icons.folder_outlined),
+                title: Text(root.file.details.name),
+                onTap: widget.open != null && widget.onBatch != null
+                    ? () => openBrowserFolder(
+                        context,
+                        [root],
+                        widget.open!,
+                        widget.onBatch!,
+                      )
+                    : null,
+                trailing: IconButton(
+                  tooltip: 'Remove folder access',
+                  icon: const Icon(Icons.close),
+                  onPressed: () => _revokeFolder(root),
+                ),
+              ),
+          ],
           ListTile(
             title: const Text('Indexing progress'),
             subtitle: Text(library.statusMessage),

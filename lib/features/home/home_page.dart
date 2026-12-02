@@ -27,6 +27,7 @@ class HomeActions {
     required this.browseStorage,
     required this.openDownloads,
     required this.manageStorage,
+    this.openVolume,
     this.deviceSettings,
   });
 
@@ -46,6 +47,7 @@ class HomeActions {
   final VoidCallback browseStorage;
   final VoidCallback openDownloads;
   final VoidCallback manageStorage;
+  final ValueChanged<DeviceVolume>? openVolume;
 
   /// Opens Library & storage, where storage access is granted.
   final VoidCallback? deviceSettings;
@@ -103,28 +105,72 @@ class HomePage extends StatelessWidget {
             'Storage',
             action: ('Manage storage', actions.manageStorage),
           ),
-          _DirectoryCard(
-            rows: [
-              _DirectoryRow(
-                icon: Icons.storage_outlined,
-                title: 'Internal storage',
-                subtitle: device == null
-                    ? 'Browse a folder'
-                    : 'Authorized folders',
-                onTap: actions.browseStorage,
-              ),
-              _DirectoryRow(
-                icon: Icons.download_outlined,
-                title: 'Downloads',
-                subtitle: 'Files saved on this device',
-                onTap: actions.openDownloads,
-              ),
-            ],
-          ),
+          _DirectoryCard(rows: _storageRows()),
         ],
       );
     },
   );
+
+  List<Widget> _storageRows() {
+    final indexed = device;
+    if (indexed == null) {
+      return [
+        _DirectoryRow(
+          icon: Icons.storage_outlined,
+          title: 'Internal storage',
+          subtitle: 'Browse a folder',
+          onTap: actions.browseStorage,
+        ),
+        _DirectoryRow(
+          icon: Icons.download_outlined,
+          title: 'Downloads',
+          subtitle: 'Files saved on this device',
+          onTap: actions.openDownloads,
+        ),
+      ];
+    }
+    final internal = indexed.internalVolume;
+    final sdCard = indexed.sdCardVolume;
+    final connected = indexed.connectedVolumes;
+    return [
+      _DirectoryRow(
+        icon: Icons.storage_outlined,
+        title: 'Internal storage',
+        subtitle: indexed.access == DeviceAccess.granted
+            ? 'Internal shared storage'
+            : 'Open or enable access in Settings',
+        onTap: internal != null && actions.openVolume != null
+            ? () => actions.openVolume!(internal)
+            : actions.browseStorage,
+      ),
+      if (sdCard != null)
+        _DirectoryRow(
+          icon: Icons.sd_storage_outlined,
+          title: 'SD storage',
+          subtitle: sdCard.readOnly ? '${sdCard.name} · Read-only' : sdCard.name,
+          onTap: actions.openVolume != null
+              ? () => actions.openVolume!(sdCard)
+              : actions.browseStorage,
+        ),
+      _DirectoryRow(
+        icon: Icons.download_outlined,
+        title: 'Downloads',
+        subtitle: 'Files saved on this device',
+        onTap: actions.openDownloads,
+      ),
+      for (final extra in connected)
+        _DirectoryRow(
+          icon: Icons.usb_outlined,
+          title: extra.name.isNotEmpty ? extra.name : 'Connected storage',
+          subtitle: extra.readOnly
+              ? 'External storage · Read-only'
+              : 'Connected storage',
+          onTap: actions.openVolume != null
+              ? () => actions.openVolume!(extra)
+              : actions.browseStorage,
+        ),
+    ];
+  }
 
   Widget _header(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: 14),

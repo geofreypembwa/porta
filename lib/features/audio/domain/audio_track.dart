@@ -16,6 +16,8 @@ class AudioTags {
     this.disc,
     this.lyrics,
     this.hasArtwork = false,
+    this.replayGainTrackDb,
+    this.replayGainAlbumDb,
   });
 
   static const empty = AudioTags();
@@ -31,6 +33,8 @@ class AudioTags {
   final int? disc;
   final String? lyrics;
   final bool hasArtwork;
+  final double? replayGainTrackDb;
+  final double? replayGainAlbumDb;
 
   bool get isEmpty =>
       title == null &&
@@ -43,7 +47,9 @@ class AudioTags {
       track == null &&
       disc == null &&
       lyrics == null &&
-      !hasArtwork;
+      !hasArtwork &&
+      replayGainTrackDb == null &&
+      replayGainAlbumDb == null;
 
   static AudioTags? decode(Object? value) {
     if (value is! Map<String, dynamic>) return null;
@@ -53,6 +59,10 @@ class AudioTags {
     };
     int? number(String key) => switch (value[key]) {
       final int number when number > 0 => number,
+      _ => null,
+    };
+    double? decibels(String key) => switch (value[key]) {
+      final num db => db.toDouble().clamp(-30.0, 30.0),
       _ => null,
     };
     return AudioTags(
@@ -67,6 +77,8 @@ class AudioTags {
       disc: number('disc'),
       lyrics: text('lyrics'),
       hasArtwork: value['art'] == true,
+      replayGainTrackDb: decibels('rgTrack'),
+      replayGainAlbumDb: decibels('rgAlbum'),
     );
   }
 
@@ -83,6 +95,8 @@ class AudioTags {
     disc: override.disc ?? disc,
     lyrics: lyrics,
     hasArtwork: hasArtwork,
+    replayGainTrackDb: replayGainTrackDb,
+    replayGainAlbumDb: replayGainAlbumDb,
   );
 
   Map<String, Object?> toJson() => {
@@ -97,6 +111,8 @@ class AudioTags {
     if (disc != null) 'disc': disc,
     if (lyrics != null) 'lyrics': lyrics,
     if (hasArtwork) 'art': true,
+    if (replayGainTrackDb != null) 'rgTrack': replayGainTrackDb,
+    if (replayGainAlbumDb != null) 'rgAlbum': replayGainAlbumDb,
   };
 }
 

@@ -42,6 +42,12 @@ Future<void> main() async {
   final coordinator = MediaCoordinator();
   final audio = await AudioServices.start(coordinator: coordinator);
   final video = await VideoServices.start(coordinator: coordinator);
+  audio.mediaSession?.attachVideo(
+    video.playback,
+    artwork: (item) => video.store.settings.thumbnails
+        ? video.platform.thumbnail(item.reference, width: 320)
+        : Future.value(null),
+  );
   final documents = await DocumentServices.start();
   final images = await ImageServices.start();
   runApp(

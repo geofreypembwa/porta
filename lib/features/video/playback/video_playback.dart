@@ -126,6 +126,7 @@ class VideoPlayback extends ChangeNotifier {
 
   VideoSession? get session => _session;
   VideoItem? get item => queue.current?.track;
+  String get title => item?.title ?? '';
   bool get active => queue.current != null;
   PlaybackStatus? get status => _session?.status;
   PlayerState get state => _session?.state ?? const PlayerState();
@@ -638,27 +639,33 @@ class VideoPlayback extends ChangeNotifier {
     _pipPending = false;
     if (active) {
       _backgroundPause?.cancel();
-    } else if (_pausedForBackground) {
+    } else if (_pausedForBackground && !store.settings.backgroundPlay) {
       // The floating window was closed while PORTA stays in the background.
       unawaited(pause());
     }
     _notify();
   }
 
-  /// Video pauses when PORTA leaves the screen, except in picture-in-picture.
-  /// A short grace period lets Android report picture-in-picture first.
+  /// Video pauses when PORTA leaves the screen, except in picture-in-picture
+  /// or when the listener explicitly enabled background video audio. A short
+  /// grace period lets Android report picture-in-picture first.
   void handleLifecycle(AppLifecycleState lifecycle) {
     switch (lifecycle) {
       case AppLifecycleState.resumed:
         _pausedForBackground = false;
         _backgroundPause?.cancel();
       case AppLifecycleState.paused || AppLifecycleState.hidden:
-        _pausedForBackground = true;
         _savePosition(force: true);
-        if (platform.inPip) return;
+        if (platform.inPip || store.settings.backgroundPlay) return;
+        _pausedForBackground = true;
         _backgroundPause?.cancel();
         _backgroundPause = Timer(const Duration(milliseconds: 600), () {
-          if (!platform.inPip && !_pipPending && playing) unawaited(pause());
+          if (!platform.inPip &&
+              !_pipPending &&
+              !store.settings.backgroundPlay &&
+              playing) {
+            unawaited(pause());
+          }
         });
       case AppLifecycleState.inactive || AppLifecycleState.detached:
         break;
