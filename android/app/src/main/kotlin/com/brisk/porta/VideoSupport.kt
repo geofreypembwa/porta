@@ -1,0 +1,283 @@
+package com.brisk.porta
+
+import android.app.Activity
+import android.app.PictureInPictureParams
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.util.Rational
+import android.view.WindowManager
+import io.flutter.plugin.common.BinaryMessenger
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
+import java.io.File
+import java.security.MessageDigest
+import java.util.concurrent.Executors
+
+/**
+ * Video helpers for PORTA's player: technical details and thumbnails read with
+ * Android's MediaMetadataRetriever, picture-in-picture, and window brightness.
+ *
+ * Files are opened only through [SharedStorage.openReadOnly], so the same
+ * volume, symlink and permission checks as browsing apply. Nothing is written
+ * outside the app's cache directory and original videos are never modified.
+ */
+internal class VideoSupport(
+    private val activity: Activity,
+    messenger: BinaryMessenger,
+    private val storage: SharedStorage,
+) {
+    private val channel = MethodChannel(messenger, "porta/video")
+    private val worker = Executors.newSingleThreadExecutor()
+    private val main = Handler(Looper.getMainLooper())
+    private val thumbnails by lazy { File(activity.cacheDir, "porta-video-thumbnails").apply { mkdirs() } }
+
+    private var autoEnter = false
+    private var playing = false
+    private var aspect = Rational(16, 9)
+
+    init {
+        channel.setMethodCallHandler(::handle)
+    }
+
+    private fun handle(call: MethodCall, result: MethodChannel.Result) {
+        when (call.method) {
+            "details" -> background(result) { details(call.argument<String>("uri")) }
+            "thumbnail" -> background(result) {
+                thumbnail(call.argument<String>("uri"), call.argument<Int>("width") ?: 320)
+            }
+            "clearThumbnails" -> background(result) {
+                thumbnails.listFiles()?.forEach { it.delete() }
+                null
+            }
+            "pipSupported" -> result.success(pipSupported())
+            "enterPip" -> {
+                updatePip(call)
+                result.success(enterPip())
+            }
+            "updatePip" -> {
+                updatePip(call)
+                result.success(null)
+            }
+            "setBrightness" -> {
+                // A value between 0 and 1 for this window only; -1 restores the system level.
+                val value = (call.argument<Double>("value") ?: -1.0).toFloat()
+                val window = activity.window
+                val attributes = window.attributes
+                attributes.screenBrightness =
+                    if (value < 0f) WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE else value.coerceIn(0.01f, 1f)
+                window.attributes = attributes
+                result.success(null)
+            }
+            "getBrightness" -> result.success(activity.window.attributes.screenBrightness.toDouble())
+            else -> result.notImplemented()
+        }
+    }
+
+    private fun background(result: MethodChannel.Result, block: () -> Any?) {
+        worker.execute {
+            val value = try {
+                Result.success(block())
+            } catch (error: Exception) {
+                Result.failure(error)
+            }
+            main.post {
+                value.fold(
+                    onSuccess = { result.success(it) },
+                    onFailure = { result.error("video_unavailable", "The video could not be read.", null) },
+                )
+            }
+        }
+    }
+
+    private fun <T> withRetriever(raw: String?, block: (MediaMetadataRetriever) -> T): T {
+        val uri = Uri.parse(raw ?: throw SecurityException())
+        return storage.openReadOnly(uri).use { descriptor ->
+            val retriever = MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(descriptor.fileDescriptor)
+                block(retriever)
+            } finally {
+                retriever.release()
+            }
+        }
+    }
+
+    /** Technical facts reported by the container. Missing keys stay absent. */
+    private fun details(raw: String?): Map<String, Any?> = withRetriever(raw) { retriever ->
+        fun text(key: Int) = retriever.extractMetadata(key)?.takeIf { it.isNotBlank() }
+        fun number(key: Int) = text(key)?.toLongOrNull()
+        val values = mutableMapOf<String, Any?>(
+            "durationMs" to number(MediaMetadataRetriever.METADATA_KEY_DURATION),
+            "width" to number(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH),
+            "height" to number(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT),
+            "rotation" to number(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION),
+            "bitrate" to number(MediaMetadataRetriever.METADATA_KEY_BITRATE),
+            "hasAudio" to (text(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO) == "yes"),
+            "hasVideo" to (text(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO) == "yes"),
+            "mime" to text(MediaMetadataRetriever.METADATA_KEY_MIMETYPE),
+            "title" to text(MediaMetadataRetriever.METADATA_KEY_TITLE),
+        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            values["frameCount"] = number(MediaMetadataRetriever.METADATA_KEY_VIDEO_FRAME_COUNT)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            values["colorStandard"] = number(MediaMetadataRetriever.METADATA_KEY_COLOR_STANDARD)
+            values["colorTransfer"] = number(MediaMetadataRetriever.METADATA_KEY_COLOR_TRANSFER)
+            values["colorRange"] = number(MediaMetadataRetriever.METADATA_KEY_COLOR_RANGE)
+        }
+        values.filterValues { it != null }
+    }
+
+    /**
+     * Returns the path of a cached JPEG frame. The cache key includes the file's
+     * size and modification time, so a changed file gets a new thumbnail.
+     */
+    private fun thumbnail(raw: String?, requestedWidth: Int): String? {
+        val uri = Uri.parse(raw ?: throw SecurityException())
+        val source = File(uri.path ?: throw SecurityException())
+        val width = requestedWidth.coerceIn(64, 640)
+        val key = digest("${source.path}|${source.length()}|${source.lastModified()}|$width")
+        val target = File(thumbnails, "$key.jpg")
+        if (target.isFile && target.length() > 0) {
+            target.setLastModified(System.currentTimeMillis())
+            return target.path
+        }
+        val frame = withRetriever(raw) { retriever -> representativeFrame(retriever, width) } ?: return null
+        val temporary = File(thumbnails, "$key.tmp")
+        try {
+            temporary.outputStream().use { frame.compress(Bitmap.CompressFormat.JPEG, 82, it) }
+            if (!temporary.renameTo(target)) return null
+        } finally {
+            frame.recycle()
+            temporary.delete()
+        }
+        trimCache()
+        return target.path
+    }
+
+    /** Avoids a black opening frame by trying later positions. */
+    private fun representativeFrame(retriever: MediaMetadataRetriever, width: Int): Bitmap? {
+        val durationUs = (retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+            ?.toLongOrNull() ?: 0L) * 1000L
+        val positions = if (durationUs > 0) {
+            listOf(durationUs / 10, durationUs / 3, durationUs / 2).map { it.coerceAtMost(durationUs - 1) }
+        } else {
+            listOf(0L)
+        }
+        var fallback: Bitmap? = null
+        for (position in positions) {
+            val frame = scaledFrame(retriever, position, width) ?: continue
+            if (!isMostlyDark(frame)) {
+                fallback?.recycle()
+                return frame
+            }
+            if (fallback == null) fallback = frame else frame.recycle()
+        }
+        return fallback
+    }
+
+    private fun scaledFrame(retriever: MediaMetadataRetriever, positionUs: Long, width: Int): Bitmap? {
+        val option = MediaMetadataRetriever.OPTION_CLOSEST_SYNC
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            return retriever.getScaledFrameAtTime(positionUs, option, width, width)
+        }
+        val frame = retriever.getFrameAtTime(positionUs, option) ?: return null
+        if (frame.width <= width) return frame
+        val height = (frame.height.toLong() * width / frame.width).toInt().coerceAtLeast(1)
+        val scaled = Bitmap.createScaledBitmap(frame, width, height, true)
+        if (scaled != frame) frame.recycle()
+        return scaled
+    }
+
+    private fun isMostlyDark(bitmap: Bitmap): Boolean {
+        var total = 0L
+        var count = 0
+        val stepX = (bitmap.width / 16).coerceAtLeast(1)
+        val stepY = (bitmap.height / 16).coerceAtLeast(1)
+        var y = 0
+        while (y < bitmap.height) {
+            var x = 0
+            while (x < bitmap.width) {
+                val pixel = bitmap.getPixel(x, y)
+                total += ((pixel shr 16 and 0xff) * 299 + (pixel shr 8 and 0xff) * 587 + (pixel and 0xff) * 114) / 1000
+                count++
+                x += stepX
+            }
+            y += stepY
+        }
+        return count == 0 || total / count < 18
+    }
+
+    /** Keeps the thumbnail cache under 150 MB, removing the least recently used files. */
+    private fun trimCache() {
+        val files = thumbnails.listFiles()?.filter { it.isFile } ?: return
+        var size = files.sumOf { it.length() }
+        val limit = 150L * 1024 * 1024
+        if (size <= limit) return
+        for (file in files.sortedBy { it.lastModified() }) {
+            if (size <= limit) break
+            size -= file.length()
+            file.delete()
+        }
+    }
+
+    private fun digest(value: String): String =
+        MessageDigest.getInstance("SHA-256").digest(value.toByteArray()).joinToString("") { "%02x".format(it) }
+
+    // Picture-in-picture -------------------------------------------------------
+
+    private fun pipSupported(): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            activity.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+
+    private fun updatePip(call: MethodCall) {
+        val width = call.argument<Int>("width") ?: 16
+        val height = call.argument<Int>("height") ?: 9
+        // Android accepts ratios between 1:2.39 and 2.39:1.
+        val ratio = (width.toDouble() / height.coerceAtLeast(1)).coerceIn(1 / 2.39, 2.39)
+        aspect = Rational((ratio * 1000).toInt(), 1000)
+        autoEnter = call.argument<Boolean>("autoEnter") == true
+        playing = call.argument<Boolean>("playing") == true
+        if (pipSupported() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            try {
+                activity.setPictureInPictureParams(params())
+            } catch (_: IllegalStateException) {
+                // The activity does not currently allow picture-in-picture.
+            }
+        }
+    }
+
+    private fun params(): PictureInPictureParams {
+        val builder = PictureInPictureParams.Builder().setAspectRatio(aspect)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) builder.setAutoEnterEnabled(autoEnter && playing)
+        return builder.build()
+    }
+
+    private fun enterPip(): Boolean {
+        if (!pipSupported()) return false
+        return try {
+            activity.enterPictureInPictureMode(params())
+        } catch (_: IllegalStateException) {
+            false
+        }
+    }
+
+    /** Before Android 12, automatic entry happens when the user leaves the app. */
+    fun userLeaving() {
+        if (autoEnter && playing && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) enterPip()
+    }
+
+    fun pipChanged(active: Boolean) {
+        channel.invokeMethod("pipChanged", active)
+    }
+
+    fun dispose() {
+        channel.setMethodCallHandler(null)
+        worker.shutdown()
+    }
+}

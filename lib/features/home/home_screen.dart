@@ -1,0 +1,1294 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:file_selector/file_selector.dart' show getDirectoryPath;
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'package:path_provider/path_provider.dart';
+
+import '../device_library/device_library.dart';
+import '../device_library/device_library_screen.dart';
+import '../documents/document_services.dart';
+import '../documents/domain/document_format.dart';
+import '../documents/presentation/documents_workspace.dart';
+import '../files/file_access.dart';
+import '../files/file_details.dart';
+import '../files/file_route_message.dart';
+import '../files/file_router.dart';
+import '../files/system_file_picker.dart';
+import '../files/viewer_for.dart';
+import '../library/folder_browser.dart';
+import '../library/library_view.dart';
+import '../library/local_library.dart';
+import '../search/search_history.dart';
+import '../audio/audio_services.dart';
+import '../audio/presentation/audio_workspace.dart';
+import '../audio/presentation/mini_player.dart';
+import '../video/presentation/video_mini_player.dart';
+import '../video/presentation/video_workspace.dart';
+import '../video/video_services.dart';
+import '../files/file_actions.dart';
+import '../images/image_services.dart';
+import '../images/images_workspace.dart';
+import '../images/presentation/image_settings_screen.dart';
+import '../settings/library_folders_screen.dart';
+import '../settings/settings_host.dart';
+import '../settings/settings_screen.dart';
+import 'browse_page.dart';
+import 'home_data.dart';
+import 'home_page.dart';
+import 'more_page.dart';
+import 'porta_sidebar.dart';
+import 'premium_dock.dart';
+import 'recent_page.dart';
+import '../viewers/viewer_chrome.dart';
+
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({
+    super.key,
+    required this.pickFile,
+    required this.pickFiles,
+    this.takeExternalFile,
+    required this.library,
+  });
+
+  final Future<SelectedFile?> Function() pickFile;
+  final Future<List<LibraryFile>> Function() pickFiles;
+  final Future<SelectedFile?> Function()? takeExternalFile;
+  final LocalLibrary library;
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
+  late final _deviceLibrary = DeviceLibrary(android: Platform.isAndroid);
+  StreamSubscription<void>? _volumeChanges;
+  bool _opening = false;
+
+  bool _sharedWaiting = false;
+  bool _choosingBatch = false;
+  bool _dockVisible = true;
+  final _tabHistory = [0];
+  final _searchHistory = SearchHistory();
+  int get _tab => _tabHistory.last;
+
+  Future<void> _openFile({
+    Future<SelectedFile?> Function()? source,
+    bool fromLibrary = false,
+    FileDetails? savedDetails,
+  }) async {
+    if (_opening) return;
+    ScaffoldMessenger.of(context).clearSnackBars();
+    bool pickerFailed = !fromLibrary;
+    setState(() => _opening = true);
+    SelectedFile? selection;
+    try {
+      final selected = selection = await (source ?? widget.pickFile)();
+      pickerFailed = false;
+      if (selected == null && savedDetails != null && mounted) {
+        _notify(savedFileErrorMessage, recover: _openFile);
+      }
+      if (mounted && selected != null) {
+        final route = await routeFile(selected);
+        if (!mounted) return;
+        final viewer = viewerFor(route, selected, widget.pickFile);
+        final reference = selected.reference;
+        // Documents keeps its own Recently opened, separate from Recent.
+        if (reference != null &&
+            viewer != null &&
+            documentFormatFor(selected.details.extension) != null) {
+          unawaited(
+            DocumentScope.read(context)?.store
+                .recordOpened(
+                  reference,
+                  selected.details.name,
+                  byteLength: selected.details.byteLength,
+                )
+                .catchError((Object _) {}),
+          );
+        }
+        if (reference != null &&
+            widget.library.rememberRecent &&
+            route is! MetadataRoute &&
+            route is! OfficeProblemRoute) {
+          await _manage(
+            () =>
+                widget.library.record(LibraryFile(reference, selected.details)),
+          );
+        }
+        if (!mounted) return;
+        if (viewer == null) {
+          final message = fileRouteMessage(selected.details, route);
+          final homePicker =
+              _tab == 0 &&
+              !fromLibrary &&
+              ModalRoute.of(context)?.isCurrent == true;
+          _notify(
+            message,
+            recover: homePicker
+                ? () => _showSelectionDetails(selected.details, message)
+                : _openFile,
+            recoveryLabel: homePicker ? 'Details' : 'Choose file',
+          );
+        }
+        if (viewer != null) {
+          // Video pauses music through the shared media coordinator when it
+          // starts, so no pause is needed here.
+          final navigator = Navigator.of(context);
+          final page = MaterialPageRoute<void>(
+            builder: (_) => CallbackShortcuts(
+              bindings: {
+                const SingleActivator(LogicalKeyboardKey.escape): () {
+                  navigator.maybePop();
+                },
+              },
+              child: Focus(autofocus: true, child: viewer),
+            ),
+          );
+          await navigator.push(page);
+          await page.completed;
+        }
+      }
+    } on Exception {
+      if (mounted) {
+        final message = pickerFailed
+            ? pickerErrorMessage
+            : openFileErrorMessage;
+        _notify(
+          message,
+          recover: pickerFailed ? () => _openFile(source: source) : _openFile,
+          recoveryLabel: pickerFailed ? 'Try again' : 'Choose file',
+        );
+      }
+    } finally {
+      _images.clearGallery();
+      try {
+        await selection?.releaseSelection?.call();
+      } on Exception {
+        _notify('PORTA couldn’t finish closing this file.');
+      } finally {
+        if (mounted) {
+          setState(() => _opening = false);
+          if (_sharedWaiting) {
+            _sharedWaiting = false;
+            _openShared();
+          }
+        }
+      }
+    }
+  }
+
+  late final AudioServices _audio;
+  late final VideoServices _video;
+  late final DocumentServices _documents;
+  late final ImageServices _images;
+  late final HomeData _homeData;
+  bool _audioReady = false;
+  bool _deviceWasRunning = false;
+  DeviceAccess? _deviceAccess;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_audioReady) return;
+    _audioReady = true;
+    _audio = AudioScope.of(context);
+    // The audio library is built from PORTA's own sources, including the
+    // device index owned by this screen.
+    _audio.library(
+      library: widget.library,
+      device: Platform.isAndroid ? _deviceLibrary : null,
+    );
+    _video = VideoScope.of(context);
+    _video.library(
+      library: widget.library,
+      device: Platform.isAndroid ? _deviceLibrary : null,
+    );
+    _documents = DocumentScope.of(context);
+    _documents.library(
+      library: widget.library,
+      device: Platform.isAndroid ? _deviceLibrary : null,
+    );
+    _images = ImageScope.of(context);
+    _images.library(
+      library: widget.library,
+      device: Platform.isAndroid ? _deviceLibrary : null,
+    );
+    _homeData = HomeData(
+      library: widget.library,
+      audio: _audio,
+      video: _video,
+      documents: _documents,
+      images: _images,
+      device: Platform.isAndroid ? _deviceLibrary : null,
+    );
+    _deviceLibrary.addListener(_deviceChanged);
+    // Counts for Home come from the device index on Android. Elsewhere the
+    // libraries load once, after the first frame, so start-up is not delayed.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_homeData.loadCounts());
+    });
+  }
+
+  /// Refreshes loaded Audio and Video libraries when a device scan finishes
+  /// or access changes. Neither starts a full device rescan by itself.
+  void _deviceChanged() {
+    final finished = _deviceWasRunning && !_deviceLibrary.running;
+    final accessChanged = _deviceAccess != _deviceLibrary.access;
+    _deviceWasRunning = _deviceLibrary.running;
+    _deviceAccess = _deviceLibrary.access;
+    if (!finished && !accessChanged) return;
+    final audio = _audio.loadedLibrary;
+    if (audio != null && audio.loaded) unawaited(audio.reload());
+    final video = _video.loadedLibrary;
+    if (video != null && video.loaded) unawaited(video.reload());
+    final documents = _documents.loadedLibrary;
+    if (documents != null && documents.loaded) unawaited(documents.reload());
+    final images = _images.loadedLibrary;
+    if (images != null && images.loaded) unawaited(images.reload());
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    listenForSharedFiles(_openShared);
+    if (Platform.isAndroid) {
+      WidgetsBinding.instance.addObserver(this);
+      _volumeChanges = storageVolumeChanges.listen((_) {
+        unawaited(_deviceLibrary.sync(autoStart: true));
+      });
+      unawaited(_deviceLibrary.sync(autoStart: true));
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _openShared();
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_deviceLibrary.sync(autoStart: true));
+    }
+  }
+
+  @override
+  void dispose() {
+    if (Platform.isAndroid) WidgetsBinding.instance.removeObserver(this);
+    unawaited(_volumeChanges?.cancel());
+    _deviceLibrary.removeListener(_deviceChanged);
+    _deviceLibrary.dispose();
+    listenForSharedFiles(null);
+    super.dispose();
+  }
+
+  void _openShared() {
+    if (!Platform.isAndroid && widget.takeExternalFile == null) return;
+    if (_opening || _choosingBatch) {
+      _sharedWaiting = true;
+      return;
+    }
+    _openFile(
+      source: widget.takeExternalFile ?? takeSharedFile,
+      fromLibrary: true,
+    );
+  }
+
+  Future<void> _openSaved(LibraryFile file) => _openFile(
+    source: () => reopenFile(file.reference, file.details),
+    fromLibrary: true,
+    savedDetails: file.details,
+  );
+
+  void _selectTab(int index) {
+    if (_tab == index) return;
+    setState(() {
+      _dockVisible = true;
+      if (index == 0) {
+        _tabHistory.removeRange(1, _tabHistory.length);
+      } else {
+        _tabHistory.remove(index);
+        _tabHistory.add(index);
+      }
+    });
+  }
+
+  bool _handleDockScroll(ScrollNotification notification, int tab) {
+    if (tab == 0) return false;
+    final show = dockVisibilityForScroll(notification);
+    if (show != null && show != _dockVisible) {
+      setState(() => _dockVisible = show);
+    }
+    return false;
+  }
+
+  void _showSelectionDetails(FileDetails details, String message) {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheet) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+          children: [
+            Text(details.name, style: Theme.of(sheet).textTheme.titleLarge),
+            const SizedBox(height: 8),
+            FileFacts(details),
+            const SizedBox(height: 8),
+            Text(message),
+            const SizedBox(height: 12),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed: () {
+                  Navigator.of(sheet).pop();
+                  _openFile();
+                },
+                child: const Text('Choose file'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _notify(
+    String message, {
+    VoidCallback? recover,
+    String recoveryLabel = 'Choose file',
+  }) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        action: recover == null
+            ? null
+            : SnackBarAction(label: recoveryLabel, onPressed: recover),
+      ),
+    );
+  }
+
+  Future<void> _manage(Future<void> Function() operation) async {
+    try {
+      await operation();
+    } on LibraryLimit {
+      _notify('This list is full, or the name is already in use.');
+    } on LibraryFailure catch (error) {
+      _notify(error.message);
+    }
+  }
+
+  FileActionHost get _actionHost => FileActionHost(
+    library: widget.library,
+    onOpen: _openSaved,
+    onLocate: _locate,
+    onChanged: _reloadLibraries,
+  );
+
+  /// Reloads every category library after PORTA renamed, moved or deleted
+  /// files, so lists stop showing the old names.
+  void _reloadLibraries() {
+    unawaited(_audio.loadedLibrary?.reload());
+    unawaited(_video.loadedLibrary?.reload());
+    unawaited(_documents.loadedLibrary?.reload());
+    unawaited(_images.loadedLibrary?.reload());
+  }
+
+  /// Opens the folder that holds [file], when PORTA knows it.
+  void _locate(LibraryFile file) {
+    if (file.reference.scheme != 'file') {
+      _notify(
+        'This file was opened through the system picker, so PORTA does not know its folder.',
+      );
+      return;
+    }
+    final folder = File.fromUri(file.reference).parent;
+    final name = folder.uri.pathSegments.where((s) => s.isNotEmpty).lastOrNull;
+    unawaited(
+      openBrowserFolder(
+        context,
+        [
+          BrowserEntry(
+            LibraryFile(folder.uri, FileDetails(name: name ?? folder.path)),
+            directory: true,
+          ),
+        ],
+        _openSaved,
+        _batchActions,
+      ),
+    );
+  }
+
+  Future<bool> _batchActions(List<LibraryFile> files) =>
+      showBatchActions(context, files, _actionHost);
+
+  Future<void> _pickBatch() async {
+    if (_opening || _choosingBatch) return;
+    _choosingBatch = true;
+    try {
+      final picked = await widget.pickFiles();
+      final files = {for (final file in picked) file.reference: file}.values
+          .toList();
+      if (!mounted || files.isEmpty) return;
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (context) => Scaffold(
+            appBar: AppBar(
+              title: Text('${files.length} chosen files'),
+              actions: [
+                TextButton(
+                  onPressed: () => _batchActions(files),
+                  child: const Text('Actions'),
+                ),
+              ],
+            ),
+            body: _scroll(
+              LibraryView(
+                files: files,
+                onOpen: _openSaved,
+                onMenu: _fileMenu,
+                emptyMessage: 'No files were chosen.',
+                onBatch: _batchActions,
+              ),
+            ),
+          ),
+        ),
+      );
+    } on Exception {
+      _notify(
+        pickerErrorMessage,
+        recover: _pickBatch,
+        recoveryLabel: 'Try again',
+      );
+    } finally {
+      try {
+        await closeSystemFileBatch();
+      } on Exception {
+        _notify('PORTA couldn’t finish closing the selection.');
+      } finally {
+        _choosingBatch = false;
+        if (_sharedWaiting && mounted) {
+          _sharedWaiting = false;
+          _openShared();
+        }
+      }
+    }
+  }
+
+  void _deviceSettings() => Navigator.of(context).push<void>(
+    MaterialPageRoute(
+      builder: (_) => DeviceLibrarySettings(library: _deviceLibrary),
+    ),
+  );
+
+  Future<String?> _chooseFolder() =>
+      getDirectoryPath(confirmButtonText: 'Add folder');
+
+  SettingsHost get _settingsHost => SettingsHost(
+    library: widget.library,
+    searchHistory: _searchHistory,
+    onDeviceSettings: Platform.isAndroid ? _deviceSettings : null,
+    pickFolder: Platform.isAndroid || Platform.isIOS ? null : _chooseFolder,
+  );
+
+  void _openSettings() => Navigator.of(context).push<void>(
+    MaterialPageRoute(builder: (_) => PortaSettingsScreen(host: _settingsHost)),
+  );
+
+  void _openImageSettings() {
+    final settings = _settingsHost;
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => ImageSettingsScreen(
+          onDeviceSettings: settings.onDeviceSettings,
+          pickFolder: settings.pickFolder,
+        ),
+      ),
+    );
+  }
+
+  void _openAudio() => openAudioWorkspace(
+    context,
+    wrap: (child) => _libraryShell(LibraryCategory.audio, child),
+    onDeviceSettings: Platform.isAndroid ? _deviceSettings : null,
+  );
+
+  void _showDeviceFiles({LibraryCategory? category, bool search = false}) {
+    if (category == LibraryCategory.audio) {
+      _openAudio();
+      return;
+    }
+    if (category == LibraryCategory.videos) {
+      openVideoWorkspace(
+        context,
+        wrap: (child) => _libraryShell(LibraryCategory.videos, child),
+        onDeviceSettings: Platform.isAndroid ? _deviceSettings : null,
+      );
+      return;
+    }
+    if (category == LibraryCategory.images) {
+      if (Platform.isAndroid) unawaited(_deviceLibrary.sync(autoStart: true));
+      Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => _libraryShell(
+            LibraryCategory.images,
+            ImagesWorkspace(
+              library: widget.library,
+              device: _deviceLibrary,
+              onOpen: _openSaved,
+              onOpenIn: (file, among) {
+                if (_opening) return;
+                _images.offerGallery(among, file);
+                _openSaved(file);
+              },
+              onPick: _openFile,
+              onMenu: _fileMenu,
+              onSettings: _openImageSettings,
+              onStorage: Platform.isAndroid ? _deviceSettings : null,
+            ),
+          ),
+        ),
+      );
+      return;
+    }
+    if (category == LibraryCategory.documents) {
+      if (Platform.isAndroid) unawaited(_deviceLibrary.sync(autoStart: true));
+      openDocumentsWorkspace(
+        context,
+        wrap: (child) => _libraryShell(LibraryCategory.documents, child),
+        onOpen: _openSaved,
+        onDeviceSettings: Platform.isAndroid ? _deviceSettings : null,
+        onPickFile: _openFile,
+        pickFolder: Platform.isAndroid || Platform.isIOS ? null : _chooseFolder,
+      );
+      return;
+    }
+    final title = search ? 'Search' : category?.label ?? 'All files';
+    void saved() => _showFiles(
+      title,
+      () => widget.library.knownFiles
+          .where(
+            (file) => category == null || LibraryCategory.of(file) == category,
+          )
+          .toList(),
+      filter: category == null,
+      empty: 'Files you open or save in PORTA appear here.',
+    );
+    if (!Platform.isAndroid) {
+      saved();
+      return;
+    }
+    unawaited(_deviceLibrary.sync(autoStart: true));
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => DeviceLibraryScreen(
+          title: title,
+          library: _deviceLibrary,
+          kind: category?.name,
+          search: search,
+          history: _searchHistory,
+          onOpen: _openSaved,
+          onMenu: _fileMenu,
+          onSaved: saved,
+        ),
+      ),
+    );
+  }
+
+  void _showFiles(
+    String title,
+    List<LibraryFile> Function() files, {
+    bool filter = true,
+    String query = '',
+    String empty = 'No files here yet.',
+    List<Widget> actions = const [],
+  }) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => ListenableBuilder(
+          listenable: widget.library,
+          builder: (context, _) => Scaffold(
+            appBar: AppBar(title: Text(title), actions: actions),
+            body: _scroll(
+              LibraryView(
+                files: files(),
+                onOpen: _openSaved,
+                onMenu: _fileMenu,
+                emptyMessage: empty,
+                onBatch: _batchActions,
+                filter: filter,
+                query: query,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _fileMenu(LibraryFile file) =>
+      showFileActions(context, file, _actionHost);
+
+  Future<void> _createCollection() async {
+    final name = await promptForName(
+      context,
+      title: 'New collection',
+      label: 'Collection name',
+      action: 'Create',
+    );
+    if (name != null && mounted) {
+      await _manage(() => widget.library.createCollection(name));
+    }
+  }
+
+  Future<void> _renameCollection(String name) async {
+    final renamed = await promptForName(
+      context,
+      title: 'Rename collection',
+      label: 'Collection name',
+      action: 'Rename',
+      initial: name,
+    );
+    if (renamed != null && mounted) {
+      await _manage(() => widget.library.renameCollection(name, renamed));
+    }
+  }
+
+  Future<void> _deleteCollection(String name) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete this collection?'),
+        content: const Text('The original files will stay on your device.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete collection'),
+          ),
+        ],
+      ),
+    );
+    if (confirm == true && mounted) {
+      await _manage(() => widget.library.deleteCollection(name));
+    }
+  }
+
+  void _openCollection(String name) => _showFiles(
+    name,
+    () => widget.library.members(name),
+    filter: false,
+    empty: 'Add files from their menu or from a selection.',
+  );
+
+  void _showFavorites() => _showFiles(
+    'Favorites',
+    () => widget.library.favorites,
+    empty: 'Star a file from its menu to keep it here.',
+  );
+
+  void _showCollections() {
+    final library = widget.library;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => ListenableBuilder(
+          listenable: library,
+          builder: (context, _) => Scaffold(
+            appBar: AppBar(title: const Text('My collections')),
+            body: _scroll(
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: FilledButton.icon(
+                      onPressed: _createCollection,
+                      icon: const Icon(Icons.add),
+                      label: const Text('New collection'),
+                    ),
+                  ),
+                  if (library.collections.isEmpty)
+                    const LibraryEmpty(
+                      message: 'Create a collection, then add files from their actions menu.',
+                    ),
+                  for (final name in library.collections)
+                    ListTile(
+                      leading: const Icon(Icons.collections_bookmark_outlined),
+                      title: Text(name),
+                      subtitle: Text(
+                        '${library.members(name).length} saved files',
+                      ),
+                      onTap: () => _openCollection(name),
+                      trailing: PopupMenuButton<String>(
+                        tooltip: 'Collection actions',
+                        onSelected: (value) => value == 'rename'
+                            ? _renameCollection(name)
+                            : _deleteCollection(name),
+                        itemBuilder: (_) => const [
+                          PopupMenuItem(value: 'rename', child: Text('Rename')),
+                          PopupMenuItem(
+                            value: 'delete',
+                            child: Text('Delete collection'),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _scroll(Widget child) => SingleChildScrollView(
+    key: PageStorageKey(_tab),
+    padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+    child: Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 1060),
+        child: SizedBox(width: double.infinity, child: child),
+      ),
+    ),
+  );
+
+  HomeActions get _homeActions => HomeActions(
+    openFile: _openFile,
+    search: () => _showDeviceFiles(search: true),
+    settings: _openSettings,
+    openCategory: (category) => _showDeviceFiles(category: category),
+    browseAll: () => _selectTab(1),
+    viewRecent: () => _selectTab(2),
+    openSaved: _openSaved,
+    fileMenu: _fileMenu,
+    resume: _resume,
+    viewFavorites: _showFavorites,
+    viewCollections: _showCollections,
+    openCollection: _openCollection,
+    newCollection: _createCollection,
+    browseStorage: _browseStorage,
+    openDownloads: _downloads,
+    manageStorage: _manageStorage,
+    deviceSettings: Platform.isAndroid ? _deviceSettings : null,
+  );
+
+  /// Resumes a Continue card. Music plays from its saved position through the
+  /// shared controller; everything else opens through the normal pipeline,
+  /// which offers to continue or start over.
+  void _resume(ContinueEntry entry) {
+    if (entry.kind == ContinueKind.listening) {
+      final track = _audio.loadedLibrary?.track(entry.file.reference);
+      if (track != null) {
+        unawaited(_audio.controller.playTracks([track]));
+        return;
+      }
+    }
+    _openSaved(entry.file);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return PopScope(
+      canPop: _tabHistory.length == 1,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _tabHistory.length > 1) {
+          setState(() {
+            _dockVisible = true;
+            _tabHistory.removeLast();
+          });
+        }
+      },
+      child: CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.keyO, control: true):
+              _openFile,
+          const SingleActivator(LogicalKeyboardKey.keyK, control: true): () =>
+              _showDeviceFiles(search: true),
+        },
+        child: Focus(
+          autofocus: true,
+          child: LayoutBuilder(
+            builder: (context, bounds) {
+              final desktop = bounds.maxWidth >= 840;
+              // More exists only on phones; a window that grew past the
+              // breakpoint falls back to Home.
+              final tab = desktop && _tab == 3 ? 0 : _tab;
+              final body = NotificationListener<ScrollNotification>(
+                onNotification: (notification) =>
+                    _handleDockScroll(notification, tab),
+                child: _scroll(
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (widget.library.storageUnavailable)
+                        const Padding(
+                          padding: EdgeInsets.only(bottom: 12),
+                          child: Text(
+                            'Local settings or history could not be saved or read.',
+                          ),
+                        ),
+                      if (widget.library.grantCleanupFailed)
+                        const Padding(
+                          padding: EdgeInsets.only(bottom: 12),
+                          child: Text(
+                            'Some old file access is still pending removal.',
+                          ),
+                        ),
+                      switch (tab) {
+                        1 => _browse(desktop),
+                        2 => _recent(desktop),
+                        3 => _more(),
+                        _ => _home(desktop),
+                      },
+                    ],
+                  ),
+                ),
+              );
+              return Scaffold(
+                body: SafeArea(
+                  child: desktop
+                      ? Row(
+                          children: [
+                            PortaSidebar(
+                              groups: _sidebarGroups(),
+                              titles: _sidebarTitles,
+                              selected: const [
+                                'Home',
+                                'Browse',
+                                'Recent',
+                              ][tab.clamp(0, 2)],
+                            ),
+                            VerticalDivider(
+                              width: 1,
+                              color: theme.colorScheme.outlineVariant,
+                            ),
+                            Expanded(child: body),
+                          ],
+                        )
+                      : body,
+                ),
+                // The shared mini-player sits above PORTA's navigation.
+                bottomNavigationBar: desktop
+                    ? const Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [VideoMiniPlayer(), MiniPlayer()],
+                      )
+                    : Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const VideoMiniPlayer(),
+                          const MiniPlayer(),
+                          PremiumDock(
+                            selectedIndex: tab,
+                            onSelected: _selectTab,
+                            visible: tab == 0 || _dockVisible,
+                          ),
+                        ],
+                      ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  static const _sidebarTitles = [null, 'LIBRARY', 'SAVED', null];
+
+  List<List<SidebarItem>> _sidebarGroups({VoidCallback? leave}) {
+    final groups = _sidebarItems();
+    if (leave == null) return groups;
+    return [
+      for (final group in groups)
+        [
+          for (final item in group)
+            SidebarItem(item.label, item.icon, item.selectedIcon, () {
+              leave();
+              item.onTap();
+            }),
+        ],
+    ];
+  }
+
+  List<List<SidebarItem>> _sidebarItems() => [
+    [
+      SidebarItem('Home', Icons.home_outlined, Icons.home, () => _selectTab(0)),
+      SidebarItem(
+        'Browse',
+        Icons.folder_outlined,
+        Icons.folder,
+        () => _selectTab(1),
+      ),
+      SidebarItem(
+        'Recent',
+        Icons.schedule_outlined,
+        Icons.schedule,
+        () => _selectTab(2),
+      ),
+      SidebarItem(
+        'Search',
+        Icons.search,
+        Icons.search,
+        () => _showDeviceFiles(search: true),
+      ),
+    ],
+    [
+      for (final category in LibraryCategory.values)
+        SidebarItem(
+          category.label,
+          category.icon,
+          category.icon,
+          () => _showDeviceFiles(category: category),
+        ),
+    ],
+    [
+      SidebarItem('Favorites', Icons.star_outline, Icons.star, _showFavorites),
+      SidebarItem(
+        'My collections',
+        Icons.collections_bookmark_outlined,
+        Icons.collections_bookmark,
+        _showCollections,
+      ),
+    ],
+    [
+      SidebarItem(
+        'Settings',
+        Icons.settings_outlined,
+        Icons.settings,
+        _openSettings,
+      ),
+    ],
+  ];
+
+  /// A library workspace with the same navigation as Home: the sidebar on
+  /// desktop and the bottom bar on phones. Leaving pops the workspace first.
+  Widget _libraryShell(LibraryCategory category, Widget child) => Builder(
+    builder: (routeContext) {
+      final navigator = Navigator.of(routeContext);
+      void leave() => navigator.pop();
+      return _LibraryDockShell(
+        category: category,
+        sidebarGroups: _sidebarGroups(leave: leave),
+        sidebarTitles: _sidebarTitles,
+        onSelectTab: (index) {
+          leave();
+          _selectTab(index);
+        },
+        child: child,
+      );
+    },
+  );
+
+  Widget _home(bool desktop) => HomePage(
+    data: _homeData,
+    actions: _homeActions,
+    desktop: desktop,
+    opening: _opening,
+    device: Platform.isAndroid ? _deviceLibrary : null,
+  );
+
+  Widget _more() => MorePage(
+    sections: [
+      (
+        'Find',
+        [
+          MoreEntry(
+            'Search',
+            'Search every file PORTA knows',
+            Icons.search,
+            () => _showDeviceFiles(search: true),
+          ),
+        ],
+      ),
+      (
+        'Library',
+        [
+          for (final category in LibraryCategory.values)
+            MoreEntry(
+              category.label,
+              switch (category) {
+                LibraryCategory.images => 'Pictures and photos',
+                LibraryCategory.videos => 'Movies, clips and recordings',
+                LibraryCategory.audio => 'Music, podcasts and recordings',
+                LibraryCategory.documents => 'PDF, Office, text and web files',
+              },
+              category.icon,
+              () => _showDeviceFiles(category: category),
+            ),
+        ],
+      ),
+      (
+        'Yours',
+        [
+          MoreEntry(
+            'Favorites',
+            'Files you starred',
+            Icons.star_outline,
+            _showFavorites,
+          ),
+          MoreEntry(
+            'My collections',
+            'Named groups of files',
+            Icons.collections_bookmark_outlined,
+            _showCollections,
+          ),
+        ],
+      ),
+      (
+        'PORTA',
+        [
+          MoreEntry(
+            'Settings',
+            'Appearance, library, formats, privacy and about',
+            Icons.settings_outlined,
+            _openSettings,
+          ),
+        ],
+      ),
+    ],
+  );
+
+  Widget _browse(bool desktop) => BrowsePage(
+    desktop: desktop,
+    opening: _opening,
+    locations: _locations(),
+    onSearch: () => _showDeviceFiles(search: true),
+    onSettings: _openSettings,
+    onOpenFile: _openFile,
+    onPickBatch: _pickBatch,
+    onPlanned: _future,
+  );
+
+  Future<void> _confirmClearRecent() async {
+    if (await confirmClearHistory(context) && mounted) {
+      await _manage(widget.library.clearRecent);
+    }
+  }
+
+  Widget _recent(bool desktop) => RecentPage(
+    desktop: desktop,
+    files: widget.library.recent,
+    rememberRecent: widget.library.rememberRecent,
+    onSearch: () => _showDeviceFiles(search: true),
+    onSettings: _openSettings,
+    onClearHistory: widget.library.recent.isEmpty ? null : _confirmClearRecent,
+    onOpen: _openSaved,
+    onMenu: _fileMenu,
+    onPick: _openFile,
+    onBatch: _batchActions,
+  );
+
+  /// Storage volumes PORTA can browse directly, then the always-available
+  /// ways in: the system picker, authorized folders and Downloads.
+  List<Widget> _locations() => [
+    if (Platform.isAndroid)
+      ListenableBuilder(
+        listenable: _deviceLibrary,
+        builder: (context, _) => Column(
+          children: [
+            for (final MapEntry(key: root, value: name)
+                in _deviceLibrary.volumes.entries)
+              if (_deviceLibrary.access == DeviceAccess.granted)
+                ListTile(
+                  leading: const Icon(Icons.sd_storage_outlined),
+                  title: Text(name),
+                  subtitle: Text(
+                    _deviceLibrary.running
+                        ? 'Scanning…'
+                        : 'Browse everything on this volume',
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => openBrowserFolder(
+                    context,
+                    [
+                      BrowserEntry(
+                        LibraryFile(
+                          Directory(root).uri,
+                          FileDetails(name: name),
+                        ),
+                        directory: true,
+                      ),
+                    ],
+                    _openSaved,
+                    _batchActions,
+                  ),
+                ),
+            if (_deviceLibrary.access == DeviceAccess.limited)
+              ListTile(
+                leading: const Icon(Icons.lock_open_outlined),
+                title: const Text('Allow storage access'),
+                subtitle: const Text(
+                  'Optional. Lets PORTA list every file on this device.',
+                ),
+                onTap: _deviceSettings,
+              ),
+          ],
+        ),
+      ),
+    ListTile(
+      leading: const Icon(Icons.folder_open_outlined),
+      title: Text(
+        Platform.isAndroid || Platform.isIOS
+            ? 'Authorized folders'
+            : 'Choose a local folder',
+      ),
+      subtitle: Text(
+        Platform.isAndroid
+            ? 'Browse folders you gave PORTA, and SD cards or USB drives'
+            : Platform.isIOS
+            ? 'Browse with the system file picker'
+            : 'Browse a folder you select',
+      ),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: _browseStorage,
+    ),
+    ListTile(
+      leading: const Icon(Icons.download_outlined),
+      title: const Text('Downloads'),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: _downloads,
+    ),
+  ];
+
+  void _browseStorage() {
+    if (Platform.isIOS) {
+      _openFile();
+    } else {
+      browseFolders(context, _openSaved, onBatch: _batchActions);
+    }
+  }
+
+  void _manageStorage() {
+    if (Platform.isAndroid) {
+      _deviceSettings();
+    } else {
+      Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => LibraryFoldersScreen(host: _settingsHost),
+        ),
+      );
+    }
+  }
+
+  void _downloads() {
+    if (Platform.isAndroid) {
+      _openFile(source: pickDownloadsFile);
+    } else if (Platform.isIOS) {
+      _openFile();
+    } else {
+      browseFolders(
+        context,
+        _openSaved,
+        onBatch: _batchActions,
+        initial: () async {
+          final directory = await getDownloadsDirectory();
+          if (directory == null || !await directory.exists()) {
+            throw const FileSystemException();
+          }
+          return directory;
+        },
+      );
+    }
+  }
+
+  void _future(String title, String description) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => Scaffold(
+          appBar: AppBar(title: Text(title)),
+          body: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(description, textAlign: TextAlign.center),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Hosts a pushed library workspace with its own phone dock visibility state so
+/// scrolling inside a workspace never leaves the parent tab's dock hidden.
+class _LibraryDockShell extends StatefulWidget {
+  const _LibraryDockShell({
+    required this.category,
+    required this.sidebarGroups,
+    required this.sidebarTitles,
+    required this.onSelectTab,
+    required this.child,
+  });
+
+  final LibraryCategory category;
+  final List<List<SidebarItem>> sidebarGroups;
+  final List<String?> sidebarTitles;
+  final ValueChanged<int> onSelectTab;
+  final Widget child;
+
+  @override
+  State<_LibraryDockShell> createState() => _LibraryDockShellState();
+}
+
+class _LibraryDockShellState extends State<_LibraryDockShell> {
+  bool _dockVisible = true;
+
+  bool _onScroll(ScrollNotification notification) {
+    final show = dockVisibilityForScroll(notification);
+    if (show != null && show != _dockVisible) {
+      setState(() => _dockVisible = show);
+    }
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, bounds) {
+      final desktop = bounds.maxWidth >= 840;
+      final colors = Theme.of(context).colorScheme;
+      return Row(
+        children: [
+          if (desktop) ...[
+            SafeArea(
+              right: false,
+              child: PortaSidebar(
+                groups: widget.sidebarGroups,
+                titles: widget.sidebarTitles,
+                selected: widget.category.label,
+              ),
+            ),
+            VerticalDivider(width: 1, color: colors.outlineVariant),
+          ],
+          Expanded(
+            child: Column(
+              children: [
+                Expanded(
+                  child: NotificationListener<ScrollNotification>(
+                    onNotification: _onScroll,
+                    child: MediaQuery.removePadding(
+                      context: context,
+                      removeBottom: !desktop,
+                      child: widget.child,
+                    ),
+                  ),
+                ),
+                if (!desktop)
+                  PremiumDock(
+                    selectedIndex: 3,
+                    visible: _dockVisible,
+                    onSelected: widget.onSelectTab,
+                  ),
+              ],
+            ),
+          ),
+        ],
+      );
+    },
+  );
+}

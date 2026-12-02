@@ -1,0 +1,259 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../audio/audio_services.dart';
+import '../documents/document_services.dart';
+import '../images/image_services.dart';
+import '../video/video_services.dart';
+import '../library/browse_preferences.dart';
+import 'settings_host.dart';
+
+/// Privacy and saved data. Each kind of saved data is cleared on its own, with
+/// the number of items affected, and never touches an original file.
+class PrivacyScreen extends StatelessWidget {
+  const PrivacyScreen({super.key, required this.host});
+
+  final SettingsHost host;
+
+  @override
+  Widget build(BuildContext context) {
+    final audio = AudioScope.of(context);
+    final video = VideoScope.of(context);
+    final documents = DocumentScope.of(context);
+    final images = ImageScope.of(context);
+    final library = host.library;
+    int count() =>
+        audio.recentSearches.length +
+        video.recentSearches.length +
+        (host.searchHistory?.entries.length ?? 0);
+    return Scaffold(
+      appBar: AppBar(title: const Text('Privacy & data')),
+      body: ListenableBuilder(
+        listenable: Listenable.merge([
+          library,
+          audio.store,
+          video.store,
+          documents.store,
+          images.store,
+          ?host.searchHistory,
+          BrowsePreferences.shared,
+        ]),
+        builder: (context, _) {
+          final searches = count();
+          return ListView(
+            padding: const EdgeInsets.only(bottom: 24),
+            children: [
+              const ListTile(
+                leading: Icon(Icons.shield_outlined),
+                title: Text('Everything stays on this device'),
+                subtitle: Text(
+                  'PORTA has no account, ads or analytics, and previews local files without using the network. Clearing data here never deletes your original files, Favorites, collections or playlists.',
+                ),
+              ),
+              const _Section('Recent files'),
+              _Item(
+                title: 'Clear recent files',
+                detail: '${library.recent.length} files',
+                empty: library.recent.isEmpty,
+                message:
+                    'The Recent list is emptied. Files stay where they are.',
+                run: () => library.clearRecent(),
+              ),
+              const _Section('Audio'),
+              _Item(
+                title: 'Clear listening history',
+                detail: '${audio.store.history.length} entries',
+                empty: audio.store.history.isEmpty,
+                message: 'Recently played is emptied.',
+                run: audio.store.clearHistory,
+              ),
+              _Item(
+                title: 'Clear play counts',
+                detail: 'Most played',
+                message: 'Every play count is reset.',
+                run: () async => audio.store.clearStatistics(),
+              ),
+              _Item(
+                title: 'Clear saved positions',
+                detail: '${audio.store.savedPositionCount} saved',
+                empty: audio.store.savedPositionCount == 0,
+                message: 'Long recordings start from the beginning.',
+                run: audio.store.clearPositions,
+              ),
+              _Item(
+                title: 'Clear audio bookmarks',
+                detail: '${audio.store.bookmarkCount} bookmarks',
+                empty: audio.store.bookmarkCount == 0,
+                message: 'Every bookmark in a recording is removed.',
+                run: audio.store.clearBookmarks,
+              ),
+              _Item(
+                title: 'Clear artwork cache',
+                detail: 'Re-read when needed',
+                message: 'Cover art is read again from your files.',
+                run: () async => audio.loadedLibrary?.clearArtworkCache(),
+              ),
+              const _Section('Video'),
+              _Item(
+                title: 'Clear watch history',
+                detail: '${video.store.history.length} entries',
+                empty: video.store.history.isEmpty,
+                message: 'Recently watched is emptied.',
+                run: video.store.clearHistory,
+              ),
+              _Item(
+                title: 'Clear view counts',
+                detail: 'Most watched',
+                message: 'Every watch count is reset.',
+                run: () async => video.store.clearViewCounts(),
+              ),
+              _Item(
+                title: 'Clear saved positions',
+                detail: '${video.store.positions.length} saved',
+                empty: video.store.positions.isEmpty,
+                message: 'Continue watching is emptied.',
+                run: video.store.clearPositions,
+              ),
+              _Item(
+                title: 'Clear video bookmarks',
+                detail: '${video.store.bookmarkCount} bookmarks',
+                empty: video.store.bookmarkCount == 0,
+                message: 'Every bookmark in a video is removed.',
+                run: video.store.clearBookmarks,
+              ),
+              _Item(
+                title: 'Clear thumbnails',
+                detail: 'Made again when needed',
+                message: 'Cached video thumbnails are deleted.',
+                run: () => video.platform.clearThumbnails(),
+              ),
+              const _Section('Documents'),
+              _Item(
+                title: 'Clear Recently opened',
+                detail: '${documents.store.history.length} entries',
+                empty: documents.store.history.isEmpty,
+                message: 'The Documents history is emptied.',
+                run: documents.store.clearHistory,
+              ),
+              _Item(
+                title: 'Clear reading positions',
+                detail: '${documents.store.positionCount} saved',
+                empty: documents.store.positionCount == 0,
+                message: 'Continue reading is emptied.',
+                run: documents.store.clearPositions,
+              ),
+              _Item(
+                title: 'Clear document bookmarks',
+                detail: '${documents.store.bookmarkCount} bookmarks',
+                empty: documents.store.bookmarkCount == 0,
+                message: 'Every document bookmark is removed.',
+                run: documents.store.clearBookmarks,
+              ),
+              const _Section('Browse, images and search'),
+              _Item(
+                title: 'Reset Browse view',
+                detail: 'Sort order and list or grid',
+                message: 'Browse returns to Name order in a list.',
+                run: () async => BrowsePreferences.shared.reset(),
+              ),
+              _Item(
+                title: 'Reset image lists',
+                detail: 'Sort order and thumbnails',
+                message: 'Every image list returns to its default view.',
+                run: images.store.resetPreferences,
+              ),
+              _Item(
+                title: 'Clear search history',
+                detail: '$searches searches this session',
+                empty: searches == 0,
+                message: 'Recent searches are forgotten.',
+                run: () async {
+                  audio.recentSearches.clear();
+                  video.recentSearches.clear();
+                  host.searchHistory?.clear();
+                },
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _Section extends StatelessWidget {
+  const _Section(this.label);
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 22, 16, 4),
+    child: Semantics(
+      header: true,
+      child: Text(label, style: Theme.of(context).textTheme.titleSmall),
+    ),
+  );
+}
+
+class _Item extends StatelessWidget {
+  const _Item({
+    required this.title,
+    required this.detail,
+    required this.message,
+    required this.run,
+    this.empty = false,
+  });
+
+  final String title;
+  final String detail;
+  final String message;
+  final bool empty;
+  final Future<void> Function() run;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    enabled: !empty,
+    title: Text(title),
+    subtitle: Text(empty ? 'Nothing to clear' : detail),
+    trailing: const Icon(Icons.delete_sweep_outlined),
+    onTap: empty
+        ? null
+        : () async {
+            final confirmed = await showDialog<bool>(
+              context: context,
+              builder: (dialog) => AlertDialog(
+                title: Text('$title?'),
+                content: Text(message),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(dialog, false),
+                    child: const Text('Cancel'),
+                  ),
+                  FilledButton(
+                    onPressed: () => Navigator.pop(dialog, true),
+                    child: const Text('Clear'),
+                  ),
+                ],
+              ),
+            );
+            if (confirmed != true || !context.mounted) return;
+            final messenger = ScaffoldMessenger.of(context);
+            try {
+              await run();
+              messenger
+                ..hideCurrentSnackBar()
+                ..showSnackBar(const SnackBar(content: Text('Cleared.')));
+            } on Exception {
+              messenger
+                ..hideCurrentSnackBar()
+                ..showSnackBar(
+                  const SnackBar(
+                    content: Text('PORTA couldn’t clear this. Try again.'),
+                  ),
+                );
+            }
+          },
+  );
+}

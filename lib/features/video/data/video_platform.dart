@@ -1,0 +1,125 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+
+import '../domain/video_item.dart';
+
+/// PORTA's native video helpers. On platforms without them every method
+/// reports "unavailable" rather than pretending to succeed.
+class VideoPlatform {
+  VideoPlatform({MethodChannel? channel, bool? android})
+    : _channel = channel ?? const MethodChannel('porta/video'),
+      android = android ?? Platform.isAndroid {
+    if (this.android) _channel.setMethodCallHandler(_handle);
+  }
+
+  final MethodChannel _channel;
+  final bool android;
+  final _pip = StreamController<bool>.broadcast();
+
+  /// True while PORTA is shown in a picture-in-picture window.
+  bool inPip = false;
+
+  /// Picture-in-picture changes reported by Android.
+  Stream<bool> get pipChanges => _pip.stream;
+
+  Future<Object?> _handle(MethodCall call) async {
+    if (call.method == 'pipChanged') {
+      inPip = call.arguments == true;
+      _pip.add(inPip);
+    }
+    return null;
+  }
+
+  /// Container metadata for a file in shared storage, or null.
+  Future<VideoInfo?> details(Uri reference) async {
+    if (!android || reference.scheme != 'file') return null;
+    try {
+      final map = await _channel.invokeMapMethod<Object?, Object?>('details', {
+        'uri': reference.toString(),
+      });
+      return map == null ? null : VideoInfo.fromMap(map);
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
+  /// The path of a cached thumbnail image, or null when none can be made.
+  Future<String?> thumbnail(Uri reference, {int width = 320}) async {
+    if (!android || reference.scheme != 'file') return null;
+    try {
+      return await _channel.invokeMethod<String>('thumbnail', {
+        'uri': reference.toString(),
+        'width': width,
+      });
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
+  Future<void> clearThumbnails() => _call('clearThumbnails');
+
+  Future<bool> pipSupported() async =>
+      android && (await _call<bool>('pipSupported') ?? false);
+
+  /// Asks Android to show the video in a floating window.
+  Future<bool> enterPip({
+    required int width,
+    required int height,
+    required bool playing,
+    required bool autoEnter,
+  }) async =>
+      android &&
+      (await _call<bool>('enterPip', {
+            'width': width,
+            'height': height,
+            'playing': playing,
+            'autoEnter': autoEnter,
+          }) ??
+          false);
+
+  /// Keeps Android's automatic picture-in-picture rules up to date.
+  Future<void> updatePip({
+    required int width,
+    required int height,
+    required bool playing,
+    required bool autoEnter,
+  }) => _call('updatePip', {
+    'width': width,
+    'height': height,
+    'playing': playing,
+    'autoEnter': autoEnter,
+  });
+
+  /// Sets this window's brightness (0 to 1), or restores the system level
+  /// with null. Other apps and the system setting are not changed.
+  Future<void> setBrightness(double? value) =>
+      _call('setBrightness', {'value': value ?? -1.0});
+
+  /// The window's brightness override, or null when it follows the system.
+  Future<double?> brightness() async {
+    final value = await _call<double>('getBrightness');
+    return value == null || value < 0 ? null : value;
+  }
+
+  Future<T?> _call<T>(String method, [Map<String, Object?>? arguments]) async {
+    if (!android) return null;
+    try {
+      return await _channel.invokeMethod<T>(method, arguments);
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
+  void dispose() {
+    if (android) _channel.setMethodCallHandler(null);
+    unawaited(_pip.close());
+  }
+}

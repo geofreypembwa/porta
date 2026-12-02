@@ -1,0 +1,744 @@
+import 'dart:async';
+
+import 'package:file_selector/file_selector.dart';
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../shared/brisk_artwork.dart';
+import '../../../shared/brisk_library.dart';
+import '../../device_library/device_library.dart';
+import '../../media/folder_tree.dart';
+import '../data/video_library.dart';
+import '../domain/video_item.dart';
+import '../video_services.dart';
+import 'video_collections.dart';
+import 'video_common.dart';
+import 'video_list_view.dart';
+import 'video_mini_player.dart';
+import 'video_search_screen.dart';
+import 'video_settings_screen.dart';
+
+Future<void> openVideoWorkspace(
+  BuildContext context, {
+  VoidCallback? onDeviceSettings,
+  Widget Function(Widget)? wrap,
+}) => Navigator.of(context).push<void>(
+  MaterialPageRoute(
+    builder: (_) {
+      final screen = VideoWorkspaceScreen(onDeviceSettings: onDeviceSettings);
+      return wrap?.call(screen) ?? screen;
+    },
+  ),
+);
+
+/// Video: Player for viewing-oriented browsing and Explore for folders. Both
+/// share one library and one playback session.
+class VideoWorkspaceScreen extends StatefulWidget {
+  const VideoWorkspaceScreen({super.key, this.onDeviceSettings});
+
+  final VoidCallback? onDeviceSettings;
+
+  @override
+  State<VideoWorkspaceScreen> createState() => _VideoWorkspaceScreenState();
+}
+
+class _VideoWorkspaceScreenState extends State<VideoWorkspaceScreen> {
+  bool _started = false;
+  final _collapse = ScrollCollapseTracker();
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_started) {
+      _started = true;
+      unawaited(VideoScope.of(context).loadedLibrary?.ensureLoaded());
+    }
+  }
+
+  bool _onScroll(ScrollNotification notification) {
+    if (_collapse.handle(notification, minExtent: 160)) setState(() {});
+    return false;
+  }
+
+  void _switch(VideoServices video, VideoWorkspace workspace) => setState(() {
+    video.workspace = workspace;
+    _collapse.reset();
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final video = VideoScope.of(context);
+    final library = video.loadedLibrary;
+    if (library == null) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    return CallbackShortcuts(
+      bindings: {
+        for (final key in [LogicalKeyboardKey.keyF, LogicalKeyboardKey.keyK])
+          SingleActivator(key, control: true): () => openVideoSearch(context),
+      },
+      child: Focus(
+        autofocus: true,
+        child: Scaffold(
+          appBar: briskLibraryBar(
+            context,
+            title: 'Videos',
+            exploring: video.workspace == VideoWorkspace.explore,
+            onSearch: () => openVideoSearch(context),
+            onSwitch: () => _switch(
+              video,
+              video.workspace == VideoWorkspace.player
+                  ? VideoWorkspace.explore
+                  : VideoWorkspace.player,
+            ),
+            onSettings: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(
+                builder: (_) => VideoSettingsScreen(
+                  onDeviceSettings: widget.onDeviceSettings,
+                ),
+              ),
+            ),
+            actions: [
+              PopupMenuButton<String>(
+                tooltip: 'More options',
+                onSelected: (value) async {
+                  switch (value) {
+                    case 'refresh':
+                      await library.reload();
+                    case 'folder':
+                      await addVideoFolder(context);
+                  }
+                },
+                itemBuilder: (_) => [
+                  const PopupMenuItem(
+                    value: 'refresh',
+                    child: Text('Refresh library'),
+                  ),
+                  if (library.source == VideoLibrarySource.videoFolders)
+                    const PopupMenuItem(
+                      value: 'folder',
+                      child: Text('Add video folder'),
+                    ),
+                ],
+              ),
+            ],
+          ),
+          body: SafeArea(
+            bottom: false,
+            child: NotificationListener<ScrollNotification>(
+              onNotification: _onScroll,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (video.workspace == VideoWorkspace.explore)
+                    _VideoLibraryStatus(
+                      library: library,
+                      onDeviceSettings: widget.onDeviceSettings,
+                    ),
+                  Expanded(
+                    child: IndexedStack(
+                      index: video.workspace.index,
+                      children: [
+                        _PlayerView(
+                          compact: _collapse.collapsed,
+                          status: _VideoLibraryStatus(
+                            library: library,
+                            onDeviceSettings: widget.onDeviceSettings,
+                          ),
+                          onFolder: (path) {
+                            video.exploreFolder = path;
+                            _switch(video, VideoWorkspace.explore);
+                          },
+                        ),
+                        const _ExploreView(),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          bottomNavigationBar: const VideoMiniPlayer(),
+        ),
+      ),
+    );
+  }
+}
+
+/// Asks for a folder to include in the desktop video library.
+Future<void> addVideoFolder(BuildContext context) async {
+  final video = VideoScope.of(context);
+  final path = await getDirectoryPath(confirmButtonText: 'Add folder');
+  if (path == null || !context.mounted) return;
+  if (await runVideoAction(context, () => video.store.addVideoFolder(path))) {
+    await video.loadedLibrary?.reload();
+  }
+}
+
+class _VideoLibraryStatus extends StatelessWidget {
+  const _VideoLibraryStatus({required this.library, this.onDeviceSettings});
+
+  final VideoLibrary library;
+  final VoidCallback? onDeviceSettings;
+
+  @override
+  Widget build(BuildContext context) {
+    final device = library.device;
+    return ListenableBuilder(
+      listenable: Listenable.merge([library, ?device, library.store]),
+      builder: (context, _) {
+        final colors = Theme.of(context).colorScheme;
+        final messages = <Widget>[];
+        final noAccess =
+            library.source == VideoLibrarySource.deviceIndex &&
+            device?.access != DeviceAccess.granted;
+        final noFolders =
+            library.source == VideoLibrarySource.videoFolders &&
+            library.store.videoFolders.isEmpty;
+        if (noAccess || noFolders) {
+          messages.add(
+            Card(
+              margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      noAccess
+                          ? device?.access == DeviceAccess.unavailable
+                                ? 'Automatic video discovery isn’t available in this build. Videos you open or save in PORTA appear here.'
+                                : 'Allow shared storage access so PORTA can find your videos automatically. Videos you open or save in PORTA still appear here.'
+                          : 'Add a video folder so PORTA can find your videos. Files you open in PORTA also appear here.',
+                    ),
+                    const SizedBox(height: 8),
+                    if (noFolders)
+                      FilledButton.tonalIcon(
+                        icon: const Icon(Icons.create_new_folder_outlined),
+                        label: const Text('Add video folder'),
+                        onPressed: () => addVideoFolder(context),
+                      )
+                    else if (onDeviceSettings != null &&
+                        device?.access == DeviceAccess.limited)
+                      FilledButton.tonalIcon(
+                        icon: const Icon(Icons.folder_open_outlined),
+                        label: const Text('Library & storage'),
+                        onPressed: onDeviceSettings,
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }
+        if (device != null && device.running) {
+          messages.add(
+            Text('Finding files on your device… ${device.count} found'),
+          );
+        }
+        if (library.loading) {
+          messages.add(const Text('Loading your videos…'));
+        } else if (library.readingDetails) {
+          messages.add(
+            Text(
+              'Reading video details · ${plural(library.pendingDetails, 'file')} left',
+            ),
+          );
+        }
+        if (library.truncated) {
+          messages.add(
+            Text('Showing the first ${VideoLibrary.maxVideos} videos.'),
+          );
+        }
+        if (messages.isEmpty) return const SizedBox.shrink();
+        return Semantics(
+          liveRegion: true,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (library.loading || (device?.running ?? false))
+                const LinearProgressIndicator(minHeight: 2),
+              for (final message in messages)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                  child: DefaultTextStyle.merge(
+                    style: TextStyle(color: colors.onSurfaceVariant),
+                    child: message,
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+// Player --------------------------------------------------------------------------
+
+class _PlayerView extends StatefulWidget {
+  const _PlayerView({
+    required this.compact,
+    required this.status,
+    required this.onFolder,
+  });
+
+  final bool compact;
+  final Widget status;
+  final ValueChanged<String> onFolder;
+
+  @override
+  State<_PlayerView> createState() => _PlayerViewState();
+}
+
+class _PlayerViewState extends State<_PlayerView>
+    with SingleTickerProviderStateMixin {
+  static const _tabs = ['Videos', 'Playlists', 'Collections', 'Folders'];
+  late final TabController _controller = TabController(
+    length: _tabs.length,
+    vsync: this,
+  );
+  bool _restored = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_restored) return;
+    _restored = true;
+    final video = VideoScope.of(context);
+    _controller.index = video.playerTab.clamp(0, _tabs.length - 1);
+    _controller.addListener(() => video.playerTab = _controller.index);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final video = VideoScope.of(context);
+    final library = video.loadedLibrary!;
+    return ListenableBuilder(
+      listenable: Listenable.merge([library, video.store, library.library]),
+      builder: (context, _) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          BriskLibraryHeader(
+            title: 'Videos',
+            artwork: BriskArtwork.videos,
+            detail:
+                "${library.items.length} ${library.items.length == 1 ? 'video' : 'videos'}",
+            controller: _controller,
+            tabs: _tabs,
+            compact: widget.compact,
+            collections: [
+              for (final collection in VideoCollection.values)
+                ActionChip(
+                  label: Text(collection.label),
+                  onPressed: () => openVideoCollection(context, collection),
+                ),
+            ],
+          ),
+          if (!widget.compact && MediaQuery.sizeOf(context).height >= 480)
+            widget.status,
+          Expanded(
+            child: TabBarView(
+              controller: _controller,
+              children: [
+                VideoListView(
+                  listKey: 'all',
+                  items: library.items,
+                  defaultSort: VideoSort.added,
+                  defaultDescending: true,
+                  header: const ContinueWatchingStrip(),
+                  emptyMessage: library.loaded
+                      ? 'No videos found yet.'
+                      : 'Loading your videos…',
+                ),
+                const VideoPlaylistsView(),
+                const VideoCollectionsView(),
+                BriskLibraryFolders(
+                  folders: [
+                    for (final folder in library.folders)
+                      (
+                        name: folder.name,
+                        count: folder.totalItems,
+                        open: () => widget.onFolder(folder.path),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// Explore -------------------------------------------------------------------------
+
+const _allVideos = '\u0000all';
+
+class _ExploreView extends StatefulWidget {
+  const _ExploreView();
+
+  @override
+  State<_ExploreView> createState() => _ExploreViewState();
+}
+
+class _ExploreViewState extends State<_ExploreView> {
+  String _query = '';
+  bool _everywhere = false;
+  bool _grid = false;
+
+  void _open(VideoServices video, String? path) => setState(() {
+    video.exploreFolder = path;
+    _query = '';
+    _everywhere = false;
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final video = VideoScope.of(context);
+    final library = video.loadedLibrary!;
+    return ListenableBuilder(
+      listenable: Listenable.merge([library, video.store, library.library]),
+      builder: (context, _) {
+        final roots = library.folders;
+        final path = video.exploreFolder;
+        List<MediaFolder<VideoItem>> chain = const [];
+        if (path != null && path != _allVideos) {
+          for (final root in roots) {
+            final found = root.find(path);
+            if (found != null) {
+              chain = found;
+              break;
+            }
+          }
+        }
+        // A folder that disappeared, such as on a removed SD card, returns
+        // Explore to its start.
+        final missing = path != null && path != _allVideos && chain.isEmpty;
+        return PopScope(
+          canPop: path == null || missing,
+          onPopInvokedWithResult: (popped, _) {
+            if (!popped) {
+              _open(
+                video,
+                chain.length > 1 ? chain[chain.length - 2].path : null,
+              );
+            }
+          },
+          child: path == null || missing
+              ? _home(context, video, library, roots)
+              : path == _allVideos
+              ? _all(context, video, library)
+              : _folder(context, video, library, chain),
+        );
+      },
+    );
+  }
+
+  Widget _home(
+    BuildContext context,
+    VideoServices video,
+    VideoLibrary library,
+    List<MediaFolder<VideoItem>> roots,
+  ) {
+    final saved = library.items.where((item) => item.folder == null).toList();
+    return ListView(
+      key: const PageStorageKey('video-explore-home'),
+      padding: const EdgeInsets.only(bottom: 24),
+      children: [
+        const BriskExploreHeading(title: 'videos'),
+        ListTile(
+          leading: const Icon(Icons.video_library_outlined),
+          title: const Text('All video files'),
+          subtitle: Text(plural(library.items.length, 'file')),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => _open(video, _allVideos),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
+          child: Text(
+            'Storage',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+        ),
+        if (roots.isEmpty)
+          Padding(
+            padding: const EdgeInsets.all(20),
+            child: Text(
+              library.loaded
+                  ? 'No video folders found yet.'
+                  : 'Loading your videos…',
+            ),
+          ),
+        for (final root in roots)
+          ListTile(
+            leading: Icon(
+              root.volume?.toLowerCase().contains('sd') ?? false
+                  ? Icons.sd_card_outlined
+                  : Icons.phone_android_outlined,
+            ),
+            title: Text(root.name),
+            subtitle: Text(
+              '${plural(root.totalItems, 'video')} · ${root.path}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => _open(video, root.path),
+          ),
+        if (saved.isNotEmpty)
+          ListTile(
+            leading: const Icon(Icons.bookmark_outline),
+            title: const Text('Saved in PORTA'),
+            subtitle: Text(
+              '${plural(saved.length, 'video')} opened or saved without a folder',
+            ),
+            onTap: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(
+                builder: (_) => VideoPage(
+                  title: 'Saved in PORTA',
+                  body: VideoListView(
+                    listKey: 'explore:saved',
+                    items: saved,
+                    filenames: true,
+                    defaultSort: VideoSort.filename,
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  static const _fileSorts = [
+    VideoSort.filename,
+    VideoSort.modified,
+    VideoSort.size,
+    VideoSort.duration,
+    VideoSort.format,
+    VideoSort.resolution,
+    VideoSort.title,
+  ];
+
+  Widget _all(
+    BuildContext context,
+    VideoServices video,
+    VideoLibrary library,
+  ) => VideoListView(
+    listKey: 'explore:all',
+    items: _query.trim().isEmpty ? library.items : library.search(_query),
+    filenames: true,
+    sorts: _fileSorts,
+    defaultSort: VideoSort.filename,
+    header: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _breadcrumbs(context, video, const [], label: 'All video files'),
+        _search('Search all videos'),
+      ],
+    ),
+  );
+
+  Widget _folder(
+    BuildContext context,
+    VideoServices video,
+    VideoLibrary library,
+    List<MediaFolder<VideoItem>> chain,
+  ) {
+    final folder = chain.last;
+    final searching = _query.trim().isNotEmpty;
+    final items = searching
+        ? library.search(
+            _query,
+            within: _everywhere ? null : folder.descendants,
+          )
+        : folder.items;
+    final colors = Theme.of(context).colorScheme;
+    return VideoListView(
+      key: ValueKey(folder.path),
+      // Every folder shares one saved sort so the choice carries across.
+      listKey: 'explore:folder',
+      items: items,
+      filenames: true,
+      sorts: _fileSorts,
+      defaultSort: VideoSort.filename,
+      emptyMessage: searching
+          ? 'No videos match your search.'
+          : 'No videos directly in this folder.',
+      header: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _breadcrumbs(context, video, chain),
+          if (folder.volume case final volume?)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Text(
+                volume,
+                style: TextStyle(color: colors.onSurfaceVariant),
+              ),
+            ),
+          _search('Search in ${folder.name}'),
+          if (searching)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+              child: Wrap(
+                spacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    _everywhere
+                        ? 'Searching every indexed video.'
+                        : 'Searching this folder and its subfolders.',
+                    style: TextStyle(color: colors.onSurfaceVariant),
+                  ),
+                  FilterChip(
+                    label: const Text('All videos'),
+                    selected: _everywhere,
+                    onSelected: (value) => setState(() => _everywhere = value),
+                  ),
+                ],
+              ),
+            ),
+          if (!searching) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 8, 0),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      [
+                        if (folder.folders.isNotEmpty)
+                          plural(folder.folders.length, 'folder'),
+                        plural(folder.items.length, 'video'),
+                      ].join(' · '),
+                      style: TextStyle(color: colors.onSurfaceVariant),
+                    ),
+                  ),
+                  if (folder.folders.isNotEmpty)
+                    IconButton(
+                      tooltip: _grid
+                          ? 'Show folders as a list'
+                          : 'Show folders as a grid',
+                      icon: Icon(_grid ? Icons.view_list : Icons.grid_view),
+                      onPressed: () => setState(() => _grid = !_grid),
+                    ),
+                ],
+              ),
+            ),
+            if (_grid)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final child in folder.folders)
+                      SizedBox(
+                        width: 150,
+                        child: Card(
+                          margin: EdgeInsets.zero,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: () => _open(video, child.path),
+                            child: Padding(
+                              padding: const EdgeInsets.all(12),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Icon(
+                                    Icons.folder,
+                                    color: colors.primary,
+                                    size: 36,
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    child.name,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  Text(
+                                    plural(child.totalItems, 'video'),
+                                    style: TextStyle(
+                                      color: colors.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              )
+            else
+              for (final child in folder.folders)
+                ListTile(
+                  leading: Icon(Icons.folder, color: colors.primary),
+                  title: Text(child.name),
+                  subtitle: Text(plural(child.totalItems, 'video')),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => _open(video, child.path),
+                ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _search(String hint) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+    child: TextField(
+      decoration: InputDecoration(
+        prefixIcon: const Icon(Icons.search),
+        hintText: hint,
+      ),
+      onChanged: (value) => setState(() => _query = value),
+    ),
+  );
+
+  Widget _breadcrumbs(
+    BuildContext context,
+    VideoServices video,
+    List<MediaFolder<VideoItem>> chain, {
+    String? label,
+  }) {
+    final colors = Theme.of(context).colorScheme;
+    final crumbs = <(String, String?)>[
+      ('Explore', null),
+      for (final folder in chain) (folder.name, folder.path),
+      if (label != null) (label, _allVideos),
+    ];
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      reverse: true,
+      padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+      child: Row(
+        children: [
+          for (final (index, (name, path)) in crumbs.indexed) ...[
+            if (index > 0)
+              Icon(
+                Icons.chevron_right,
+                size: 18,
+                color: colors.onSurfaceVariant,
+              ),
+            TextButton(
+              onPressed: index == crumbs.length - 1
+                  ? null
+                  : () => _open(video, path),
+              child: Text(name),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}

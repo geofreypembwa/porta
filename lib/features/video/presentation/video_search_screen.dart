@@ -1,0 +1,181 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../domain/video_item.dart';
+import '../video_services.dart';
+import 'video_collections.dart';
+import 'video_list_view.dart';
+import 'video_mini_player.dart';
+
+Future<void> openVideoSearch(BuildContext context) => Navigator.of(context)
+    .push<void>(MaterialPageRoute(builder: (_) => const VideoSearchScreen()));
+
+/// Searches the whole local video library: titles, filenames, extensions,
+/// folders and playlist names. Results use the shared list, so they can be
+/// sorted, filtered (format, watched state, length, orientation, Favorites)
+/// and selected.
+class VideoSearchScreen extends StatefulWidget {
+  const VideoSearchScreen({super.key});
+
+  @override
+  State<VideoSearchScreen> createState() => _VideoSearchScreenState();
+}
+
+class _VideoSearchScreenState extends State<VideoSearchScreen> {
+  final _field = TextEditingController();
+  Timer? _debounce;
+  String _query = '';
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _field.dispose();
+    super.dispose();
+  }
+
+  void _changed(String value) {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 250), () {
+      if (mounted) setState(() => _query = value.trim());
+    });
+  }
+
+  void _remember(VideoServices video, String query) {
+    if (query.isEmpty) return;
+    video.recentSearches
+      ..remove(query)
+      ..insert(0, query);
+    if (video.recentSearches.length > 10) video.recentSearches.removeLast();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final video = VideoScope.of(context);
+    final library = video.loadedLibrary;
+    return Scaffold(
+      appBar: AppBar(
+        title: TextField(
+          controller: _field,
+          autofocus: true,
+          textInputAction: TextInputAction.search,
+          decoration: const InputDecoration(
+            hintText: 'Search videos, folders, playlists',
+            border: InputBorder.none,
+            filled: false,
+          ),
+          onChanged: _changed,
+          onSubmitted: (value) {
+            _debounce?.cancel();
+            setState(() => _query = value.trim());
+            _remember(video, _query);
+          },
+        ),
+        actions: [
+          if (_field.text.isNotEmpty)
+            IconButton(
+              tooltip: 'Clear search',
+              icon: const Icon(Icons.close),
+              onPressed: () {
+                _field.clear();
+                _changed('');
+              },
+            ),
+        ],
+      ),
+      bottomNavigationBar: const VideoMiniPlayer(),
+      body: library == null
+          ? const Center(child: Text('Open Videos to load your library first.'))
+          : ListenableBuilder(
+              listenable: Listenable.merge([
+                library,
+                video.store,
+                library.library,
+              ]),
+              builder: (context, _) =>
+                  _query.isEmpty ? _history(video) : _results(context, video),
+            ),
+    );
+  }
+
+  Widget _history(VideoServices video) {
+    final searches = video.recentSearches;
+    if (searches.isEmpty) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(24),
+          child: Text('Search your local videos. Nothing leaves your device.'),
+        ),
+      );
+    }
+    return ListView(
+      children: [
+        ListTile(
+          title: const Text('Recent searches'),
+          trailing: TextButton(
+            onPressed: () => setState(searches.clear),
+            child: const Text('Clear'),
+          ),
+        ),
+        for (final search in searches)
+          ListTile(
+            leading: const Icon(Icons.history),
+            title: Text(search),
+            onTap: () {
+              _field.text = search;
+              setState(() => _query = search);
+            },
+          ),
+      ],
+    );
+  }
+
+  Widget _results(BuildContext context, VideoServices video) {
+    final library = video.loadedLibrary!;
+    final folded = _query.toLowerCase();
+    final playlists = [
+      for (final playlist in video.store.playlists)
+        if (playlist.name.toLowerCase().contains(folded)) playlist,
+    ];
+    final List<VideoItem> items = library.search(_query);
+    final incomplete =
+        library.loading ||
+        library.readingDetails ||
+        (library.device?.running ?? false);
+    return VideoListView(
+      listKey: 'search',
+      items: items,
+      emptyMessage: 'No videos match “$_query”.',
+      header: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (incomplete)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: Text(
+                'Your library is still being indexed. Results may be incomplete.',
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          for (final playlist in playlists.take(5))
+            ListTile(
+              leading: const Icon(Icons.video_library_outlined),
+              title: Text(playlist.name),
+              subtitle: const Text('Playlist'),
+              onTap: () {
+                _remember(video, _query);
+                Navigator.of(context).push<void>(
+                  MaterialPageRoute(
+                    builder: (_) =>
+                        VideoPlaylistScreen(playlistId: playlist.id),
+                  ),
+                );
+              },
+            ),
+        ],
+      ),
+    );
+  }
+}

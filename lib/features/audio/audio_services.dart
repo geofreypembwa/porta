@@ -1,0 +1,127 @@
+import 'dart:io';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../device_library/device_library.dart';
+import '../files/system_file_picker.dart';
+import '../library/local_library.dart';
+import '../media/media_coordinator.dart';
+import '../media/playback_session.dart';
+import 'data/audio_library.dart';
+import 'data/audio_store.dart';
+import 'playback/android_media_session.dart';
+import 'playback/audio_controller.dart';
+
+/// The application-wide audio objects: one store, one controller and, once
+/// the Audio workspace or mini-player needs it, one library.
+class AudioServices {
+  AudioServices({
+    required this.store,
+    required this.controller,
+    this.mediaSession,
+  });
+
+  /// Loads saved audio data and starts the Android media service.
+  static Future<AudioServices> start({MediaCoordinator? coordinator}) async {
+    final store = AudioStore.persistent();
+    await store.load();
+    // Desktop applications keep playing when minimized. Android plays in the
+    // background only through its foreground media service.
+    var background = !Platform.isAndroid && !Platform.isIOS;
+    late final AudioServices services;
+    final controller = AudioController(
+      store: store,
+      open: (track) => reopenFile(track.reference, track.details),
+      createPlayer: (file) =>
+          PlaybackSession(file, backgroundAudio: background),
+      onDuration: (reference, duration) =>
+          services._library?.learnDuration(reference, duration),
+      coordinator: coordinator,
+    );
+    await controller.setRate(store.defaultSpeed);
+    final session = await startAndroidMediaSession(
+      controller,
+      artwork: (track) async => services._library?.artwork(track),
+    );
+    background |= session != null;
+    services = AudioServices(
+      store: store,
+      controller: controller,
+      mediaSession: session,
+    );
+    return services;
+  }
+
+  /// Services without persistence or background playback, used by tests and
+  /// when PORTA starts without [start].
+  factory AudioServices.inMemory({MediaCoordinator? coordinator}) {
+    final store = AudioStore();
+    return AudioServices(
+      store: store,
+      controller: AudioController(
+        store: store,
+        open: (track) => reopenFile(track.reference, track.details),
+        createPlayer: PlaybackSession.new,
+        coordinator: coordinator,
+      ),
+    );
+  }
+
+  final AudioStore store;
+  final AudioController controller;
+  final PortaMediaSession? mediaSession;
+  AudioLibrary? _library;
+
+  /// The audio library, created on first use from PORTA's existing sources.
+  AudioLibrary library({
+    required LocalLibrary library,
+    DeviceLibrary? device,
+  }) =>
+      _library ??= AudioLibrary(store: store, library: library, device: device);
+
+  AudioLibrary? get loadedLibrary => _library;
+
+  /// PORTA's shared library, which holds Favorites and collections.
+  LocalLibrary? get localLibrary => _library?.library;
+
+  // Session memory. These reset when PORTA starts a new process and are
+  // deliberately not persisted.
+
+  /// Every new session opens Audio on Player.
+  AudioWorkspace workspace = AudioWorkspace.player;
+
+  /// The Explore folder that was open, by path.
+  String? exploreFolder;
+
+  /// The Player tab that was open.
+  int playerTab = 0;
+
+  /// Scroll offsets of audio lists, by list key.
+  final scrollOffsets = <String, double>{};
+
+  /// Recent audio searches for this session.
+  final recentSearches = <String>[];
+
+  /// Tells an open Audio workspace that [workspace] or [exploreFolder]
+  /// changed from elsewhere, for example by Locate in storage.
+  final workspaceChanges = ValueNotifier<int>(0);
+}
+
+enum AudioWorkspace { player, explore }
+
+/// Makes [AudioServices] available to the widget tree.
+class AudioScope extends InheritedWidget {
+  const AudioScope({super.key, required this.services, required super.child});
+
+  final AudioServices services;
+
+  static AudioServices of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<AudioScope>()!.services;
+
+  static AudioServices? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<AudioScope>()?.services;
+
+  @override
+  bool updateShouldNotify(AudioScope oldWidget) =>
+      services != oldWidget.services;
+}

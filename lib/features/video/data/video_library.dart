@@ -1,0 +1,353 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+
+import '../../audio/domain/tag_reader.dart';
+import '../../device_library/device_library.dart';
+import '../../files/file_details.dart';
+import '../../library/local_library.dart';
+import '../../media/folder_tree.dart';
+import '../domain/video_item.dart';
+import 'video_platform.dart';
+import 'video_store.dart';
+
+enum VideoLibrarySource {
+  /// Android's shared-storage index (debug builds with All files access).
+  deviceIndex,
+
+  /// Folders the viewer adds on desktop.
+  videoFolders,
+}
+
+/// The local video library, built from PORTA's existing sources: the
+/// Android device index, files saved in PORTA, and desktop video folders.
+/// It never starts a device-wide scan of its own.
+///
+/// Technical details are read lazily in the background and cached in
+/// [VideoStore] by size and modification time. No video is decoded during
+/// discovery; Android reads container metadata only.
+class VideoLibrary extends ChangeNotifier {
+  VideoLibrary({
+    required this.store,
+    required this.library,
+    required this.platform,
+    this.device,
+    VideoLibrarySource? source,
+    this.listFolder = _listVideoFolder,
+    this.readDesktopInfo = _readContainerInfo,
+  }) : source =
+           source ??
+           (device?.android == true
+               ? VideoLibrarySource.deviceIndex
+               : VideoLibrarySource.videoFolders);
+
+  final VideoStore store;
+  final LocalLibrary library;
+  final VideoPlatform platform;
+  final DeviceLibrary? device;
+  final VideoLibrarySource source;
+  final Stream<VideoItem> Function(String folder) listFolder;
+  final Future<VideoInfo?> Function(String path) readDesktopInfo;
+
+  static const maxVideos = 20000;
+
+  List<VideoItem> _items = const [];
+  final _byReference = <Uri, VideoItem>{};
+  bool _loading = false;
+  bool _loaded = false;
+  bool _reload = false;
+  bool _disposed = false;
+  bool _truncated = false;
+  int _generation = 0;
+  int _pending = 0;
+  List<VideoItem>? _groupedFrom;
+  List<MediaFolder<VideoItem>> _folders = const [];
+
+  List<VideoItem> get items => _items;
+  bool get loading => _loading;
+  bool get loaded => _loaded;
+  bool get readingDetails => _pending > 0;
+  int get pendingDetails => _pending;
+  bool get truncated => _truncated;
+  bool get deviceAccess => device?.access == DeviceAccess.granted;
+
+  VideoItem? item(Uri reference) => _byReference[reference];
+  VideoItem resolve(VideoItem item) => _byReference[item.reference] ?? item;
+  VideoItem resolveFile(LibraryFile file) =>
+      _byReference[file.reference] ??
+      _withRecord(VideoItem.fromLibraryFile(file));
+
+  /// One root per storage volume, containing only folders with videos.
+  List<MediaFolder<VideoItem>> get folders {
+    if (!identical(_groupedFrom, _items)) {
+      _groupedFrom = _items;
+      _folders = buildMediaFolders<VideoItem>(
+        _items,
+        folderOf: (item) => item.folder,
+        volumeOf: (item) => item.volume,
+        compareItems: (a, b) =>
+            a.filename.toLowerCase().compareTo(b.filename.toLowerCase()),
+      );
+    }
+    return _folders;
+  }
+
+  Future<void> ensureLoaded() => _loaded ? Future.value() : reload();
+
+  /// Re-reads PORTA's index and video folders. Does not rescan the device.
+  Future<void> reload() async {
+    if (_loading) {
+      _reload = true;
+      return;
+    }
+    _loading = true;
+    _notify();
+    try {
+      do {
+        _reload = false;
+        await _load(++_generation);
+      } while (_reload && !_disposed);
+    } finally {
+      _loading = false;
+      _loaded = true;
+      _notify();
+    }
+  }
+
+  Future<void> _load(int generation) async {
+    final found = <Uri, VideoItem>{};
+    var truncated = false;
+    void add(VideoItem item) {
+      if (found.length >= maxVideos) {
+        truncated = true;
+        return;
+      }
+      found.putIfAbsent(item.reference, () => item);
+    }
+
+    try {
+      switch (source) {
+        case VideoLibrarySource.deviceIndex:
+          await for (final item in _deviceVideos()) {
+            add(item);
+            if (truncated || generation != _generation) break;
+          }
+        case VideoLibrarySource.videoFolders:
+          for (final folder in store.videoFolders) {
+            await for (final item in listFolder(folder)) {
+              add(item);
+              if (truncated || generation != _generation) break;
+            }
+          }
+      }
+    } on Exception {
+      // Keep what was found before the failure.
+    }
+    for (final file in library.knownFiles) {
+      if (file.details.category == FileCategory.videos) {
+        add(VideoItem.fromLibraryFile(file));
+      }
+    }
+    if (generation != _generation || _disposed) return;
+    store.markSeen(found.keys);
+    final items = [for (final item in found.values) _withRecord(item)];
+    _items = List.unmodifiable(items);
+    _byReference
+      ..clear()
+      ..addEntries(items.map((item) => MapEntry(item.reference, item)));
+    _truncated = truncated;
+    _notify();
+    unawaited(_readMissing(generation));
+  }
+
+  Stream<VideoItem> _deviceVideos() async* {
+    final device = this.device;
+    if (device == null || device.access != DeviceAccess.granted) return;
+    var offset = 0;
+    for (var pages = 0; pages < maxVideos ~/ 50; pages++) {
+      final page = await device.page(
+        query: '',
+        kind: 'videos',
+        volume: null,
+        order: 'name',
+        offset: offset,
+      );
+      for (final file in page.files) {
+        yield VideoItem(
+          reference: file.file.reference,
+          details: file.file.details,
+          folder: file.parent,
+          volume: file.volume,
+          modified: file.modified,
+        );
+      }
+      if (!page.hasMore || page.files.isEmpty) return;
+      offset += page.files.length;
+    }
+  }
+
+  static String? signature(VideoItem item) {
+    final size = item.details.byteLength;
+    final modified = item.modified?.millisecondsSinceEpoch;
+    if (size == null && modified == null) return null;
+    return '$size:$modified';
+  }
+
+  VideoItem _withRecord(VideoItem item) {
+    final record = store.record(item.reference);
+    if (record == null) return item;
+    final current = record.signature == signature(item);
+    return item.copyWith(
+      info: current
+          ? record.info
+          : record.info?.duration == null
+          ? null
+          : VideoInfo(duration: record.info!.duration),
+      customTitle: record.customTitle,
+    );
+  }
+
+  Future<void> _readMissing(int generation) async {
+    final pending = [
+      for (final item in _items)
+        if (item.reference.scheme == 'file' &&
+            store.record(item.reference)?.signature != signature(item))
+          item,
+    ];
+    _pending = pending.length;
+    _notify();
+    var batch = 0;
+    for (final item in pending) {
+      if (generation != _generation || _disposed) return;
+      final info = platform.android
+          ? await platform.details(item.reference)
+          : await readDesktopInfo(item.reference.toFilePath());
+      if (info != null) {
+        store.saveInfo(
+          item.reference,
+          signature: signature(item) ?? '',
+          info: info,
+        );
+        _byReference[item.reference] = item.copyWith(info: info);
+      }
+      _pending--;
+      if (++batch >= 25 || _pending == 0) {
+        batch = 0;
+        _publish();
+      }
+    }
+    _pending = 0;
+    _publish();
+  }
+
+  void _publish() {
+    _items = List.unmodifiable([
+      for (final item in _items) _byReference[item.reference] ?? item,
+    ]);
+    _notify();
+  }
+
+  /// Records a duration reported by the engine while playing.
+  void learnDuration(Uri reference, Duration duration) {
+    if (duration <= Duration.zero) return;
+    store.saveDuration(reference, duration);
+    final item = _byReference[reference];
+    if (item == null || item.duration == duration) return;
+    _byReference[reference] = item.copyWith(
+      info: item.info.withDuration(duration),
+    );
+    _publish();
+  }
+
+  /// Applies a display title set in PORTA. The file is not renamed.
+  void rename(Uri reference, String? title) {
+    store.setCustomTitle(reference, title);
+    final item = _byReference[reference];
+    if (item == null) return;
+    final trimmed = title?.trim();
+    _byReference[reference] = trimmed == null || trimmed.isEmpty
+        ? item.copyWith(clearTitle: true)
+        : item.copyWith(customTitle: trimmed);
+    _publish();
+  }
+
+  Future<void> refreshMetadata() async {
+    store.clearMetadata();
+    await reload();
+  }
+
+  /// Case-insensitive partial match on title, filename, extension and folder,
+  /// across the whole library.
+  List<VideoItem> search(String query, {Iterable<VideoItem>? within}) {
+    final terms = query.toLowerCase().split(RegExp(r'\s+'))
+      ..removeWhere((term) => term.isEmpty);
+    final source = within ?? _items;
+    if (terms.isEmpty) return source.toList();
+    return [
+      for (final item in source)
+        if (terms.every(
+          [
+            item.title,
+            item.filename,
+            item.folder ?? '',
+          ].join(' | ').toLowerCase().contains,
+        ))
+          item,
+    ];
+  }
+
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _generation++;
+    super.dispose();
+  }
+}
+
+/// Reads the movie duration of MP4, MOV and M4V files without decoding.
+/// Other containers learn their duration the first time they play.
+Future<VideoInfo?> _readContainerInfo(String path) async {
+  try {
+    final parsed = await withFileTagSource(path, readAudioTags);
+    final duration = parsed.duration;
+    return duration == null ? null : VideoInfo(duration: duration);
+  } on FileSystemException {
+    return null;
+  }
+}
+
+/// Lists video files below [folder] without following links.
+Stream<VideoItem> _listVideoFolder(String folder) async* {
+  final directory = Directory(folder);
+  if (!await directory.exists()) return;
+  await for (final entity
+      in directory
+          .list(recursive: true, followLinks: false)
+          .handleError(
+            (Object _) {},
+            test: (error) => error is FileSystemException,
+          )) {
+    if (entity is! File) continue;
+    final name = entity.uri.pathSegments.lastOrNull ?? '';
+    if (name.startsWith('.')) continue;
+    if (FileDetails(name: name).category != FileCategory.videos) continue;
+    final FileStat stat;
+    try {
+      stat = await entity.stat();
+    } on FileSystemException {
+      continue;
+    }
+    yield VideoItem(
+      reference: entity.absolute.uri,
+      details: FileDetails(name: name, byteLength: stat.size),
+      folder: entity.parent.path,
+      volume: folder,
+      modified: stat.modified,
+    );
+  }
+}

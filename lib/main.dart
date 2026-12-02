@@ -1,0 +1,56 @@
+import 'package:flutter/foundation.dart'
+    show LicenseRegistry, LicenseEntryWithLineBreaks;
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'app/porta_app.dart';
+import 'features/files/system_file_picker.dart';
+import 'features/library/browse_preferences.dart';
+import 'features/library/local_library.dart';
+import 'features/audio/audio_services.dart';
+import 'features/documents/document_services.dart';
+import 'features/images/image_services.dart';
+import 'features/media/media_coordinator.dart';
+import 'features/video/video_services.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  for (final (name, file) in [
+    ('Inter', 'Inter-OFL.txt'),
+    ('Plus Jakarta Sans', 'PlusJakartaSans-OFL.txt'),
+  ]) {
+    LicenseRegistry.addLicense(() async* {
+      yield LicenseEntryWithLineBreaks([
+        name,
+      ], await rootBundle.loadString('assets/fonts/$file'));
+    });
+  }
+  final library = LocalLibrary.persistent(
+    retainGrant: retainFile,
+    pruneGrants: pruneFileGrants,
+  );
+  await library.load();
+  await BrowsePreferences.shared.attach();
+  if (!library.storageUnavailable) {
+    try {
+      await library.reconcileGrants();
+    } on LibraryFailure {
+      // The library reports pending cleanup in the app and will retry.
+    }
+  }
+  // One coordinator decides whether Audio or Video may be heard.
+  final coordinator = MediaCoordinator();
+  final audio = await AudioServices.start(coordinator: coordinator);
+  final video = await VideoServices.start(coordinator: coordinator);
+  final documents = await DocumentServices.start();
+  final images = await ImageServices.start();
+  runApp(
+    PortaApp(
+      library: library,
+      audio: audio,
+      video: video,
+      documents: documents,
+      images: images,
+    ),
+  );
+}

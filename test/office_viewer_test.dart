@@ -1,0 +1,113 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:office_viewer/office_viewer.dart' show OfficeDocumentView;
+import 'package:porta/app/porta_app.dart';
+import 'package:porta/features/documents/spreadsheet/spreadsheet_grid.dart';
+
+import 'support/test_file_access.dart';
+
+Future<void> _waitFor(WidgetTester tester, Finder finder) async {
+  for (var attempt = 0; attempt < 120; attempt++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 25)),
+    );
+    await tester.pump(const Duration(milliseconds: 30));
+    if (finder.evaluate().isNotEmpty) return;
+  }
+  expect(finder, findsOneWidget);
+}
+
+void main() {
+  testWidgets(
+    'shows worksheets, saved results and missing results, and returns home',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final bytes = File('test/fixtures/office/complex.xlsx').readAsBytesSync();
+      await tester.pumpWidget(
+        PortaApp(
+          pickFile: () async => memorySelection('field-report.xlsx', bytes),
+        ),
+      );
+      await tester.tap(find.text('Open a file'));
+      await _waitFor(tester, find.byType(SpreadsheetGrid));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(ChoiceChip, 'Overview'), findsOneWidget);
+      expect(find.widgetWithText(ChoiceChip, 'Details'), findsOneWidget);
+      expect(find.text('Porta Field Report Excel'), findsOneWidget);
+
+      Future<void> goTo(String cell) async {
+        await tester.tap(find.byTooltip('More options'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Go to cell'));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField), cell);
+        await tester.tap(find.text('Go'));
+        await tester.pumpAndSettle();
+      }
+
+      await goTo('B6');
+      expect(find.text('21'), findsOneWidget);
+      expect(find.text('=SUM(B2:B3) · last saved result'), findsOneWidget);
+      await goTo('B7');
+      expect(find.text('No saved result'), findsOneWidget);
+      expect(find.text('=B6*2 · last saved result'), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Details'));
+      await _waitFor(tester, find.text('Details record'));
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      expect(find.text('Open a file'), findsOneWidget);
+      expect(find.text('File information'), findsNothing);
+    },
+  );
+
+  testWidgets('navigates real slides and resets zoom to fit', (tester) async {
+    final bytes = File('test/fixtures/office/complex.pptx').readAsBytesSync();
+    await tester.pumpWidget(
+      PortaApp(pickFile: () async => memorySelection('slides.pptx', bytes)),
+    );
+    await tester.tap(find.text('Open a file'));
+    await _waitFor(tester, find.byType(OfficeDocumentView));
+    await tester.pumpAndSettle();
+    expect(find.text('Slide 1 of 2'), findsOneWidget);
+    await tester.tap(find.byTooltip('Zoom in'));
+    await tester.pumpAndSettle();
+    final controller = tester
+        .widget<OfficeDocumentView>(find.byType(OfficeDocumentView))
+        .controller;
+    expect(controller.zoom, greaterThan(1));
+    await tester.tap(find.byTooltip('Fit slide'));
+    await tester.pumpAndSettle();
+    expect(controller.zoom, 1);
+    await tester.tap(find.byTooltip('Next slide'));
+    await tester.pumpAndSettle();
+    expect(find.text('Slide 2 of 2'), findsOneWidget);
+    await tester.tap(find.byTooltip('Previous slide'));
+    await tester.pumpAndSettle();
+    expect(find.text('Slide 1 of 2'), findsOneWidget);
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect(controller.handle, isNull);
+  });
+
+  testWidgets(
+    'shows a corrupt-file explanation and permits another selection',
+    (tester) async {
+      await tester.pumpWidget(
+        PortaApp(
+          pickFile: () async =>
+              memorySelection('damaged.docx', [0x50, 0x4b, 3, 4]),
+        ),
+      );
+      await tester.tap(find.text('Open a file'));
+      await _waitFor(tester, find.textContaining('not a readable DOCX'));
+      expect(find.byType(OfficeDocumentView), findsNothing);
+      expect(find.text('Open a file'), findsOneWidget);
+    },
+  );
+}

@@ -1,0 +1,3 @@
+Porta plain text sample
+Orchid and cedar are readable local text.
+A second orchid is here to exercise Find.

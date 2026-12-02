@@ -1,0 +1,323 @@
+import 'package:material_ui/material_ui.dart';
+
+/// The document families shown as Library tabs.
+enum DocumentFamily {
+  pdf('PDF', Icons.picture_as_pdf_outlined),
+  word('Word', Icons.article_outlined),
+  spreadsheet('Spreadsheets', Icons.table_chart_outlined),
+  presentation('Presentations', Icons.slideshow_outlined),
+  text('Text & code', Icons.notes_outlined),
+  web('Web', Icons.language_outlined),
+  other('Other', Icons.insert_drive_file_outlined);
+
+  const DocumentFamily(this.label, this.icon);
+  final String label;
+  final IconData icon;
+}
+
+/// How faithfully PORTA can show a format. A successful open alone never
+/// earns [faithful]; the tier names what the viewer actually reproduces.
+enum CapabilityTier {
+  faithful('Original layout'),
+  structured('Preview with limitations'),
+  textOnly('Text only'),
+  unsupported('Recognized, not supported yet');
+
+  const CapabilityTier(this.label);
+  final String label;
+
+  bool get opens => this != unsupported;
+}
+
+/// What PORTA knows about one document extension.
+class DocumentFormat {
+  const DocumentFormat(
+    this.label,
+    this.family,
+    this.tier, {
+    required this.viewer,
+    this.limits = const [],
+  });
+
+  /// The name shown to people, such as "Word document".
+  final String label;
+  final DocumentFamily family;
+  final CapabilityTier tier;
+
+  /// Which PORTA viewer opens it, or why none does.
+  final String viewer;
+
+  /// Known omissions, stated plainly.
+  final List<String> limits;
+}
+
+const _office = 'PORTA Office preview (pure Dart engine)';
+const _grid = 'PORTA spreadsheet grid';
+const _text = 'PORTA text reader';
+
+const _docx = DocumentFormat(
+  'Word document',
+  DocumentFamily.word,
+  CapabilityTier.structured,
+  viewer: _office,
+  limits: [
+    'Pages are laid out by PORTA, so page breaks and page counts can differ from Word.',
+    'Fonts that are not on this device are replaced.',
+    'Comments, tracked changes, equations, charts and some floating objects may not be shown.',
+    'Fields show their last saved values.',
+  ],
+);
+const _xlsx = DocumentFormat(
+  'Excel workbook',
+  DocumentFamily.spreadsheet,
+  CapabilityTier.structured,
+  viewer: _grid,
+  limits: [
+    'Formulas show their last saved results; PORTA does not recalculate.',
+    'Charts, images, shapes, borders, conditional formatting and pivot tables are not drawn.',
+    'Theme colours are approximated.',
+  ],
+);
+const _pptx = DocumentFormat(
+  'PowerPoint presentation',
+  DocumentFamily.presentation,
+  CapabilityTier.structured,
+  viewer: _office,
+  limits: [
+    'Slides are drawn by PORTA and can differ from PowerPoint.',
+    'Animations, transitions, embedded media and some charts or SmartArt are not shown.',
+    'Speaker notes are not shown.',
+  ],
+);
+const _delimited = DocumentFormat(
+  'Delimited text table',
+  DocumentFamily.spreadsheet,
+  CapabilityTier.faithful,
+  viewer: _grid,
+  limits: [
+    'Values are shown exactly as written; nothing is converted to numbers or dates.',
+  ],
+);
+const _plain = DocumentFormat(
+  'Text',
+  DocumentFamily.text,
+  CapabilityTier.faithful,
+  viewer: _text,
+  limits: ['Files larger than 512 KiB cannot be opened yet.'],
+);
+const _code = DocumentFormat(
+  'Source code or configuration',
+  DocumentFamily.text,
+  CapabilityTier.faithful,
+  viewer: _text,
+  limits: [
+    'Highlighting is approximate. Code is never run.',
+    'Files larger than 512 KiB cannot be opened yet.',
+  ],
+);
+const _markdown = DocumentFormat(
+  'Markdown',
+  DocumentFamily.text,
+  CapabilityTier.textOnly,
+  viewer: _text,
+  limits: ['Shown as text. Formatted Markdown preview is not available yet.'],
+);
+const _html = DocumentFormat(
+  'Web page',
+  DocumentFamily.web,
+  CapabilityTier.structured,
+  viewer: 'PORTA static web preview',
+  limits: [
+    'Scripts, network access, forms and remote images are blocked.',
+    'Layout and styles are simplified; the source can be viewed exactly.',
+  ],
+);
+
+DocumentFormat _unsupported(
+  String label,
+  DocumentFamily family,
+  String reason,
+) => DocumentFormat(
+  label,
+  family,
+  CapabilityTier.unsupported,
+  viewer: 'None',
+  limits: [reason],
+);
+
+final Map<String, DocumentFormat> documentFormats = {
+  'pdf': const DocumentFormat(
+    'PDF document',
+    DocumentFamily.pdf,
+    CapabilityTier.faithful,
+    viewer: 'PDFium (pdfrx)',
+    limits: [
+      'Form filling, annotation editing and signature checks are not available.',
+    ],
+  ),
+  'docx': _docx,
+  'xlsx': _xlsx,
+  'xlsm': const DocumentFormat(
+    'Excel macro-enabled workbook',
+    DocumentFamily.spreadsheet,
+    CapabilityTier.structured,
+    viewer: _grid,
+    limits: [
+      'Macros are never run; only cell values are read.',
+      'Formulas show their last saved results; PORTA does not recalculate.',
+      'Charts, images, shapes, borders and conditional formatting are not drawn.',
+    ],
+  ),
+  'pptx': _pptx,
+  'csv': _delimited,
+  'tsv': _delimited,
+  'tab': _delimited,
+  'txt': _plain,
+  'text': _plain,
+  'log': _plain,
+  'md': _markdown,
+  'markdown': _markdown,
+  for (final extension in const [
+    'json',
+    'jsonl',
+    'xml',
+    'yaml',
+    'yml',
+    'toml',
+    'ini',
+    'conf',
+    'cfg',
+    'properties',
+    'dart',
+    'js',
+    'mjs',
+    'ts',
+    'tsx',
+    'jsx',
+    'py',
+    'java',
+    'kt',
+    'kts',
+    'go',
+    'rs',
+    'rb',
+    'c',
+    'h',
+    'cpp',
+    'hpp',
+    'cs',
+    'swift',
+    'sh',
+    'bash',
+    'css',
+    'sql',
+  ])
+    extension: _code,
+  'html': _html,
+  'htm': _html,
+  'xhtml': _html,
+  'doc': _unsupported(
+    'Word 97–2003 document',
+    DocumentFamily.word,
+    'Legacy binary Word files need a different engine. Save a DOCX copy to view it.',
+  ),
+  'docm': _unsupported(
+    'Word macro-enabled document',
+    DocumentFamily.word,
+    'Macro-enabled Word files are not opened, so macros can never run. Save a DOCX copy.',
+  ),
+  'dotx': _unsupported(
+    'Word template',
+    DocumentFamily.word,
+    'Templates are not opened yet. Save a DOCX copy.',
+  ),
+  'odt': _unsupported(
+    'OpenDocument text',
+    DocumentFamily.word,
+    'OpenDocument text needs its own engine, which PORTA does not have yet.',
+  ),
+  'rtf': _unsupported(
+    'Rich Text Format',
+    DocumentFamily.word,
+    'RTF is not supported yet.',
+  ),
+  'xls': _unsupported(
+    'Excel 97–2003 workbook',
+    DocumentFamily.spreadsheet,
+    'Legacy binary Excel files need a different engine. Save an XLSX copy.',
+  ),
+  'xlsb': _unsupported(
+    'Excel binary workbook',
+    DocumentFamily.spreadsheet,
+    'Binary workbooks are not supported. Save an XLSX copy.',
+  ),
+  'ods': _unsupported(
+    'OpenDocument spreadsheet',
+    DocumentFamily.spreadsheet,
+    'OpenDocument spreadsheets are not supported yet.',
+  ),
+  'ppt': _unsupported(
+    'PowerPoint 97–2003 presentation',
+    DocumentFamily.presentation,
+    'Legacy binary PowerPoint files need a different engine. Save a PPTX copy.',
+  ),
+  'pps': _unsupported(
+    'PowerPoint 97–2003 show',
+    DocumentFamily.presentation,
+    'Legacy binary PowerPoint files are not supported.',
+  ),
+  'ppsx': _unsupported(
+    'PowerPoint show',
+    DocumentFamily.presentation,
+    'PowerPoint shows are not opened yet. Save a PPTX copy.',
+  ),
+  'pptm': _unsupported(
+    'PowerPoint macro-enabled presentation',
+    DocumentFamily.presentation,
+    'Macro-enabled presentations are not opened, so macros can never run.',
+  ),
+  'odp': _unsupported(
+    'OpenDocument presentation',
+    DocumentFamily.presentation,
+    'OpenDocument presentations are not supported yet.',
+  ),
+  'epub': _unsupported(
+    'EPUB eBook',
+    DocumentFamily.other,
+    'An eBook reader is not available yet.',
+  ),
+  for (final extension in const ['mobi', 'azw', 'azw3', 'fb2'])
+    extension: _unsupported(
+      'eBook',
+      DocumentFamily.other,
+      'This eBook format is not supported. PORTA never removes DRM.',
+    ),
+  'mhtml': _unsupported(
+    'Web archive',
+    DocumentFamily.web,
+    'Web archives are not opened yet.',
+  ),
+  'mht': _unsupported(
+    'Web archive',
+    DocumentFamily.web,
+    'Web archives are not opened yet.',
+  ),
+  for (final extension in const ['xps', 'oxps', 'djvu', 'chm'])
+    extension: _unsupported(
+      'Document',
+      DocumentFamily.other,
+      'This format is not supported yet.',
+    ),
+};
+
+/// The format for [extension] (lower case, without the dot), or null when
+/// PORTA does not treat the file as a document.
+DocumentFormat? documentFormatFor(String? extension) =>
+    extension == null ? null : documentFormats[extension.toLowerCase()];
+
+/// The lower-case extension of [name], or null.
+String? extensionOf(String name) {
+  final dot = name.lastIndexOf('.');
+  if (dot <= 0 || dot == name.length - 1) return null;
+  return name.substring(dot + 1).toLowerCase();
+}

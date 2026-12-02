@@ -1,0 +1,805 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:path_provider/path_provider.dart';
+
+import '../../library/local_library.dart';
+import '../domain/audio_track.dart';
+import '../domain/equalizer.dart';
+import 'json_file.dart';
+
+class Playlist {
+  Playlist({
+    required this.id,
+    required this.name,
+    this.description = '',
+    List<LibraryFile>? entries,
+  }) : entries = entries ?? [];
+
+  final String id;
+  String name;
+  String description;
+
+  /// Ordered references. Playlists never copy or own the original files.
+  final List<LibraryFile> entries;
+
+  Playlist copy() => Playlist(
+    id: id,
+    name: name,
+    description: description,
+    entries: [...entries],
+  );
+
+  static Playlist? decode(Object? value) {
+    if (value is! Map<String, dynamic>) return null;
+    final id = value['id'];
+    final name = value['name'];
+    if (id is! String || name is! String || name.trim().isEmpty) return null;
+    final entries = value['entries'];
+    return Playlist(
+      id: id,
+      name: name,
+      description: value['description'] is String
+          ? value['description'] as String
+          : '',
+      entries: entries is List
+          ? entries
+                .take(AudioStore.maxPlaylistEntries)
+                .map(LibraryFile.decode)
+                .whereType<LibraryFile>()
+                .toList()
+          : [],
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'name': name,
+    if (description.isNotEmpty) 'description': description,
+    'entries': entries.map((entry) => entry.toJson()).toList(),
+  };
+}
+
+class HistoryEntry {
+  const HistoryEntry(this.file, this.playedAt);
+
+  final LibraryFile file;
+  final DateTime playedAt;
+}
+
+class Bookmark {
+  const Bookmark(this.position, {this.label = ''});
+
+  final Duration position;
+  final String label;
+}
+
+/// Per-track facts that PORTA learns over time.
+class CatalogEntry {
+  CatalogEntry({
+    required this.seen,
+    this.signature,
+    this.tags,
+    this.duration,
+    this.plays = 0,
+    this.lastPlayed,
+  });
+
+  /// When PORTA first discovered this file. Never reset by a library refresh.
+  final DateTime seen;
+
+  /// Size and modification time of the file when its tags were read.
+  String? signature;
+  AudioTags? tags;
+  Duration? duration;
+  int plays;
+  DateTime? lastPlayed;
+
+  static CatalogEntry? decode(Object? value) {
+    if (value is! Map<String, dynamic>) return null;
+    final seen = value['seen'];
+    if (seen is! int) return null;
+    return CatalogEntry(
+      seen: DateTime.fromMillisecondsSinceEpoch(seen),
+      signature: value['sig'] is String ? value['sig'] as String : null,
+      tags: AudioTags.decode(value['tags']),
+      duration: value['ms'] is int
+          ? Duration(milliseconds: value['ms'] as int)
+          : null,
+      plays: value['plays'] is int ? value['plays'] as int : 0,
+      lastPlayed: value['last'] is int
+          ? DateTime.fromMillisecondsSinceEpoch(value['last'] as int)
+          : null,
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+    'seen': seen.millisecondsSinceEpoch,
+    if (signature != null) 'sig': signature,
+    if (tags != null) 'tags': tags!.toJson(),
+    if (duration != null) 'ms': duration!.inMilliseconds,
+    if (plays > 0) 'plays': plays,
+    if (lastPlayed != null) 'last': lastPlayed!.millisecondsSinceEpoch,
+  };
+}
+
+/// Local audio data: playlists, listening history, statistics, positions,
+/// bookmarks, settings and the tag catalog.
+///
+/// Everything stays on the device. Clearing any of it never touches the
+/// original files or PORTA's general Recent, Favorites and collections.
+class AudioStore extends ChangeNotifier {
+  AudioStore({this._data, this._catalog, this.catalogDelay});
+
+  /// Stores data under the application support directory.
+  factory AudioStore.persistent() {
+    Future<File> Function() locate(String name) => () async {
+      final support = await getApplicationSupportDirectory();
+      return File.fromUri(support.uri.resolve(name));
+    };
+    return AudioStore(
+      data: JsonFile(locate('porta-audio-v1.json'), maxBytes: 4 << 20),
+      catalog: JsonFile(
+        locate('porta-audio-catalog-v1.json'),
+        maxBytes: 24 << 20,
+      ),
+      catalogDelay: const Duration(seconds: 3),
+    );
+  }
+
+  static const maxPlaylists = 200;
+  static const maxPlaylistEntries = 5000;
+  static const maxHistory = 500;
+  static const maxPositions = 1000;
+  static const maxBookmarks = 100;
+  static const maxCatalog = 50000;
+
+  final JsonFile? _data;
+  final JsonFile? _catalog;
+  final Duration? catalogDelay;
+  Timer? _catalogTimer;
+  bool _disposed = false;
+
+  final _playlists = <Playlist>[];
+  final _history = <HistoryEntry>[];
+  final _positions = <Uri, Duration>{};
+  final _positionTimes = <Uri, int>{};
+  final _bookmarks = <Uri, List<Bookmark>>{};
+  final _entries = <Uri, CatalogEntry>{};
+  final _musicFolders = <String>[];
+
+  bool _rememberHistory = true;
+  bool _countStatistics = true;
+  final _lyricsOffsets = <String, int>{};
+  final _overrides = <String, AudioTags>{};
+  bool _resumePositions = true;
+  double _defaultSpeed = 1;
+  int _skipBackSeconds = 10;
+  int _skipForwardSeconds = 30;
+  final _sorts = <String, (String, bool)>{};
+  bool _compactList = false;
+  double _lyricsScale = 1;
+  bool _lyricsCentered = false;
+  AudioEffects _effects = const AudioEffects();
+
+  /// True when the last read or write failed. The previous state is kept.
+  bool storageFailed = false;
+
+  List<Playlist> get playlists => List.unmodifiable(_playlists);
+  Playlist? playlist(String id) =>
+      _playlists.where((playlist) => playlist.id == id).firstOrNull;
+  List<HistoryEntry> get history => List.unmodifiable(_history);
+  bool get rememberHistory => _rememberHistory;
+
+  /// Whether play counts (Most played) are kept. Separate from Recently
+  /// played since Milestone 16.
+  bool get countStatistics => _countStatistics;
+
+  /// The lyrics timing correction for [reference]; positive shows lines
+  /// later.
+  Duration lyricsOffset(Uri reference) =>
+      Duration(milliseconds: _lyricsOffsets[reference.toString()] ?? 0);
+
+  /// Track details edited in PORTA. They are never written to the file.
+  AudioTags? trackOverride(Uri reference) => _overrides[reference.toString()];
+  int get overrideCount => _overrides.length;
+  bool get resumePositions => _resumePositions;
+  double get defaultSpeed => _defaultSpeed;
+  Duration get skipBack => Duration(seconds: _skipBackSeconds);
+  Duration get skipForward => Duration(seconds: _skipForwardSeconds);
+  List<String> get musicFolders => List.unmodifiable(_musicFolders);
+
+  /// The saved sort of one list, as (sort name, descending).
+  (String, bool)? sortFor(String list) => _sorts[list];
+  bool get compactList => _compactList;
+  double get lyricsScale => _lyricsScale;
+  bool get lyricsCentered => _lyricsCentered;
+  AudioEffects get effects => _effects;
+  CatalogEntry? entry(Uri reference) => _entries[reference];
+  Duration? position(Uri reference) => _positions[reference];
+  List<Bookmark> bookmarks(Uri reference) =>
+      List.unmodifiable(_bookmarks[reference] ?? const []);
+  int get savedPositionCount => _positions.length;
+
+  /// Saved positions of long recordings, oldest first.
+  Map<Uri, Duration> get positions => Map.unmodifiable(_positions);
+
+  /// When [reference]'s position was last saved, when known. Positions saved
+  /// by older versions have no time.
+  DateTime? positionSavedAt(Uri reference) {
+    final stamp = _positionTimes[reference];
+    return stamp == null ? null : DateTime.fromMillisecondsSinceEpoch(stamp);
+  }
+
+  Future<void> load() async {
+    try {
+      final data = await _data?.read() ?? const {};
+      _decodeData(data);
+      final catalog = await _catalog?.read() ?? const {};
+      final entries = catalog['entries'];
+      if (entries is Map<String, dynamic>) {
+        for (final MapEntry(:key, :value) in entries.entries.take(maxCatalog)) {
+          final reference = Uri.tryParse(key);
+          final entry = CatalogEntry.decode(value);
+          if (reference != null && entry != null) _entries[reference] = entry;
+        }
+      }
+      storageFailed = false;
+    } on Exception {
+      storageFailed = true;
+    }
+    _notify();
+  }
+
+  void _decodeData(Map<String, dynamic> data) {
+    _rememberHistory = data['history'] != false;
+    _resumePositions = data['resume'] != false;
+    if (data['speed'] case final num speed when speed >= 0.25 && speed <= 4) {
+      _defaultSpeed = speed.toDouble();
+    }
+    if (data['skipBack'] case final int seconds
+        when seconds > 0 && seconds <= 600) {
+      _skipBackSeconds = seconds;
+    }
+    if (data['skipForward'] case final int seconds
+        when seconds > 0 && seconds <= 600) {
+      _skipForwardSeconds = seconds;
+    }
+    if (data['folders'] case final List folders) {
+      _musicFolders
+        ..clear()
+        ..addAll(folders.whereType<String>().take(50));
+    }
+    // Fields added after the first release default safely when missing.
+    _sorts.clear();
+    if (data['sorts'] case final Map<String, dynamic> sorts) {
+      for (final MapEntry(:key, :value) in sorts.entries.take(100)) {
+        if (value is List && value.length == 2 && value[0] is String) {
+          _sorts[key] = (value[0] as String, value[1] == true);
+        }
+      }
+    }
+    _compactList = data['compact'] == true;
+    // Older data used one switch for history and counts.
+    _countStatistics = switch (data['stats']) {
+      final bool value => value,
+      _ => data['history'] != false,
+    };
+    _lyricsOffsets.clear();
+    if (data['lyricsOffsets'] case final Map<String, dynamic> offsets) {
+      for (final MapEntry(:key, :value) in offsets.entries.take(500)) {
+        if (value is int && value.abs() <= 600000) _lyricsOffsets[key] = value;
+      }
+    }
+    _overrides.clear();
+    if (data['overrides'] case final Map<String, dynamic> overrides) {
+      for (final MapEntry(:key, :value) in overrides.entries.take(5000)) {
+        final tags = AudioTags.decode(value);
+        if (tags != null && !tags.isEmpty) _overrides[key] = tags;
+      }
+    }
+    _lyricsScale = switch (data['lyricsScale']) {
+      final num scale => scale.toDouble().clamp(0.8, 2.0),
+      _ => 1,
+    };
+    _lyricsCentered = data['lyricsCentered'] == true;
+    _effects = AudioEffects.decode(data['effects']);
+    if (data['playlists'] case final List playlists) {
+      _playlists
+        ..clear()
+        ..addAll(
+          playlists
+              .take(maxPlaylists)
+              .map(Playlist.decode)
+              .whereType<Playlist>(),
+        );
+    }
+    if (data['played'] case final List played) {
+      _history.clear();
+      for (final item in played.take(maxHistory)) {
+        if (item is! Map<String, dynamic>) continue;
+        final file = LibraryFile.decode(item);
+        final at = item['at'];
+        if (file != null && at is int) {
+          _history.add(
+            HistoryEntry(file, DateTime.fromMillisecondsSinceEpoch(at)),
+          );
+        }
+      }
+    }
+    if (data['positions'] case final Map<String, dynamic> positions) {
+      _positions.clear();
+      for (final MapEntry(:key, :value) in positions.entries.take(
+        maxPositions,
+      )) {
+        final reference = Uri.tryParse(key);
+        if (reference != null && value is int && value > 0) {
+          _positions[reference] = Duration(milliseconds: value);
+        }
+      }
+      _positionTimes.clear();
+      if (data['positionAt'] case final Map<String, dynamic> times) {
+        for (final MapEntry(:key, :value) in times.entries) {
+          final reference = Uri.tryParse(key);
+          if (reference != null &&
+              value is int &&
+              _positions.containsKey(reference)) {
+            _positionTimes[reference] = value;
+          }
+        }
+      }
+    }
+    if (data['bookmarks'] case final Map<String, dynamic> bookmarks) {
+      _bookmarks.clear();
+      for (final MapEntry(:key, :value) in bookmarks.entries.take(
+        maxPositions,
+      )) {
+        final reference = Uri.tryParse(key);
+        if (reference == null || value is! List) continue;
+        final marks = [
+          for (final mark in value.take(maxBookmarks))
+            if (mark is Map<String, dynamic> && mark['ms'] is int)
+              Bookmark(
+                Duration(milliseconds: mark['ms'] as int),
+                label: mark['label'] is String ? mark['label'] as String : '',
+              ),
+        ];
+        if (marks.isNotEmpty) _bookmarks[reference] = marks;
+      }
+    }
+  }
+
+  /// A detached snapshot. Mutable collections must be copied because a failed
+  /// save decodes this map back into the live fields.
+  Map<String, Object?> _encodeData() => {
+    'history': _rememberHistory,
+    'resume': _resumePositions,
+    'speed': _defaultSpeed,
+    'skipBack': _skipBackSeconds,
+    'skipForward': _skipForwardSeconds,
+    'folders': [..._musicFolders],
+    'sorts': {
+      for (final MapEntry(:key, :value) in _sorts.entries)
+        key: [value.$1, value.$2],
+    },
+    'compact': _compactList,
+    'stats': _countStatistics,
+    'lyricsOffsets': {..._lyricsOffsets},
+    'overrides': {
+      for (final MapEntry(:key, :value) in _overrides.entries)
+        key: value.toJson(),
+    },
+    'lyricsScale': _lyricsScale,
+    'lyricsCentered': _lyricsCentered,
+    'effects': _effects.toJson(),
+    'playlists': _playlists.map((playlist) => playlist.toJson()).toList(),
+    'played': [
+      for (final entry in _history)
+        {...entry.file.toJson(), 'at': entry.playedAt.millisecondsSinceEpoch},
+    ],
+    'positions': {
+      for (final MapEntry(:key, :value) in _positions.entries)
+        key.toString(): value.inMilliseconds,
+    },
+    'positionAt': {
+      for (final MapEntry(:key, :value) in _positionTimes.entries)
+        key.toString(): value,
+    },
+    'bookmarks': {
+      for (final MapEntry(:key, :value) in _bookmarks.entries)
+        key.toString(): [
+          for (final mark in value)
+            {
+              'ms': mark.position.inMilliseconds,
+              if (mark.label.isNotEmpty) 'label': mark.label,
+            },
+        ],
+    },
+  };
+
+  /// Applies [change] and saves. If the save fails the change is reverted, so
+  /// what the interface shows always matches what is stored.
+  Future<void> _save(void Function() change) async {
+    final before = _encodeData();
+    change();
+    _notify();
+    try {
+      await _data?.write(_encodeData());
+      storageFailed = false;
+    } on Exception {
+      _decodeData(before);
+      storageFailed = true;
+      _notify();
+      throw const AudioStoreFailure();
+    }
+  }
+
+  void _scheduleCatalog() {
+    final catalog = _catalog;
+    if (catalog == null) return;
+    _catalogTimer?.cancel();
+    final delay = catalogDelay;
+    if (delay == null) {
+      unawaited(_writeCatalog());
+    } else {
+      _catalogTimer = Timer(delay, () => unawaited(_writeCatalog()));
+    }
+  }
+
+  Future<void> _writeCatalog() async {
+    try {
+      await _catalog?.write({
+        'entries': {
+          for (final MapEntry(:key, :value) in _entries.entries)
+            key.toString(): value.toJson(),
+        },
+      });
+    } on Exception {
+      storageFailed = true;
+      _notify();
+    }
+  }
+
+  /// Writes any pending catalog changes now.
+  Future<void> flush() async {
+    if (_catalogTimer?.isActive ?? false) {
+      _catalogTimer!.cancel();
+      await _writeCatalog();
+    }
+    await _catalog?.idle;
+    await _data?.idle;
+  }
+
+  // Settings ---------------------------------------------------------------
+
+  Future<void> setRememberHistory(bool value) => _save(() {
+    _rememberHistory = value;
+  });
+
+  Future<void> setCountStatistics(bool value) => _save(() {
+    _countStatistics = value;
+  });
+
+  Future<void> setLyricsOffset(Uri reference, Duration offset) => _save(() {
+    final key = reference.toString();
+    if (offset == Duration.zero) {
+      _lyricsOffsets.remove(key);
+    } else {
+      _lyricsOffsets.remove(key);
+      _lyricsOffsets[key] = offset.inMilliseconds.clamp(-600000, 600000);
+      while (_lyricsOffsets.length > 500) {
+        _lyricsOffsets.remove(_lyricsOffsets.keys.first);
+      }
+    }
+  });
+
+  /// Saves edited track details, or removes them when [tags] is empty.
+  Future<void> setOverride(Uri reference, AudioTags tags) => _save(() {
+    final key = reference.toString();
+    if (tags.isEmpty) {
+      _overrides.remove(key);
+    } else {
+      _overrides[key] = tags;
+    }
+  });
+
+  Future<void> clearOverrides() => _save(_overrides.clear);
+
+  Future<void> setResumePositions(bool value) => _save(() {
+    _resumePositions = value;
+    if (!value) {
+      _positions.clear();
+      _positionTimes.clear();
+    }
+  });
+
+  Future<void> setDefaultSpeed(double value) =>
+      _save(() => _defaultSpeed = value.clamp(0.25, 4.0));
+
+  Future<void> setSkipIntervals({int? back, int? forward}) => _save(() {
+    if (back != null) _skipBackSeconds = back.clamp(1, 600);
+    if (forward != null) _skipForwardSeconds = forward.clamp(1, 600);
+  });
+
+  Future<void> addMusicFolder(String path) => _save(() {
+    if (!_musicFolders.contains(path) && _musicFolders.length < 50) {
+      _musicFolders.add(path);
+    }
+  });
+
+  Future<void> removeMusicFolder(String path) =>
+      _save(() => _musicFolders.remove(path));
+
+  /// Remembers a list's sort across restarts.
+  Future<void> setSort(String list, String sort, bool descending) =>
+      _save(() => _sorts[list] = (sort, descending));
+
+  Future<void> setCompactList(bool value) => _save(() => _compactList = value);
+
+  Future<void> setLyricsStyle({double? scale, bool? centered}) => _save(() {
+    if (scale != null) _lyricsScale = scale.clamp(0.8, 2.0);
+    if (centered != null) _lyricsCentered = centered;
+  });
+
+  Future<void> setEffects(AudioEffects effects) =>
+      _save(() => _effects = effects);
+
+  // Playlists --------------------------------------------------------------
+
+  static String _newId() =>
+      '${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}'
+      '${_counter++}';
+  static var _counter = 0;
+
+  String _validName(String name, {String? except}) {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty || trimmed.length > 80) {
+      throw const AudioStoreLimit(
+        'Enter a playlist name of up to 80 characters.',
+      );
+    }
+    final duplicate = _playlists.any(
+      (playlist) =>
+          playlist.id != except &&
+          playlist.name.toLowerCase() == trimmed.toLowerCase(),
+    );
+    if (duplicate) {
+      throw const AudioStoreLimit('A playlist with this name already exists.');
+    }
+    return trimmed;
+  }
+
+  /// Creates a playlist and returns its id.
+  Future<String> createPlaylist(
+    String name, {
+    List<LibraryFile> files = const [],
+  }) async {
+    final valid = _validName(name);
+    if (_playlists.length >= maxPlaylists) {
+      throw const AudioStoreLimit('You have reached the playlist limit.');
+    }
+    final id = _newId();
+    await _save(() {
+      _playlists.add(
+        Playlist(
+          id: id,
+          name: valid,
+          entries: files.take(maxPlaylistEntries).toList(),
+        ),
+      );
+    });
+    return id;
+  }
+
+  Future<void> renamePlaylist(String id, String name) async {
+    final valid = _validName(name, except: id);
+    await _save(() => playlist(id)?.name = valid);
+  }
+
+  Future<void> describePlaylist(String id, String description) => _save(() {
+    final text = description.trim();
+    playlist(id)?.description = text.length > 500
+        ? text.substring(0, 500)
+        : text;
+  });
+
+  /// Deletes the playlist. The audio files it referenced are untouched.
+  Future<void> deletePlaylist(String id) =>
+      _save(() => _playlists.removeWhere((playlist) => playlist.id == id));
+
+  Future<void> addToPlaylist(String id, List<LibraryFile> files) async {
+    final target = playlist(id);
+    if (target == null) return;
+    if (target.entries.length + files.length > maxPlaylistEntries) {
+      throw const AudioStoreLimit('This playlist is full.');
+    }
+    await _save(() => target.entries.addAll(files));
+  }
+
+  Future<void> removeFromPlaylist(String id, int index) => _save(() {
+    final entries = playlist(id)?.entries;
+    if (entries != null && index >= 0 && index < entries.length) {
+      entries.removeAt(index);
+    }
+  });
+
+  /// Moves the entry at [from] so that it ends at [to].
+  Future<void> movePlaylistEntry(String id, int from, int to) => _save(() {
+    final entries = playlist(id)?.entries;
+    if (entries == null || from < 0 || from >= entries.length) return;
+    final entry = entries.removeAt(from);
+    entries.insert(to.clamp(0, entries.length), entry);
+  });
+
+  // Listening history and statistics ---------------------------------------
+
+  /// Records that [file] was played. Does nothing while history is off.
+  Future<void> recordHistory(LibraryFile file) async {
+    if (!_rememberHistory) return;
+    await _save(() {
+      _history.removeWhere((entry) => entry.file.reference == file.reference);
+      _history.insert(0, HistoryEntry(file, DateTime.now()));
+      if (_history.length > maxHistory) _history.removeLast();
+    });
+  }
+
+  /// Counts one complete listen. See [AudioController] for the rule.
+  void countPlay(Uri reference) {
+    if (!_countStatistics) return;
+    final entry = _entries.putIfAbsent(
+      reference,
+      () => CatalogEntry(seen: DateTime.now()),
+    );
+    entry.plays++;
+    entry.lastPlayed = DateTime.now();
+    _scheduleCatalog();
+    _notify();
+  }
+
+  Future<void> removeHistory(Uri reference) => _save(
+    () => _history.removeWhere((entry) => entry.file.reference == reference),
+  );
+
+  Future<void> clearHistory() => _save(_history.clear);
+
+  void clearStatistics() {
+    for (final entry in _entries.values) {
+      entry.plays = 0;
+      entry.lastPlayed = null;
+    }
+    _scheduleCatalog();
+    _notify();
+  }
+
+  // Positions and bookmarks --------------------------------------------------
+
+  /// Saves where a long recording was left. Short or finished tracks clear it.
+  Future<void> savePosition(Uri reference, Duration? position) async {
+    if (!_resumePositions && position != null) return;
+    final current = _positions[reference];
+    if (position == current) return;
+    await _save(() {
+      if (position == null || position <= Duration.zero) {
+        _positions.remove(reference);
+        _positionTimes.remove(reference);
+      } else {
+        _positions.remove(reference);
+        _positions[reference] = position;
+        _positionTimes[reference] = DateTime.now().millisecondsSinceEpoch;
+        while (_positions.length > maxPositions) {
+          _positionTimes.remove(_positions.keys.first);
+          _positions.remove(_positions.keys.first);
+        }
+      }
+    });
+  }
+
+  Future<void> clearPositions() => _save(() {
+    _positions.clear();
+    _positionTimes.clear();
+  });
+
+  /// How many bookmarks are saved across every recording.
+  int get bookmarkCount =>
+      _bookmarks.values.fold(0, (total, marks) => total + marks.length);
+
+  Future<void> clearBookmarks() => _save(_bookmarks.clear);
+
+  Future<void> addBookmark(Uri reference, Bookmark bookmark) => _save(() {
+    final marks = _bookmarks.putIfAbsent(reference, () => []);
+    if (marks.length >= maxBookmarks) {
+      throw const AudioStoreLimit(
+        'This file has the maximum number of bookmarks.',
+      );
+    }
+    marks
+      ..add(bookmark)
+      ..sort((a, b) => a.position.compareTo(b.position));
+  });
+
+  Future<void> removeBookmark(Uri reference, int index) => _save(() {
+    final marks = _bookmarks[reference];
+    if (marks == null || index < 0 || index >= marks.length) return;
+    marks.removeAt(index);
+    if (marks.isEmpty) _bookmarks.remove(reference);
+  });
+
+  // Catalog ----------------------------------------------------------------
+
+  /// Records that [reference] exists. The first discovery time is kept.
+  void markSeen(Iterable<Uri> references) {
+    var changed = false;
+    final now = DateTime.now();
+    for (final reference in references) {
+      if (_entries.length >= maxCatalog) break;
+      if (_entries.containsKey(reference)) continue;
+      _entries[reference] = CatalogEntry(seen: now);
+      changed = true;
+    }
+    if (changed) _scheduleCatalog();
+  }
+
+  void saveTags(
+    Uri reference, {
+    required String signature,
+    required AudioTags tags,
+    Duration? duration,
+  }) {
+    final entry = _entries.putIfAbsent(
+      reference,
+      () => CatalogEntry(seen: DateTime.now()),
+    );
+    entry
+      ..signature = signature
+      ..tags = tags
+      ..duration = duration ?? entry.duration;
+    _scheduleCatalog();
+  }
+
+  /// Records a duration reported by the playback engine.
+  void saveDuration(Uri reference, Duration duration) {
+    final entry = _entries[reference];
+    if (entry == null || entry.duration == duration) return;
+    entry.duration = duration;
+    _scheduleCatalog();
+  }
+
+  /// Forgets cached tags so they are read again. Discovery dates and play
+  /// counts are preserved.
+  void clearMetadata() {
+    for (final entry in _entries.values) {
+      entry
+        ..signature = null
+        ..tags = null;
+    }
+    _scheduleCatalog();
+    _notify();
+  }
+
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    if (_catalogTimer?.isActive ?? false) {
+      _catalogTimer!.cancel();
+      unawaited(_writeCatalog());
+    }
+    super.dispose();
+  }
+}
+
+class AudioStoreFailure implements Exception {
+  const AudioStoreFailure();
+
+  String get message => 'PORTA couldn’t save this change. Try again.';
+}
+
+class AudioStoreLimit implements Exception {
+  const AudioStoreLimit(this.message);
+
+  final String message;
+}

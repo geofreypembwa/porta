@@ -1,0 +1,947 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:path_provider/path_provider.dart';
+
+import '../../audio/data/json_file.dart';
+import '../../library/local_library.dart';
+import '../domain/video_item.dart';
+
+enum ResumeMode {
+  ask('Ask each time'),
+  automatic('Resume automatically'),
+  never('Always start from the beginning');
+
+  const ResumeMode(this.label);
+  final String label;
+}
+
+enum DecoderMode {
+  automatic('Automatic'),
+  hardware('Prefer hardware'),
+  software('Software only');
+
+  const DecoderMode(this.label);
+  final String label;
+}
+
+/// Subtitle text appearance. Applies to text subtitles drawn by PORTA.
+class SubtitleStyle {
+  const SubtitleStyle({
+    this.size = 32,
+    this.color = 0xFFFFFFFF,
+    this.background = 0x99000000,
+    this.outline = true,
+    this.bottom = 24,
+  });
+
+  static const presets = {
+    'Default': SubtitleStyle(),
+    'High contrast': SubtitleStyle(color: 0xFFFFEB3B, background: 0xFF000000),
+    'Large text': SubtitleStyle(size: 44),
+    'Cinema': SubtitleStyle(background: 0x00000000, size: 34),
+  };
+
+  final double size;
+  final int color;
+  final int background;
+  final bool outline;
+
+  /// Distance from the bottom of the picture, in logical pixels.
+  final double bottom;
+
+  static SubtitleStyle decode(Object? value) {
+    if (value is! Map<String, dynamic>) return const SubtitleStyle();
+    double number(String key, double fallback, double min, double max) =>
+        switch (value[key]) {
+          final num n => n.toDouble().clamp(min, max),
+          _ => fallback,
+        };
+    return SubtitleStyle(
+      size: number('size', 32, 16, 72),
+      color: value['color'] is int ? value['color'] as int : 0xFFFFFFFF,
+      background: value['background'] is int
+          ? value['background'] as int
+          : 0x99000000,
+      outline: value['outline'] != false,
+      bottom: number('bottom', 24, 0, 240),
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+    'size': size,
+    'color': color,
+    'background': background,
+    'outline': outline,
+    'bottom': bottom,
+  };
+
+  SubtitleStyle copyWith({
+    double? size,
+    int? color,
+    int? background,
+    bool? outline,
+    double? bottom,
+  }) => SubtitleStyle(
+    size: size ?? this.size,
+    color: color ?? this.color,
+    background: background ?? this.background,
+    outline: outline ?? this.outline,
+    bottom: bottom ?? this.bottom,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is SubtitleStyle &&
+      other.size == size &&
+      other.color == color &&
+      other.background == background &&
+      other.outline == outline &&
+      other.bottom == bottom;
+
+  @override
+  int get hashCode => Object.hash(size, color, background, outline, bottom);
+}
+
+/// Video preferences. Every option here changes real behavior.
+class VideoSettings {
+  const VideoSettings({
+    this.resume = ResumeMode.ask,
+    this.autoplay = false,
+    this.seekBack = 10,
+    this.seekForward = 10,
+    this.defaultSpeed = 1,
+    this.controlsTimeout = 3,
+    this.doubleTapSeek = true,
+    this.swipeSeek = true,
+    this.brightnessGesture = true,
+    this.volumeGesture = true,
+    this.pinchZoom = true,
+    this.decoder = DecoderMode.automatic,
+    this.keepScreenOn = true,
+    this.autoPip = false,
+    this.subtitleStyle = const SubtitleStyle(),
+    this.autoSubtitles = true,
+    this.subtitleLanguage = '',
+    this.audioLanguage = '',
+    this.recordHistory = true,
+    this.savePositions = true,
+    this.thumbnails = true,
+    this.resumeAudioAfterVideo = false,
+  });
+
+  final ResumeMode resume;
+
+  /// Continue to the next video when one ends, outside playlists.
+  final bool autoplay;
+  final int seekBack;
+  final int seekForward;
+  final double defaultSpeed;
+
+  /// Seconds before playing controls hide. 0 keeps them visible.
+  final int controlsTimeout;
+  final bool doubleTapSeek;
+  final bool swipeSeek;
+  final bool brightnessGesture;
+  final bool volumeGesture;
+  final bool pinchZoom;
+  final DecoderMode decoder;
+  final bool keepScreenOn;
+  final bool autoPip;
+  final SubtitleStyle subtitleStyle;
+
+  /// Load a matching subtitle file found beside the video.
+  final bool autoSubtitles;
+  final String subtitleLanguage;
+  final String audioLanguage;
+
+  /// Recently watched and view counts.
+  final bool recordHistory;
+
+  /// Continue watching and resume positions.
+  final bool savePositions;
+  final bool thumbnails;
+  final bool resumeAudioAfterVideo;
+
+  static VideoSettings decode(Object? value) {
+    if (value is! Map<String, dynamic>) return const VideoSettings();
+    int seconds(String key, int fallback, int min, int max) =>
+        switch (value[key]) {
+          final int n => n.clamp(min, max),
+          _ => fallback,
+        };
+    T named<T extends Enum>(List<T> values, String key, T fallback) =>
+        values.asNameMap()[value[key]] ?? fallback;
+    return VideoSettings(
+      resume: named(ResumeMode.values, 'resume', ResumeMode.ask),
+      autoplay: value['autoplay'] == true,
+      seekBack: seconds('seekBack', 10, 1, 120),
+      seekForward: seconds('seekForward', 10, 1, 120),
+      defaultSpeed: switch (value['speed']) {
+        final num n => n.toDouble().clamp(0.25, 3.0),
+        _ => 1,
+      },
+      controlsTimeout: seconds('controlsTimeout', 3, 0, 30),
+      doubleTapSeek: value['doubleTapSeek'] != false,
+      swipeSeek: value['swipeSeek'] != false,
+      brightnessGesture: value['brightnessGesture'] != false,
+      volumeGesture: value['volumeGesture'] != false,
+      pinchZoom: value['pinchZoom'] != false,
+      decoder: named(DecoderMode.values, 'decoder', DecoderMode.automatic),
+      keepScreenOn: value['keepScreenOn'] != false,
+      autoPip: value['autoPip'] == true,
+      subtitleStyle: SubtitleStyle.decode(value['subtitleStyle']),
+      autoSubtitles: value['autoSubtitles'] != false,
+      subtitleLanguage: value['subtitleLanguage'] is String
+          ? value['subtitleLanguage'] as String
+          : '',
+      audioLanguage: value['audioLanguage'] is String
+          ? value['audioLanguage'] as String
+          : '',
+      recordHistory: value['recordHistory'] != false,
+      savePositions: value['savePositions'] != false,
+      thumbnails: value['thumbnails'] != false,
+      resumeAudioAfterVideo: value['resumeAudioAfterVideo'] == true,
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+    'resume': resume.name,
+    'autoplay': autoplay,
+    'seekBack': seekBack,
+    'seekForward': seekForward,
+    'speed': defaultSpeed,
+    'controlsTimeout': controlsTimeout,
+    'doubleTapSeek': doubleTapSeek,
+    'swipeSeek': swipeSeek,
+    'brightnessGesture': brightnessGesture,
+    'volumeGesture': volumeGesture,
+    'pinchZoom': pinchZoom,
+    'decoder': decoder.name,
+    'keepScreenOn': keepScreenOn,
+    'autoPip': autoPip,
+    'subtitleStyle': subtitleStyle.toJson(),
+    'autoSubtitles': autoSubtitles,
+    'subtitleLanguage': subtitleLanguage,
+    'audioLanguage': audioLanguage,
+    'recordHistory': recordHistory,
+    'savePositions': savePositions,
+    'thumbnails': thumbnails,
+    'resumeAudioAfterVideo': resumeAudioAfterVideo,
+  };
+
+  /// Returns a copy with [changes] applied through the JSON form, which keeps
+  /// validation in one place.
+  VideoSettings merge(Map<String, Object?> changes) =>
+      decode({...toJson(), ...changes});
+}
+
+class VideoPlaylist {
+  VideoPlaylist({
+    required this.id,
+    required this.name,
+    this.description = '',
+    List<LibraryFile>? entries,
+  }) : entries = entries ?? [];
+
+  final String id;
+  String name;
+  String description;
+  final List<LibraryFile> entries;
+
+  static VideoPlaylist? decode(Object? value) {
+    if (value is! Map<String, dynamic>) return null;
+    final id = value['id'];
+    final name = value['name'];
+    if (id is! String || name is! String || name.trim().isEmpty) return null;
+    final entries = value['entries'];
+    return VideoPlaylist(
+      id: id,
+      name: name,
+      description: value['description'] is String
+          ? value['description'] as String
+          : '',
+      entries: entries is List
+          ? entries
+                .take(VideoStore.maxPlaylistEntries)
+                .map(LibraryFile.decode)
+                .whereType<LibraryFile>()
+                .toList()
+          : [],
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'name': name,
+    if (description.isNotEmpty) 'description': description,
+    'entries': entries.map((entry) => entry.toJson()).toList(),
+  };
+}
+
+class VideoBookmark {
+  const VideoBookmark(this.position, {this.name = '', this.note = ''});
+
+  final Duration position;
+  final String name;
+  final String note;
+
+  Map<String, Object?> toJson() => {
+    'ms': position.inMilliseconds,
+    if (name.isNotEmpty) 'name': name,
+    if (note.isNotEmpty) 'note': note,
+  };
+
+  static VideoBookmark? decode(Object? value) {
+    if (value is! Map<String, dynamic> || value['ms'] is! int) return null;
+    return VideoBookmark(
+      Duration(milliseconds: value['ms'] as int),
+      name: value['name'] is String ? value['name'] as String : '',
+      note: value['note'] is String ? value['note'] as String : '',
+    );
+  }
+}
+
+/// Where a video was left, for Continue watching.
+class SavedPosition {
+  const SavedPosition(this.position, this.duration, this.savedAt);
+
+  final Duration position;
+  final Duration duration;
+  final DateTime savedAt;
+
+  double get progress => duration.inMilliseconds <= 0
+      ? 0
+      : (position.inMilliseconds / duration.inMilliseconds).clamp(0.0, 1.0);
+
+  Duration get remaining => duration - position;
+}
+
+class HistoryEntry {
+  const HistoryEntry(this.file, this.watchedAt);
+
+  final LibraryFile file;
+  final DateTime watchedAt;
+}
+
+/// Facts about one video that PORTA learned. Discovery time is never reset.
+class VideoRecord {
+  VideoRecord({
+    required this.seen,
+    this.signature,
+    this.info,
+    this.views = 0,
+    this.lastWatched,
+    this.watched = false,
+    this.customTitle,
+    this.subtitleDelay = Duration.zero,
+    this.audioDelay = Duration.zero,
+  });
+
+  final DateTime seen;
+  String? signature;
+  VideoInfo? info;
+  int views;
+  DateTime? lastWatched;
+
+  /// The viewer finished it, or marked it as watched.
+  bool watched;
+  String? customTitle;
+  Duration subtitleDelay;
+  Duration audioDelay;
+
+  static VideoRecord? decode(Object? value) {
+    if (value is! Map<String, dynamic> || value['seen'] is! int) return null;
+    Duration delay(String key) => value[key] is int
+        ? Duration(milliseconds: (value[key] as int).clamp(-600000, 600000))
+        : Duration.zero;
+    return VideoRecord(
+      seen: DateTime.fromMillisecondsSinceEpoch(value['seen'] as int),
+      signature: value['sig'] is String ? value['sig'] as String : null,
+      info: VideoInfo.decode(value['info']),
+      views: value['views'] is int ? value['views'] as int : 0,
+      lastWatched: value['last'] is int
+          ? DateTime.fromMillisecondsSinceEpoch(value['last'] as int)
+          : null,
+      watched: value['watched'] == true,
+      customTitle: value['title'] is String ? value['title'] as String : null,
+      subtitleDelay: delay('subDelay'),
+      audioDelay: delay('audioDelay'),
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+    'seen': seen.millisecondsSinceEpoch,
+    if (signature != null) 'sig': signature,
+    if (info != null) 'info': info!.toJson(),
+    if (views > 0) 'views': views,
+    if (lastWatched != null) 'last': lastWatched!.millisecondsSinceEpoch,
+    if (watched) 'watched': true,
+    if (customTitle != null) 'title': customTitle,
+    if (subtitleDelay != Duration.zero)
+      'subDelay': subtitleDelay.inMilliseconds,
+    if (audioDelay != Duration.zero) 'audioDelay': audioDelay.inMilliseconds,
+  };
+}
+
+/// Local Video data. Nothing here ever deletes or changes original files, and
+/// it is kept apart from Audio's listening data and PORTA's Recent files.
+class VideoStore extends ChangeNotifier {
+  VideoStore({this._data, this._catalog, this.catalogDelay});
+
+  factory VideoStore.persistent() {
+    Future<File> Function() locate(String name) => () async {
+      final support = await getApplicationSupportDirectory();
+      return File.fromUri(support.uri.resolve(name));
+    };
+    return VideoStore(
+      data: JsonFile(locate('porta-video-v1.json'), maxBytes: 4 << 20),
+      catalog: JsonFile(
+        locate('porta-video-catalog-v1.json'),
+        maxBytes: 24 << 20,
+      ),
+      catalogDelay: const Duration(seconds: 3),
+    );
+  }
+
+  static const maxPlaylists = 200;
+  static const maxPlaylistEntries = 2000;
+  static const maxHistory = 300;
+  static const maxPositions = 1000;
+  static const maxBookmarks = 200;
+  static const maxCatalog = 50000;
+
+  final JsonFile? _data;
+  final JsonFile? _catalog;
+  final Duration? catalogDelay;
+  Timer? _catalogTimer;
+  bool _disposed = false;
+
+  VideoSettings _settings = const VideoSettings();
+  final _playlists = <VideoPlaylist>[];
+  final _history = <HistoryEntry>[];
+  final _positions = <Uri, SavedPosition>{};
+  final _bookmarks = <Uri, List<VideoBookmark>>{};
+  final _records = <Uri, VideoRecord>{};
+  final _folders = <String>[];
+  final _sorts = <String, (String, bool)>{};
+  final _grid = <String, bool>{};
+
+  bool storageFailed = false;
+
+  VideoSettings get settings => _settings;
+  List<VideoPlaylist> get playlists => List.unmodifiable(_playlists);
+  VideoPlaylist? playlist(String id) =>
+      _playlists.where((playlist) => playlist.id == id).firstOrNull;
+  List<HistoryEntry> get history => List.unmodifiable(_history);
+  SavedPosition? position(Uri reference) => _positions[reference];
+  Map<Uri, SavedPosition> get positions => Map.unmodifiable(_positions);
+  List<VideoBookmark> bookmarks(Uri reference) =>
+      List.unmodifiable(_bookmarks[reference] ?? const []);
+  VideoRecord? record(Uri reference) => _records[reference];
+  List<String> get videoFolders => List.unmodifiable(_folders);
+
+  /// The saved sort for a list, as (sort name, descending).
+  (String, bool)? sortFor(String list) => _sorts[list];
+  bool? gridFor(String list) => _grid[list];
+
+  WatchState watchState(Uri reference) {
+    if (_records[reference]?.watched ?? false) return WatchState.watched;
+    return _positions.containsKey(reference)
+        ? WatchState.inProgress
+        : WatchState.unwatched;
+  }
+
+  Future<void> load() async {
+    try {
+      _decodeData(await _data?.read() ?? const {});
+      final catalog = await _catalog?.read() ?? const {};
+      if (catalog['entries'] case final Map<String, dynamic> entries) {
+        for (final MapEntry(:key, :value) in entries.entries.take(maxCatalog)) {
+          final reference = Uri.tryParse(key);
+          final record = VideoRecord.decode(value);
+          if (reference != null && record != null) _records[reference] = record;
+        }
+      }
+      storageFailed = false;
+    } on Exception {
+      storageFailed = true;
+    }
+    _notify();
+  }
+
+  void _decodeData(Map<String, dynamic> data) {
+    _settings = VideoSettings.decode(data['settings']);
+    _playlists
+      ..clear()
+      ..addAll(
+        (data['playlists'] is List ? data['playlists'] as List : const [])
+            .take(maxPlaylists)
+            .map(VideoPlaylist.decode)
+            .whereType<VideoPlaylist>(),
+      );
+    _history.clear();
+    if (data['history'] case final List history) {
+      for (final item in history.take(maxHistory)) {
+        if (item is! Map<String, dynamic>) continue;
+        final file = LibraryFile.decode(item);
+        if (file != null && item['at'] is int) {
+          _history.add(
+            HistoryEntry(
+              file,
+              DateTime.fromMillisecondsSinceEpoch(item['at'] as int),
+            ),
+          );
+        }
+      }
+    }
+    _positions.clear();
+    if (data['positions'] case final Map<String, dynamic> positions) {
+      for (final MapEntry(:key, :value) in positions.entries.take(
+        maxPositions,
+      )) {
+        final reference = Uri.tryParse(key);
+        if (reference == null || value is! Map<String, dynamic>) continue;
+        final ms = value['ms'];
+        final total = value['duration'];
+        final at = value['at'];
+        if (ms is int && total is int && at is int && ms > 0 && total > 0) {
+          _positions[reference] = SavedPosition(
+            Duration(milliseconds: ms),
+            Duration(milliseconds: total),
+            DateTime.fromMillisecondsSinceEpoch(at),
+          );
+        }
+      }
+    }
+    _bookmarks.clear();
+    if (data['bookmarks'] case final Map<String, dynamic> bookmarks) {
+      for (final MapEntry(:key, :value) in bookmarks.entries.take(
+        maxPositions,
+      )) {
+        final reference = Uri.tryParse(key);
+        if (reference == null || value is! List) continue;
+        final marks = value
+            .take(maxBookmarks)
+            .map(VideoBookmark.decode)
+            .whereType<VideoBookmark>()
+            .toList();
+        if (marks.isNotEmpty) _bookmarks[reference] = marks;
+      }
+    }
+    _folders
+      ..clear()
+      ..addAll(
+        (data['folders'] is List ? data['folders'] as List : const [])
+            .whereType<String>()
+            .take(50),
+      );
+    _sorts.clear();
+    if (data['sorts'] case final Map<String, dynamic> sorts) {
+      for (final MapEntry(:key, :value) in sorts.entries.take(100)) {
+        if (value is List && value.length == 2 && value[0] is String) {
+          _sorts[key] = (value[0] as String, value[1] == true);
+        }
+      }
+    }
+    _grid.clear();
+    if (data['grid'] case final Map<String, dynamic> grid) {
+      for (final MapEntry(:key, :value) in grid.entries.take(100)) {
+        if (value is bool) _grid[key] = value;
+      }
+    }
+  }
+
+  Map<String, Object?> _encodeData() => {
+    'settings': _settings.toJson(),
+    'playlists': _playlists.map((playlist) => playlist.toJson()).toList(),
+    'history': [
+      for (final entry in _history)
+        {...entry.file.toJson(), 'at': entry.watchedAt.millisecondsSinceEpoch},
+    ],
+    'positions': {
+      for (final MapEntry(:key, :value) in _positions.entries)
+        key.toString(): {
+          'ms': value.position.inMilliseconds,
+          'duration': value.duration.inMilliseconds,
+          'at': value.savedAt.millisecondsSinceEpoch,
+        },
+    },
+    'bookmarks': {
+      for (final MapEntry(:key, :value) in _bookmarks.entries)
+        key.toString(): [for (final mark in value) mark.toJson()],
+    },
+    'folders': _folders,
+    'sorts': {
+      for (final MapEntry(:key, :value) in _sorts.entries)
+        key: [value.$1, value.$2],
+    },
+    'grid': _grid,
+  };
+
+  /// Applies [change] and saves. A failed save restores the previous state,
+  /// so the interface never shows data that was not stored.
+  Future<void> _save(void Function() change) async {
+    final before = _encodeData();
+    change();
+    _notify();
+    try {
+      await _data?.write(_encodeData());
+      storageFailed = false;
+    } on Exception {
+      _decodeData(before);
+      storageFailed = true;
+      _notify();
+      throw const VideoStoreFailure();
+    }
+  }
+
+  void _scheduleCatalog() {
+    if (_catalog == null) return;
+    _catalogTimer?.cancel();
+    final delay = catalogDelay;
+    if (delay == null) {
+      unawaited(_writeCatalog());
+    } else {
+      _catalogTimer = Timer(delay, () => unawaited(_writeCatalog()));
+    }
+  }
+
+  Future<void> _writeCatalog() async {
+    try {
+      await _catalog?.write({
+        'entries': {
+          for (final MapEntry(:key, :value) in _records.entries)
+            key.toString(): value.toJson(),
+        },
+      });
+    } on Exception {
+      storageFailed = true;
+      _notify();
+    }
+  }
+
+  Future<void> flush() async {
+    if (_catalogTimer?.isActive ?? false) {
+      _catalogTimer!.cancel();
+      await _writeCatalog();
+    }
+    await _catalog?.idle;
+    await _data?.idle;
+  }
+
+  // Settings and list preferences ----------------------------------------------
+
+  Future<void> updateSettings(Map<String, Object?> changes) =>
+      _save(() => _settings = _settings.merge(changes));
+
+  Future<void> setSubtitleStyle(SubtitleStyle style) =>
+      updateSettings({'subtitleStyle': style.toJson()});
+
+  Future<void> setSort(String list, String sort, bool descending) =>
+      _save(() => _sorts[list] = (sort, descending));
+
+  Future<void> setGrid(String list, bool grid) =>
+      _save(() => _grid[list] = grid);
+
+  Future<void> addVideoFolder(String path) => _save(() {
+    if (!_folders.contains(path) && _folders.length < 50) _folders.add(path);
+  });
+
+  Future<void> removeVideoFolder(String path) =>
+      _save(() => _folders.remove(path));
+
+  // Playlists ------------------------------------------------------------------
+
+  static var _counter = 0;
+  static String _newId() =>
+      '${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}${_counter++}';
+
+  String _validName(String name, {String? except}) {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty || trimmed.length > 80) {
+      throw const VideoStoreLimit(
+        'Enter a playlist name of up to 80 characters.',
+      );
+    }
+    if (_playlists.any(
+      (playlist) =>
+          playlist.id != except &&
+          playlist.name.toLowerCase() == trimmed.toLowerCase(),
+    )) {
+      throw const VideoStoreLimit('A playlist with this name already exists.');
+    }
+    return trimmed;
+  }
+
+  Future<String> createPlaylist(
+    String name, {
+    List<LibraryFile> files = const [],
+  }) async {
+    final valid = _validName(name);
+    if (_playlists.length >= maxPlaylists) {
+      throw const VideoStoreLimit('You have reached the playlist limit.');
+    }
+    final id = _newId();
+    await _save(
+      () => _playlists.add(
+        VideoPlaylist(
+          id: id,
+          name: valid,
+          entries: files.take(maxPlaylistEntries).toList(),
+        ),
+      ),
+    );
+    return id;
+  }
+
+  Future<void> renamePlaylist(String id, String name) async {
+    final valid = _validName(name, except: id);
+    await _save(() => playlist(id)?.name = valid);
+  }
+
+  Future<void> describePlaylist(String id, String description) => _save(() {
+    final text = description.trim();
+    playlist(id)?.description = text.length > 500
+        ? text.substring(0, 500)
+        : text;
+  });
+
+  /// Deletes the playlist only. The videos it referenced are untouched.
+  Future<void> deletePlaylist(String id) =>
+      _save(() => _playlists.removeWhere((playlist) => playlist.id == id));
+
+  /// Adds [files] to the end. A video may appear in a playlist more than once
+  /// when the viewer adds it again on purpose.
+  Future<void> addToPlaylist(String id, List<LibraryFile> files) async {
+    final target = playlist(id);
+    if (target == null) return;
+    if (target.entries.length + files.length > maxPlaylistEntries) {
+      throw const VideoStoreLimit('This playlist is full.');
+    }
+    await _save(() => target.entries.addAll(files));
+  }
+
+  Future<void> removeFromPlaylist(String id, int index) => _save(() {
+    final entries = playlist(id)?.entries;
+    if (entries != null && index >= 0 && index < entries.length) {
+      entries.removeAt(index);
+    }
+  });
+
+  Future<void> movePlaylistEntry(String id, int from, int to) => _save(() {
+    final entries = playlist(id)?.entries;
+    if (entries == null || from < 0 || from >= entries.length) return;
+    final entry = entries.removeAt(from);
+    entries.insert(to.clamp(0, entries.length), entry);
+  });
+
+  // Watching -------------------------------------------------------------------
+
+  VideoRecord _recordFor(Uri reference) =>
+      _records.putIfAbsent(reference, () => VideoRecord(seen: DateTime.now()));
+
+  /// Adds the video to Recently watched. Does nothing while history is off.
+  Future<void> recordWatch(LibraryFile file) async {
+    if (!_settings.recordHistory) return;
+    await _save(() {
+      _history.removeWhere((entry) => entry.file.reference == file.reference);
+      _history.insert(0, HistoryEntry(file, DateTime.now()));
+      if (_history.length > maxHistory) _history.removeLast();
+    });
+    _recordFor(file.reference).lastWatched = DateTime.now();
+    _scheduleCatalog();
+  }
+
+  /// Counts one view. See VideoPlayback for the counting rule.
+  void countView(Uri reference) {
+    if (!_settings.recordHistory) return;
+    _recordFor(reference).views++;
+    _scheduleCatalog();
+    _notify();
+  }
+
+  /// Saves where a video was left. Positions in the first 10 seconds or the
+  /// last 10 seconds are not worth resuming and clear the saved position.
+  Future<void> savePosition(
+    Uri reference,
+    Duration position,
+    Duration duration,
+  ) async {
+    if (!_settings.savePositions) return;
+    final meaningful =
+        duration > const Duration(seconds: 30) &&
+        position >= const Duration(seconds: 10) &&
+        position <= duration - const Duration(seconds: 10);
+    if (!meaningful) {
+      if (_positions.containsKey(reference)) await clearPosition(reference);
+      return;
+    }
+    await _save(() {
+      _positions.remove(reference);
+      _positions[reference] = SavedPosition(position, duration, DateTime.now());
+      while (_positions.length > maxPositions) {
+        _positions.remove(_positions.keys.first);
+      }
+    });
+  }
+
+  Future<void> clearPosition(Uri reference) =>
+      _save(() => _positions.remove(reference));
+
+  /// Marks a video watched or unwatched. Never changes the view count.
+  Future<void> setWatched(Iterable<Uri> references, bool watched) async {
+    for (final reference in references) {
+      _recordFor(reference).watched = watched;
+    }
+    _scheduleCatalog();
+    if (watched) {
+      await _save(() => references.forEach(_positions.remove));
+    } else {
+      _notify();
+    }
+  }
+
+  Future<void> removeHistory(Uri reference) => _save(
+    () => _history.removeWhere((entry) => entry.file.reference == reference),
+  );
+
+  Future<void> clearHistory() => _save(_history.clear);
+
+  void clearViewCounts() {
+    for (final record in _records.values) {
+      record
+        ..views = 0
+        ..lastWatched = null;
+    }
+    _scheduleCatalog();
+    _notify();
+  }
+
+  Future<void> clearPositions() => _save(_positions.clear);
+
+  /// How many bookmarks are saved across every video.
+  int get bookmarkCount =>
+      _bookmarks.values.fold(0, (total, marks) => total + marks.length);
+
+  Future<void> clearBookmarks() => _save(_bookmarks.clear);
+
+  // Bookmarks ------------------------------------------------------------------
+
+  Future<void> addBookmark(Uri reference, VideoBookmark bookmark) => _save(() {
+    final marks = _bookmarks.putIfAbsent(reference, () => []);
+    if (marks.length >= maxBookmarks) {
+      throw const VideoStoreLimit(
+        'This video has the maximum number of bookmarks.',
+      );
+    }
+    marks
+      ..add(bookmark)
+      ..sort((a, b) => a.position.compareTo(b.position));
+  });
+
+  Future<void> updateBookmark(
+    Uri reference,
+    int index,
+    VideoBookmark bookmark,
+  ) => _save(() {
+    final marks = _bookmarks[reference];
+    if (marks == null || index < 0 || index >= marks.length) return;
+    marks[index] = bookmark;
+  });
+
+  Future<void> removeBookmark(Uri reference, int index) => _save(() {
+    final marks = _bookmarks[reference];
+    if (marks == null || index < 0 || index >= marks.length) return;
+    marks.removeAt(index);
+    if (marks.isEmpty) _bookmarks.remove(reference);
+  });
+
+  // Per-video preferences and catalog -------------------------------------------
+
+  void setDelays(Uri reference, {Duration? subtitle, Duration? audio}) {
+    final record = _recordFor(reference);
+    if (subtitle != null) record.subtitleDelay = subtitle;
+    if (audio != null) record.audioDelay = audio;
+    _scheduleCatalog();
+  }
+
+  void setCustomTitle(Uri reference, String? title) {
+    final trimmed = title?.trim();
+    _recordFor(reference).customTitle = trimmed == null || trimmed.isEmpty
+        ? null
+        : trimmed;
+    _scheduleCatalog();
+    _notify();
+  }
+
+  void markSeen(Iterable<Uri> references) {
+    var changed = false;
+    final now = DateTime.now();
+    for (final reference in references) {
+      if (_records.length >= maxCatalog) break;
+      if (_records.containsKey(reference)) continue;
+      _records[reference] = VideoRecord(seen: now);
+      changed = true;
+    }
+    if (changed) _scheduleCatalog();
+  }
+
+  void saveInfo(
+    Uri reference, {
+    required String signature,
+    required VideoInfo info,
+  }) {
+    _recordFor(reference)
+      ..signature = signature
+      ..info = info;
+    _scheduleCatalog();
+  }
+
+  /// Records a duration reported by the engine while playing.
+  void saveDuration(Uri reference, Duration duration) {
+    final record = _recordFor(reference);
+    if (record.info?.duration == duration) return;
+    record.info = (record.info ?? VideoInfo.empty).withDuration(duration);
+    _scheduleCatalog();
+  }
+
+  /// Forgets technical metadata so it is read again. Keeps discovery dates,
+  /// views, watched state, titles and delays.
+  void clearMetadata() {
+    for (final record in _records.values) {
+      record
+        ..signature = null
+        ..info = null;
+    }
+    _scheduleCatalog();
+    _notify();
+  }
+
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    if (_catalogTimer?.isActive ?? false) {
+      _catalogTimer!.cancel();
+      unawaited(_writeCatalog());
+    }
+    super.dispose();
+  }
+}
+
+class VideoStoreFailure implements Exception {
+  const VideoStoreFailure();
+
+  String get message => 'PORTA couldn’t save this change. Try again.';
+}
+
+class VideoStoreLimit implements Exception {
+  const VideoStoreLimit(this.message);
+
+  final String message;
+}

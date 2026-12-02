@@ -1,0 +1,248 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:porta/features/device_library/device_library.dart';
+import 'package:porta/features/device_library/device_library_screen.dart';
+import 'package:porta/features/library/local_library.dart';
+import 'package:porta/features/files/file_details.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  const channel = MethodChannel('porta/test_device_index');
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+
+  tearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+  test(
+    'limited access does not trigger a scan and returning with a grant does',
+    () async {
+      var access = 'limited';
+      var incomplete = true;
+      var starts = 0;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'deviceIndexStart') {
+          starts++;
+          incomplete = false;
+          return null;
+        }
+        expect(call.method, 'deviceIndexStatus');
+        return {
+          'access': access,
+          'incomplete': incomplete,
+          'last': incomplete ? null : 1700000000000,
+          'volumes': [
+            {'id': 'shared', 'name': 'Shared'},
+            {'id': 'card', 'name': 'Test card'},
+          ],
+        };
+      });
+      final library = DeviceLibrary(android: true, channel: channel);
+      addTearDown(library.dispose);
+      await library.sync(autoStart: true);
+      expect(library.access, DeviceAccess.limited);
+      expect(starts, 0);
+
+      access = 'granted';
+      await library.sync(autoStart: true);
+      expect(starts, 1);
+      await library.sync(autoStart: true);
+      expect(starts, 1);
+
+      access = 'limited';
+      await library.sync(autoStart: true);
+      final page = await library.page(
+        query: '',
+        kind: null,
+        volume: 'card',
+        order: 'name',
+        offset: 0,
+      );
+      expect(page.files, isEmpty);
+      expect(starts, 1);
+    },
+  );
+
+  testWidgets(
+    'global search pages nested results and drops them after revocation',
+    (tester) async {
+      var access = 'granted';
+      var cardMounted = true;
+      final requests = <Map<Object?, Object?>>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'deviceIndexStatus') {
+          return {
+            'access': access,
+            'last': 1700000000000,
+            'volumes': access == 'granted'
+                ? [
+                    {'id': 'shared', 'name': 'Shared'},
+                    if (cardMounted) {'id': 'card', 'name': 'Test card'},
+                  ]
+                : [],
+          };
+        }
+        expect(call.method, 'deviceIndexPage');
+        final args = (call.arguments as Map).cast<Object?, Object?>();
+        requests.add(args);
+        final page = (args['offset'] as int) == 0 ? 1 : 2;
+        return {
+          'hasMore': page == 1,
+          'pageSize': 1,
+          'items': [
+            {
+              'name': 'Assignment-$page.pdf',
+              'uri':
+                  'file:///storage/shared/Documents/University/Assignment-$page.pdf',
+              'parent': '/storage/shared/Documents/University',
+              'volume': 'Shared',
+            },
+          ],
+        };
+      });
+
+      final library = DeviceLibrary(android: true, channel: channel);
+      addTearDown(library.dispose);
+      final opened = <LibraryFile>[];
+      await library.sync();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: DeviceLibraryScreen(
+            title: 'Search',
+            library: library,
+            onOpen: opened.add,
+            onMenu: (_) {},
+            onSaved: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).first, 'aSSignment');
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+      expect(requests.last['query'], 'aSSignment');
+      expect(requests.last['extension'], isNull);
+      expect(requests.last['folder'], '');
+
+      await tester.enterText(find.byType(TextField).last, 'university');
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+      expect(requests.last['folder'], 'university');
+      expect(requests.last['query'], 'aSSignment');
+      await tester.enterText(find.byType(TextField).last, '');
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+      expect(find.text('Assignment-1.pdf'), findsOneWidget);
+      await tester.tap(find.text('Load more results'));
+      await tester.pumpAndSettle();
+      expect(requests.last['offset'], 1);
+      expect(find.text('Assignment-2.pdf'), findsOneWidget);
+      await tester.tap(find.text('Assignment-2.pdf'));
+      expect(
+        opened.single.reference.path,
+        endsWith('/University/Assignment-2.pdf'),
+      );
+
+      await tester.tap(find.text('All volumes'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Test card').last);
+      await tester.pumpAndSettle();
+      expect(requests.last['volume'], 'card');
+      cardMounted = false;
+      await library.sync();
+      await tester.pumpAndSettle();
+      expect(requests.last['volume'], isNull);
+      expect(
+        find.textContaining('selected storage volume is unavailable'),
+        findsOneWidget,
+      );
+
+      access = 'limited';
+      await library.sync();
+      await tester.pumpAndSettle();
+      expect(find.text('Assignment-2.pdf'), findsNothing);
+      expect(find.text('Browse saved files'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'clear index leaves saved Favorites, Recent and collections intact',
+    (tester) async {
+      final saved = LocalLibrary();
+      addTearDown(saved.dispose);
+      final file = LibraryFile(
+        Uri.file('/fixture/saved.txt'),
+        const FileDetails(name: 'saved.txt'),
+      );
+      await saved.record(file);
+      await saved.toggleFavorite(file);
+      await saved.createCollection('Study');
+      await saved.toggleMember('Study', file);
+      var cleared = false;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'deviceIndexClear') {
+          cleared = true;
+          return null;
+        }
+        expect(call.method, 'deviceIndexStatus');
+        return {
+          'access': 'granted',
+          'counts': cleared ? <String, int>{} : {'documents': 12},
+          'paused': cleared,
+        };
+      });
+      final library = DeviceLibrary(android: true, channel: channel);
+      addTearDown(library.dispose);
+      await library.sync();
+      await tester.pumpWidget(
+        MaterialApp(home: DeviceLibrarySettings(library: library)),
+      );
+      await tester.scrollUntilVisible(find.text('Clear library index'), 300);
+      await tester.tap(find.text('Clear library index'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Clear index'));
+      await tester.pumpAndSettle();
+      expect(cleared, isTrue);
+      expect(library.count, 0);
+      expect(saved.recent.single.reference, file.reference);
+      expect(saved.favorites.single.reference, file.reference);
+      expect(saved.members('Study').single.reference, file.reference);
+    },
+  );
+
+  testWidgets('permission explanation lets the user keep limited access', (
+    tester,
+  ) async {
+    var settings = 0;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'deviceIndexStatus') return {'access': 'limited'};
+      if (call.method == 'sharedStorageSettings') settings++;
+      return null;
+    });
+    final library = DeviceLibrary(android: true, channel: channel);
+    addTearDown(library.dispose);
+    await library.sync();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DeviceLibraryScreen(
+          title: 'Search',
+          library: library,
+          onOpen: (_) {},
+          onMenu: (_) {},
+          onSaved: () {},
+        ),
+      ),
+    );
+    await tester.tap(find.text('Enable device library'));
+    await tester.pumpAndSettle();
+    expect(find.text('Search shared storage'), findsOneWidget);
+    await tester.tap(find.text('Keep limited access'));
+    await tester.pumpAndSettle();
+    expect(settings, 0);
+    await tester.tap(find.text('Enable device library'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Open Android settings'));
+    await tester.pumpAndSettle();
+    expect(settings, 1);
+  });
+}

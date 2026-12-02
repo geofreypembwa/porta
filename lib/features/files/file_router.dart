@@ -1,0 +1,250 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import '../documents/text_format.dart';
+import '../media/media_format.dart';
+import '../office/office_package.dart';
+import 'file_access.dart';
+
+enum ImageFormat {
+  jpeg('JPEG'),
+  png('PNG'),
+  gif('GIF'),
+  webp('WebP'),
+  bmp('BMP');
+
+  const ImageFormat(this.label);
+  final String label;
+}
+
+final _pdfHeader = RegExp(r'^%PDF-[0-9]\.[0-9](?:\r?$)', multiLine: true);
+
+sealed class FileRoute {
+  const FileRoute();
+}
+
+class ImageRoute extends FileRoute {
+  const ImageRoute(this.format);
+  final ImageFormat format;
+}
+
+class MediaRoute extends FileRoute {
+  const MediaRoute(this.format);
+  final MediaFormat format;
+}
+
+class TextRoute extends FileRoute {
+  const TextRoute(this.format);
+  final TextFormat format;
+}
+
+class PdfRoute extends FileRoute {
+  const PdfRoute();
+}
+
+class OfficeRoute extends FileRoute {
+  const OfficeRoute(this.kind, {this.document});
+  final OfficeKind kind;
+  final OfficePackage? document;
+}
+
+/// An Excel workbook (XLSX or XLSM) or a CSV/TSV table, shown in PORTA's
+/// spreadsheet grid.
+class SpreadsheetRoute extends FileRoute {
+  const SpreadsheetRoute({this.delimited = false});
+  final bool delimited;
+}
+
+const _workbookExtensions = {'xlsx', 'xlsm'};
+const _workbookMimes = {
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.ms-excel.sheet.macroenabled.12',
+};
+const _delimitedExtensions = {'csv', 'tsv', 'tab'};
+const _delimitedMimes = {'text/csv', 'text/tab-separated-values'};
+
+class OfficeProblemRoute extends FileRoute {
+  const OfficeProblemRoute(this.issue);
+  final OfficeIssue issue;
+}
+
+enum FileIssue {
+  unsupported,
+  empty,
+  invalidImage,
+  invalidMedia,
+  invalidPdf,
+  inaccessible,
+}
+
+class MetadataRoute extends FileRoute {
+  const MetadataRoute(this.issue);
+  final FileIssue issue;
+}
+
+Future<FileRoute> routeFile(SelectedFile selection) async {
+  try {
+    final prefix = await selection.access.readPrefix(256);
+    if (prefix.isEmpty) return const MetadataRoute(FileIssue.empty);
+    final format = detectImageFormat(prefix);
+    if (format != null) return ImageRoute(format);
+    final media = detectMediaFormat(prefix);
+    if (media != null) return MediaRoute(media);
+
+    final mime = selection.details.mimeType
+        ?.split(';')
+        .first
+        .trim()
+        .toLowerCase();
+    // PDF headers contain a version number. The PDF engine validates the rest.
+    if (_pdfHeader.hasMatch(latin1.decode(prefix))) {
+      return const PdfRoute();
+    }
+    final looksLikeOffice = OfficeKind.matchesHint(
+      selection.details.extension,
+      mime,
+    );
+    // Workbooks go to PORTA's own spreadsheet reader, which checks the
+    // package itself and reports what it cannot show.
+    if (hasOfficeZipHeader(prefix) &&
+        (_workbookExtensions.contains(selection.details.extension) ||
+            _workbookMimes.contains(mime))) {
+      return const SpreadsheetRoute();
+    }
+    if (hasOfficeZipHeader(prefix)) {
+      try {
+        final package = await readOfficePackage(selection.access);
+        if (package != null) {
+          if (package.kind == OfficeKind.workbook) {
+            return const SpreadsheetRoute();
+          }
+          return OfficeRoute(package.kind, document: package);
+        }
+      } on OfficePackageException catch (error) {
+        if (error.issue == OfficeIssue.inaccessible) {
+          return const MetadataRoute(FileIssue.inaccessible);
+        }
+        if (looksLikeOffice) return OfficeProblemRoute(error.issue);
+      }
+      return looksLikeOffice
+          ? const OfficeProblemRoute(OfficeIssue.corrupt)
+          : const MetadataRoute(FileIssue.unsupported);
+    }
+    const compoundHeader = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
+    if (prefix.length >= compoundHeader.length &&
+        Iterable<int>.generate(compoundHeader.length)
+            .every((index) => compoundHeader[index] == prefix[index])) {
+      if (looksLikeOffice) {
+        return const OfficeProblemRoute(OfficeIssue.encrypted);
+      }
+      if (const {'doc', 'xls', 'ppt'}.contains(selection.details.extension)) {
+        return const OfficeProblemRoute(OfficeIssue.legacy);
+      }
+    }
+    if (looksLikeOffice) return const OfficeProblemRoute(OfficeIssue.corrupt);
+    if (mime == 'application/pdf' || selection.details.extension == 'pdf') {
+      return const MetadataRoute(FileIssue.invalidPdf);
+    }
+    final looksLikeSupportedImage =
+        const {
+          'image/jpeg',
+          'image/png',
+          'image/gif',
+          'image/webp',
+          'image/bmp',
+          'image/x-ms-bmp',
+        }.contains(mime) ||
+        const {
+          'jpg',
+          'jpeg',
+          'png',
+          'gif',
+          'webp',
+          'bmp',
+        }.contains(selection.details.extension);
+    if (looksLikeSupportedImage) {
+      return const MetadataRoute(FileIssue.invalidImage);
+    }
+    const supportedMediaExtensions = {
+      'wav',
+      'flac',
+      'mp3',
+      'ogg',
+      'oga',
+      'opus',
+      'm4a',
+      'mp4',
+      'mkv',
+      'webm',
+      'mov',
+      'avi',
+    };
+    const supportedMediaMimes = {
+      'audio/wav',
+      'audio/x-wav',
+      'audio/flac',
+      'audio/mpeg',
+      'audio/ogg',
+      'audio/mp4',
+      'video/mp4',
+      'video/webm',
+      'video/x-matroska',
+      'video/quicktime',
+      'video/x-msvideo',
+    };
+    if (supportedMediaExtensions.contains(selection.details.extension) ||
+        supportedMediaMimes.contains(mime)) {
+      return const MetadataRoute(FileIssue.invalidMedia);
+    }
+    final utf16 =
+        prefix.length >= 2 &&
+        (prefix[0] == 0xff && prefix[1] == 0xfe ||
+            prefix[0] == 0xfe && prefix[1] == 0xff);
+    if ((_delimitedExtensions.contains(selection.details.extension) ||
+            _delimitedMimes.contains(mime)) &&
+        (utf16 || !prefix.contains(0))) {
+      return const SpreadsheetRoute(delimited: true);
+    }
+    final text = TextFormat.fromHints(selection.details.extension, mime);
+    if (text != null && (utf16 || !prefix.contains(0))) return TextRoute(text);
+    return const MetadataRoute(FileIssue.unsupported);
+  } on FileReadException {
+    return const MetadataRoute(FileIssue.inaccessible);
+  }
+}
+
+ImageFormat? detectImageFormat(Uint8List bytes) {
+  bool matches(int offset, List<int> signature) {
+    if (bytes.length < offset + signature.length) return false;
+    for (var i = 0; i < signature.length; i++) {
+      if (bytes[offset + i] != signature[i]) return false;
+    }
+    return true;
+  }
+
+  if (matches(0, const [0xff, 0xd8, 0xff])) return ImageFormat.jpeg;
+  if (matches(0, const [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) {
+    return ImageFormat.png;
+  }
+  if (matches(0, const [0x47, 0x49, 0x46, 0x38, 0x37, 0x61]) ||
+      matches(0, const [0x47, 0x49, 0x46, 0x38, 0x39, 0x61])) {
+    return ImageFormat.gif;
+  }
+  if (matches(0, const [0x52, 0x49, 0x46, 0x46]) &&
+      matches(8, const [0x57, 0x45, 0x42, 0x50]) &&
+      (matches(12, const [0x56, 0x50, 0x38, 0x20]) ||
+          matches(12, const [0x56, 0x50, 0x38, 0x4c]) ||
+          matches(12, const [0x56, 0x50, 0x38, 0x58]))) {
+    return ImageFormat.webp;
+  }
+  if (bytes.length >= 18 && matches(0, const [0x42, 0x4d])) {
+    final header = ByteData.sublistView(bytes);
+    final dataOffset = header.getUint32(10, Endian.little);
+    final dibSize = header.getUint32(14, Endian.little);
+    if (const {12, 40, 52, 56, 108, 124}.contains(dibSize) &&
+        dataOffset >= 14 + dibSize) {
+      return ImageFormat.bmp;
+    }
+  }
+  return null;
+}

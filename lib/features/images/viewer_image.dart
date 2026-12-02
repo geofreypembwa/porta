@@ -1,0 +1,107 @@
+import 'dart:math' as math;
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:material_ui/material_ui.dart';
+
+import '../files/file_access.dart';
+import '../files/file_router.dart';
+import 'exif_info.dart';
+
+enum ImageOpenProblem implements Exception {
+  empty('This image file is empty.'),
+  inaccessible('The image could not be read. Choose it again and try again.'),
+  tooLarge('This image exceeds the current viewer’s size limit.'),
+  changed('The file changed or no longer matches the detected image format.'),
+  corrupt('This image is damaged or could not be decoded.');
+
+  const ImageOpenProblem(this.message);
+  final String message;
+}
+
+class ViewerImage {
+  const ViewerImage(
+    this.provider,
+    this.width,
+    this.height, {
+    this.exif = ExifInfo.empty,
+    this.reduced = false,
+  });
+
+  final ImageProvider provider;
+  final int width;
+  final int height;
+  final ExifInfo exif;
+
+  /// True when the picture is shown at a lower resolution than the file's.
+  final bool reduced;
+}
+
+/// Limits for untrusted image files. Large pictures are decoded at reduced
+/// size (the longest edge is capped at [_maxDecodeEdge]); these caps keep a
+/// damaged or hostile header from asking for more memory than a phone has.
+const maxImageBytes = 64 * 1024 * 1024;
+const _maxJpegPixels = 120 * 1000 * 1000;
+const _maxOtherPixels = 50 * 1000 * 1000;
+const _maxImageEdge = 32768;
+const _maxDecodeEdge = 4096;
+
+Future<ViewerImage> loadViewerImage(
+  SelectedFile file,
+  ImageFormat format,
+) async {
+  final Uint8List bytes;
+  try {
+    bytes = await file.access.readAll(maxBytes: maxImageBytes);
+  } on FileReadException catch (error) {
+    throw error.failure == FileReadFailure.tooLarge
+        ? ImageOpenProblem.tooLarge
+        : ImageOpenProblem.inaccessible;
+  }
+
+  if (bytes.isEmpty) throw ImageOpenProblem.empty;
+  if (detectImageFormat(bytes) != format) throw ImageOpenProblem.changed;
+
+  final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+  try {
+    final descriptor = await ui.ImageDescriptor.encoded(buffer);
+    try {
+      final width = descriptor.width;
+      final height = descriptor.height;
+      if (width <= 0 || height <= 0) throw ImageOpenProblem.corrupt;
+      final pixelLimit = format == ImageFormat.jpeg
+          ? _maxJpegPixels
+          : _maxOtherPixels;
+      if (width > _maxImageEdge ||
+          height > _maxImageEdge ||
+          width * height > pixelLimit) {
+        throw ImageOpenProblem.tooLarge;
+      }
+
+      final largest = math.max(width, height);
+      final source = MemoryImage(bytes);
+      final ImageProvider<Object> provider = largest <= _maxDecodeEdge
+          ? source
+          : ResizeImage(
+              source,
+              width: math.max(1, (width * _maxDecodeEdge / largest).round()),
+              height: math.max(1, (height * _maxDecodeEdge / largest).round()),
+            );
+      return ViewerImage(
+        provider,
+        width,
+        height,
+        exif: format == ImageFormat.jpeg ? readExif(bytes) : ExifInfo.empty,
+        reduced: largest > _maxDecodeEdge,
+      );
+    } finally {
+      descriptor.dispose();
+    }
+  } on ImageOpenProblem {
+    rethrow;
+  } on Exception {
+    throw ImageOpenProblem.corrupt;
+  } finally {
+    buffer.dispose();
+  }
+}

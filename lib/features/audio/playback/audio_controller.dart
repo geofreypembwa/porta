@@ -1,0 +1,740 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:media_kit/media_kit.dart' show PlayerState;
+
+import '../../files/file_access.dart';
+import '../../media/playback_session.dart';
+import '../data/audio_store.dart';
+import '../domain/audio_track.dart';
+import '../domain/equalizer.dart';
+import '../../media/media_coordinator.dart';
+import '../../media/play_queue.dart';
+
+typedef TrackPlayerFactory = TrackPlayer Function(SelectedFile file);
+
+/// Opens a queued track for playback, or returns null when it is unavailable.
+typedef TrackOpener = Future<SelectedFile?> Function(AudioTrack track);
+
+/// Speeds offered in the interface. The engine accepts 0.25× to 4×.
+const playbackSpeeds = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
+const minPlaybackSpeed = 0.25;
+const maxPlaybackSpeed = 4.0;
+
+/// Tracks at least this long are treated as long-form listening, such as
+/// audiobooks, lectures and recordings. Their position is remembered.
+const longFormDuration = Duration(minutes: 10);
+
+/// The one authoritative audio session in PORTA.
+///
+/// It owns the [PlayQueue] and at most one [TrackPlayer] at a time. The
+/// mini-player, Now Playing, the queue screen and the Android media session
+/// all read this controller; none of them keeps its own playback state.
+///
+/// Each queued track gets its own player and file lease. Moving to another
+/// track disposes the previous player first, so two tracks never play at once.
+class AudioController extends ChangeNotifier {
+  AudioController({
+    required this.store,
+    required this._open,
+    required this._createPlayer,
+    this.onDuration,
+    this.coordinator,
+    PlayQueue<AudioTrack>? queue,
+  }) : queue = queue ?? PlayQueue<AudioTrack>() {
+    coordinator?.register(
+      MediaKind.audio,
+      isPlaying: () => playing,
+      pause: pause,
+      resume: play,
+    );
+  }
+
+  /// Pauses Video before Audio makes sound. Optional so tests can omit it.
+  final MediaCoordinator? coordinator;
+
+  final AudioStore store;
+  final PlayQueue<AudioTrack> queue;
+  final TrackOpener _open;
+  final TrackPlayerFactory _createPlayer;
+
+  /// Receives durations reported by the engine, so the library can show them.
+  final void Function(Uri reference, Duration duration)? onDuration;
+
+  TrackPlayer? _player;
+  SelectedFile? _selection;
+
+  /// Whether this controller opened [_selection] and must release it.
+  bool _ownsSelection = false;
+  int _token = 0;
+  bool _playWhenReady = false;
+  Duration? _resumeAt;
+  bool _disposed = false;
+  bool _foreground = true;
+  bool _ended = false;
+  Duration? _reportedDuration;
+
+  /// Changes only when the current entry or play/pause state changes. Lists
+  /// listen to this instead of the controller, which also notifies on every
+  /// position update.
+  final current = ValueNotifier<NowPlaying>(const NowPlaying());
+
+  /// Selections handed over from a viewer or Open with, by queue reference.
+  /// Each is used for its first load only; the screen that opened it owns
+  /// it. Later loads reopen the reference like any other library file.
+  final _handedOver = <Uri, SelectedFile>{};
+  final _unavailable = <int>{};
+  int _consecutiveFailures = 0;
+
+  // Listening accounting for the current track.
+  Duration _listened = Duration.zero;
+  Duration? _lastPosition;
+  bool _counted = false;
+  bool _recorded = false;
+  DateTime _lastPositionSave = DateTime.fromMillisecondsSinceEpoch(0);
+
+  double _rate = 1;
+  double _volume = 100;
+  Timer? _sleepTimer;
+  DateTime? _sleepAt;
+  bool _sleepAfterTrack = false;
+
+  /// A message for the listener about the last failed action, if any.
+  String? message;
+
+  // State --------------------------------------------------------------
+
+  bool get active => queue.current != null;
+  AudioTrack? get track => queue.current?.track;
+  TrackPlayer? get player => _player;
+  PlaybackStatus? get status => _player?.status;
+  PlayerState get state => _player?.state ?? const PlayerState();
+  bool get playing => state.playing;
+
+  /// True only while a track is being opened. A session left without a
+  /// player, for example after removing the last queued track, is idle.
+  bool get loading => _opening || _player?.status == PlaybackStatus.loading;
+  bool _opening = false;
+  double get rate => _rate;
+  double get volume => _volume;
+  bool get shuffle => queue.shuffled;
+  QueueRepeat get repeat => queue.repeat;
+  bool get hasNext => queue.manualNext != null;
+  bool get hasPrevious => queue.manualPrevious != null || active;
+  DateTime? get sleepAt => _sleepAt;
+  bool get sleepAfterTrack => _sleepAfterTrack;
+  bool get sleepTimerActive => _sleepAt != null || _sleepAfterTrack;
+
+  /// Whether the queue entry with [id] could not be opened or decoded.
+  bool unavailable(int id) => _unavailable.contains(id);
+
+  /// The engine's title and artist when the library has no tags, for example
+  /// for a file opened through Android's picker.
+  String get title {
+    final current = track;
+    if (current == null) return '';
+    if (current.tags.title == null) {
+      final engineTitle = _player?.title;
+      if (engineTitle != null && engineTitle.trim().isNotEmpty) {
+        return engineTitle;
+      }
+    }
+    return current.title;
+  }
+
+  String get artist {
+    final current = track;
+    if (current == null) return '';
+    if (current.tags.artist == null) {
+      final engineArtist = _player?.artist;
+      if (engineArtist != null && engineArtist.trim().isNotEmpty) {
+        return engineArtist;
+      }
+    }
+    return current.artist;
+  }
+
+  // Starting playback ----------------------------------------------------
+
+  /// Replaces the queue with [tracks] and plays the one at [start].
+  ///
+  /// Choosing a track in a list makes that list the queue, which is what most
+  /// listeners expect. Use [playNext] or [addToQueue] to extend it instead.
+  Future<void> playTracks(
+    List<AudioTrack> tracks, {
+    int? start,
+    bool shuffle = false,
+  }) async {
+    if (tracks.isEmpty) return;
+    queue.replace(tracks, start: start, shuffle: shuffle);
+    final references = {for (final track in tracks) track.reference};
+    _handedOver.removeWhere((reference, _) => !references.contains(reference));
+    _unavailable.clear();
+    _consecutiveFailures = 0;
+    await _load(autoplay: true);
+  }
+
+  /// Plays a file handed over by a viewer, the picker or Open with. The
+  /// selection is used directly because it may not be reopenable later.
+  Future<void> playSelection(SelectedFile selection) async {
+    final reference =
+        selection.reference ??
+        Uri(
+          scheme: 'porta-selection',
+          path: '${DateTime.now().microsecondsSinceEpoch}',
+        );
+    final current = track;
+    if (current != null && current.reference == reference && _player != null) {
+      if (!playing) await play();
+      return;
+    }
+    _handedOver[reference] = selection;
+    await playTracks([
+      AudioTrack(reference: reference, details: selection.details),
+    ]);
+  }
+
+  /// Inserts [tracks] after the current track. Starts playback when idle.
+  Future<void> playNext(List<AudioTrack> tracks) async {
+    if (tracks.isEmpty) return;
+    final idle = !active;
+    queue.playNext(tracks);
+    if (idle) {
+      await _load(autoplay: true);
+    } else {
+      _notify();
+    }
+  }
+
+  /// Adds [tracks] to the end of the queue. Starts playback when idle.
+  Future<void> addToQueue(List<AudioTrack> tracks) async {
+    if (tracks.isEmpty) return;
+    final idle = !active;
+    queue.append(tracks);
+    if (idle) {
+      await _load(autoplay: true);
+    } else {
+      _notify();
+    }
+  }
+
+  // Transport ------------------------------------------------------------
+
+  Future<void> play() async {
+    final player = _player;
+    if (player == null) {
+      if (active) await _load(autoplay: true);
+      return;
+    }
+    if (player.status == PlaybackStatus.loading) {
+      _playWhenReady = true;
+      return;
+    }
+    if (player.status == PlaybackStatus.failed) {
+      await _load(autoplay: true);
+      return;
+    }
+    if (player.status == PlaybackStatus.ended) {
+      // Playing a finished track starts it again: a new playback that can
+      // count once more and finish (and advance) again.
+      _ended = false;
+      _resetAccounting();
+    }
+    await coordinator?.claim(MediaKind.audio);
+    coordinator?.resumedByUser(MediaKind.audio);
+    await player.play();
+  }
+
+  Future<void> pause() async {
+    _playWhenReady = false;
+    await _player?.pause();
+    _savePosition(force: true);
+  }
+
+  Future<void> togglePlay() => playing ? pause() : play();
+
+  Future<void> seek(Duration position) async {
+    await _player?.seek(position);
+    _lastPosition = null;
+  }
+
+  /// Seeks by [offset] from the current position, within the track.
+  Future<void> seekBy(Duration offset) async {
+    final current = state;
+    var target = current.position + offset;
+    if (target < Duration.zero) target = Duration.zero;
+    if (current.duration > Duration.zero && target > current.duration) {
+      target = current.duration;
+    }
+    await seek(target);
+  }
+
+  Future<void> next() async {
+    final index = queue.manualNext;
+    if (index == null) return;
+    queue.jump(index);
+    await _load(autoplay: true);
+  }
+
+  /// Restarts the track when more than three seconds have played, as most
+  /// players do. Otherwise moves to the previous track.
+  Future<void> previous() async {
+    if (state.position > const Duration(seconds: 3) ||
+        queue.manualPrevious == null) {
+      await seek(Duration.zero);
+      return;
+    }
+    queue.jump(queue.manualPrevious!);
+    await _load(autoplay: true);
+  }
+
+  Future<void> jumpTo(int index) async {
+    if (!queue.jump(index)) return;
+    await _load(autoplay: true);
+  }
+
+  Future<void> setShuffle(bool enabled) async {
+    queue.setShuffle(enabled);
+    _notify();
+  }
+
+  void cycleRepeat() => setRepeat(queue.repeat.next);
+
+  void setRepeat(QueueRepeat mode) {
+    queue.repeat = mode;
+    _notify();
+  }
+
+  Future<void> setRate(double value) async {
+    _rate = value.clamp(minPlaybackSpeed, maxPlaybackSpeed);
+    await _player?.setRate(_rate);
+    _notify();
+  }
+
+  Future<void> setVolume(double value) async {
+    _volume = value.clamp(0.0, 100.0);
+    await _player?.setVolume(_volume);
+    _notify();
+  }
+
+  /// Stops playback, clears the queue and releases the file.
+  Future<void> stop() async {
+    _token++;
+    _opening = false;
+    cancelSleepTimer();
+    await _release();
+    queue.clear();
+    _unavailable.clear();
+    _handedOver.clear();
+    message = null;
+    _notify();
+  }
+
+  // Queue editing ----------------------------------------------------------
+
+  Future<void> removeAt(int index) async {
+    final wasLast = index == queue.length - 1;
+    final wasCurrent = queue.removeAt(index);
+    if (!wasCurrent) {
+      _notify();
+      return;
+    }
+    if (queue.isEmpty) {
+      await stop();
+    } else if (wasLast && queue.repeat != QueueRepeat.all) {
+      // Nothing followed the removed track, so playback stops here.
+      _token++;
+      _opening = false;
+      await _release();
+      _notify();
+    } else {
+      await _load(autoplay: playing);
+    }
+  }
+
+  void move(int from, int to) {
+    queue.move(from, to);
+    _notify();
+  }
+
+  void clearUpcoming() {
+    queue.clearUpcoming();
+    _notify();
+  }
+
+  /// Updates queued copies of a track, for example after its tags load.
+  void refreshTrack(AudioTrack track) {
+    final current = this.track;
+    queue.updateTrack(track);
+    if (current != null && current == track) _notify();
+  }
+
+  // Sleep timer -----------------------------------------------------------
+
+  /// Pauses playback after [duration]. The timer runs in the application
+  /// process, which Android keeps alive while background playback is active.
+  void setSleepTimer(Duration duration) {
+    cancelSleepTimer();
+    _sleepAt = DateTime.now().add(duration);
+    _sleepTimer = Timer(duration, _sleep);
+    _notify();
+  }
+
+  /// Pauses when the current track finishes.
+  void sleepAfterCurrentTrack() {
+    cancelSleepTimer();
+    _sleepAfterTrack = true;
+    _notify();
+  }
+
+  void cancelSleepTimer() {
+    _sleepTimer?.cancel();
+    _sleepTimer = null;
+    final changed = sleepTimerActive;
+    _sleepAt = null;
+    _sleepAfterTrack = false;
+    if (changed) _notify();
+  }
+
+  void _sleep() {
+    _sleepTimer = null;
+    _sleepAt = null;
+    unawaited(pause());
+    _notify();
+  }
+
+  // Lifecycle -------------------------------------------------------------
+
+  /// Forwards foreground changes to players that do not play in background.
+  void setForeground(bool foreground) {
+    _foreground = foreground;
+    _player?.setForeground(foreground);
+  }
+
+  Future<void> _load({required bool autoplay}) async {
+    final token = ++_token;
+    await _release();
+    final entry = queue.current;
+    if (entry == null || token != _token) {
+      _notify();
+      return;
+    }
+    message = null;
+    _playWhenReady = autoplay;
+    _opening = true;
+    _ended = false;
+    _reportedDuration = null;
+    _resetAccounting();
+    _notify();
+
+    final handedOver = _handedOver.remove(entry.track.reference);
+    SelectedFile? selection = handedOver;
+    try {
+      selection ??= await _open(entry.track);
+    } on Exception {
+      selection = null;
+    }
+    if (token != _token) {
+      if (handedOver == null) await _releaseSelection(selection);
+      return;
+    }
+    if (selection == null) {
+      _opening = false;
+      await _failed(entry.id, 'This file is no longer available.');
+      return;
+    }
+    _selection = selection;
+    _opening = false;
+    _ownsSelection = handedOver == null;
+    final player = _player = _createPlayer(selection);
+    player.setForeground(_foreground);
+    player.addListener(_onPlayer);
+    final saved = store.resumePositions
+        ? store.position(entry.track.reference)
+        : null;
+    _resumeAt = saved;
+    await player.open();
+  }
+
+  void _resetAccounting() {
+    _listened = Duration.zero;
+    _lastPosition = null;
+    _counted = false;
+    _recorded = false;
+  }
+
+  Future<void> _failed(int id, String text) async {
+    _unavailable.add(id);
+    message = text;
+    _notify();
+    // Skip an unavailable track during continuous playback, but never loop
+    // through a queue in which nothing can be played.
+    if (_playWhenReady && ++_consecutiveFailures < queue.length) {
+      final next = queue.automaticNext;
+      if (next != null && next != queue.index) {
+        queue.jump(next);
+        await _load(autoplay: true);
+      }
+    }
+  }
+
+  void _onPlayer() {
+    final player = _player;
+    if (player == null) return;
+    final entry = queue.current;
+    switch (player.status) {
+      case PlaybackStatus.ready:
+        _consecutiveFailures = 0;
+        final duration = player.state.duration;
+        if (duration > Duration.zero &&
+            entry != null &&
+            duration != _reportedDuration) {
+          _reportedDuration = duration;
+          onDuration?.call(entry.track.reference, duration);
+        }
+        if (_playWhenReady) {
+          _playWhenReady = false;
+          unawaited(_start(player));
+        }
+        _account(player.state);
+      // The player is notifying its listeners. Moving to another track
+      // disposes it, so that work waits for the notification to finish.
+      case PlaybackStatus.ended:
+        if (!_ended) {
+          _ended = true;
+          unawaited(Future.microtask(_completed));
+        }
+      case PlaybackStatus.failed:
+        if (entry != null && !_unavailable.contains(entry.id)) {
+          _unavailable.add(entry.id);
+          final text = player.error ?? 'This file can’t be played.';
+          unawaited(Future.microtask(() => _failed(entry.id, text)));
+        }
+      case PlaybackStatus.loading:
+        break;
+    }
+    _notify();
+  }
+
+  Future<void> _start(TrackPlayer player) async {
+    if (_rate != 1) await player.setRate(_rate);
+    if (_volume != 100) await player.setVolume(_volume);
+    // Each track has its own engine session, so the sound settings are
+    // applied again to every new one.
+    await _applyEffects(player);
+    final resume = _resumeAt;
+    _resumeAt = null;
+    final duration = player.state.duration;
+    if (resume != null &&
+        duration >= longFormDuration &&
+        resume < duration - const Duration(seconds: 5)) {
+      await player.seek(resume);
+    }
+    if (player != _player) return;
+    await coordinator?.claim(MediaKind.audio);
+    if (player == _player) await player.play();
+  }
+
+  /// Counts listening time from position updates. Jumps from seeking are
+  /// ignored, so seeking to the end does not count as a complete listen.
+  ///
+  /// The rule: a track is added to Recently played after 10 seconds of
+  /// listening (or when a shorter track finishes) and counts as one play
+  /// after 30 seconds, or half of it when that is shorter. Each new playback,
+  /// including each repeat, counts once.
+  void _account(PlayerState state) {
+    final position = state.position;
+    final last = _lastPosition;
+    _lastPosition = position;
+    if (!state.playing || last == null) return;
+    final delta = position - last;
+    if (delta <= Duration.zero || delta > const Duration(seconds: 3)) return;
+    _listened += delta;
+    final current = track;
+    if (current == null) return;
+    if (!_recorded && _listened >= const Duration(seconds: 10)) {
+      _recordHistory(current);
+    }
+    if (!_counted && _listened >= playThreshold(state.duration)) {
+      _counted = true;
+      if (_isLibraryTrack(current)) store.countPlay(current.reference);
+    }
+    _savePosition();
+  }
+
+  /// Listening needed before a play counts: 30 seconds, or half the track
+  /// when that is shorter. Unknown durations use 30 seconds.
+  static Duration playThreshold(Duration duration) {
+    const limit = Duration(seconds: 30);
+    if (duration <= Duration.zero) return limit;
+    final half = duration ~/ 2;
+    return half < limit ? half : limit;
+  }
+
+  // Sound effects ----------------------------------------------------------
+
+  EffectsStatus _effectsStatus = EffectsStatus.idle;
+
+  /// Whether the engine currently applies the equalizer and effects.
+  EffectsStatus get effectsStatus => _effectsStatus;
+
+  /// Saves [effects] and applies them to the playing track straight away.
+  Future<void> setEffects(AudioEffects effects) async {
+    await store.setEffects(effects);
+    final player = _player;
+    if (player != null && player.status == PlaybackStatus.ready) {
+      await _applyEffects(player);
+    }
+    _notify();
+  }
+
+  /// Sends the filter chain to the engine and reads it back. A build of the
+  /// engine without these filters rejects the chain, which is reported as
+  /// unsupported instead of pretending the sound changed.
+  Future<void> _applyEffects(TrackPlayer player) async {
+    final chain = effectsChain(store.effects);
+    var rejected = false;
+    try {
+      await player.setProperty('af', chain);
+    } on Object {
+      // Never let effects stop playback; the status below reports it.
+      rejected = true;
+    }
+    if (player != _player) return;
+    if (chain.isEmpty && !rejected) {
+      _effectsStatus = EffectsStatus.bypassed;
+    } else if (rejected) {
+      _effectsStatus = EffectsStatus.unsupported;
+    } else {
+      final active = await player.property('af');
+      _effectsStatus = active != null && active.contains('lavfi')
+          ? EffectsStatus.applied
+          : EffectsStatus.unsupported;
+    }
+    _notify();
+  }
+
+  bool _isLibraryTrack(AudioTrack track) =>
+      track.reference.scheme == 'file' || track.reference.scheme == 'content';
+
+  void _recordHistory(AudioTrack track) {
+    _recorded = true;
+    if (!_isLibraryTrack(track)) return;
+    unawaited(store.recordHistory(track.libraryFile).catchError((Object _) {}));
+  }
+
+  void _savePosition({bool force = false}) {
+    final current = track;
+    final state = this.state;
+    if (current == null ||
+        !_isLibraryTrack(current) ||
+        !store.resumePositions ||
+        state.duration < longFormDuration) {
+      return;
+    }
+    final now = DateTime.now();
+    if (!force &&
+        now.difference(_lastPositionSave) < const Duration(seconds: 15)) {
+      return;
+    }
+    _lastPositionSave = now;
+    unawaited(
+      store
+          .savePosition(current.reference, state.position)
+          .catchError((Object _) {}),
+    );
+  }
+
+  Future<void> _completed() async {
+    final current = track;
+    if (current == null) return;
+    if (!_recorded) _recordHistory(current);
+    if (!_counted && _listened > Duration.zero) {
+      _counted = true;
+      if (_isLibraryTrack(current)) store.countPlay(current.reference);
+    }
+    if (_isLibraryTrack(current) && store.position(current.reference) != null) {
+      unawaited(
+        store.savePosition(current.reference, null).catchError((Object _) {}),
+      );
+    }
+    if (_sleepAfterTrack) {
+      _sleepAfterTrack = false;
+      _notify();
+      return;
+    }
+    final next = queue.automaticNext;
+    if (next == null) return;
+    queue.jump(next);
+    await _load(autoplay: true);
+  }
+
+  Future<void> _release() async {
+    _savePosition(force: true);
+    final player = _player;
+    final selection = _ownsSelection ? _selection : null;
+    _player = null;
+    _selection = null;
+    _ownsSelection = false;
+    _playWhenReady = false;
+    if (player != null) {
+      player.removeListener(_onPlayer);
+      player.dispose();
+      await player.closed;
+    }
+    await _releaseSelection(selection);
+  }
+
+  Future<void> _releaseSelection(SelectedFile? selection) async {
+    if (selection == null) return;
+    try {
+      await selection.releaseSelection?.call();
+    } on Exception {
+      // The platform may already have released it.
+    }
+  }
+
+  void _notify() {
+    if (_disposed) return;
+    final entry = queue.current;
+    current.value = NowPlaying(
+      id: entry?.id,
+      reference: entry?.track.reference,
+      playing: playing,
+    );
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    current.dispose();
+    _token++;
+    _sleepTimer?.cancel();
+    final player = _player;
+    _player = null;
+    player?.removeListener(_onPlayer);
+    player?.dispose();
+    super.dispose();
+  }
+}
+
+/// The current queue entry and whether it is playing.
+@immutable
+class NowPlaying {
+  const NowPlaying({this.id, this.reference, this.playing = false});
+
+  final int? id;
+  final Uri? reference;
+  final bool playing;
+
+  @override
+  bool operator ==(Object other) =>
+      other is NowPlaying &&
+      other.id == id &&
+      other.reference == reference &&
+      other.playing == playing;
+
+  @override
+  int get hashCode => Object.hash(id, reference, playing);
+}

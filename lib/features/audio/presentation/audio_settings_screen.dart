@@ -1,0 +1,331 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../audio_services.dart';
+import '../data/audio_library.dart';
+import '../playback/audio_controller.dart';
+import 'audio_common.dart';
+import 'equalizer_screen.dart';
+import 'audio_workspace.dart' show addMusicFolder;
+
+/// Audio settings. Every option here changes real behavior; clearing data
+/// never deletes original files or PORTA's other history and collections.
+class AudioSettingsScreen extends StatelessWidget {
+  const AudioSettingsScreen({super.key, this.onDeviceSettings});
+
+  final VoidCallback? onDeviceSettings;
+
+  @override
+  Widget build(BuildContext context) {
+    final audio = AudioScope.of(context);
+    final store = audio.store;
+    final library = audio.loadedLibrary;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Audio settings')),
+      body: ListenableBuilder(
+        listenable: Listenable.merge([store, ?library]),
+        builder: (context, _) => ListView(
+          padding: const EdgeInsets.only(bottom: 32),
+          children: [
+            _heading(context, 'Playback'),
+            ListTile(
+              title: const Text('Default playback speed'),
+              subtitle: const Text('Used when PORTA starts.'),
+              trailing: DropdownButton<double>(
+                value: playbackSpeeds.contains(store.defaultSpeed)
+                    ? store.defaultSpeed
+                    : 1.0,
+                onChanged: (value) {
+                  if (value == null) return;
+                  runAudioAction(context, () async {
+                    await store.setDefaultSpeed(value);
+                    await audio.controller.setRate(value);
+                  });
+                },
+                items: [
+                  for (final speed in playbackSpeeds)
+                    DropdownMenuItem(value: speed, child: Text('$speed×')),
+                ],
+              ),
+            ),
+            ListTile(
+              title: const Text('Skip back'),
+              trailing: _seconds(
+                store.skipBack.inSeconds,
+                const [5, 10, 15, 30],
+                (value) => runAudioAction(
+                  context,
+                  () => store.setSkipIntervals(back: value),
+                ),
+              ),
+            ),
+            ListTile(
+              title: const Text('Skip forward'),
+              trailing: _seconds(
+                store.skipForward.inSeconds,
+                const [10, 15, 30, 60],
+                (value) => runAudioAction(
+                  context,
+                  () => store.setSkipIntervals(forward: value),
+                ),
+              ),
+            ),
+            SwitchListTile(
+              title: const Text('Resume long recordings'),
+              subtitle: const Text(
+                'Audiobooks, lectures and other files of 10 minutes or more continue where you left off.',
+              ),
+              value: store.resumePositions,
+              onChanged: (value) => runAudioAction(
+                context,
+                () => store.setResumePositions(value),
+              ),
+            ),
+            const ListTile(
+              leading: Icon(Icons.info_outline),
+              title: Text('Audio engine'),
+              subtitle: Text(
+                'Speed changes keep the original pitch. Playback pauses when headphones disconnect.',
+              ),
+            ),
+            const Divider(),
+            _heading(context, 'Equalizer and effects'),
+            ListTile(
+              leading: const Icon(Icons.equalizer),
+              title: const Text('Equalizer & effects'),
+              subtitle: Text(
+                store.effects.enabled ? 'On · ${store.effects.preset}' : 'Off',
+              ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => openEqualizer(context),
+            ),
+            const Divider(),
+            _heading(context, 'Appearance'),
+            SwitchListTile(
+              title: const Text('Compact lists'),
+              subtitle: const Text('Fits more tracks on screen.'),
+              value: store.compactList,
+              onChanged: (value) =>
+                  runAudioAction(context, () => store.setCompactList(value)),
+            ),
+            ListTile(
+              title: const Text('Lyrics text'),
+              subtitle: Text(
+                '${(store.lyricsScale * 100).round()}% · '
+                '${store.lyricsCentered ? 'Centred' : 'Left-aligned'}',
+              ),
+              trailing: TextButton(
+                onPressed: () => runAudioAction(
+                  context,
+                  () => store.setLyricsStyle(scale: 1, centered: false),
+                ),
+                child: const Text('Reset'),
+              ),
+            ),
+            const Divider(),
+            _heading(context, 'Library'),
+            if (library != null)
+              ListTile(
+                leading: const Icon(Icons.refresh),
+                title: const Text('Refresh library'),
+                subtitle: Text(
+                  library.loading
+                      ? 'Refreshing…'
+                      : '${countLabel(library.tracks.length, 'audio file')} known',
+                ),
+                onTap: library.loading ? null : library.reload,
+              ),
+            if (library?.source == AudioLibrarySource.musicFolders) ...[
+              for (final folder in store.musicFolders)
+                ListTile(
+                  leading: const Icon(Icons.folder_outlined),
+                  title: Text(folder),
+                  trailing: IconButton(
+                    tooltip: 'Remove folder from library',
+                    icon: const Icon(Icons.remove_circle_outline),
+                    onPressed: () async {
+                      final removed = await runAudioAction(
+                        context,
+                        () => store.removeMusicFolder(folder),
+                      );
+                      if (removed) await library?.reload();
+                    },
+                  ),
+                ),
+              ListTile(
+                leading: const Icon(Icons.create_new_folder_outlined),
+                title: const Text('Add music folder'),
+                subtitle: const Text('Files stay where they are.'),
+                onTap: () => addMusicFolder(context),
+              ),
+            ],
+            if (onDeviceSettings != null)
+              ListTile(
+                leading: const Icon(Icons.folder_open_outlined),
+                title: const Text('Library & storage'),
+                subtitle: const Text(
+                  'Storage access, scanning, hidden files and the device index.',
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: onDeviceSettings,
+              ),
+            if (library != null) ...[
+              ListTile(
+                leading: const Icon(Icons.sell_outlined),
+                title: const Text('Rebuild audio metadata'),
+                subtitle: const Text(
+                  'Reads tags again from your files. Playlists, Favorites, history and play counts are kept.',
+                ),
+                onTap: () async {
+                  if (await confirmAudioAction(
+                    context,
+                    title: 'Rebuild audio metadata?',
+                    message: 'PORTA reads tags from every audio file again. This can take a while on large libraries.',
+                    confirm: 'Rebuild',
+                  )) {
+                    await library.rebuildMetadata();
+                  }
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.image_not_supported_outlined),
+                title: const Text('Clear artwork cache'),
+                subtitle: const Text('Covers are read again when shown.'),
+                onTap: () {
+                  library.clearArtworkCache();
+                  showAudioMessage(context, 'Artwork cache cleared.');
+                },
+              ),
+            ],
+            const Divider(),
+            _heading(context, 'Privacy and data'),
+            SwitchListTile(
+              title: const Text('Remember listening history'),
+              subtitle: const Text(
+                'Recently played. Stored only on this device.',
+              ),
+              value: store.rememberHistory,
+              onChanged: (value) => runAudioAction(
+                context,
+                () => store.setRememberHistory(value),
+              ),
+            ),
+            SwitchListTile(
+              title: const Text('Count plays'),
+              subtitle: const Text(
+                'Most played. A play counts after 30 seconds, or half of a shorter track.',
+              ),
+              value: store.countStatistics,
+              onChanged: (value) => runAudioAction(
+                context,
+                () => store.setCountStatistics(value),
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.history),
+              title: const Text('Clear listening history'),
+              subtitle: const Text('Keeps PORTA’s Recent files.'),
+              onTap: () => _confirmed(
+                context,
+                'Clear listening history?',
+                'Recently played in Audio is cleared.',
+                store.clearHistory,
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.bar_chart),
+              title: const Text('Clear playback statistics'),
+              subtitle: const Text('Resets Most played.'),
+              onTap: () => _confirmed(
+                context,
+                'Clear playback statistics?',
+                'All play counts are reset.',
+                () async => store.clearStatistics(),
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.delete_sweep_outlined),
+              title: const Text('Clear history and statistics'),
+              subtitle: const Text(
+                'Empties Recently played and resets Most played.',
+              ),
+              onTap: () => _confirmed(context, 'Clear history and statistics?', 'Recently played is emptied and every play count is reset. Audio files, playlists and Favorites are kept.', () async {
+                await store.clearHistory();
+                store.clearStatistics();
+              }),
+            ),
+            if (store.overrideCount > 0)
+              ListTile(
+                leading: const Icon(Icons.edit_off_outlined),
+                title: const Text('Reset edited track details'),
+                subtitle: Text(
+                  '${countLabel(store.overrideCount, 'track')} edited in PORTA. Files were never changed.',
+                ),
+                onTap: () => _confirmed(
+                  context,
+                  'Reset edited track details?',
+                  'Every track shows the details from its file again.',
+                  () async {
+                    await store.clearOverrides();
+                    library?.refreshOverrides();
+                  },
+                ),
+              ),
+            ListTile(
+              leading: const Icon(Icons.bookmark_remove_outlined),
+              title: const Text('Clear saved positions'),
+              subtitle: Text(
+                '${countLabel(store.savedPositionCount, 'recording')} with a saved position.',
+              ),
+              onTap: () => _confirmed(
+                context,
+                'Clear saved positions?',
+                'Long recordings will start from the beginning.',
+                store.clearPositions,
+              ),
+            ),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(20, 16, 20, 0),
+              child: Text(
+                'Clearing data here never deletes audio files, playlists, Favorites or collections.',
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _confirmed(
+    BuildContext context,
+    String title,
+    String message,
+    Future<void> Function() action,
+  ) async {
+    if (await confirmAudioAction(
+          context,
+          title: title,
+          message: message,
+          confirm: 'Clear',
+        ) &&
+        context.mounted) {
+      await runAudioAction(context, action, success: 'Cleared.');
+    }
+  }
+
+  Widget _heading(BuildContext context, String text) => Padding(
+    padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
+    child: Text(text, style: Theme.of(context).textTheme.titleMedium),
+  );
+
+  Widget _seconds(int value, List<int> options, ValueChanged<int> changed) =>
+      DropdownButton<int>(
+        value: options.contains(value) ? value : options.first,
+        onChanged: (value) {
+          if (value != null) changed(value);
+        },
+        items: [
+          for (final option in options)
+            DropdownMenuItem(value: option, child: Text('$option s')),
+        ],
+      );
+}

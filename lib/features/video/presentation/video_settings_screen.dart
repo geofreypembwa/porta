@@ -1,0 +1,350 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../data/video_library.dart';
+import '../data/video_store.dart';
+import '../video_services.dart';
+import 'video_common.dart';
+import 'video_sheets.dart' show showSubtitleStyleSheet;
+import 'video_workspace.dart' show addVideoFolder;
+
+/// Video settings. Every option changes real behavior, and clearing data
+/// never deletes videos, Favorites, playlists or PORTA's Recent files.
+class VideoSettingsScreen extends StatelessWidget {
+  const VideoSettingsScreen({super.key, this.onDeviceSettings});
+
+  final VoidCallback? onDeviceSettings;
+
+  @override
+  Widget build(BuildContext context) {
+    final video = VideoScope.of(context);
+    final store = video.store;
+    final library = video.loadedLibrary;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Video settings')),
+      body: ListenableBuilder(
+        listenable: Listenable.merge([store, ?library]),
+        builder: (context, _) {
+          final settings = store.settings;
+          Future<void> set(String key, Object? value) =>
+              runVideoAction(context, () => store.updateSettings({key: value}));
+          Widget toggle(
+            String key,
+            String title,
+            bool value, {
+            String? subtitle,
+          }) => SwitchListTile(
+            title: Text(title),
+            subtitle: subtitle == null ? null : Text(subtitle),
+            value: value,
+            onChanged: (next) => set(key, next),
+          );
+          Widget choice<T>(
+            String title,
+            T value,
+            List<(T, String)> options,
+            ValueChanged<T> onChanged,
+          ) => ListTile(
+            title: Text(title),
+            trailing: DropdownButton<T>(
+              value: value,
+              onChanged: (next) {
+                if (next != null) onChanged(next);
+              },
+              items: [
+                for (final (option, label) in options)
+                  DropdownMenuItem(value: option, child: Text(label)),
+              ],
+            ),
+          );
+          return ListView(
+            padding: const EdgeInsets.only(bottom: 32),
+            children: [
+              _heading(context, 'Playback'),
+              choice<ResumeMode>(
+                'When a video was left part-way',
+                settings.resume,
+                [for (final mode in ResumeMode.values) (mode, mode.label)],
+                (mode) => set('resume', mode.name),
+              ),
+              toggle(
+                'autoplay',
+                'Play the next video automatically',
+                settings.autoplay,
+                subtitle: 'Playlists, Play all and Shuffle always continue. With this off, a single video stops at the end.',
+              ),
+              choice<int>('Skip back', settings.seekBack, [
+                for (final s in const [5, 10, 15, 30]) (s, '$s s'),
+              ], (value) => set('seekBack', value)),
+              choice<int>('Skip forward', settings.seekForward, [
+                for (final s in const [5, 10, 15, 30, 60]) (s, '$s s'),
+              ], (value) => set('seekForward', value)),
+              toggle(
+                'keepScreenOn',
+                'Keep the screen on while playing',
+                settings.keepScreenOn,
+              ),
+              _heading(context, 'Player'),
+              choice<int>('Hide controls after', settings.controlsTimeout, [
+                (0, 'Never'),
+                (3, '3 s'),
+                (5, '5 s'),
+                (10, '10 s'),
+              ], (value) => set('controlsTimeout', value)),
+              toggle(
+                'doubleTapSeek',
+                'Double-tap the sides to skip',
+                settings.doubleTapSeek,
+              ),
+              toggle('swipeSeek', 'Swipe sideways to seek', settings.swipeSeek),
+              if (video.platform.android)
+                toggle(
+                  'brightnessGesture',
+                  'Swipe on the left for brightness',
+                  settings.brightnessGesture,
+                  subtitle:
+                      'Changes the screen brightness for the player only.',
+                ),
+              toggle(
+                'volumeGesture',
+                'Swipe on the right for volume',
+                settings.volumeGesture,
+                subtitle:
+                    'Changes PORTA’s volume, never above your system volume.',
+              ),
+              toggle('pinchZoom', 'Pinch to zoom', settings.pinchZoom),
+              if (video.platform.android)
+                toggle(
+                  'autoPip',
+                  'Picture-in-picture when leaving PORTA',
+                  settings.autoPip,
+                  subtitle: 'A playing video continues in a small window.',
+                ),
+              _heading(context, 'Decoding'),
+              choice<DecoderMode>('Video decoding', settings.decoder, [
+                for (final mode in DecoderMode.values) (mode, mode.label),
+              ], (mode) => set('decoder', mode.name)),
+              const ListTile(
+                dense: true,
+                title: Text(
+                  'Automatic uses hardware when the engine considers it safe. If hardware decoding fails, PORTA tries software once and tells you. Software decoding can use more battery. Changes apply to the next video.',
+                ),
+              ),
+              _heading(context, 'Subtitles and audio'),
+              toggle(
+                'autoSubtitles',
+                'Load matching subtitle files',
+                settings.autoSubtitles,
+                subtitle: 'Uses an .srt or .vtt file named like the video in the same folder.',
+              ),
+              ListTile(
+                title: const Text('Preferred subtitle language'),
+                subtitle: Text(
+                  settings.subtitleLanguage.isEmpty
+                      ? 'None'
+                      : settings.subtitleLanguage,
+                ),
+                onTap: () => _language(
+                  context,
+                  'subtitleLanguage',
+                  settings.subtitleLanguage,
+                ),
+              ),
+              ListTile(
+                title: const Text('Preferred audio language'),
+                subtitle: Text(
+                  settings.audioLanguage.isEmpty
+                      ? 'None'
+                      : settings.audioLanguage,
+                ),
+                onTap: () =>
+                    _language(context, 'audioLanguage', settings.audioLanguage),
+              ),
+              ListTile(
+                title: const Text('Subtitle appearance'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => showSubtitleStyleSheet(context),
+              ),
+              toggle(
+                'resumeAudioAfterVideo',
+                'Resume music after a video',
+                settings.resumeAudioAfterVideo,
+                subtitle: 'When a video paused Audio, Audio continues after the video closes.',
+              ),
+              _heading(context, 'Library'),
+              if (library != null)
+                ListTile(
+                  leading: const Icon(Icons.refresh),
+                  title: const Text('Refresh library'),
+                  subtitle: Text(
+                    library.loading
+                        ? 'Refreshing…'
+                        : '${plural(library.items.length, 'video')} known',
+                  ),
+                  onTap: library.loading ? null : library.reload,
+                ),
+              if (library?.source == VideoLibrarySource.videoFolders) ...[
+                for (final folder in store.videoFolders)
+                  ListTile(
+                    leading: const Icon(Icons.folder_outlined),
+                    title: Text(folder),
+                    trailing: IconButton(
+                      tooltip: 'Remove folder from library',
+                      icon: const Icon(Icons.remove_circle_outline),
+                      onPressed: () async {
+                        if (await runVideoAction(
+                          context,
+                          () => store.removeVideoFolder(folder),
+                        )) {
+                          await library?.reload();
+                        }
+                      },
+                    ),
+                  ),
+                ListTile(
+                  leading: const Icon(Icons.create_new_folder_outlined),
+                  title: const Text('Add video folder'),
+                  subtitle: const Text('Files stay where they are.'),
+                  onTap: () => addVideoFolder(context),
+                ),
+              ],
+              if (onDeviceSettings != null)
+                ListTile(
+                  leading: const Icon(Icons.folder_open_outlined),
+                  title: const Text('Library & storage'),
+                  subtitle: const Text(
+                    'Storage access, scanning, hidden files and the device index.',
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: onDeviceSettings,
+                ),
+              if (library != null)
+                ListTile(
+                  leading: const Icon(Icons.info_outline),
+                  title: const Text('Refresh video details'),
+                  subtitle: const Text(
+                    'Reads durations and resolutions again. Keeps history, titles and bookmarks.',
+                  ),
+                  onTap: library.refreshMetadata,
+                ),
+              if (video.platform.android) ...[
+                toggle('thumbnails', 'Show thumbnails', settings.thumbnails),
+                ListTile(
+                  leading: const Icon(Icons.image_not_supported_outlined),
+                  title: const Text('Clear thumbnails'),
+                  subtitle: const Text(
+                    'They are made again when shown. Videos are not changed.',
+                  ),
+                  onTap: () async {
+                    await video.platform.clearThumbnails();
+                    if (context.mounted) {
+                      showVideoMessage(context, 'Thumbnails cleared.');
+                    }
+                  },
+                ),
+              ],
+              _heading(context, 'Privacy'),
+              toggle(
+                'recordHistory',
+                'Record watch history and views',
+                settings.recordHistory,
+                subtitle: 'Recently watched and Most watched. Stored only on this device.',
+              ),
+              toggle(
+                'savePositions',
+                'Remember where videos were left',
+                settings.savePositions,
+                subtitle: 'Continue watching and resume. Separate from watch history.',
+              ),
+              _clear(
+                context,
+                'Clear watch history',
+                'Recently watched is cleared.',
+                store.clearHistory,
+              ),
+              _clear(
+                context,
+                'Clear view counts',
+                'Most watched starts again.',
+                () async => store.clearViewCounts(),
+              ),
+              _clear(
+                context,
+                'Clear saved positions',
+                'Continue watching is emptied.',
+                store.clearPositions,
+              ),
+              ListTile(
+                leading: const Icon(Icons.search_off),
+                title: const Text('Clear search history'),
+                onTap: () {
+                  video.recentSearches.clear();
+                  showVideoMessage(context, 'Search history cleared.');
+                },
+              ),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 12, 20, 0),
+                child: Text(
+                  'Clearing data here never deletes videos, Favorites, playlists, bookmarks or PORTA’s Recent files.',
+                ),
+              ),
+              _heading(context, 'About playback'),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 0, 20, 0),
+                child: Text(
+                  'PORTA plays video with the libmpv engine. What plays depends on the codec and your device, not just the file extension. Subtitles: SRT and WebVTT files, and text subtitle tracks inside videos. Styled ASS/SSA tracks show as plain text; image-based subtitles (PGS, VobSub) are not shown. Thumbnails and video details are read on Android only.',
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _heading(BuildContext context, String text) => Padding(
+    padding: const EdgeInsets.fromLTRB(20, 20, 20, 4),
+    child: Text(text, style: Theme.of(context).textTheme.titleMedium),
+  );
+
+  Widget _clear(
+    BuildContext context,
+    String title,
+    String message,
+    Future<void> Function() action,
+  ) => ListTile(
+    leading: const Icon(Icons.delete_sweep_outlined),
+    title: Text(title),
+    onTap: () async {
+      if (await confirmVideoAction(
+            context,
+            title: '$title?',
+            message: message,
+            confirm: 'Clear',
+          ) &&
+          context.mounted) {
+        await runVideoAction(context, action, success: 'Cleared.');
+      }
+    },
+  );
+
+  Future<void> _language(
+    BuildContext context,
+    String key,
+    String current,
+  ) async {
+    final store = VideoScope.of(context).store;
+    final value = await askVideoText(
+      context,
+      title: 'Preferred language',
+      label: 'Language code, such as en or sw (empty for none)',
+      action: 'Save',
+      initial: current,
+      maxLength: 8,
+    );
+    if (value == null || !context.mounted) return;
+    await runVideoAction(
+      context,
+      () => store.updateSettings({key: value.trim().toLowerCase()}),
+    );
+  }
+}

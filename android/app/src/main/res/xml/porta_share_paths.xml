@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <external-path name="primary" path="."/>
+    <!-- The activity validates secondary storage against mounted volumes. -->
+    <root-path name="volumes" path="storage/"/>
+</paths>

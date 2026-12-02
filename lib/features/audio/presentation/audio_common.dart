@@ -1,0 +1,633 @@
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../../../shared/text_prompt_dialog.dart';
+
+import '../../library/local_library.dart';
+import '../../media/media_format.dart' show playbackTime;
+import '../audio_services.dart';
+import '../data/audio_store.dart';
+import '../domain/audio_track.dart';
+import '../playback/audio_controller.dart';
+import 'track_details_editor.dart';
+import 'now_playing_screen.dart' show LyricsScreen;
+import 'audio_workspace.dart' show locateInExplore;
+
+/// Short, human-readable duration such as "3:07" or "1:02:45".
+String durationLabel(Duration? duration) =>
+    duration == null ? '' : playbackTime(duration);
+
+/// A longer description such as "1 h 5 min" for album and playlist totals.
+String totalLabel(Duration? duration) {
+  if (duration == null) return '';
+  final hours = duration.inHours;
+  final minutes = duration.inMinutes.remainder(60);
+  if (hours == 0) return '${duration.inMinutes} min';
+  return minutes == 0 ? '$hours h' : '$hours h $minutes min';
+}
+
+String countLabel(int count, String singular, [String? plural]) =>
+    '$count ${count == 1 ? singular : plural ?? '${singular}s'}';
+
+void showAudioMessage(BuildContext context, String message) {
+  ScaffoldMessenger.maybeOf(context)
+    ?..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(message)));
+}
+
+/// Runs a store or library change and reports failures in a snack bar.
+Future<bool> runAudioAction(
+  BuildContext context,
+  Future<void> Function() action, {
+  String? success,
+}) async {
+  try {
+    await action();
+    if (success != null && context.mounted) showAudioMessage(context, success);
+    return true;
+  } on AudioStoreLimit catch (error) {
+    if (context.mounted) showAudioMessage(context, error.message);
+  } on AudioStoreFailure catch (error) {
+    if (context.mounted) showAudioMessage(context, error.message);
+  } on LibraryLimit {
+    if (context.mounted) {
+      showAudioMessage(
+        context,
+        'Favorites is full. Remove some favorites first.',
+      );
+    }
+  } on LibraryFailure catch (error) {
+    if (context.mounted) showAudioMessage(context, error.message);
+  }
+  return false;
+}
+
+Future<bool> confirmAudioAction(
+  BuildContext context, {
+  required String title,
+  required String message,
+  required String confirm,
+}) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(title),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: Text(confirm),
+          ),
+        ],
+      ),
+    ) ==
+    true;
+
+/// Asks for text in a dialog. See [showTextPrompt] for why the dialog owns
+/// its controller.
+Future<String?> askForText(
+  BuildContext context, {
+  required String title,
+  required String label,
+  required String action,
+  String initial = '',
+  int maxLength = 80,
+  int maxLines = 1,
+}) => showTextPrompt(
+  context,
+  title: title,
+  label: label,
+  action: action,
+  initial: initial,
+  maxLength: maxLength,
+  maxLines: maxLines,
+);
+
+// Favorites ----------------------------------------------------------------
+
+/// Audio Favorites are PORTA's shared Favorites, filtered to audio.
+bool isFavorite(AudioServices audio, AudioTrack track) =>
+    audio.localLibrary?.isFavorite(track.libraryFile) ?? false;
+
+bool canFavorite(AudioTrack track) =>
+    track.reference.scheme == 'file' || track.reference.scheme == 'content';
+
+Future<void> setFavorite(
+  BuildContext context,
+  List<AudioTrack> tracks, {
+  required bool favorite,
+}) async {
+  final library = AudioScope.of(context).localLibrary;
+  final files = [
+    for (final track in tracks)
+      if (canFavorite(track)) track.libraryFile,
+  ];
+  if (library == null || files.isEmpty) return;
+  await runAudioAction(
+    context,
+    () => library.setMembership(files, include: favorite),
+    success: favorite ? 'Added to Favorites.' : 'Removed from Favorites.',
+  );
+}
+
+// Playlists ----------------------------------------------------------------
+
+/// Asks which playlist to add [tracks] to, offering a new one.
+Future<void> addToPlaylist(
+  BuildContext context,
+  List<AudioTrack> tracks,
+) async {
+  final store = AudioScope.of(context).store;
+  final files = [
+    for (final track in tracks)
+      if (canFavorite(track)) track.libraryFile,
+  ];
+  if (files.isEmpty) {
+    showAudioMessage(
+      context,
+      'Files opened only for this session can’t be added to playlists.',
+    );
+    return;
+  }
+  const create = '\u0000new';
+  final choice = await showModalBottomSheet<String>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    builder: (sheet) => SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(sheet).height * 0.7,
+        ),
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            ListTile(
+              title: Text(
+                'Add ${countLabel(files.length, 'track')} to a playlist',
+                style: Theme.of(sheet).textTheme.titleMedium,
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.add),
+              title: const Text('New playlist'),
+              onTap: () => Navigator.pop(sheet, create),
+            ),
+            for (final playlist in store.playlists)
+              ListTile(
+                leading: const Icon(Icons.queue_music_outlined),
+                title: Text(playlist.name),
+                subtitle: Text(countLabel(playlist.entries.length, 'track')),
+                onTap: () => Navigator.pop(sheet, playlist.id),
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
+  if (choice == null || !context.mounted) return;
+  if (choice == create) {
+    final name = await askForText(
+      context,
+      title: 'New playlist',
+      label: 'Playlist name',
+      action: 'Create',
+    );
+    if (name == null || !context.mounted) return;
+    await runAudioAction(
+      context,
+      () => store.createPlaylist(name, files: files),
+      success: 'Playlist created.',
+    );
+    return;
+  }
+  await runAudioAction(
+    context,
+    () => store.addToPlaylist(choice, files),
+    success: 'Added to playlist.',
+  );
+}
+
+// Artwork ------------------------------------------------------------------
+
+/// Embedded album artwork, or a consistent PORTA placeholder.
+///
+/// Covers are decoded at the size they are shown, so large embedded images
+/// do not occupy full-resolution memory.
+class AudioArtwork extends StatefulWidget {
+  const AudioArtwork({
+    super.key,
+    required this.track,
+    this.size = 48,
+    this.radius = 10,
+  });
+
+  final AudioTrack? track;
+  final double size;
+  final double radius;
+
+  @override
+  State<AudioArtwork> createState() => _AudioArtworkState();
+}
+
+class _AudioArtworkState extends State<AudioArtwork> {
+  Future<Uint8List?>? _bytes;
+  Uri? _for;
+
+  void _load() {
+    final track = widget.track;
+    final library = AudioScope.maybeOf(context)?.loadedLibrary;
+    if (track?.reference == _for && _bytes != null) return;
+    _for = track?.reference;
+    _bytes =
+        track == null ||
+            library == null ||
+            !library.resolve(track).tags.hasArtwork
+        ? null
+        : library.artwork(library.resolve(track));
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(AudioArtwork oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.track?.reference != widget.track?.reference ||
+        oldWidget.track?.tags.hasArtwork != widget.track?.tags.hasArtwork) {
+      _bytes = null;
+      _load();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final placeholder = DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.primaryContainer,
+        borderRadius: BorderRadius.circular(widget.radius),
+      ),
+      child: Center(
+        child: Icon(
+          Icons.music_note_rounded,
+          size: widget.size * 0.45,
+          color: colors.onPrimaryContainer,
+        ),
+      ),
+    );
+    final pixels = (widget.size * MediaQuery.devicePixelRatioOf(context))
+        .round();
+    return ExcludeSemantics(
+      child: SizedBox.square(
+        dimension: widget.size,
+        child: _bytes == null
+            ? placeholder
+            : FutureBuilder<Uint8List?>(
+                future: _bytes,
+                builder: (context, snapshot) {
+                  final bytes = snapshot.data;
+                  if (bytes == null) return placeholder;
+                  return ClipRRect(
+                    borderRadius: BorderRadius.circular(widget.radius),
+                    child: Image(
+                      image: ResizeImage(
+                        MemoryImage(bytes),
+                        width: pixels,
+                        policy: ResizeImagePolicy.fit,
+                      ),
+                      fit: BoxFit.cover,
+                      gaplessPlayback: true,
+                      errorBuilder: (_, _, _) => placeholder,
+                    ),
+                  );
+                },
+              ),
+      ),
+    );
+  }
+}
+
+// Track rows ---------------------------------------------------------------
+
+enum TrackRowStyle {
+  /// Title, artist and album, for listening views.
+  music,
+
+  /// Filename, extension, size and date, for Explore.
+  file,
+}
+
+class TrackTile extends StatelessWidget {
+  const TrackTile({
+    super.key,
+    required this.track,
+    required this.onTap,
+    this.onLongPress,
+    this.onMenu,
+    this.selected,
+    this.style = TrackRowStyle.music,
+    this.leadingNumber,
+    this.unavailable = false,
+    this.showAlbum = true,
+    this.detail,
+    this.dense = false,
+  });
+
+  final AudioTrack track;
+
+  /// Shown first in the second line, such as "24 plays".
+  final String? detail;
+
+  /// Compact list density.
+  final bool dense;
+  final VoidCallback onTap;
+  final VoidCallback? onLongPress;
+  final VoidCallback? onMenu;
+
+  /// Null outside selection mode.
+  final bool? selected;
+  final TrackRowStyle style;
+  final int? leadingNumber;
+  final bool unavailable;
+  final bool showAlbum;
+
+  @override
+  Widget build(BuildContext context) {
+    final audio = AudioScope.of(context);
+    final colors = Theme.of(context).colorScheme;
+    final favorite = isFavorite(audio, track);
+    return ValueListenableBuilder<NowPlaying>(
+      valueListenable: audio.controller.current,
+      builder: (context, now, _) {
+        final current = now.reference == track.reference;
+        final file = style == TrackRowStyle.file;
+        final subtitle = file
+            ? [
+                track.format ?? 'Audio',
+                track.details.sizeLabel,
+                if (track.modified case final date?) _date(date),
+              ].join(' · ')
+            : [
+                ?detail,
+                track.artist,
+                if (showAlbum && track.tags.album != null) track.album,
+              ].join(' · ');
+        final selection = selected;
+        final Widget leading;
+        if (selection != null) {
+          leading = Checkbox(value: selection, onChanged: (_) => onTap());
+        } else if (leadingNumber case final number?) {
+          leading = SizedBox(
+            width: 32,
+            child: Text(
+              '$number',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: colors.onSurfaceVariant),
+            ),
+          );
+        } else {
+          leading = AudioArtwork(track: track, size: 44);
+        }
+        return Semantics(
+          selected: current,
+          label: current ? (now.playing ? 'Playing' : 'Paused') : null,
+          child: ListTile(
+            contentPadding: const EdgeInsetsDirectional.only(start: 12, end: 4),
+            visualDensity: dense ? VisualDensity.compact : null,
+            selected: current || (selection ?? false),
+            selectedTileColor: current
+                ? colors.primaryContainer.withValues(alpha: 0.35)
+                : null,
+            leading: leading,
+            title: Text(
+              file ? track.filename : track.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: unavailable
+                  ? TextStyle(color: colors.onSurfaceVariant)
+                  : null,
+            ),
+            subtitle: Text(
+              unavailable ? 'Unavailable · $subtitle' : subtitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // The playing and paused indicators are state, not a
+                // measured audio visualization.
+                if (current)
+                  Icon(
+                    now.playing ? Icons.graphic_eq : Icons.pause_rounded,
+                    size: 18,
+                    color: colors.primary,
+                  ),
+                if (favorite)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 4),
+                    child: Icon(
+                      Icons.star_rounded,
+                      size: 18,
+                      color: colors.primary,
+                      semanticLabel: 'Favorite',
+                    ),
+                  ),
+                if (track.duration case final duration?)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 8),
+                    child: Text(
+                      durationLabel(duration),
+                      style: TextStyle(color: colors.onSurfaceVariant),
+                    ),
+                  ),
+                if (onMenu != null && selection == null)
+                  IconButton(
+                    tooltip: 'More options for ${track.title}',
+                    icon: const Icon(Icons.more_vert),
+                    onPressed: onMenu,
+                  )
+                else
+                  const SizedBox(width: 12),
+              ],
+            ),
+            onTap: onTap,
+            onLongPress: onLongPress,
+          ),
+        );
+      },
+    );
+  }
+}
+
+String _date(DateTime date) =>
+    '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+
+String dateLabel(DateTime date) => _date(date);
+
+// Track actions --------------------------------------------------------------
+
+class TrackAction {
+  const TrackAction(this.icon, this.label, this.onSelected);
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onSelected;
+}
+
+/// The overflow menu shared by every track list.
+Future<void> showTrackActions(
+  BuildContext context,
+  AudioTrack track, {
+  List<TrackAction> extra = const [],
+  void Function(AudioTrack track)? onShowInfo,
+  void Function(AudioTrack track)? onOpenAlbum,
+  void Function(AudioTrack track)? onOpenArtist,
+  VoidCallback? onPlayFromHere,
+}) {
+  final audio = AudioScope.of(context);
+  final controller = audio.controller;
+  final favorite = isFavorite(audio, track);
+  return showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    builder: (sheet) {
+      void act(VoidCallback action) {
+        Navigator.pop(sheet);
+        action();
+      }
+
+      return SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(sheet).height * 0.8,
+          ),
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              ListTile(
+                leading: AudioArtwork(track: track),
+                title: Text(track.title, maxLines: 2),
+                subtitle: Text(track.artist, maxLines: 1),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.play_arrow_rounded),
+                title: const Text('Play'),
+                onTap: () =>
+                    act(() => unawaited(controller.playTracks([track]))),
+              ),
+              if (onPlayFromHere != null)
+                ListTile(
+                  leading: const Icon(Icons.low_priority),
+                  title: const Text('Play from here'),
+                  subtitle: const Text('Continues with the rest of this list.'),
+                  onTap: () => act(onPlayFromHere),
+                ),
+              ListTile(
+                leading: const Icon(Icons.playlist_play),
+                title: const Text('Play next'),
+                onTap: () => act(() {
+                  unawaited(controller.playNext([track]));
+                  showAudioMessage(context, 'Playing next.');
+                }),
+              ),
+              ListTile(
+                leading: const Icon(Icons.queue_music),
+                title: const Text('Add to queue'),
+                onTap: () => act(() {
+                  unawaited(controller.addToQueue([track]));
+                  showAudioMessage(context, 'Added to queue.');
+                }),
+              ),
+              if (canFavorite(track)) ...[
+                ListTile(
+                  leading: const Icon(Icons.playlist_add),
+                  title: const Text('Add to playlist'),
+                  onTap: () => act(() => addToPlaylist(context, [track])),
+                ),
+                ListTile(
+                  leading: Icon(
+                    favorite ? Icons.star_rounded : Icons.star_outline_rounded,
+                  ),
+                  title: Text(
+                    favorite ? 'Remove from Favorites' : 'Add to Favorites',
+                  ),
+                  onTap: () => act(
+                    () => setFavorite(context, [track], favorite: !favorite),
+                  ),
+                ),
+              ],
+              if (onOpenAlbum != null && track.tags.album != null)
+                ListTile(
+                  leading: const Icon(Icons.album_outlined),
+                  title: Text('Go to ${track.album}', maxLines: 1),
+                  onTap: () => act(() => onOpenAlbum(track)),
+                ),
+              if (onOpenArtist != null && track.tags.artist != null)
+                ListTile(
+                  leading: const Icon(Icons.person_outline),
+                  title: Text('Go to ${track.artist}', maxLines: 1),
+                  onTap: () => act(() => onOpenArtist(track)),
+                ),
+              for (final action in extra)
+                ListTile(
+                  leading: Icon(action.icon),
+                  title: Text(action.label),
+                  onTap: () => act(action.onSelected),
+                ),
+              ListTile(
+                leading: const Icon(Icons.lyrics_outlined),
+                title: const Text('View lyrics'),
+                onTap: () => act(
+                  () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) => LyricsScreen(track: track),
+                    ),
+                  ),
+                ),
+              ),
+              if (track.folder != null)
+                ListTile(
+                  leading: const Icon(Icons.folder_open_outlined),
+                  title: const Text('Locate in storage'),
+                  subtitle: Text(
+                    track.folder!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  onTap: () => act(() => locateInExplore(context, track)),
+                ),
+              if (onShowInfo != null)
+                ListTile(
+                  leading: const Icon(Icons.info_outline),
+                  title: const Text('File information'),
+                  onTap: () => act(() => onShowInfo(track)),
+                ),
+              if (audio.loadedLibrary != null)
+                ListTile(
+                  leading: const Icon(Icons.edit_outlined),
+                  title: const Text('Edit track details'),
+                  subtitle: const Text(
+                    'Saved in PORTA. The file is not changed.',
+                  ),
+                  onTap: () => act(() => editTrackDetails(context, track)),
+                ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}

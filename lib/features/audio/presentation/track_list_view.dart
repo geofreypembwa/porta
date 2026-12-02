@@ -1,0 +1,728 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../../../shared/brisk_library.dart';
+import '../audio_services.dart';
+import '../domain/audio_groups.dart';
+import '../domain/audio_track.dart';
+import '../playback/audio_controller.dart';
+import 'audio_common.dart';
+import 'now_playing_screen.dart' show showTrackInfo;
+
+enum TrackSort {
+  original('Default order'),
+  title('Title'),
+  filename('Filename'),
+  artist('Artist'),
+  album('Album'),
+  trackNumber('Disc and track number'),
+  year('Release year'),
+  duration('Duration'),
+  added('Date added'),
+  modified('Date modified'),
+  size('Size'),
+  format('Format'),
+  plays('Play count');
+
+  const TrackSort(this.label);
+  final String label;
+}
+
+/// Sorts [tracks] by [sort]. Missing values sort last in either direction.
+List<AudioTrack> sortTracks(
+  List<AudioTrack> tracks,
+  TrackSort sort, {
+  bool descending = false,
+  AudioServices? audio,
+}) {
+  if (sort == TrackSort.original) {
+    return descending ? tracks.reversed.toList() : [...tracks];
+  }
+  int compareNullable<T extends Comparable<Object>>(T? a, T? b) {
+    if (a == null && b == null) return 0;
+    if (a == null) return 1;
+    if (b == null) return -1;
+    return descending ? b.compareTo(a) : a.compareTo(b);
+  }
+
+  int compareWords(String a, String b) =>
+      descending ? compareText(b, a) : compareText(a, b);
+
+  final store = audio?.store;
+  final Comparator<AudioTrack> compare = switch (sort) {
+    TrackSort.original => (a, b) => 0,
+    TrackSort.title => (a, b) => compareWords(a.title, b.title),
+    TrackSort.filename => (a, b) => compareWords(a.filename, b.filename),
+    TrackSort.artist => (a, b) => compareWords(a.artist, b.artist),
+    TrackSort.album => (a, b) {
+      final album = compareWords(a.album, b.album);
+      return album != 0 ? album : compareAlbumOrder(a, b);
+    },
+    TrackSort.trackNumber => (
+      a,
+      b,
+    ) => descending ? compareAlbumOrder(b, a) : compareAlbumOrder(a, b),
+    TrackSort.year => (a, b) => compareNullable(a.tags.year, b.tags.year),
+    TrackSort.duration => (a, b) => compareNullable(a.duration, b.duration),
+    TrackSort.added => (a, b) => compareNullable(
+      store?.entry(a.reference)?.seen,
+      store?.entry(b.reference)?.seen,
+    ),
+    TrackSort.modified => (a, b) => compareNullable(a.modified, b.modified),
+    TrackSort.size => (a, b) => compareNullable(
+      a.details.byteLength,
+      b.details.byteLength,
+    ),
+    TrackSort.format => (a, b) => compareNullable(a.format, b.format),
+    TrackSort.plays => (a, b) => compareNullable(
+      store?.entry(a.reference)?.plays,
+      store?.entry(b.reference)?.plays,
+    ),
+  };
+  // Ties fall back to the title and then the file, so the order is stable
+  // across rebuilds and restarts.
+  return [...tracks]..sort((a, b) {
+    final result = compare(a, b);
+    if (result != 0) return result;
+    final title = compareText(a.title, b.title);
+    return title != 0
+        ? title
+        : a.reference.toString().compareTo(b.reference.toString());
+  });
+}
+
+class TrackFilter {
+  const TrackFilter({
+    this.formats = const {},
+    this.favoritesOnly = false,
+    this.longFormOnly = false,
+  });
+
+  final Set<String> formats;
+  final bool favoritesOnly;
+  final bool longFormOnly;
+
+  bool get active => formats.isNotEmpty || favoritesOnly || longFormOnly;
+
+  bool accepts(AudioTrack track, AudioServices audio) =>
+      (formats.isEmpty || formats.contains(track.format)) &&
+      (!favoritesOnly || isFavorite(audio, track)) &&
+      (!longFormOnly ||
+          (track.duration != null && track.duration! >= longFormDuration));
+}
+
+/// Actions available for a selection of tracks.
+class TrackBatchAction {
+  const TrackBatchAction(this.icon, this.label, this.onSelected);
+
+  final IconData icon;
+  final String label;
+  final Future<void> Function(List<AudioTrack> tracks) onSelected;
+}
+
+/// A lazily built list of tracks with play, shuffle, sorting, filtering and
+/// multi-selection. Used by every track collection in Audio.
+class TrackListView extends StatefulWidget {
+  const TrackListView({
+    super.key,
+    required this.tracks,
+    required this.storageKey,
+    this.sortKey,
+    this.header,
+    this.floatingHeader,
+    this.detailOf,
+    this.emptyMessage = 'No audio here yet.',
+    this.emptyAction,
+    this.sorts = const [
+      TrackSort.title,
+      TrackSort.artist,
+      TrackSort.album,
+      TrackSort.year,
+      TrackSort.duration,
+      TrackSort.added,
+      TrackSort.modified,
+      TrackSort.size,
+      TrackSort.format,
+      TrackSort.plays,
+      TrackSort.filename,
+    ],
+    this.initialSort = TrackSort.title,
+    this.initialDescending = false,
+    this.style = TrackRowStyle.music,
+    this.numbered = false,
+    this.sectionOf,
+    this.trackActions,
+    this.batchActions = const [],
+    this.showAlbum = true,
+    this.filterable = true,
+    this.onOpenAlbum,
+    this.onOpenArtist,
+    this.trailingSliver,
+  });
+
+  final List<AudioTrack> tracks;
+
+  /// Identifies this list in session scroll memory.
+  final String storageKey;
+
+  /// Names this list's saved sort, which persists across restarts. Lists of
+  /// the same kind share a key, so every album uses one album-track sort.
+  final String? sortKey;
+  final Widget? header;
+
+  /// Secondary controls that hide while scrolling down and return as soon as
+  /// the listener scrolls back up, with the list's own actions.
+  final Widget? floatingHeader;
+
+  /// Extra text for a row, such as "24 plays" in Most played.
+  final String? Function(AudioTrack track)? detailOf;
+  final String emptyMessage;
+  final Widget? emptyAction;
+  final List<TrackSort> sorts;
+  final TrackSort initialSort;
+  final bool initialDescending;
+  final TrackRowStyle style;
+
+  /// Shows track numbers instead of artwork, for albums.
+  final bool numbered;
+
+  /// Groups rows under headings such as "Disc 2".
+  final String? Function(AudioTrack track)? sectionOf;
+  final List<TrackAction> Function(AudioTrack track, int index)? trackActions;
+  final List<TrackBatchAction> batchActions;
+  final bool showAlbum;
+  final bool filterable;
+  final void Function(AudioTrack track)? onOpenAlbum;
+  final void Function(AudioTrack track)? onOpenArtist;
+  final Widget? trailingSliver;
+
+  @override
+  State<TrackListView> createState() => _TrackListViewState();
+}
+
+class _TrackListViewState extends State<TrackListView> {
+  TrackFilter _filter = const TrackFilter();
+  final _selected = <Uri>{};
+  bool _selecting = false;
+  ScrollController? _scroll;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_scroll == null) {
+      final memory = AudioScope.of(context).scrollOffsets;
+      final scroll = _scroll = ScrollController(
+        initialScrollOffset: memory[widget.storageKey] ?? 0,
+      );
+      scroll.addListener(() {
+        if (scroll.hasClients) memory[widget.storageKey] = scroll.offset;
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _scroll?.dispose();
+    super.dispose();
+  }
+
+  // Without a sort key the choice lasts while this list is open.
+  TrackSort? _localSort;
+  bool? _localDescending;
+
+  /// The saved sort for [TrackListView.sortKey], or the list's default when
+  /// nothing is saved or the saved sort no longer applies to this list.
+  (TrackSort, bool) _currentSort(AudioServices audio) {
+    final key = widget.sortKey;
+    if (key == null) {
+      return (
+        _localSort ?? widget.initialSort,
+        _localDescending ?? widget.initialDescending,
+      );
+    }
+    final saved = audio.store.sortFor(key);
+    final sort = TrackSort.values.asNameMap()[saved?.$1];
+    if (sort == null ||
+        !(widget.sorts.contains(sort) || sort == widget.initialSort)) {
+      return (widget.initialSort, widget.initialDescending);
+    }
+    return (sort, saved!.$2);
+  }
+
+  Future<void> _setSort(
+    AudioServices audio,
+    TrackSort sort,
+    bool descending,
+  ) async {
+    final key = widget.sortKey;
+    if (key == null) {
+      setState(() {
+        _localSort = sort;
+        _localDescending = descending;
+      });
+      return;
+    }
+    await runAudioAction(
+      context,
+      () => audio.store.setSort(key, sort.name, descending),
+    );
+  }
+
+  List<AudioTrack> _visible(AudioServices audio) {
+    final filtered = _filter.active
+        ? widget.tracks.where((track) => _filter.accepts(track, audio)).toList()
+        : widget.tracks;
+    final (sort, descending) = _currentSort(audio);
+    return sortTracks(filtered, sort, descending: descending, audio: audio);
+  }
+
+  void _toggle(AudioTrack track) => setState(() {
+    if (!_selected.remove(track.reference)) _selected.add(track.reference);
+    if (_selected.isEmpty) _selecting = false;
+  });
+
+  void _endSelection() => setState(() {
+    _selected.clear();
+    _selecting = false;
+  });
+
+  List<AudioTrack> _selection(List<AudioTrack> visible) => [
+    for (final track in visible)
+      if (_selected.contains(track.reference)) track,
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final audio = AudioScope.of(context);
+    final visible = _visible(audio);
+    final controller = audio.controller;
+    final animate = !MediaQuery.disableAnimationsOf(context);
+    return PopScope(
+      // Back leaves selection mode before it leaves the screen.
+      canPop: !_selecting,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped && _selecting) _endSelection();
+      },
+      child: CustomScrollView(
+        controller: _scroll,
+        slivers: [
+          if (widget.header case final header?)
+            SliverToBoxAdapter(child: header),
+          // Selection stays reachable at every scroll position. Otherwise the
+          // secondary controls float: they slide away while scrolling down,
+          // free their space, and return on the first upward scroll.
+          if (_selecting)
+            PinnedHeaderSliver(child: _selectionBar(context, audio, visible))
+          else
+            SliverFloatingHeader(
+              animationStyle: animate
+                  ? const AnimationStyle(duration: Duration(milliseconds: 200))
+                  : AnimationStyle.noAnimation,
+              child: Material(
+                color: Theme.of(context).colorScheme.surface,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ?widget.floatingHeader,
+                    _actions(context, audio, visible),
+                  ],
+                ),
+              ),
+            ),
+          if (visible.isEmpty)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.all(32),
+                child: Column(
+                  children: [
+                    Text(
+                      _filter.active
+                          ? 'No tracks match these filters.'
+                          : widget.emptyMessage,
+                      textAlign: TextAlign.center,
+                    ),
+                    if (_filter.active)
+                      TextButton(
+                        onPressed: () =>
+                            setState(() => _filter = const TrackFilter()),
+                        child: const Text('Clear filters'),
+                      )
+                    else
+                      ?widget.emptyAction,
+                  ],
+                ),
+              ),
+            )
+          else
+            SliverList.builder(
+              itemCount: visible.length,
+              itemBuilder: (context, index) {
+                final track = visible[index];
+                final section = widget.sectionOf?.call(track);
+                final previous = index == 0
+                    ? null
+                    : widget.sectionOf?.call(visible[index - 1]);
+                final tile = TrackTile(
+                  track: track,
+                  detail: widget.detailOf?.call(track),
+                  dense: audio.store.compactList,
+                  style: widget.style,
+                  showAlbum: widget.showAlbum,
+                  leadingNumber: widget.numbered ? track.tags.track : null,
+                  selected: _selecting
+                      ? _selected.contains(track.reference)
+                      : null,
+                  onTap: _selecting
+                      ? () => _toggle(track)
+                      : () => controller.playTracks(visible, start: index),
+                  onLongPress: () => setState(() {
+                    _selecting = true;
+                    _selected.add(track.reference);
+                  }),
+                  onMenu: () => showTrackActions(
+                    context,
+                    track,
+                    extra: widget.trackActions?.call(track, index) ?? const [],
+                    onShowInfo: (track) => showTrackInfo(context, track),
+                    onOpenAlbum: widget.onOpenAlbum,
+                    onOpenArtist: widget.onOpenArtist,
+                    onPlayFromHere: () =>
+                        controller.playTracks(visible, start: index),
+                  ),
+                );
+                if (section == null || section == previous) return tile;
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
+                      child: Text(
+                        section,
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                    ),
+                    tile,
+                  ],
+                );
+              },
+            ),
+          ?widget.trailingSliver,
+          const SliverToBoxAdapter(child: SizedBox(height: 24)),
+        ],
+      ),
+    );
+  }
+
+  /// Play all, Shuffle, the count, sort, filter and select in one row that
+  /// fits a 360-pixel phone. The count gives way first on narrow screens.
+  Widget _actions(
+    BuildContext context,
+    AudioServices audio,
+    List<AudioTrack> visible,
+  ) {
+    final controller = audio.controller;
+    final colors = Theme.of(context).colorScheme;
+    final (sort, descending) = _currentSort(audio);
+    const compact = VisualDensity.compact;
+    return BriskLibraryListControls(
+      title: countLabel(visible.length, 'track'),
+      actions: [
+        FilledButton.icon(
+          onPressed: visible.isEmpty
+              ? null
+              : () => controller.playTracks(visible),
+          style: FilledButton.styleFrom(
+            visualDensity: compact,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+          ),
+          icon: const Icon(Icons.play_arrow_rounded),
+          label: const Text('Play all'),
+        ),
+        IconButton(
+          tooltip: 'Shuffle all',
+          visualDensity: compact,
+          onPressed: visible.isEmpty
+              ? null
+              : () => controller.playTracks(visible, shuffle: true),
+          icon: const Icon(Icons.shuffle),
+        ),
+        if (widget.sorts.isNotEmpty)
+          IconButton(
+            tooltip: 'Sort: ${sort.label}${descending ? ', descending' : ''}',
+            visualDensity: compact,
+            icon: const Icon(Icons.sort),
+            onPressed: () => _chooseSort(context, audio, sort, descending),
+          ),
+        if (widget.filterable)
+          IconButton(
+            tooltip: _filter.active ? 'Filters on' : 'Filter',
+            visualDensity: compact,
+            isSelected: _filter.active,
+            icon: const Icon(Icons.filter_list),
+            selectedIcon: Icon(Icons.filter_list_alt, color: colors.primary),
+            onPressed: () => _chooseFilter(context, audio),
+          ),
+        IconButton(
+          tooltip: 'Select tracks',
+          visualDensity: compact,
+          icon: const Icon(Icons.checklist),
+          onPressed: visible.isEmpty
+              ? null
+              : () => setState(() => _selecting = true),
+        ),
+      ],
+    );
+  }
+
+  Widget _selectionBar(
+    BuildContext context,
+    AudioServices audio,
+    List<AudioTrack> visible,
+  ) {
+    final selection = _selection(visible);
+    final controller = audio.controller;
+    final allSelected = selection.length == visible.length;
+    Future<void> run(Future<void> Function() action) async {
+      await action();
+      if (mounted) _endSelection();
+    }
+
+    final actions = <TrackBatchAction>[
+      TrackBatchAction(
+        Icons.play_arrow_rounded,
+        'Play selected',
+        (tracks) => controller.playTracks(tracks),
+      ),
+      TrackBatchAction(
+        Icons.shuffle_rounded,
+        'Shuffle selected',
+        (tracks) => controller.playTracks(tracks, shuffle: true),
+      ),
+      TrackBatchAction(Icons.playlist_play, 'Play next', (tracks) async {
+        await controller.playNext(tracks);
+        if (context.mounted) showAudioMessage(context, 'Playing next.');
+      }),
+      TrackBatchAction(Icons.queue_music, 'Add to queue', (tracks) async {
+        await controller.addToQueue(tracks);
+        if (context.mounted) showAudioMessage(context, 'Added to queue.');
+      }),
+      TrackBatchAction(
+        Icons.playlist_add,
+        'Add to playlist',
+        (tracks) => addToPlaylist(context, tracks),
+      ),
+      TrackBatchAction(
+        Icons.star_outline_rounded,
+        'Add to Favorites',
+        (tracks) => setFavorite(context, tracks, favorite: true),
+      ),
+      TrackBatchAction(
+        Icons.star_border_purple500_outlined,
+        'Remove from Favorites',
+        (tracks) => setFavorite(context, tracks, favorite: false),
+      ),
+      ...widget.batchActions,
+    ];
+    return Material(
+      color: Theme.of(context).colorScheme.surfaceContainer,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(4, 4, 8, 4),
+        child: Row(
+          children: [
+            IconButton(
+              tooltip: 'Cancel selection',
+              icon: const Icon(Icons.close),
+              onPressed: _endSelection,
+            ),
+            Expanded(
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  '${selection.length} selected',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+            ),
+            TextButton(
+              onPressed: () => setState(() {
+                if (allSelected) {
+                  _selected.clear();
+                } else {
+                  _selected.addAll(visible.map((track) => track.reference));
+                }
+              }),
+              // The scope is explicit: every track this list currently shows,
+              // after its filters.
+              child: Text(
+                allSelected ? 'Deselect all' : 'Select all ${visible.length}',
+              ),
+            ),
+            PopupMenuButton<TrackBatchAction>(
+              tooltip: 'Actions for selected tracks',
+              enabled: selection.isNotEmpty,
+              icon: const Icon(Icons.more_vert),
+              onSelected: (action) => run(() => action.onSelected(selection)),
+              itemBuilder: (_) => [
+                for (final action in actions)
+                  PopupMenuItem(
+                    value: action,
+                    child: Row(
+                      children: [
+                        Icon(action.icon),
+                        const SizedBox(width: 12),
+                        Text(action.label),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _chooseSort(
+    BuildContext context,
+    AudioServices audio,
+    TrackSort current,
+    bool descending,
+  ) async {
+    final result = await showModalBottomSheet<(TrackSort, bool)>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (sheet) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(sheet).height * 0.8,
+          ),
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              ListTile(
+                title: Text(
+                  'Sort by',
+                  style: Theme.of(sheet).textTheme.titleMedium,
+                ),
+              ),
+              for (final sort in {widget.initialSort, ...widget.sorts})
+                ListTile(
+                  title: Text(sort.label),
+                  leading: Icon(
+                    sort == current
+                        ? Icons.radio_button_checked
+                        : Icons.radio_button_unchecked,
+                  ),
+                  selected: sort == current,
+                  onTap: () => Navigator.pop(sheet, (sort, descending)),
+                ),
+              const Divider(),
+              SwitchListTile(
+                title: const Text('Descending'),
+                value: descending,
+                onChanged: (value) => Navigator.pop(sheet, (current, value)),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (result != null && mounted) {
+      await _setSort(audio, result.$1, result.$2);
+    }
+  }
+
+  Future<void> _chooseFilter(BuildContext context, AudioServices audio) async {
+    final formats = {for (final track in widget.tracks) ?track.format}.toList()
+      ..sort();
+    var draft = _filter;
+    final result = await showModalBottomSheet<TrackFilter>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (sheet) => StatefulBuilder(
+        builder: (sheet, setSheet) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('Filter', style: Theme.of(sheet).textTheme.titleMedium),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Favorites only'),
+                  value: draft.favoritesOnly,
+                  onChanged: (value) => setSheet(
+                    () => draft = TrackFilter(
+                      formats: draft.formats,
+                      favoritesOnly: value,
+                      longFormOnly: draft.longFormOnly,
+                    ),
+                  ),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Long recordings only'),
+                  subtitle: const Text('10 minutes or longer'),
+                  value: draft.longFormOnly,
+                  onChanged: (value) => setSheet(
+                    () => draft = TrackFilter(
+                      formats: draft.formats,
+                      favoritesOnly: draft.favoritesOnly,
+                      longFormOnly: value,
+                    ),
+                  ),
+                ),
+                if (formats.length > 1) ...[
+                  const SizedBox(height: 8),
+                  const Text('Formats'),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final format in formats)
+                        FilterChip(
+                          label: Text(format),
+                          selected: draft.formats.contains(format),
+                          onSelected: (selected) => setSheet(() {
+                            final next = {...draft.formats};
+                            selected ? next.add(format) : next.remove(format);
+                            draft = TrackFilter(
+                              formats: next,
+                              favoritesOnly: draft.favoritesOnly,
+                              longFormOnly: draft.longFormOnly,
+                            );
+                          }),
+                        ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    TextButton(
+                      onPressed: () =>
+                          Navigator.pop(sheet, const TrackFilter()),
+                      child: const Text('Clear'),
+                    ),
+                    const Spacer(),
+                    FilledButton(
+                      onPressed: () => Navigator.pop(sheet, draft),
+                      child: const Text('Apply'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (result != null && mounted) setState(() => _filter = result);
+  }
+}

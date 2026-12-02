@@ -1,0 +1,129 @@
+import 'dart:io';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../features/audio/audio_services.dart';
+import '../features/documents/document_services.dart';
+import '../features/files/file_access.dart';
+import '../features/files/system_file_picker.dart';
+import '../features/images/image_services.dart';
+import '../features/home/home_screen.dart';
+import '../features/library/local_library.dart';
+import '../features/media/media_coordinator.dart';
+import '../features/video/video_services.dart';
+import 'porta_theme.dart';
+import 'welcome_screen.dart';
+
+class PortaApp extends StatefulWidget {
+  const PortaApp({
+    super.key,
+    this.pickFile = pickSystemFile,
+    this.pickFiles = pickSystemFiles,
+    this.takeExternalFile,
+    this.library,
+    this.audio,
+    this.video,
+    this.documents,
+    this.images,
+  });
+
+  final Future<SelectedFile?> Function() pickFile;
+  final Future<List<LibraryFile>> Function() pickFiles;
+  final Future<SelectedFile?> Function()? takeExternalFile;
+  final LocalLibrary? library;
+  final AudioServices? audio;
+  final VideoServices? video;
+  final DocumentServices? documents;
+  final ImageServices? images;
+
+  @override
+  State<PortaApp> createState() => _PortaAppState();
+}
+
+class _PortaAppState extends State<PortaApp> with WidgetsBindingObserver {
+  late final LocalLibrary _library = widget.library ?? LocalLibrary();
+  // Services created here share one coordinator, so Audio and Video never
+  // play at the same time. main.dart passes services that share one too.
+  late final _coordinator = MediaCoordinator();
+  late final AudioServices _audio =
+      widget.audio ?? AudioServices.inMemory(coordinator: _coordinator);
+  late final VideoServices _video =
+      widget.video ?? VideoServices.inMemory(coordinator: _coordinator);
+  late final DocumentServices _documents =
+      widget.documents ?? DocumentServices.inMemory();
+  late final ImageServices _images = widget.images ?? ImageServices.inMemory();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Video pauses in the background unless it is in picture-in-picture.
+    _video.playback.handleLifecycle(state);
+    // Players without background playback pause when PORTA is hidden.
+    _audio.controller.setForeground(
+      state == AppLifecycleState.resumed ||
+          (state == AppLifecycleState.inactive &&
+              !Platform.isAndroid &&
+              !Platform.isIOS),
+    );
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    if (widget.library == null) _library.dispose();
+    if (widget.audio == null) {
+      _audio.controller.dispose();
+      _audio.loadedLibrary?.dispose();
+      _audio.store.dispose();
+    }
+    if (widget.video == null) _video.dispose();
+    if (widget.documents == null) _documents.dispose();
+    if (widget.images == null) _images.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AudioScope(
+    services: _audio,
+    child: VideoScope(
+      services: _video,
+      child: DocumentScope(
+        services: _documents,
+        child: ImageScope(services: _images, child: _app()),
+      ),
+    ),
+  );
+
+  Widget _app() => ListenableBuilder(
+    listenable: _library,
+    builder: (context, _) => MaterialApp(
+      title: 'PORTA',
+      debugShowCheckedModeBanner: false,
+      theme: portaTheme(Brightness.light),
+      darkTheme: portaTheme(Brightness.dark),
+      themeMode: _library.mode,
+      home: _library.onboarded
+          ? HomeScreen(
+              library: _library,
+              pickFile: widget.pickFile,
+              pickFiles: widget.pickFiles,
+              takeExternalFile: widget.takeExternalFile,
+            )
+          : WelcomeScreen(
+              storageUnavailable: _library.storageUnavailable,
+              onStart: () async {
+                try {
+                  await _library.finishOnboarding();
+                } on LibraryFailure {
+                  // The welcome screen shows a retryable save error.
+                }
+              },
+            ),
+    ),
+  );
+}
