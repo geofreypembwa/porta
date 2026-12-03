@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:porta/features/audio/data/json_file.dart';
 import 'package:porta/features/files/file_access.dart';
 import 'package:porta/features/files/file_details.dart';
@@ -16,6 +17,7 @@ import 'package:porta/features/video/domain/subtitle_files.dart';
 import 'package:porta/features/video/domain/video_item.dart';
 import 'package:porta/features/video/playback/video_playback.dart';
 import 'package:porta/features/video/presentation/video_list_view.dart';
+import 'package:porta/features/video/presentation/video_player_screen.dart';
 
 import 'support/fake_video.dart';
 import 'support/test_file_access.dart';
@@ -693,5 +695,12 @@ void main() {
     expect(item.title, 'clip');
     expect(item.format, 'WEBM');
     expect(item.libraryFile.reference, file.reference);
+  });
+
+  test('skip buttons show the configured seconds where an icon has them', () {
+    expect(seekBackIcon(10), Icons.replay_10);
+    expect(seekForwardIcon(30), Icons.forward_30);
+    expect(seekBackIcon(15), Icons.replay);
+    expect(seekForwardIcon(15), Icons.fast_forward_rounded);
   });
 }

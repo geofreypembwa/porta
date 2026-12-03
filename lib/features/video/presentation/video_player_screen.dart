@@ -726,7 +726,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                     size: iconSize,
                   ),
                 button(
-                  Icons.replay,
+                  seekBackIcon(settings.seekBack),
                   'Back ${settings.seekBack} seconds',
                   () => unawaited(
                     playback.seekBy(Duration(seconds: -settings.seekBack)),
@@ -764,7 +764,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                 ),
                 const SizedBox(width: 8),
                 button(
-                  Icons.forward_10,
+                  seekForwardIcon(settings.seekForward),
                   'Forward ${settings.seekForward} seconds',
                   () => unawaited(
                     playback.seekBy(Duration(seconds: settings.seekForward)),
@@ -1367,3 +1367,22 @@ Future<void> showVideoQueue(BuildContext context) {
     ),
   );
 }
+
+/// The skip-back icon for [seconds], showing the number where Material has
+/// one (5, 10 or 30) and a plain arrow otherwise.
+@visibleForTesting
+IconData seekBackIcon(int seconds) => switch (seconds) {
+  5 => Icons.replay_5,
+  10 => Icons.replay_10,
+  30 => Icons.replay_30,
+  _ => Icons.replay,
+};
+
+/// The skip-forward icon for [seconds]; see [seekBackIcon].
+@visibleForTesting
+IconData seekForwardIcon(int seconds) => switch (seconds) {
+  5 => Icons.forward_5,
+  10 => Icons.forward_10,
+  30 => Icons.forward_30,
+  _ => Icons.fast_forward_rounded,
+};
