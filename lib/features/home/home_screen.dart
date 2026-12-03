@@ -966,22 +966,27 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   /// A library workspace with the same navigation as Home: the sidebar on
   /// desktop and the bottom bar on phones. Leaving pops the workspace first.
-  Widget _libraryShell(LibraryCategory category, Widget child) => Builder(
-    builder: (routeContext) {
-      final navigator = Navigator.of(routeContext);
-      void leave() => navigator.pop();
-      return _LibraryDockShell(
-        category: category,
-        sidebarGroups: _sidebarGroups(leave: leave),
-        sidebarTitles: _sidebarTitles,
-        onSelectTab: (index) {
-          leave();
-          _selectTab(index);
-        },
-        child: child,
-      );
-    },
-  );
+  /// The bottom bar keeps the tab the workspace was opened from selected.
+  Widget _libraryShell(LibraryCategory category, Widget child) {
+    final from = _tab;
+    return Builder(
+      builder: (routeContext) {
+        final navigator = Navigator.of(routeContext);
+        void leave() => navigator.pop();
+        return _LibraryDockShell(
+          category: category,
+          tab: from,
+          sidebarGroups: _sidebarGroups(leave: leave),
+          sidebarTitles: _sidebarTitles,
+          onSelectTab: (index) {
+            leave();
+            _selectTab(index);
+          },
+          child: child,
+        );
+      },
+    );
+  }
 
   Widget _home(bool desktop) => HomePage(
     data: _homeData,
@@ -1259,6 +1264,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 class _LibraryDockShell extends StatefulWidget {
   const _LibraryDockShell({
     required this.category,
+    required this.tab,
     required this.sidebarGroups,
     required this.sidebarTitles,
     required this.onSelectTab,
@@ -1266,6 +1272,9 @@ class _LibraryDockShell extends StatefulWidget {
   });
 
   final LibraryCategory category;
+
+  /// The bottom-bar tab the workspace was opened from.
+  final int tab;
   final List<List<SidebarItem>> sidebarGroups;
   final List<String?> sidebarTitles;
   final ValueChanged<int> onSelectTab;
@@ -1348,7 +1357,7 @@ class _LibraryDockShellState extends State<_LibraryDockShell> {
                 if (!desktop)
                   PortaBottomChrome(
                     dock: PremiumDock(
-                      selectedIndex: 3,
+                      selectedIndex: widget.tab,
                       onSelected: widget.onSelectTab,
                     ),
                   ),

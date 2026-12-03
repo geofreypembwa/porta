@@ -21,6 +21,7 @@ import 'package:porta/features/documents/spreadsheet/spreadsheet_grid.dart';
 import 'package:porta/features/documents/spreadsheet/xlsx_reader.dart';
 import 'package:porta/features/files/file_details.dart';
 import 'package:porta/features/files/file_router.dart';
+import 'package:porta/features/home/premium_dock.dart';
 import 'package:porta/features/library/local_library.dart';
 import 'package:porta/features/office/office_package.dart';
 
@@ -703,6 +704,13 @@ void main() {
         ]);
         expect(documents.workspace, DocumentWorkspace.library);
         expect(find.text('4 documents'), findsOneWidget);
+        expect(
+          tester
+              .widget<PremiumDock>(find.byType(PremiumDock).last)
+              .selectedIndex,
+          0,
+          reason: 'the bar keeps Home, where Documents was opened from',
+        );
         expect(find.text('Continue reading'), findsOneWidget);
         await tester.tap(find.widgetWithText(Tab, 'PDF'));
         await tester.pumpAndSettle();
