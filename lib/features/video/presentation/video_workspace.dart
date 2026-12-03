@@ -1,12 +1,14 @@
 import 'dart:async';
 
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../shared/brisk_artwork.dart';
 import '../../../shared/brisk_library.dart';
 import '../../../shared/bottom_chrome.dart';
+import '../../../shared/collapsing_header.dart';
 import '../../../shared/storage_folders.dart';
 import '../../device_library/device_library.dart';
 import '../../media/folder_tree.dart';
@@ -51,9 +53,12 @@ class VideoWorkspaceScreen extends StatefulWidget {
   State<VideoWorkspaceScreen> createState() => _VideoWorkspaceScreenState();
 }
 
-class _VideoWorkspaceScreenState extends State<VideoWorkspaceScreen> {
+class _VideoWorkspaceScreenState extends State<VideoWorkspaceScreen>
+    with SingleTickerProviderStateMixin {
   bool _started = false;
-  final _collapse = ScrollCollapseTracker();
+  // Library hides its banner, tabs and chips with the scroll, top first,
+  // as Audio does.
+  late final _header = CollapsingHeaderController(this);
 
   @override
   void didChangeDependencies() {
@@ -64,15 +69,26 @@ class _VideoWorkspaceScreenState extends State<VideoWorkspaceScreen> {
     }
   }
 
+  @override
+  void dispose() {
+    _header.dispose();
+    super.dispose();
+  }
+
   bool _onScroll(ScrollNotification notification) {
-    if (_collapse.handle(notification, minExtent: 160)) setState(() {});
+    // A partly hidden header settles on the nearer end when the drag ends.
+    if (notification is UserScrollNotification &&
+        notification.metrics.axis == Axis.vertical &&
+        notification.direction == ScrollDirection.idle) {
+      _header.settle();
+    }
     return false;
   }
 
-  void _switch(VideoServices video, VideoWorkspace workspace) => setState(() {
-    video.workspace = workspace;
-    _collapse.reset();
-  });
+  void _switch(VideoServices video, VideoWorkspace workspace) {
+    _header.show();
+    setState(() => video.workspace = workspace);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -149,7 +165,10 @@ class _VideoWorkspaceScreenState extends State<VideoWorkspaceScreen> {
                       index: video.workspace.index,
                       children: [
                         _PlayerView(
-                          compact: _collapse.collapsed,
+                          header: _header,
+                          chrome: BottomChromeHost.hosted(context)
+                              ? BottomChromeScope.maybeOf(context)
+                              : null,
                           status: _VideoLibraryStatus(
                             library: library,
                             onDeviceSettings: widget.onDeviceSettings,
@@ -290,9 +309,16 @@ class _VideoLibraryStatus extends StatelessWidget {
 // Player --------------------------------------------------------------------------
 
 class _PlayerView extends StatefulWidget {
-  const _PlayerView({required this.compact, required this.status});
+  const _PlayerView({
+    required this.header,
+    required this.chrome,
+    required this.status,
+  });
 
-  final bool compact;
+  final CollapsingHeaderController header;
+
+  /// The shared bottom chrome when PORTA's phone shell shows it.
+  final BottomChromeController? chrome;
   final Widget status;
 
   @override
@@ -328,67 +354,88 @@ class _PlayerViewState extends State<_PlayerView>
   Widget build(BuildContext context) {
     final video = VideoScope.of(context);
     final library = video.loadedLibrary!;
+    final behavior = ScrollConfiguration.of(context);
     return ListenableBuilder(
       listenable: Listenable.merge([library, video.store, library.library]),
       builder: (context, _) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          BriskLibraryHeader(
-            title: 'Videos',
-            artwork: BriskArtwork.videos,
-            detail:
-                "${library.items.length} ${library.items.length == 1 ? 'video' : 'videos'}",
-            controller: _controller,
-            tabs: _tabs,
-            compact: widget.compact,
-            collections: [
-              for (final collection in VideoCollection.values)
-                ActionChip(
-                  label: Text(collection.label),
-                  onPressed: () => openVideoCollection(context, collection),
-                ),
-            ],
-          ),
-          if (!widget.compact && MediaQuery.sizeOf(context).height >= 480)
-            widget.status,
-          Expanded(
-            child: TabBarView(
-              controller: _controller,
+          // Scrolling down hides, in order: the title banner, the tabs, then
+          // the collection chips and status line. The lists below only
+          // scroll once the header is gone.
+          CollapsingHeader(
+            controller: widget.header,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                VideoListView(
-                  listKey: 'all',
-                  items: library.items,
-                  defaultSort: VideoSort.added,
-                  defaultDescending: true,
-                  header: const ContinueWatchingStrip(),
-                  emptyMessage: library.loaded
-                      ? 'No videos found yet.'
-                      : 'Loading your videos…',
-                ),
-                const VideoPlaylistsView(),
-                const VideoCollectionsView(),
-                // Grouped by storage; folders open inside Library.
-                StorageGroupedFolders(
-                  storageKey: 'video-library-folders',
-                  volumes: library.device?.volumeLocations ?? const {},
-                  loaded: library.loaded,
-                  emptyText: 'No video folders found yet.',
-                  entries: [
-                    for (final root in library.folders)
-                      for (final folder in root.withItems)
-                        (
-                          name: folderNameOf(
-                            folder.path,
-                            fallback: folder.name,
-                          ),
-                          path: folder.path,
-                          volume: folder.volume,
-                          detail: plural(folder.items.length, 'video'),
-                          open: () => _openFolder(context, folder.path),
-                        ),
+                BriskLibraryHeader(
+                  title: 'Videos',
+                  artwork: BriskArtwork.videos,
+                  detail:
+                      "${library.items.length} ${library.items.length == 1 ? 'video' : 'videos'}",
+                  controller: _controller,
+                  tabs: _tabs,
+                  collections: [
+                    for (final collection in VideoCollection.values)
+                      ActionChip(
+                        label: Text(collection.label),
+                        onPressed: () =>
+                            openVideoCollection(context, collection),
+                      ),
                   ],
                 ),
+                if (MediaQuery.sizeOf(context).height >= 480) widget.status,
               ],
+            ),
+          ),
+          Expanded(
+            child: ScrollConfiguration(
+              behavior: behavior.copyWith(
+                physics: CollapsingHeaderPhysics(
+                  header: widget.header,
+                  chrome: widget.chrome,
+                  parent: behavior.getScrollPhysics(context),
+                ),
+              ),
+              child: TabBarView(
+                controller: _controller,
+                children: [
+                  VideoListView(
+                    listKey: 'all',
+                    items: library.items,
+                    defaultSort: VideoSort.added,
+                    defaultDescending: true,
+                    header: const ContinueWatchingStrip(),
+                    emptyMessage: library.loaded
+                        ? 'No videos found yet.'
+                        : 'Loading your videos…',
+                  ),
+                  const VideoPlaylistsView(),
+                  const VideoCollectionsView(),
+                  // Grouped by storage; folders open inside Library.
+                  StorageGroupedFolders(
+                    storageKey: 'video-library-folders',
+                    volumes: library.device?.volumeLocations ?? const {},
+                    loaded: library.loaded,
+                    emptyText: 'No video folders found yet.',
+                    entries: [
+                      for (final root in library.folders)
+                        for (final folder in root.withItems)
+                          (
+                            name: folderNameOf(
+                              folder.path,
+                              fallback: folder.name,
+                            ),
+                            path: folder.path,
+                            volume: folder.volume,
+                            detail: plural(folder.items.length, 'video'),
+                            open: () => _openFolder(context, folder.path),
+                          ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         ],
