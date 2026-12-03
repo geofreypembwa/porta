@@ -60,7 +60,7 @@ Future<void> openAudio(WidgetTester tester) async {
 }
 
 void main() {
-  testWidgets('Audio opens on Player and remembers Explore in a session', (
+  testWidgets('Back in Explore returns to Library and dock navigation remembers Explore', (
     tester,
   ) async {
     final audio = AudioServices.inMemory();
@@ -72,9 +72,20 @@ void main() {
     await tester.tap(find.text('Explore'));
     await tester.pumpAndSettle();
     expect(find.text('All audio files'), findsOneWidget);
+    expect(audio.workspace, AudioWorkspace.explore);
 
-    // Leaving Audio and coming back keeps Explore during this session.
+    // Back from Explore returns to Library mode instead of popping to Home.
     await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(audio.workspace, AudioWorkspace.player);
+    expect(find.widgetWithText(Tab, 'Tracks'), findsOneWidget);
+    expect(find.text('All audio files'), findsNothing);
+
+    // Leaving Audio via the dock while in Explore keeps Explore in this session.
+    await tester.tap(find.text('Explore'));
+    await tester.pumpAndSettle();
+    expect(audio.workspace, AudioWorkspace.explore);
+    await tester.tap(find.text('Home'));
     await tester.pumpAndSettle();
     await openAudio(tester);
     expect(find.text('All audio files'), findsOneWidget);

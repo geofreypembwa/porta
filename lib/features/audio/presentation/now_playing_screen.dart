@@ -4,8 +4,10 @@ import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:media_kit_video/media_kit_video.dart';
 
 import '../../media/playback_session.dart';
+import '../../media/video_surface.dart';
 import '../../files/file_access.dart';
 import '../../files/system_file_picker.dart';
 import '../audio_services.dart';
@@ -135,19 +137,61 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
                     ? bounds.maxHeight - 80
                     : math.min(bounds.maxWidth - 48, bounds.maxHeight * 0.44))
                 .clamp(120.0, 380.0);
-        final artwork = GestureDetector(
-          onTap: () => _enlarge(context, track),
-          // Horizontal swipes on the cover change tracks.
-          onHorizontalDragEnd: (details) {
-            final velocity = details.primaryVelocity ?? 0;
-            if (velocity < -400) unawaited(controller.next());
-            if (velocity > 400) unawaited(controller.previous());
-          },
-          child: Semantics(
-            label: 'Album artwork. Tap to enlarge, swipe to change track.',
-            child: AudioArtwork(track: track, size: artSize, radius: 24),
-          ),
-        );
+        final surface = switch (controller.player) {
+          final VideoSurfaceSource source => source.surface,
+          _ => null,
+        };
+        final Widget artwork;
+        if (track.isVideo) {
+          final videoWidth = wide
+              ? math.min(bounds.maxWidth * 0.5, 560.0)
+              : math.min(bounds.maxWidth - 48, 560.0);
+          artwork = GestureDetector(
+            onTap: controller.togglePlay,
+            child: Semantics(
+              label: surface == null
+                  ? 'Opening music video'
+                  : 'Music video. Tap to play or pause.',
+              child: SizedBox(
+                width: videoWidth,
+                child: AspectRatio(
+                  aspectRatio: 16 / 9,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(24),
+                    child: surface == null
+                        ? const ColoredBox(
+                            color: Color(0xFF111111),
+                            child: Center(
+                              child: CircularProgressIndicator(
+                                semanticsLabel: 'Opening music video',
+                              ),
+                            ),
+                          )
+                        : Video(
+                            controller: surface,
+                            controls: NoVideoControls,
+                            fit: BoxFit.contain,
+                          ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        } else {
+          artwork = GestureDetector(
+            onTap: () => _enlarge(context, track),
+            // Horizontal swipes on the cover change tracks.
+            onHorizontalDragEnd: (details) {
+              final velocity = details.primaryVelocity ?? 0;
+              if (velocity < -400) unawaited(controller.next());
+              if (velocity > 400) unawaited(controller.previous());
+            },
+            child: Semantics(
+              label: 'Album artwork. Tap to enlarge, swipe to change track.',
+              child: AudioArtwork(track: track, size: artSize, radius: 24),
+            ),
+          );
+        }
         final details = Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -168,6 +212,14 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
                           style: theme.textTheme.headlineSmall,
                         ),
                       ),
+                      if (track.isVideo)
+                        const Padding(
+                          padding: EdgeInsets.only(top: 4),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: MusicVideoBadge(),
+                          ),
+                        ),
                       const SizedBox(height: 4),
                       Text(
                         [
@@ -1062,6 +1114,48 @@ Future<void> showTrackInfo(BuildContext context, AudioTrack track) {
 
 // Lyrics ---------------------------------------------------------------------
 
+/// Picks an offline `.lrc` or text lyrics file, validates it, and persists
+/// it in [AudioStore] for [track] without altering the audio file.
+Future<Lyrics?> pickAndSaveOfflineLyrics(
+  BuildContext context,
+  AudioTrack track, {
+  Future<SelectedFile?> Function() pickFile = pickSystemFile,
+}) async {
+  final file = await pickFile();
+  if (file == null) return null;
+  try {
+    final bytes = await file.access.readAll(maxBytes: 512 * 1024);
+    final text = utf8.decode(bytes, allowMalformed: true);
+    final parsed = parseLyrics(text);
+    if (!context.mounted) return null;
+    if (parsed.isEmpty) {
+      showAudioMessage(context, 'That file has no lyrics PORTA can read.');
+      return null;
+    }
+    final store = AudioScope.of(context).store;
+    final saved = await runAudioAction(
+      context,
+      () => store.setAddedLyrics(
+        track.reference,
+        text,
+        sourceName: file.details.name,
+      ),
+      success: 'Added offline lyrics for ${track.title}.',
+    );
+    return saved ? parsed : null;
+  } on FileReadException {
+    if (context.mounted) {
+      showAudioMessage(
+        context,
+        'Lyrics files must be 512 KiB or smaller and readable.',
+      );
+    }
+    return null;
+  } finally {
+    await file.releaseSelection?.call();
+  }
+}
+
 /// Offline lyrics from a matching `.lrc` file, embedded tags, or a lyrics file
 /// the listener opens. PORTA never downloads lyrics and never changes them.
 ///
@@ -1129,32 +1223,28 @@ class _LyricsScreenState extends State<LyricsScreen> {
 
   Future<void> _openFile() async {
     final track = _track;
-    final file = await widget.pickFile();
-    if (file == null) return;
-    try {
-      final bytes = await file.access.readAll(maxBytes: 512 * 1024);
-      final text = utf8.decode(bytes, allowMalformed: true);
-      final parsed = parseLyrics(text);
-      if (!mounted || track != _track) return;
-      if (parsed.isEmpty) {
-        showAudioMessage(context, 'That file has no lyrics PORTA can read.');
-        return;
-      }
-      setState(() {
-        _keys = {};
-        _line = -1;
-        _lyrics = Future.value(parsed);
-      });
-    } on FileReadException {
-      if (mounted) {
-        showAudioMessage(
-          context,
-          'Lyrics files must be 512 KiB or smaller and readable.',
-        );
-      }
-    } finally {
-      await file.releaseSelection?.call();
-    }
+    final parsed = await pickAndSaveOfflineLyrics(
+      context,
+      track,
+      pickFile: widget.pickFile,
+    );
+    if (!mounted || track != _track || parsed == null) return;
+    setState(() {
+      _keys = {};
+      _line = -1;
+      _lyrics = Future.value(parsed);
+    });
+  }
+
+  Future<void> _removeAdded() async {
+    final track = _track;
+    final removed = await runAudioAction(
+      context,
+      () => _audio.store.clearAddedLyrics(track.reference),
+      success: 'Removed added offline lyrics.',
+    );
+    if (!mounted || !removed || track != _track) return;
+    setState(() => _load(track));
   }
 
   void _followLine(int line) {
@@ -1232,6 +1322,8 @@ class _LyricsScreenState extends State<LyricsScreen> {
                   );
                 case 'open':
                   unawaited(_openFile());
+                case 'removeAdded':
+                  unawaited(_removeAdded());
                 case 'earlier' || 'later' || 'reset':
                   final current = store.lyricsOffset(_track.reference);
                   final next = switch (value) {
@@ -1274,6 +1366,11 @@ class _LyricsScreenState extends State<LyricsScreen> {
                 value: 'open',
                 child: Text('Open lyrics file'),
               ),
+              if (store.hasAddedLyrics(_track.reference))
+                const PopupMenuItem(
+                  value: 'removeAdded',
+                  child: Text('Remove added lyrics'),
+                ),
             ],
           ),
         ],
@@ -1295,13 +1392,13 @@ class _LyricsScreenState extends State<LyricsScreen> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       const Text(
-                        'No lyrics found for this track.\n\nPORTA reads lyrics embedded in the file or from a .lrc file with the same name in the same folder.',
+                        'No lyrics found for this track.\n\nPORTA reads offline lyrics added here, embedded lyrics in the file, or a .lrc file with the same name in the same folder.',
                         textAlign: TextAlign.center,
                       ),
                       const SizedBox(height: 12),
                       OutlinedButton.icon(
                         icon: const Icon(Icons.file_open_outlined),
-                        label: const Text('Open lyrics file'),
+                        label: const Text('Add offline lyrics'),
                         onPressed: _openFile,
                       ),
                     ],

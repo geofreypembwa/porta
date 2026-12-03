@@ -782,7 +782,7 @@ void main() {
         expect(find.text('Explore'), findsOneWidget);
         final list = find.byType(CustomScrollView).hitTestable().first;
         await tester.dragFrom(
-          tester.getRect(list).bottomCenter - const Offset(0, 28),
+          tester.getCenter(list),
           const Offset(0, 1500),
         );
         await tester.pumpAndSettle();

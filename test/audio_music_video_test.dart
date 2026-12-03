@@ -1,0 +1,167 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:porta/features/audio/audio_services.dart';
+import 'package:porta/features/audio/data/audio_library.dart';
+import 'package:porta/features/audio/data/audio_store.dart';
+import 'package:porta/features/audio/domain/audio_track.dart';
+import 'package:porta/features/audio/domain/tag_reader.dart';
+import 'package:porta/features/audio/playback/audio_controller.dart';
+import 'package:porta/features/audio/presentation/audio_common.dart';
+import 'package:porta/features/audio/presentation/queue_screen.dart';
+import 'package:porta/features/files/file_access.dart';
+import 'package:porta/features/files/file_details.dart';
+import 'package:porta/features/library/local_library.dart';
+
+import 'support/fake_audio.dart';
+import 'support/test_file_access.dart';
+
+Future<void> settle() async {
+  for (var i = 0; i < 8; i++) {
+    await Future<void>.delayed(Duration.zero);
+  }
+}
+
+AudioTrack track(
+  String name, {
+  String scheme = 'file',
+  String? folder,
+  AudioTags tags = AudioTags.empty,
+}) => AudioTrack(
+  reference: scheme == 'file'
+      ? Uri.file(folder == null ? '/music/$name' : '$folder/$name')
+      : Uri.parse('$scheme://provider/$name'),
+  details: FileDetails(name: name),
+  folder: folder,
+  tags: tags,
+);
+
+void main() {
+  test('audio tracks expose whether they are music videos', () {
+    expect(track('song.mp3').isVideo, isFalse);
+    expect(track('clip.mp4').isVideo, isTrue);
+    expect(track('clip.mkv').isVideo, isTrue);
+  });
+
+  test('music folders include videos only when the setting is on', () async {
+    final store = AudioStore();
+    await store.addMusicFolder('/music');
+    final audio = track('song.mp3');
+    final video = track('clip.mp4');
+    final library = AudioLibrary(
+      store: store,
+      library: LocalLibrary(),
+      source: AudioLibrarySource.musicFolders,
+      readTags: (path, {artwork = false}) async => ParsedAudio.empty,
+      listFolder: (folder) => Stream.fromIterable([audio, video]),
+    );
+
+    await library.reload();
+    expect(library.tracks.map((item) => item.filename), [
+      'song.mp3',
+      'clip.mp4',
+    ]);
+    expect(
+      library.albums
+          .expand((group) => group.tracks)
+          .map((item) => item.filename),
+      isNot(contains('clip.mp4')),
+    );
+
+    await store.setIncludeMusicVideos(false);
+    await library.reload();
+    expect(library.tracks.map((item) => item.filename), ['song.mp3']);
+  });
+
+  test('lyrics index finds embedded and sibling .lrc lyrics', () async {
+    final directory = await Directory.systemTemp.createTemp('porta-lyrics-');
+    addTearDown(() => directory.delete(recursive: true));
+    await File('${directory.path}/song.lrc').writeAsString('[00:01.00]Hello\n');
+
+    final store = AudioStore();
+    await store.addMusicFolder(directory.path);
+    final song = track('song.mp3', folder: directory.path);
+    final tagged = track(
+      'tagged.mp3',
+      folder: directory.path,
+      tags: const AudioTags(lyrics: 'Embedded line'),
+    );
+    final plain = track('plain.mp3', folder: directory.path);
+    final video = track('clip.mp4', folder: directory.path);
+    final library = AudioLibrary(
+      store: store,
+      library: LocalLibrary(),
+      source: AudioLibrarySource.musicFolders,
+      readTags: (path, {artwork = false}) async => path.endsWith('tagged.mp3')
+          ? const ParsedAudio(AudioTags(lyrics: 'Embedded line'))
+          : ParsedAudio.empty,
+      listFolder: (folder) => Stream.fromIterable([song, tagged, plain, video]),
+    );
+
+    await library.reload();
+    await library.ensureLyricsFor(library.tracks);
+    await settle();
+
+    expect(library.hasLyrics(song), isTrue);
+    expect(library.hasLyrics(tagged), isTrue);
+    expect(library.hasLyrics(plain), isFalse);
+    expect(library.hasLyrics(video), isFalse);
+    expect(
+      (await library.lyricsTracks()).map((item) => item.filename),
+      containsAll(['song.mp3', 'tagged.mp3']),
+    );
+  });
+
+  testWidgets('queue shows the current header, MV and lyrics badges', (
+    tester,
+  ) async {
+    final store = AudioStore();
+    final players = <FakePlayer>[];
+    final services = AudioServices(
+      store: store,
+      controller: AudioController(
+        store: store,
+        open: (item) async => SelectedFile(
+          details: item.details,
+          access: TestFileAccess(Uint8List(0)),
+          reference: item.reference,
+        ),
+        createPlayer: (file) {
+          final player = FakePlayer(file);
+          players.add(player);
+          return player;
+        },
+      ),
+    );
+    await services.library(library: LocalLibrary()).reload();
+
+    final song = track(
+      'song.mp3',
+      scheme: 'content',
+      tags: const AudioTags(lyrics: 'Line'),
+    );
+    final video = track('clip.mp4', scheme: 'content');
+    await tester.runAsync(() => services.controller.playTracks([song, video]));
+
+    await tester.pumpWidget(
+      AudioScope(
+        services: services,
+        child: const MaterialApp(home: QueueScreen()),
+      ),
+    );
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+
+    expect(find.text('Queue'), findsOneWidget);
+    expect(find.text('song'), findsWidgets);
+    expect(find.textContaining('Now playing'), findsOneWidget);
+    expect(find.byType(LyricsBadge), findsOneWidget);
+    expect(find.byType(MusicVideoBadge), findsOneWidget);
+    expect(find.byTooltip('Jump to current track'), findsOneWidget);
+    expect(find.byTooltip('Clear queue'), findsOneWidget);
+  });
+}

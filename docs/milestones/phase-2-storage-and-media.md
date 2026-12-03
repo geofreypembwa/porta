@@ -41,3 +41,23 @@
 - **Android APK & interactive phone checks (`A202SH`, Android 14):**
   - Verified live on Home: **Internal storage**, mounted **SD storage**, and **Downloads** opened directly inside PORTA's folder browser (`com.brisk.porta`) without launching the *"On this device"* sheet or system picker; **Manage storage** opened **Library & storage** with **Manage storage access** and **Grant folder access**.
   - **Deferred interactive device checks:** Hands-on phone checks for USB OTG mount/unmount, background Video notification artwork/buttons while minimized, Android SAF M3U8 file round-trip, and listening check for ReplayGain + dual-session Crossfade remain open for user confirmation on device.
+
+---
+
+## 4. Follow-up — Audio Music Videos, Lyrics Collection & Queue
+
+**Status:** Implemented with clean static analysis and automated tests; Android build/device check pending.
+
+- **Music videos in Audio (`audio_track.dart`, `audio_store.dart`, `audio_library.dart`, `audio_settings_screen.dart`):**
+  - Standalone videos in music folders are included by default; **Include music videos in Audio** persists as `musicVideos`. Android infers music videos as videos whose parent folder already contains audio. Untagged MVs stay out of album/artist/genre groups.
+- **Inline playback (`music_video_session.dart`, `video_surface.dart`, `audio_services.dart`, `now_playing_screen.dart`):**
+  - `MusicVideoSession` wraps `PlaybackSession(video: true)` and exposes a `VideoController` through `VideoSurfaceSource`. Now Playing draws a 16:9 surface with tap-to-play/pause, and Audio keeps its own queue/history. Crossfade is skipped when either track is a video.
+  - Notification artwork uses embedded artwork first, then a local Video thumbnail.
+- **With lyrics (`audio_library.dart`, `collection_screens.dart`):**
+  - Lazy detection of embedded lyrics and sibling `.lrc`/`.LRC`, cached for the session, with a refresh action in the collection.
+- **Queue redesign (`queue_screen.dart`):**
+  - Current-playback header, jump-to-current, clear, shuffle/restore, save/clear-upcoming menus, reorder, remove, dimmed played rows, and MV/LYRICS badges.
+- **Verification:**
+  - `flutter analyze --no-pub`: clean.
+  - `flutter test --no-pub`: all tests pass, including new `test/audio_music_video_test.dart`.
+  - Remaining: debug APK build/launch and interactive phone check for inline MV playback, background audio, thumbnail artwork, and the Queue.

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../shared/dock_insets.dart';
 import '../audio_services.dart';
 import 'audio_common.dart';
 import 'now_playing_screen.dart';
@@ -23,14 +24,21 @@ class MiniPlayer extends StatelessWidget {
         final track = controller.track;
         final colors = Theme.of(context).colorScheme;
         final animate = !MediaQuery.disableAnimationsOf(context);
+        final dockInset = DockOverlayScope.visibleInsetOf(context);
         final child = track == null
             ? const SizedBox(width: double.infinity)
-            : Material(
-                color: colors.surfaceContainerHigh,
-                child: SafeArea(
-                  top: false,
-                  bottom: false,
-                  child: Column(
+            : AnimatedPadding(
+                duration: animate
+                    ? const Duration(milliseconds: 220)
+                    : Duration.zero,
+                curve: Curves.easeOutCubic,
+                padding: EdgeInsets.only(bottom: dockInset),
+                child: Material(
+                  color: colors.surfaceContainerHigh,
+                  child: SafeArea(
+                    top: false,
+                    bottom: dockInset == 0,
+                    child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       _Progress(
@@ -146,6 +154,7 @@ class MiniPlayer extends StatelessWidget {
                     ],
                   ),
                 ),
+              ),
               );
         return AnimatedSize(
           duration: animate ? const Duration(milliseconds: 200) : Duration.zero,

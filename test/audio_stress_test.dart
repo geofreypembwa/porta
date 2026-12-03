@@ -195,7 +195,7 @@ void main() {
       }
       await tester.tap(find.byTooltip(RegExp('Remove .* from queue')).last);
       await settle(tester);
-      await tester.pageBack();
+      await tester.tap(find.byTooltip('Back to Now Playing'));
       await settle(tester);
       await tester.tap(find.byTooltip('Collapse'));
       await settle(tester);
@@ -212,7 +212,13 @@ void main() {
       // Scrolling hides the header controls, which changes the list's
       // height, so scroll once to let that settle and again to reach the row.
       for (var attempt = 0; attempt < 2; attempt++) {
-        final list = find.byType(ListView).hitTestable().first;
+        final list = find
+            .descendant(
+              of: find.byType(TabBarView),
+              matching: find.byType(CustomScrollView),
+            )
+            .hitTestable()
+            .first;
         await tester.scrollUntilVisible(
           playlist,
           100,

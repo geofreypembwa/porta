@@ -83,6 +83,9 @@ class BriskLibraryHeader extends StatelessWidget {
     required this.tabs,
     required this.collections,
     this.compact = false,
+    this.showBanner = true,
+    this.showDetailStrip = false,
+    this.showCollections = true,
   });
 
   final String title;
@@ -92,15 +95,22 @@ class BriskLibraryHeader extends StatelessWidget {
   final List<String> tabs;
   final List<Widget> collections;
   final bool compact;
+  final bool showBanner;
+  final bool showDetailStrip;
+  final bool showCollections;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final showArtwork =
-        !compact &&
+    final tall =
         MediaQuery.sizeOf(context).height -
-                MediaQuery.viewInsetsOf(context).bottom >=
-            480;
+            MediaQuery.viewInsetsOf(context).bottom >=
+        480;
+    final showArtwork = !compact && showBanner && tall;
+    final showDetail =
+        !compact && !showBanner && showDetailStrip && detail.isNotEmpty;
+    final showChips =
+        !compact && showCollections && tall && collections.isNotEmpty;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -111,6 +121,16 @@ class BriskLibraryHeader extends StatelessWidget {
               title: title,
               detail: '$detail on this device',
               artwork: artwork,
+            ),
+          )
+        else if (showDetail)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 2),
+            child: Text(
+              '$detail on this device',
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
             ),
           ),
         TabBar(
@@ -129,10 +149,10 @@ class BriskLibraryHeader extends StatelessWidget {
           unselectedLabelColor: colors.onSurfaceVariant,
           tabs: [for (final tab in tabs) Tab(height: 38, text: tab)],
         ),
-        if (showArtwork && collections.isNotEmpty)
+        if (showChips)
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.fromLTRB(12, 6, 12, 4),
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 2),
             child: Row(spacing: 8, children: collections),
           ),
       ],

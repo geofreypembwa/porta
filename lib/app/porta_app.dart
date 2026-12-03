@@ -57,6 +57,9 @@ class _PortaAppState extends State<PortaApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _audio.videoThumbnail ??= (track) => _video.store.settings.thumbnails
+        ? _video.platform.thumbnail(track.reference, width: 320)
+        : Future.value(null);
   }
 
   @override

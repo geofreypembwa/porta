@@ -1,3 +1,5 @@
+import '../../device_library/device_library.dart'
+    show DeviceVolume, StorageVolumeKind;
 import 'audio_track.dart';
 
 String _fold(String value) => value.trim().toLowerCase();
@@ -266,6 +268,228 @@ String _commonFolder(Iterable<String> folders) {
     if (common == null) return '';
   }
   return common ?? '';
+}
+
+/// One folder that directly contains audio tracks.
+class AudioMusicFolder {
+  const AudioMusicFolder({
+    required this.path,
+    required this.name,
+    required this.relativePath,
+    required this.volume,
+    required this.tracks,
+  });
+
+  final String path;
+  final String name;
+  final String relativePath;
+  final String? volume;
+  final List<AudioTrack> tracks;
+
+  int get trackCount => tracks.length;
+}
+
+/// Music folders grouped under one physical storage location.
+class AudioStorageFolderSection {
+  const AudioStorageFolderSection({
+    required this.label,
+    required this.kind,
+    required this.folders,
+  });
+
+  final String label;
+  final StorageVolumeKind? kind;
+  final List<AudioMusicFolder> folders;
+}
+
+/// Groups all music-containing folders by storage location: Internal storage
+/// first, then SD card (when available), then connected drives or fallback
+/// library folders.
+List<AudioStorageFolderSection> groupFoldersByStorage(
+  Iterable<AudioTrack> tracks, {
+  List<DeviceVolume> volumes = const [],
+}) {
+  final buckets = <(String?, String), List<AudioTrack>>{};
+  for (final track in tracks) {
+    final folder = track.folder;
+    if (folder == null || folder.isEmpty) continue;
+    buckets.putIfAbsent((track.volume, folder), () => []).add(track);
+  }
+  if (buckets.isEmpty) return const [];
+
+  DeviceVolume? matchVolume(String folderPath, String? volumeName) {
+    DeviceVolume? byPrefix;
+    var bestLen = -1;
+    for (final volume in volumes) {
+      if (volume.id.startsWith('/') &&
+          _within(folderPath, volume.id) &&
+          volume.id.length > bestLen) {
+        byPrefix = volume;
+        bestLen = volume.id.length;
+      }
+      final uriPath = volume.rootUri?.scheme == 'file'
+          ? volume.rootUri!.toFilePath()
+          : null;
+      if (uriPath != null &&
+          _within(folderPath, uriPath) &&
+          uriPath.length > bestLen) {
+        byPrefix = volume;
+        bestLen = uriPath.length;
+      }
+    }
+    if (byPrefix != null) return byPrefix;
+    if (volumeName == null || volumeName.isEmpty) return null;
+    for (final volume in volumes) {
+      if (volume.name == volumeName) return volume;
+    }
+    return null;
+  }
+
+  StorageVolumeKind? inferKind(String? volumeName) {
+    final lower = volumeName?.toLowerCase();
+    if (lower == null || lower.isEmpty) return null;
+    if (lower.contains('internal') ||
+        lower.contains('primary') ||
+        lower.contains('shared storage')) {
+      return StorageVolumeKind.internal;
+    }
+    if (lower.contains('usb') ||
+        lower.contains('otg') ||
+        lower.contains('mass storage') ||
+        lower.contains('flash') ||
+        (lower.contains('drive') && !lower.contains('sd'))) {
+      return StorageVolumeKind.connected;
+    }
+    if (lower.contains('sd')) return StorageVolumeKind.sdCard;
+    return StorageVolumeKind.connected;
+  }
+
+  String sectionLabel(DeviceVolume? volume, StorageVolumeKind? kind, String? raw) {
+    if (kind == StorageVolumeKind.internal) return 'Internal storage';
+    if (kind == StorageVolumeKind.sdCard) {
+      final name = volume?.name.trim() ?? raw?.trim() ?? '';
+      if (name.isEmpty) return 'SD card';
+      return name.toLowerCase().contains('sd') ? name : 'SD card ($name)';
+    }
+    if (volume != null && volume.name.trim().isNotEmpty) {
+      return volume.name.trim();
+    }
+    if (raw != null && raw.trim().isNotEmpty) return raw.trim();
+    return 'Music folders';
+  }
+
+  final sections =
+      <
+        String,
+        ({
+          String label,
+          StorageVolumeKind? kind,
+          int order,
+          String? volumeRoot,
+          List<(String path, String? volume, List<AudioTrack> tracks)> rawFolders,
+        })
+      >{};
+
+  for (final MapEntry(key: (volumeName, path), value: members)
+      in buckets.entries) {
+    final matched = matchVolume(path, volumeName);
+    final kind = matched?.kind ?? inferKind(volumeName);
+    final order = switch (kind) {
+      StorageVolumeKind.internal => 0,
+      StorageVolumeKind.sdCard => 1,
+      StorageVolumeKind.connected => 2,
+      null => 3,
+    };
+    final label = sectionLabel(matched, kind, volumeName);
+    final sectionKey = matched != null
+        ? 'v:${kind?.name}:${matched.id}'
+        : 'n:${kind?.name}:$label';
+    final root = matched != null
+        ? (matched.id.startsWith('/')
+              ? matched.id
+              : (matched.rootUri?.scheme == 'file'
+                    ? matched.rootUri!.toFilePath()
+                    : null))
+        : null;
+    final entry = sections.putIfAbsent(
+      sectionKey,
+      () => (
+        label: label,
+        kind: kind,
+        order: order,
+        volumeRoot: root,
+        rawFolders: [],
+      ),
+    );
+    entry.rawFolders.add((path, volumeName, members));
+  }
+
+  String trimSlash(String value) {
+    var result = value;
+    while (result.length > 1 &&
+        (result.endsWith('/') || result.endsWith(r'\'))) {
+      result = result.substring(0, result.length - 1);
+    }
+    return result;
+  }
+
+  String relativeToRoot(String path, String root, String fallbackName) {
+    final cleanPath = trimSlash(path);
+    final cleanRoot = trimSlash(root);
+    if (cleanRoot.isEmpty || !_within(cleanPath, cleanRoot)) {
+      return fallbackName;
+    }
+    if (cleanPath == cleanRoot) return fallbackName;
+    var rest = cleanPath.substring(cleanRoot.length);
+    if (rest.startsWith('/') || rest.startsWith(r'\')) {
+      rest = rest.substring(1);
+    }
+    return rest.isEmpty ? fallbackName : rest.replaceAll(r'\', '/');
+  }
+
+  final built = <({int order, AudioStorageFolderSection section})>[];
+  for (final entry in sections.values) {
+    final fallbackRoot =
+        entry.volumeRoot ??
+        _commonFolder(entry.rawFolders.map((item) => item.$1));
+    final folders = <AudioMusicFolder>[];
+    for (final (path, volumeName, members) in entry.rawFolders) {
+      final (_, leaf) = splitPath(path);
+      final name = leaf.isEmpty ? path : leaf;
+      final relative = relativeToRoot(path, fallbackRoot, name);
+      final sortedTracks = List<AudioTrack>.of(members)
+        ..sort((a, b) => compareText(a.title, b.title));
+      folders.add(
+        AudioMusicFolder(
+          path: path,
+          name: name,
+          relativePath: relative,
+          volume: volumeName,
+          tracks: List.unmodifiable(sortedTracks),
+        ),
+      );
+    }
+    folders.sort((a, b) {
+      final byName = compareText(a.name, b.name);
+      return byName != 0 ? byName : compareText(a.relativePath, b.relativePath);
+    });
+    built.add((
+      order: entry.order,
+      section: AudioStorageFolderSection(
+        label: entry.label,
+        kind: entry.kind,
+        folders: List.unmodifiable(folders),
+      ),
+    ));
+  }
+
+  built.sort((a, b) {
+    final byOrder = a.order.compareTo(b.order);
+    return byOrder != 0
+        ? byOrder
+        : compareText(a.section.label, b.section.label);
+  });
+  return List.unmodifiable([for (final item in built) item.section]);
 }
 
 bool _within(String path, String folder) {

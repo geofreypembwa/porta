@@ -79,11 +79,15 @@ class BriskWorkspaceBanner extends StatelessWidget {
     required this.title,
     required this.artwork,
     this.detail,
+    this.minHeight,
+    this.verticalPadding = 14,
   });
 
   final String title;
   final BriskArtwork artwork;
   final String? detail;
+  final double? minHeight;
+  final double verticalPadding;
 
   @override
   Widget build(BuildContext context) {
@@ -91,9 +95,12 @@ class BriskWorkspaceBanner extends StatelessWidget {
     return BriskArtPanel(
       artwork: artwork,
       emphasis: true,
-      padding: EdgeInsets.symmetric(horizontal: wide ? 26 : 16, vertical: 14),
+      padding: EdgeInsets.symmetric(
+        horizontal: wide ? 26 : 16,
+        vertical: wide ? 14 : verticalPadding,
+      ),
       child: ConstrainedBox(
-        constraints: BoxConstraints(minHeight: wide ? 126 : 82),
+        constraints: BoxConstraints(minHeight: wide ? 126 : (minHeight ?? 82)),
         child: Align(
           alignment: Alignment.centerLeft,
           child: Column(

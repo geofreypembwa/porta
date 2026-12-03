@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../shared/brisk_library.dart';
+import '../../../shared/dock_insets.dart';
 import '../audio_services.dart';
 import '../domain/audio_groups.dart';
 import '../domain/audio_track.dart';
@@ -121,6 +122,47 @@ class TrackBatchAction {
   final Future<void> Function(List<AudioTrack> tracks) onSelected;
 }
 
+/// Coordinates selection-mode Back handling with [AudioWorkspaceScreen] and
+/// ignores post-frame cleanup callbacks after the workspace disposes.
+class AudioBackController extends ValueNotifier<VoidCallback?> {
+  AudioBackController() : super(null);
+
+  bool _disposed = false;
+
+  void setActive(VoidCallback? callback) {
+    if (!_disposed && value != callback) value = callback;
+  }
+
+  void clearIf(VoidCallback callback) {
+    if (!_disposed && value == callback) value = null;
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+}
+
+/// Allows [AudioWorkspaceScreen] to coordinate selection-mode Back presses
+/// with Explore Back navigation in one [PopScope].
+class AudioBackHost extends InheritedWidget {
+  const AudioBackHost({
+    super.key,
+    required this.selectionBack,
+    required super.child,
+  });
+
+  final AudioBackController selectionBack;
+
+  static AudioBackHost? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<AudioBackHost>();
+
+  @override
+  bool updateShouldNotify(AudioBackHost oldWidget) =>
+      selectionBack != oldWidget.selectionBack;
+}
+
 /// A lazily built list of tracks with play, shuffle, sorting, filtering and
 /// multi-selection. Used by every track collection in Audio.
 class TrackListView extends StatefulWidget {
@@ -159,6 +201,8 @@ class TrackListView extends StatefulWidget {
     this.onOpenAlbum,
     this.onOpenArtist,
     this.trailingSliver,
+    this.usePrimaryScroll = false,
+    this.active = true,
   });
 
   final List<AudioTrack> tracks;
@@ -196,6 +240,8 @@ class TrackListView extends StatefulWidget {
   final void Function(AudioTrack track)? onOpenAlbum;
   final void Function(AudioTrack track)? onOpenArtist;
   final Widget? trailingSliver;
+  final bool usePrimaryScroll;
+  final bool active;
 
   @override
   State<TrackListView> createState() => _TrackListViewState();
@@ -206,11 +252,13 @@ class _TrackListViewState extends State<TrackListView> {
   final _selected = <Uri>{};
   bool _selecting = false;
   ScrollController? _scroll;
+  AudioBackHost? _backHost;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_scroll == null) {
+    _backHost = AudioBackHost.maybeOf(context);
+    if (!widget.usePrimaryScroll && _scroll == null) {
       final memory = AudioScope.of(context).scrollOffsets;
       final scroll = _scroll = ScrollController(
         initialScrollOffset: memory[widget.storageKey] ?? 0,
@@ -222,9 +270,36 @@ class _TrackListViewState extends State<TrackListView> {
   }
 
   @override
+  void didUpdateWidget(TrackListView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.active && !widget.active && _selecting) {
+      _selected.clear();
+      _selecting = false;
+      final host = _backHost;
+      if (host != null) {
+        WidgetsBinding.instance.addPostFrameCallback(
+          (_) => host.selectionBack.clearIf(_endSelection),
+        );
+      }
+    }
+  }
+
+  @override
   void dispose() {
+    final host = _backHost;
+    if (host != null) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => host.selectionBack.clearIf(_endSelection),
+      );
+    }
     _scroll?.dispose();
     super.dispose();
+  }
+
+  void _syncBackHost() {
+    _backHost?.selectionBack.setActive(
+      widget.active && _selecting ? _endSelection : null,
+    );
   }
 
   // Without a sort key the choice lasts while this list is open.
@@ -277,15 +352,21 @@ class _TrackListViewState extends State<TrackListView> {
     return sortTracks(filtered, sort, descending: descending, audio: audio);
   }
 
-  void _toggle(AudioTrack track) => setState(() {
-    if (!_selected.remove(track.reference)) _selected.add(track.reference);
-    if (_selected.isEmpty) _selecting = false;
-  });
+  void _toggle(AudioTrack track) {
+    setState(() {
+      if (!_selected.remove(track.reference)) _selected.add(track.reference);
+      if (_selected.isEmpty) _selecting = false;
+    });
+    _syncBackHost();
+  }
 
-  void _endSelection() => setState(() {
-    _selected.clear();
-    _selecting = false;
-  });
+  void _endSelection() {
+    setState(() {
+      _selected.clear();
+      _selecting = false;
+    });
+    _syncBackHost();
+  }
 
   List<AudioTrack> _selection(List<AudioTrack> visible) => [
     for (final track in visible)
@@ -298,120 +379,128 @@ class _TrackListViewState extends State<TrackListView> {
     final visible = _visible(audio);
     final controller = audio.controller;
     final animate = !MediaQuery.disableAnimationsOf(context);
+    final scrollView = CustomScrollView(
+      key: widget.usePrimaryScroll ? PageStorageKey(widget.storageKey) : null,
+      controller: widget.usePrimaryScroll ? null : _scroll,
+      slivers: [
+        if (widget.header case final header?)
+          SliverToBoxAdapter(child: header),
+        // Selection stays reachable at every scroll position. Otherwise the
+        // secondary controls float: they slide away while scrolling down,
+        // free their space, and return on the first upward scroll.
+        if (_selecting)
+          PinnedHeaderSliver(child: _selectionBar(context, audio, visible))
+        else
+          SliverFloatingHeader(
+            animationStyle: animate
+                ? const AnimationStyle(duration: Duration(milliseconds: 200))
+                : AnimationStyle.noAnimation,
+            child: Material(
+              color: Theme.of(context).colorScheme.surface,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ?widget.floatingHeader,
+                  _actions(context, audio, visible),
+                ],
+              ),
+            ),
+          ),
+        if (visible.isEmpty)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.all(32),
+              child: Column(
+                children: [
+                  Text(
+                    _filter.active
+                        ? 'No tracks match these filters.'
+                        : widget.emptyMessage,
+                    textAlign: TextAlign.center,
+                  ),
+                  if (_filter.active)
+                    TextButton(
+                      onPressed: () =>
+                          setState(() => _filter = const TrackFilter()),
+                      child: const Text('Clear filters'),
+                    )
+                  else
+                    ?widget.emptyAction,
+                ],
+              ),
+            ),
+          )
+        else
+          SliverList.builder(
+            itemCount: visible.length,
+            itemBuilder: (context, index) {
+              final track = visible[index];
+              final section = widget.sectionOf?.call(track);
+              final previous = index == 0
+                  ? null
+                  : widget.sectionOf?.call(visible[index - 1]);
+              final tile = TrackTile(
+                track: track,
+                detail: widget.detailOf?.call(track),
+                dense: audio.store.compactList,
+                style: widget.style,
+                showAlbum: widget.showAlbum,
+                leadingNumber: widget.numbered ? track.tags.track : null,
+                selected: _selecting
+                    ? _selected.contains(track.reference)
+                    : null,
+                onTap: _selecting
+                    ? () => _toggle(track)
+                    : () => controller.playTracks(visible, start: index),
+                onLongPress: () {
+                  setState(() {
+                    _selecting = true;
+                    _selected.add(track.reference);
+                  });
+                  _syncBackHost();
+                },
+                onMenu: () => showTrackActions(
+                  context,
+                  track,
+                  extra: widget.trackActions?.call(track, index) ?? const [],
+                  onShowInfo: (track) => showTrackInfo(context, track),
+                  onOpenAlbum: widget.onOpenAlbum,
+                  onOpenArtist: widget.onOpenArtist,
+                  onPlayFromHere: () =>
+                      controller.playTracks(visible, start: index),
+                ),
+              );
+              if (section == null || section == previous) return tile;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
+                    child: Text(
+                      section,
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
+                  ),
+                  tile,
+                ],
+              );
+            },
+          ),
+        ?widget.trailingSliver,
+        SliverToBoxAdapter(
+          child: SizedBox(height: 24 + bottomOverlayClearance(context)),
+        ),
+      ],
+    );
+    if (_backHost != null) return scrollView;
     return PopScope(
       // Back leaves selection mode before it leaves the screen.
       canPop: !_selecting,
       onPopInvokedWithResult: (popped, _) {
         if (!popped && _selecting) _endSelection();
       },
-      child: CustomScrollView(
-        controller: _scroll,
-        slivers: [
-          if (widget.header case final header?)
-            SliverToBoxAdapter(child: header),
-          // Selection stays reachable at every scroll position. Otherwise the
-          // secondary controls float: they slide away while scrolling down,
-          // free their space, and return on the first upward scroll.
-          if (_selecting)
-            PinnedHeaderSliver(child: _selectionBar(context, audio, visible))
-          else
-            SliverFloatingHeader(
-              animationStyle: animate
-                  ? const AnimationStyle(duration: Duration(milliseconds: 200))
-                  : AnimationStyle.noAnimation,
-              child: Material(
-                color: Theme.of(context).colorScheme.surface,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    ?widget.floatingHeader,
-                    _actions(context, audio, visible),
-                  ],
-                ),
-              ),
-            ),
-          if (visible.isEmpty)
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.all(32),
-                child: Column(
-                  children: [
-                    Text(
-                      _filter.active
-                          ? 'No tracks match these filters.'
-                          : widget.emptyMessage,
-                      textAlign: TextAlign.center,
-                    ),
-                    if (_filter.active)
-                      TextButton(
-                        onPressed: () =>
-                            setState(() => _filter = const TrackFilter()),
-                        child: const Text('Clear filters'),
-                      )
-                    else
-                      ?widget.emptyAction,
-                  ],
-                ),
-              ),
-            )
-          else
-            SliverList.builder(
-              itemCount: visible.length,
-              itemBuilder: (context, index) {
-                final track = visible[index];
-                final section = widget.sectionOf?.call(track);
-                final previous = index == 0
-                    ? null
-                    : widget.sectionOf?.call(visible[index - 1]);
-                final tile = TrackTile(
-                  track: track,
-                  detail: widget.detailOf?.call(track),
-                  dense: audio.store.compactList,
-                  style: widget.style,
-                  showAlbum: widget.showAlbum,
-                  leadingNumber: widget.numbered ? track.tags.track : null,
-                  selected: _selecting
-                      ? _selected.contains(track.reference)
-                      : null,
-                  onTap: _selecting
-                      ? () => _toggle(track)
-                      : () => controller.playTracks(visible, start: index),
-                  onLongPress: () => setState(() {
-                    _selecting = true;
-                    _selected.add(track.reference);
-                  }),
-                  onMenu: () => showTrackActions(
-                    context,
-                    track,
-                    extra: widget.trackActions?.call(track, index) ?? const [],
-                    onShowInfo: (track) => showTrackInfo(context, track),
-                    onOpenAlbum: widget.onOpenAlbum,
-                    onOpenArtist: widget.onOpenArtist,
-                    onPlayFromHere: () =>
-                        controller.playTracks(visible, start: index),
-                  ),
-                );
-                if (section == null || section == previous) return tile;
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
-                      child: Text(
-                        section,
-                        style: Theme.of(context).textTheme.titleSmall,
-                      ),
-                    ),
-                    tile,
-                  ],
-                );
-              },
-            ),
-          ?widget.trailingSliver,
-          const SliverToBoxAdapter(child: SizedBox(height: 24)),
-        ],
-      ),
+      child: scrollView,
     );
   }
 
@@ -470,7 +559,10 @@ class _TrackListViewState extends State<TrackListView> {
           icon: const Icon(Icons.checklist),
           onPressed: visible.isEmpty
               ? null
-              : () => setState(() => _selecting = true),
+              : () {
+                  setState(() => _selecting = true);
+                  _syncBackHost();
+                },
         ),
       ],
     );

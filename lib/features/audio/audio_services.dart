@@ -1,16 +1,20 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
 import '../device_library/device_library.dart';
+import '../files/file_details.dart';
 import '../files/system_file_picker.dart';
 import '../library/local_library.dart';
 import '../media/media_coordinator.dart';
 import '../media/playback_session.dart';
 import 'data/audio_library.dart';
 import 'data/audio_store.dart';
+import 'domain/audio_track.dart';
 import 'playback/android_media_session.dart';
 import 'playback/audio_controller.dart';
+import 'playback/music_video_session.dart';
 
 /// The application-wide audio objects: one store, one controller and, once
 /// the Audio workspace or mini-player needs it, one library.
@@ -32,15 +36,19 @@ class AudioServices {
     final controller = AudioController(
       store: store,
       open: (track) => reopenFile(track.reference, track.details),
-      createPlayer: (file) => PlaybackSession(
-        file,
-        backgroundAudio: background,
-        initialProperties: () => {
-          'replaygain': store.replayGain.mpvValue,
-          'replaygain-preamp': store.replayGainPreampDb.toStringAsFixed(1),
-          'replaygain-clip': 'no',
-        },
-      ),
+      createPlayer: (file) => file.details.category == FileCategory.videos
+          ? MusicVideoSession(file)
+          : PlaybackSession(
+              file,
+              backgroundAudio: background,
+              initialProperties: () => {
+                'replaygain': store.replayGain.mpvValue,
+                'replaygain-preamp': store.replayGainPreampDb.toStringAsFixed(
+                  1,
+                ),
+                'replaygain-clip': 'no',
+              },
+            ),
       onDuration: (reference, duration) =>
           services._library?.learnDuration(reference, duration),
       coordinator: coordinator,
@@ -48,7 +56,7 @@ class AudioServices {
     await controller.setRate(store.defaultSpeed);
     final session = await startAndroidMediaSession(
       controller,
-      artwork: (track) async => services._library?.artwork(track),
+      artwork: (track) => services.artworkFor(track),
       coordinator: coordinator,
     );
     background |= session != null;
@@ -79,6 +87,24 @@ class AudioServices {
   final AudioController controller;
   final PortaMediaSession? mediaSession;
   AudioLibrary? _library;
+
+  /// Loads a video thumbnail for a music video, set once Video is available.
+  Future<String?> Function(AudioTrack track)? videoThumbnail;
+
+  /// Embedded artwork, then a video thumbnail for music videos.
+  Future<Uint8List?> artworkFor(AudioTrack track) async {
+    final embedded = await _library?.artwork(track);
+    if (embedded != null || !track.isVideo) return embedded;
+    final load = videoThumbnail;
+    if (load == null) return null;
+    final path = await load(track);
+    if (path == null) return null;
+    try {
+      return await File(path).readAsBytes();
+    } on FileSystemException {
+      return null;
+    }
+  }
 
   /// The audio library, created on first use from PORTA's existing sources.
   AudioLibrary library({

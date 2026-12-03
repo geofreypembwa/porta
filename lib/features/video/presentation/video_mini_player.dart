@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
+import '../../../shared/dock_insets.dart';
 import '../video_services.dart';
 import 'video_player_screen.dart';
 
@@ -23,15 +24,22 @@ class VideoMiniPlayer extends StatelessWidget {
         final item = playback.item;
         final colors = Theme.of(context).colorScheme;
         final animate = !MediaQuery.disableAnimationsOf(context);
+        final dockInset = DockOverlayScope.visibleInsetOf(context);
         final surface = playback.session?.surface;
         final child = item == null
             ? const SizedBox(width: double.infinity)
-            : Material(
-                color: colors.surfaceContainerHigh,
-                child: SafeArea(
-                  top: false,
-                  bottom: false,
-                  child: SizedBox(
+            : AnimatedPadding(
+                duration: animate
+                    ? const Duration(milliseconds: 220)
+                    : Duration.zero,
+                curve: Curves.easeOutCubic,
+                padding: EdgeInsets.only(bottom: dockInset),
+                child: Material(
+                  color: colors.surfaceContainerHigh,
+                  child: SafeArea(
+                    top: false,
+                    bottom: dockInset == 0,
+                    child: SizedBox(
                     height: 68,
                     child: Row(
                       children: [
@@ -116,6 +124,7 @@ class VideoMiniPlayer extends StatelessWidget {
                     ),
                   ),
                 ),
+              ),
               );
         return AnimatedSize(
           duration: animate ? const Duration(milliseconds: 200) : Duration.zero,

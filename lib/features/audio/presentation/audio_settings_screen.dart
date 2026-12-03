@@ -85,7 +85,16 @@ class AudioSettingsScreen extends StatelessWidget {
               title: const Text('Crossfade tracks'),
               subtitle: const Text('Blend the end of one track into the next.'),
               trailing: DropdownButton<int>(
-                value: const [0, 2, 4, 6, 8, 10, 12].contains(store.crossfadeSeconds)
+                value:
+                    const [
+                      0,
+                      2,
+                      4,
+                      6,
+                      8,
+                      10,
+                      12,
+                    ].contains(store.crossfadeSeconds)
                     ? store.crossfadeSeconds
                     : 0,
                 onChanged: (value) {
@@ -129,8 +138,14 @@ class AudioSettingsScreen extends StatelessWidget {
                 title: const Text('ReplayGain preamp'),
                 subtitle: const Text('Extra gain applied to tagged tracks.'),
                 trailing: DropdownButton<double>(
-                  value: const [-6.0, -3.0, 0.0, 3.0, 6.0]
-                          .contains(store.replayGainPreampDb)
+                  value:
+                      const [
+                        -6.0,
+                        -3.0,
+                        0.0,
+                        3.0,
+                        6.0,
+                      ].contains(store.replayGainPreampDb)
                       ? store.replayGainPreampDb
                       : 0.0,
                   onChanged: (value) {
@@ -147,9 +162,7 @@ class AudioSettingsScreen extends StatelessWidget {
                     for (final db in const [-6.0, -3.0, 0.0, 3.0, 6.0])
                       DropdownMenuItem(
                         value: db,
-                        child: Text(
-                          '${db > 0 ? '+' : ''}${db.round()} dB',
-                        ),
+                        child: Text('${db > 0 ? '+' : ''}${db.round()} dB'),
                       ),
                   ],
                 ),
@@ -208,6 +221,20 @@ class AudioSettingsScreen extends StatelessWidget {
                 ),
                 onTap: library.loading ? null : library.reload,
               ),
+            SwitchListTile(
+              title: const Text('Include music videos in Audio'),
+              subtitle: const Text(
+                'Videos in folders that also contain audio appear as MVs.',
+              ),
+              value: store.includeMusicVideos,
+              onChanged: (value) async {
+                final changed = await runAudioAction(
+                  context,
+                  () => store.setIncludeMusicVideos(value),
+                );
+                if (changed) await library?.reload();
+              },
+            ),
             if (library?.source == AudioLibrarySource.musicFolders) ...[
               for (final folder in store.musicFolders)
                 ListTile(

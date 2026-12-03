@@ -60,6 +60,8 @@ class AudioLibrary extends ChangeNotifier {
   int _generation = 0;
   int _pendingTags = 0;
   final _artwork = _ArtworkCache(maxEntries: 48, maxBytes: 48 << 20);
+  final _lyricsAvailable = <Uri, bool>{};
+  final _lyricsRequested = <Uri>{};
 
   List<AudioTrack> get tracks => _tracks;
   bool get loading => _loading;
@@ -99,14 +101,37 @@ class AudioLibrary extends ChangeNotifier {
   List<ArtistGroup> _artists = const [];
   List<GenreGroup> _genres = const [];
   List<AudioFolder> _folders = const [];
+  List<AudioStorageFolderSection> _storageFolders = const [];
+  List<DeviceVolume>? _storageFoldersVolumes;
 
   void _group() {
-    if (identical(_groupedFrom, _tracks)) return;
-    _groupedFrom = _tracks;
-    _albums = groupAlbums(_tracks);
-    _artists = groupArtists(_tracks);
-    _genres = groupGenres(_tracks);
-    _folders = buildFolderTree(_tracks);
+    final currentVolumes = device?.mountedVolumes;
+    final tracksChanged = !identical(_groupedFrom, _tracks);
+    final volumesChanged = !identical(_storageFoldersVolumes, currentVolumes);
+    if (!tracksChanged && !volumesChanged) return;
+    if (tracksChanged) {
+      _groupedFrom = _tracks;
+      // A music video without the tag a group needs stays in Tracks and Folders
+      // instead of creating an "Unknown" group for every clip.
+      _albums = groupAlbums([
+        for (final track in _tracks)
+          if (!track.isVideo || track.tags.album != null) track,
+      ]);
+      _artists = groupArtists([
+        for (final track in _tracks)
+          if (!track.isVideo || track.tags.artist != null) track,
+      ]);
+      _genres = groupGenres([
+        for (final track in _tracks)
+          if (!track.isVideo || track.tags.genre != null) track,
+      ]);
+      _folders = buildFolderTree(_tracks);
+    }
+    _storageFoldersVolumes = currentVolumes;
+    _storageFolders = groupFoldersByStorage(
+      _tracks,
+      volumes: currentVolumes ?? const [],
+    );
   }
 
   List<AlbumGroup> get albums {
@@ -128,6 +153,13 @@ class AudioLibrary extends ChangeNotifier {
   List<AudioFolder> get folders {
     _group();
     return _folders;
+  }
+
+  /// Music-containing folders categorized by storage volume (Internal storage
+  /// first, then SD card when available, then connected drives).
+  List<AudioStorageFolderSection> get storageFolders {
+    _group();
+    return _storageFolders;
   }
 
   /// Case-insensitive partial match on title, filename, artist, album, album
@@ -202,14 +234,25 @@ class AudioLibrary extends ChangeNotifier {
     try {
       switch (source) {
         case AudioLibrarySource.deviceIndex:
+          final audioFolders = <String>{};
           await for (final track in _deviceTracks()) {
             add(track);
+            if (track.folder case final folder?) audioFolders.add(folder);
             if (truncated || generation != _generation) break;
+          }
+          if (store.includeMusicVideos && audioFolders.isNotEmpty) {
+            await for (final track in _deviceTracks(kind: 'videos')) {
+              if (track.folder case final folder?
+                  when audioFolders.contains(folder)) {
+                add(track);
+              }
+              if (truncated || generation != _generation) break;
+            }
           }
         case AudioLibrarySource.musicFolders:
           for (final folder in store.musicFolders) {
             await for (final track in listFolder(folder)) {
-              add(track);
+              if (!track.isVideo || store.includeMusicVideos) add(track);
               if (truncated || generation != _generation) break;
             }
           }
@@ -235,14 +278,14 @@ class AudioLibrary extends ChangeNotifier {
     unawaited(_readMissingTags(generation));
   }
 
-  Stream<AudioTrack> _deviceTracks() async* {
+  Stream<AudioTrack> _deviceTracks({String kind = 'audio'}) async* {
     final device = this.device;
     if (device == null || device.access != DeviceAccess.granted) return;
     var offset = 0;
     for (var pages = 0; pages < maxTracks ~/ 50; pages++) {
       final page = await device.page(
         query: '',
-        kind: 'audio',
+        kind: kind,
         volume: null,
         order: 'name',
         offset: offset,
@@ -301,6 +344,10 @@ class AudioLibrary extends ChangeNotifier {
           tags: parsed.tags,
           duration: parsed.duration,
         );
+        if (parsed.tags.lyrics case final lyrics?
+            when lyrics.trim().isNotEmpty) {
+          _lyricsAvailable[track.reference] = true;
+        }
         _replace(updated);
       } on Exception {
         // An unreadable file keeps its filename. It is retried next time.
@@ -341,6 +388,8 @@ class AudioLibrary extends ChangeNotifier {
   Future<void> rebuildMetadata() async {
     store.clearMetadata();
     _artwork.clear();
+    _lyricsAvailable.clear();
+    _lyricsRequested.clear();
     await reload();
   }
 
@@ -363,24 +412,129 @@ class AudioLibrary extends ChangeNotifier {
     }
   }
 
-  /// Finds lyrics for [track]: a sibling `.lrc` file first, because it is
-  /// usually synchronized, and then lyrics embedded in the tags.
+  /// Whether [track] has lyrics, or null when a sibling file has not been
+  /// checked yet. Added offline lyrics and embedded tags are known
+  /// immediately.
+  bool? hasLyrics(AudioTrack track) {
+    if (store.hasAddedLyrics(track.reference)) return true;
+    final embedded = resolve(track).tags.lyrics;
+    if (embedded != null && embedded.trim().isNotEmpty) return true;
+    return _lyricsAvailable[track.reference];
+  }
+
+  /// Checks sibling `.lrc` files for [tracks] that have no embedded lyrics.
+  /// Results are cached for this session and published in small batches.
+  Future<void> ensureLyricsFor(Iterable<AudioTrack> tracks) async {
+    final pending = <AudioTrack>[];
+    for (final track in tracks) {
+      final reference = track.reference;
+      if (_lyricsRequested.contains(reference) ||
+          _lyricsAvailable.containsKey(reference)) {
+        continue;
+      }
+      if (hasLyrics(track) case final known?) {
+        _lyricsAvailable[reference] = known;
+        continue;
+      }
+      if (reference.scheme != 'file') {
+        _lyricsAvailable[reference] = false;
+        continue;
+      }
+      _lyricsRequested.add(reference);
+      pending.add(track);
+    }
+    if (pending.isEmpty) return;
+    var sinceNotify = 0;
+    for (final track in pending) {
+      if (_disposed) return;
+      final found = await _hasLyricsFile(track);
+      _lyricsAvailable[track.reference] = found;
+      _lyricsRequested.remove(track.reference);
+      if (++sinceNotify >= 25) {
+        sinceNotify = 0;
+        _notify();
+      }
+    }
+    _notify();
+  }
+
+  /// Every track with embedded lyrics or a readable sibling `.lrc` file.
+  /// Pass [refresh] to check the files again in this session.
+  Future<List<AudioTrack>> lyricsTracks({bool refresh = false}) async {
+    if (refresh) {
+      _lyricsAvailable.clear();
+      _lyricsRequested.clear();
+    }
+    final result = <AudioTrack>[];
+    var sinceNotify = 0;
+    var changed = false;
+    for (final track in _tracks) {
+      final known = hasLyrics(track);
+      final available = known ?? await _checkLyrics(track);
+      if (known == null) changed = true;
+      if (available) result.add(track);
+      if (++sinceNotify >= 25) {
+        sinceNotify = 0;
+        if (changed) _notify();
+      }
+    }
+    if (changed) _notify();
+    return result;
+  }
+
+  Future<bool> _checkLyrics(AudioTrack track) async {
+    final reference = track.reference;
+    if (hasLyrics(track) case final known?) return known;
+    _lyricsRequested.add(reference);
+    final found = await _hasLyricsFile(track);
+    _lyricsRequested.remove(reference);
+    _lyricsAvailable[reference] = found;
+    return found;
+  }
+
+  Future<bool> _hasLyricsFile(AudioTrack track) async {
+    for (final candidate in _lyricsCandidates(track)) {
+      final text = await readLyricsFile(candidate);
+      if (text == null) continue;
+      if (!parseLyrics(text).isEmpty) return true;
+    }
+    return false;
+  }
+
+  static Iterable<String> _lyricsCandidates(AudioTrack track) sync* {
+    if (track.reference.scheme != 'file') return;
+    final path = track.reference.toFilePath();
+    final dot = path.lastIndexOf('.');
+    final base = dot > 0 ? path.substring(0, dot) : path;
+    yield '$base.lrc';
+    yield '$base.LRC';
+  }
+
+  /// Finds lyrics for [track]: offline lyrics added by the listener first,
+  /// then a sibling `.lrc` file, and then lyrics embedded in the tags.
   Future<Lyrics?> lyrics(AudioTrack track) async {
-    if (track.reference.scheme == 'file') {
-      final path = track.reference.toFilePath();
-      final dot = path.lastIndexOf('.');
-      final base = dot > 0 ? path.substring(0, dot) : path;
-      for (final candidate in ['$base.lrc', '$base.LRC']) {
-        final text = await readLyricsFile(candidate);
-        if (text != null) {
-          final parsed = parseLyrics(text);
-          if (!parsed.isEmpty) return parsed;
+    final saved = store.addedLyricsFor(track.reference);
+    if (saved != null) {
+      final parsed = parseLyrics(saved.text);
+      if (!parsed.isEmpty) {
+        _lyricsAvailable[track.reference] = true;
+        return parsed;
+      }
+    }
+    for (final candidate in _lyricsCandidates(track)) {
+      final text = await readLyricsFile(candidate);
+      if (text != null) {
+        final parsed = parseLyrics(text);
+        if (!parsed.isEmpty) {
+          _lyricsAvailable[track.reference] = true;
+          return parsed;
         }
       }
     }
     final embedded = resolve(track).tags.lyrics;
     if (embedded == null) return null;
     final parsed = parseLyrics(embedded);
+    if (!parsed.isEmpty) _lyricsAvailable[track.reference] = true;
     return parsed.isEmpty ? null : parsed;
   }
 
@@ -393,6 +547,8 @@ class AudioLibrary extends ChangeNotifier {
     _disposed = true;
     _generation++;
     _artwork.clear();
+    _lyricsAvailable.clear();
+    _lyricsRequested.clear();
     super.dispose();
   }
 }
@@ -417,7 +573,7 @@ Future<ParsedAudio> _readFileTags(String path, {bool artwork = false}) =>
       (source) => readAudioTags(source, artwork: artwork),
     );
 
-/// Lists audio files below [folder] without following links.
+/// Lists audio files and music videos below [folder] without following links.
 Stream<AudioTrack> _listMusicFolder(String folder) async* {
   final directory = Directory(folder);
   if (!await directory.exists()) return;
@@ -432,7 +588,10 @@ Stream<AudioTrack> _listMusicFolder(String folder) async* {
     final name = entity.uri.pathSegments.lastOrNull ?? '';
     if (name.startsWith('.')) continue;
     final details = FileDetails(name: name);
-    if (details.category != FileCategory.audio) continue;
+    if (details.category != FileCategory.audio &&
+        details.category != FileCategory.videos) {
+      continue;
+    }
     FileStat stat;
     try {
       stat = await entity.stat();

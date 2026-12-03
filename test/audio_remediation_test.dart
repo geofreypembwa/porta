@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:porta/shared/brisk_artwork.dart';
 import 'package:porta/app/porta_app.dart';
 import 'package:porta/features/audio/audio_services.dart';
 import 'package:porta/features/audio/data/audio_store.dart';
@@ -418,6 +419,7 @@ void main() {
       expect(find.text('Explore'), findsOneWidget);
       expect(find.text('Play all'), findsOneWidget);
       expect(find.widgetWithText(Tab, 'Tracks'), findsOneWidget);
+      expect(find.byType(BriskWorkspaceBanner), findsOneWidget);
 
       await tester.drag(find.text('Track 03'), const Offset(0, -500));
       await tester.pumpAndSettle();
@@ -428,9 +430,14 @@ void main() {
       );
       expect(find.text('Play all'), findsNothing, reason: 'actions float away');
       expect(
-        find.widgetWithText(Tab, 'Tracks'),
-        findsOneWidget,
-        reason: 'tabs stay',
+        find.widgetWithText(Tab, 'Tracks').hitTestable(),
+        findsNothing,
+        reason: 'category bar collapses smoothly when scrolling down',
+      );
+      expect(
+        find.byType(BriskWorkspaceBanner).hitTestable(),
+        findsNothing,
+        reason: 'hero artwork scrolls off the top',
       );
       expect(
         find.byTooltip('Search audio'),
@@ -449,6 +456,28 @@ void main() {
         reason: 'returns on reverse',
       );
       expect(find.text('Play all'), findsOneWidget);
+      expect(
+        find.widgetWithText(Tab, 'Tracks').hitTestable(),
+        findsOneWidget,
+        reason: 'category bar returns on upward scroll',
+      );
+      expect(
+        find.byType(BriskWorkspaceBanner).hitTestable(),
+        findsNothing,
+        reason: 'hero stays hidden mid-list until the top is reached',
+      );
+
+      // Scrolling back all the way to the top brings the hero back.
+      await tester.drag(
+        find.textContaining('Track').at(3),
+        const Offset(0, 1000),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byType(BriskWorkspaceBanner).hitTestable(),
+        findsOneWidget,
+        reason: 'hero artwork reappears once offset reaches the top',
+      );
     });
 
     testWidgets('short lists never hide controls', (tester) async {

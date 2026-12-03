@@ -591,6 +591,9 @@ class AudioController extends ChangeNotifier {
     if (remaining > Duration(seconds: fadeSeconds)) return;
     final nextIndex = queue.automaticNext;
     if (nextIndex == null) return;
+    final currentTrack = track;
+    final nextTrack = queue.entries[nextIndex].track;
+    if (currentTrack?.isVideo == true || nextTrack.isVideo) return;
     final capped = remaining < const Duration(milliseconds: 500)
         ? const Duration(milliseconds: 500)
         : remaining;
@@ -606,12 +609,16 @@ class AudioController extends ChangeNotifier {
       if (!_recorded) _recordHistory(currentTrack);
       if (!_counted && _listened > Duration.zero) {
         _counted = true;
-        if (_isLibraryTrack(currentTrack)) store.countPlay(currentTrack.reference);
+        if (_isLibraryTrack(currentTrack)) {
+          store.countPlay(currentTrack.reference);
+        }
       }
       if (_isLibraryTrack(currentTrack) &&
           store.position(currentTrack.reference) != null) {
         unawaited(
-          store.savePosition(currentTrack.reference, null).catchError((Object _) {}),
+          store
+              .savePosition(currentTrack.reference, null)
+              .catchError((Object _) {}),
         );
       }
     }
@@ -637,11 +644,7 @@ class AudioController extends ChangeNotifier {
     await _openEntry(entry, token: token, autoplay: true);
   }
 
-  void _runFade(
-    TrackPlayer incoming,
-    TrackPlayer outgoing,
-    Duration duration,
-  ) {
+  void _runFade(TrackPlayer incoming, TrackPlayer outgoing, Duration duration) {
     _fadeTimer?.cancel();
     const stepMs = 50;
     final totalMs = math.max(stepMs, duration.inMilliseconds);

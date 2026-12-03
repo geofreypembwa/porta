@@ -12,7 +12,7 @@ import '../data/audio_store.dart';
 import '../domain/audio_track.dart';
 import '../playback/audio_controller.dart';
 import 'track_details_editor.dart';
-import 'now_playing_screen.dart' show LyricsScreen;
+import 'now_playing_screen.dart' show LyricsScreen, pickAndSaveOfflineLyrics;
 import 'audio_workspace.dart' show locateInExplore;
 
 /// Short, human-readable duration such as "3:07" or "1:02:45".
@@ -242,15 +242,10 @@ class _AudioArtworkState extends State<AudioArtwork> {
 
   void _load() {
     final track = widget.track;
-    final library = AudioScope.maybeOf(context)?.loadedLibrary;
+    final audio = AudioScope.maybeOf(context);
     if (track?.reference == _for && _bytes != null) return;
     _for = track?.reference;
-    _bytes =
-        track == null ||
-            library == null ||
-            !library.resolve(track).tags.hasArtwork
-        ? null
-        : library.artwork(library.resolve(track));
+    _bytes = track == null || audio == null ? null : audio.artworkFor(track);
   }
 
   @override
@@ -279,7 +274,9 @@ class _AudioArtworkState extends State<AudioArtwork> {
       ),
       child: Center(
         child: Icon(
-          Icons.music_note_rounded,
+          widget.track?.isVideo == true
+              ? Icons.movie_outlined
+              : Icons.music_note_rounded,
           size: widget.size * 0.45,
           color: colors.onPrimaryContainer,
         ),
@@ -315,6 +312,83 @@ class _AudioArtworkState extends State<AudioArtwork> {
       ),
     );
   }
+}
+
+// Music video and lyrics badges ---------------------------------------------
+
+class MusicVideoBadge extends StatelessWidget {
+  const MusicVideoBadge({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return _SmallBadge(
+      icon: Icons.movie_outlined,
+      label: 'MV',
+      background: colors.secondaryContainer,
+      foreground: colors.onSecondaryContainer,
+    );
+  }
+}
+
+class LyricsBadge extends StatelessWidget {
+  const LyricsBadge({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return _SmallBadge(
+      icon: Icons.lyrics_outlined,
+      label: 'LYRICS',
+      background: colors.tertiaryContainer,
+      foreground: colors.onTertiaryContainer,
+    );
+  }
+}
+
+class _SmallBadge extends StatelessWidget {
+  const _SmallBadge({
+    required this.icon,
+    required this.label,
+    required this.background,
+    required this.foreground,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color background;
+  final Color foreground;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: label == 'MV' ? 'Music video' : 'Lyrics available',
+    excludeSemantics: true,
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 11, color: foreground),
+            const SizedBox(width: 2),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 9,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.2,
+                color: foreground,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 // Track rows ---------------------------------------------------------------
@@ -442,6 +516,11 @@ class TrackTile extends StatelessWidget {
                       color: colors.primary,
                       semanticLabel: 'Favorite',
                     ),
+                  ),
+                if (track.isVideo)
+                  const Padding(
+                    padding: EdgeInsets.only(left: 6),
+                    child: MusicVideoBadge(),
                   ),
                 if (track.duration case final duration?)
                   Padding(
@@ -590,6 +669,26 @@ Future<void> showTrackActions(
               ListTile(
                 leading: const Icon(Icons.lyrics_outlined),
                 title: const Text('View lyrics'),
+                subtitle: switch (audio.store
+                    .addedLyricsFor(track.reference)
+                    ?.sourceName) {
+                  final sourceName? => Text(
+                    'Offline: $sourceName',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  null => null,
+                },
+                trailing: TextButton.icon(
+                  onPressed: () =>
+                      act(() => pickAndSaveOfflineLyrics(context, track)),
+                  icon: const Icon(Icons.note_add_outlined, size: 18),
+                  label: Text(
+                    audio.store.hasAddedLyrics(track.reference)
+                        ? 'Replace'
+                        : 'Add .lrc',
+                  ),
+                ),
                 onTap: () => act(
                   () => Navigator.of(context).push<void>(
                     MaterialPageRoute(

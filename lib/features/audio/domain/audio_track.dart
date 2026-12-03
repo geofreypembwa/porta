@@ -151,6 +151,9 @@ class AudioTrack {
 
   String get filename => details.name;
 
+  /// True when this entry is a video file used as a music video.
+  bool get isVideo => details.category == FileCategory.videos;
+
   /// The embedded title, or the filename without its extension.
   String get title {
     if (tags.title case final title?) return title;

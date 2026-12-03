@@ -85,6 +85,30 @@ class Bookmark {
   final String label;
 }
 
+class SavedLyrics {
+  const SavedLyrics({required this.text, this.sourceName});
+
+  final String text;
+  final String? sourceName;
+
+  static SavedLyrics? decode(Object? value) {
+    if (value is! Map<String, dynamic>) return null;
+    final text = value['text'];
+    if (text is! String || text.trim().isEmpty) return null;
+    if (text.length > AudioStore.maxAddedLyricsChars) return null;
+    final name = value['name'];
+    return SavedLyrics(
+      text: text,
+      sourceName: name is String && name.trim().isNotEmpty ? name.trim() : null,
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+    'text': text,
+    if (sourceName != null) 'name': sourceName,
+  };
+}
+
 /// Per-track facts that PORTA learns over time.
 class CatalogEntry {
   CatalogEntry({
@@ -164,6 +188,9 @@ class AudioStore extends ChangeNotifier {
   static const maxPositions = 1000;
   static const maxBookmarks = 100;
   static const maxCatalog = 50000;
+  static const maxAddedLyrics = 250;
+  static const maxAddedLyricsChars = 512 * 1024;
+  static const maxAddedLyricsTotalChars = 2 << 20;
 
   final JsonFile? _data;
   final JsonFile? _catalog;
@@ -181,7 +208,9 @@ class AudioStore extends ChangeNotifier {
 
   bool _rememberHistory = true;
   bool _countStatistics = true;
+  bool _includeMusicVideos = true;
   final _lyricsOffsets = <String, int>{};
+  final _addedLyrics = <String, SavedLyrics>{};
   final _overrides = <String, AudioTags>{};
   bool _resumePositions = true;
   double _defaultSpeed = 1;
@@ -209,10 +238,20 @@ class AudioStore extends ChangeNotifier {
   /// played since Milestone 16.
   bool get countStatistics => _countStatistics;
 
+  /// Whether videos in music folders are listed as music videos in Audio.
+  bool get includeMusicVideos => _includeMusicVideos;
+
   /// The lyrics timing correction for [reference]; positive shows lines
   /// later.
   Duration lyricsOffset(Uri reference) =>
       Duration(milliseconds: _lyricsOffsets[reference.toString()] ?? 0);
+
+  /// Offline lyrics manually attached for [reference] in PORTA.
+  SavedLyrics? addedLyricsFor(Uri reference) =>
+      _addedLyrics[reference.toString()];
+
+  bool hasAddedLyrics(Uri reference) =>
+      _addedLyrics.containsKey(reference.toString());
 
   /// Track details edited in PORTA. They are never written to the file.
   AudioTags? trackOverride(Uri reference) => _overrides[reference.toString()];
@@ -302,10 +341,23 @@ class AudioStore extends ChangeNotifier {
       final bool value => value,
       _ => data['history'] != false,
     };
+    _includeMusicVideos = data['musicVideos'] != false;
     _lyricsOffsets.clear();
     if (data['lyricsOffsets'] case final Map<String, dynamic> offsets) {
       for (final MapEntry(:key, :value) in offsets.entries.take(500)) {
         if (value is int && value.abs() <= 600000) _lyricsOffsets[key] = value;
+      }
+    }
+    _addedLyrics.clear();
+    if (data['addedLyrics'] case final Map<String, dynamic> addedLyrics) {
+      var totalChars = 0;
+      for (final MapEntry(:key, :value)
+          in addedLyrics.entries.take(maxAddedLyrics)) {
+        final decoded = SavedLyrics.decode(value);
+        if (decoded == null) continue;
+        if (totalChars + decoded.text.length > maxAddedLyricsTotalChars) break;
+        totalChars += decoded.text.length;
+        _addedLyrics[key] = decoded;
       }
     }
     _overrides.clear();
@@ -412,7 +464,13 @@ class AudioStore extends ChangeNotifier {
     },
     'compact': _compactList,
     'stats': _countStatistics,
+    'musicVideos': _includeMusicVideos,
     'lyricsOffsets': {..._lyricsOffsets},
+    if (_addedLyrics.isNotEmpty)
+      'addedLyrics': {
+        for (final MapEntry(:key, :value) in _addedLyrics.entries)
+          key: value.toJson(),
+      },
     'overrides': {
       for (final MapEntry(:key, :value) in _overrides.entries)
         key: value.toJson(),
@@ -511,6 +569,10 @@ class AudioStore extends ChangeNotifier {
     _countStatistics = value;
   });
 
+  Future<void> setIncludeMusicVideos(bool value) => _save(() {
+    _includeMusicVideos = value;
+  });
+
   Future<void> setLyricsOffset(Uri reference, Duration offset) => _save(() {
     final key = reference.toString();
     if (offset == Duration.zero) {
@@ -522,6 +584,44 @@ class AudioStore extends ChangeNotifier {
         _lyricsOffsets.remove(_lyricsOffsets.keys.first);
       }
     }
+  });
+
+  /// Saves externally added offline lyrics for [reference] in PORTA without
+  /// touching the original audio file.
+  Future<void> setAddedLyrics(
+    Uri reference,
+    String text, {
+    String? sourceName,
+  }) async {
+    if (text.trim().isEmpty || text.length > maxAddedLyricsChars) {
+      throw const AudioStoreLimit(
+        'Offline lyrics must be non-empty and under 512 KiB.',
+      );
+    }
+    await _save(() {
+      final key = reference.toString();
+      _addedLyrics.remove(key);
+      _addedLyrics[key] = SavedLyrics(
+        text: text,
+        sourceName: sourceName?.trim().isEmpty ?? true
+            ? null
+            : sourceName!.trim(),
+      );
+      var totalChars = _addedLyrics.values.fold<int>(
+        0,
+        (sum, item) => sum + item.text.length,
+      );
+      while (_addedLyrics.length > maxAddedLyrics ||
+          (totalChars > maxAddedLyricsTotalChars && _addedLyrics.length > 1)) {
+        final removed = _addedLyrics.remove(_addedLyrics.keys.first);
+        totalChars -= removed?.text.length ?? 0;
+      }
+    });
+  }
+
+  /// Removes externally added offline lyrics for [reference].
+  Future<void> clearAddedLyrics(Uri reference) => _save(() {
+    _addedLyrics.remove(reference.toString());
   });
 
   /// Saves edited track details, or removes them when [tags] is empty.

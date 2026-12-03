@@ -749,16 +749,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
-  Widget _scroll(Widget child) => SingleChildScrollView(
-    key: PageStorageKey(_tab),
-    padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
-    child: Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 1060),
-        child: SizedBox(width: double.infinity, child: child),
-      ),
-    ),
-  );
+  Widget _scroll(Widget child, {double bottomPadding = 28}) =>
+      SingleChildScrollView(
+        key: PageStorageKey(_tab),
+        padding: EdgeInsets.fromLTRB(20, 16, 20, bottomPadding),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1060),
+            child: SizedBox(width: double.infinity, child: child),
+          ),
+        ),
+      );
 
   HomeActions get _homeActions => HomeActions(
     openFile: _openFile,
@@ -823,6 +824,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               // More exists only on phones; a window that grew past the
               // breakpoint falls back to Home.
               final tab = desktop && _tab == 3 ? 0 : _tab;
+              final dockInset = desktop ? 0.0 : dockReservedHeight(context);
+              final dockVisible = !desktop && (tab == 0 || _dockVisible);
               final body = NotificationListener<ScrollNotification>(
                 onNotification: (notification) =>
                     _handleDockScroll(notification, tab),
@@ -852,49 +855,57 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       },
                     ],
                   ),
+                  bottomPadding: 28 + dockInset,
                 ),
               );
-              return Scaffold(
-                body: SafeArea(
-                  child: desktop
-                      ? Row(
-                          children: [
-                            PortaSidebar(
-                              groups: _sidebarGroups(),
-                              titles: _sidebarTitles,
-                              selected: const [
-                                'Home',
-                                'Browse',
-                                'Recent',
-                              ][tab.clamp(0, 2)],
-                            ),
-                            VerticalDivider(
-                              width: 1,
-                              color: theme.colorScheme.outlineVariant,
-                            ),
-                            Expanded(child: body),
-                          ],
-                        )
-                      : body,
-                ),
-                // The shared mini-player sits above PORTA's navigation.
-                bottomNavigationBar: desktop
-                    ? const Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [VideoMiniPlayer(), MiniPlayer()],
-                      )
-                    : Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const VideoMiniPlayer(),
-                          const MiniPlayer(),
-                          PremiumDock(
-                            selectedIndex: tab,
-                            onSelected: _selectTab,
-                            visible: tab == 0 || _dockVisible,
+              return DockOverlayScope(
+                visible: dockVisible,
+                inset: dockInset,
+                child: Scaffold(
+                  extendBody: !desktop,
+                  body: desktop
+                      ? SafeArea(
+                          child: Row(
+                            children: [
+                              PortaSidebar(
+                                groups: _sidebarGroups(),
+                                titles: _sidebarTitles,
+                                selected: const [
+                                  'Home',
+                                  'Browse',
+                                  'Recent',
+                                ][tab.clamp(0, 2)],
+                              ),
+                              VerticalDivider(
+                                width: 1,
+                                color: theme.colorScheme.outlineVariant,
+                              ),
+                              Expanded(child: body),
+                            ],
                           ),
-                        ],
-                      ),
+                        )
+                      : Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            SafeArea(bottom: false, child: body),
+                            Positioned(
+                              left: 0,
+                              right: 0,
+                              bottom: 0,
+                              child: PremiumDock(
+                                selectedIndex: tab,
+                                onSelected: _selectTab,
+                                visible: dockVisible,
+                              ),
+                            ),
+                          ],
+                        ),
+                  // The shared mini-player lifts smoothly above PORTA's dock.
+                  bottomNavigationBar: const Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [VideoMiniPlayer(), MiniPlayer()],
+                  ),
+                ),
               );
             },
           ),
@@ -1283,6 +1294,17 @@ class _LibraryDockShell extends StatefulWidget {
 
 class _LibraryDockShellState extends State<_LibraryDockShell> {
   bool _dockVisible = true;
+  bool _wasCurrent = true;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final isCurrent = ModalRoute.of(context)?.isCurrent ?? true;
+    if (!_wasCurrent && isCurrent) {
+      _dockVisible = true;
+    }
+    _wasCurrent = isCurrent;
+  }
 
   bool _onScroll(ScrollNotification notification) {
     final show = dockVisibilityForScroll(notification);
@@ -1297,6 +1319,7 @@ class _LibraryDockShellState extends State<_LibraryDockShell> {
     builder: (context, bounds) {
       final desktop = bounds.maxWidth >= 840;
       final colors = Theme.of(context).colorScheme;
+      final dockInset = desktop ? 0.0 : dockReservedHeight(context);
       return Row(
         children: [
           if (desktop) ...[
@@ -1311,23 +1334,27 @@ class _LibraryDockShellState extends State<_LibraryDockShell> {
             VerticalDivider(width: 1, color: colors.outlineVariant),
           ],
           Expanded(
-            child: Column(
+            child: Stack(
+              fit: StackFit.expand,
               children: [
-                Expanded(
-                  child: NotificationListener<ScrollNotification>(
-                    onNotification: _onScroll,
-                    child: MediaQuery.removePadding(
-                      context: context,
-                      removeBottom: !desktop,
-                      child: widget.child,
-                    ),
+                NotificationListener<ScrollNotification>(
+                  onNotification: _onScroll,
+                  child: DockOverlayScope(
+                    visible: !desktop && _dockVisible,
+                    inset: dockInset,
+                    child: widget.child,
                   ),
                 ),
                 if (!desktop)
-                  PremiumDock(
-                    selectedIndex: 3,
-                    visible: _dockVisible,
-                    onSelected: widget.onSelectTab,
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: PremiumDock(
+                      selectedIndex: 3,
+                      visible: _dockVisible,
+                      onSelected: widget.onSelectTab,
+                    ),
                   ),
               ],
             ),

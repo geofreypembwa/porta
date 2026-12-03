@@ -1,5 +1,6 @@
 import '../../../shared/brisk_artwork.dart';
 import '../../../shared/brisk_library.dart';
+import '../../../shared/dock_insets.dart';
 
 import 'dart:async';
 
@@ -74,7 +75,7 @@ class AudioWorkspaceScreen extends StatefulWidget {
 
 class _AudioWorkspaceScreenState extends State<AudioWorkspaceScreen> {
   bool _started = false;
-  final _collapse = ScrollCollapseTracker();
+  final _selectionBack = AudioBackController();
 
   AudioServices? _audio;
 
@@ -90,23 +91,52 @@ class _AudioWorkspaceScreenState extends State<AudioWorkspaceScreen> {
   }
 
   void _external() {
-    if (mounted) setState(_collapse.reset);
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
     _audio?.workspaceChanges.removeListener(_external);
+    _selectionBack.dispose();
     super.dispose();
   }
 
   void _select(AudioServices audio, AudioWorkspace workspace) => setState(() {
     audio.workspace = workspace;
-    _collapse.reset();
+    _selectionBack.value = null;
   });
 
-  bool _onScroll(ScrollNotification notification) {
-    if (_collapse.handle(notification)) setState(() {});
-    return false;
+  void _handleBack(AudioServices audio, AudioLibrary library) {
+    if (_selectionBack.value case final clearSelection?) {
+      clearSelection();
+      return;
+    }
+    if (audio.workspace != AudioWorkspace.explore) return;
+    final path = audio.exploreFolder;
+    if (path != null && path != _allAudio) {
+      final chain = _audioFolderChain(library.folders, path);
+      if (chain.length > 1) {
+        setState(() {
+          audio.exploreFolder = chain[chain.length - 2].path;
+          audio.workspaceChanges.value++;
+        });
+        return;
+      }
+      if (chain.isNotEmpty) {
+        setState(() {
+          audio.exploreFolder = null;
+          audio.workspaceChanges.value++;
+        });
+        return;
+      }
+    } else if (path == _allAudio) {
+      setState(() {
+        audio.exploreFolder = null;
+        audio.workspaceChanges.value++;
+      });
+      return;
+    }
+    _select(audio, AudioWorkspace.player);
   }
 
   @override
@@ -139,85 +169,76 @@ class _AudioWorkspaceScreenState extends State<AudioWorkspaceScreen> {
         child: LayoutBuilder(
           builder: (context, bounds) {
             final wide = bounds.maxWidth >= 1100;
-            final animate = !MediaQuery.disableAnimationsOf(context);
-            final duration = animate
-                ? const Duration(milliseconds: 200)
-                : Duration.zero;
-            final content = NotificationListener<ScrollNotification>(
-              onNotification: _onScroll,
+            final exploring = audio.workspace == AudioWorkspace.explore;
+            final status = _LibraryStatus(
+              library: library,
+              onDeviceSettings: widget.onDeviceSettings,
+            );
+            final content = AudioBackHost(
+              selectionBack: _selectionBack,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  AnimatedSize(
-                    duration: duration,
-                    alignment: Alignment.topCenter,
-                    child:
-                        _collapse.collapsed ||
-                            audio.workspace == AudioWorkspace.player
-                        ? const SizedBox(width: double.infinity)
-                        : _LibraryStatus(
-                            library: library,
-                            onDeviceSettings: widget.onDeviceSettings,
-                          ),
-                  ),
+                  if (exploring) status,
                   Expanded(
                     child: IndexedStack(
                       index: audio.workspace.index,
                       children: [
                         _PlayerView(
-                          compact: _collapse.collapsed,
-                          status: _LibraryStatus(
-                            library: library,
-                            onDeviceSettings: widget.onDeviceSettings,
-                          ),
-                          onFolder: (path) {
-                            audio.exploreFolder = path;
-                            _select(audio, AudioWorkspace.explore);
-                          },
+                          active: !exploring,
+                          status: status,
                         ),
-                        const _ExploreView(),
+                        _ExploreView(active: exploring),
                       ],
                     ),
                   ),
                 ],
               ),
             );
-            return Scaffold(
-              appBar: briskLibraryBar(
-                context,
-                title: 'Audio',
-                exploring: audio.workspace == AudioWorkspace.explore,
-                onSearch: () => openAudioSearch(context),
-                onSwitch: () => _select(
-                  audio,
-                  audio.workspace == AudioWorkspace.player
-                      ? AudioWorkspace.explore
-                      : AudioWorkspace.player,
+            return ListenableBuilder(
+              listenable: _selectionBack,
+              builder: (context, _) => PopScope(
+                canPop: !exploring && _selectionBack.value == null,
+                onPopInvokedWithResult: (popped, _) {
+                  if (!popped) _handleBack(audio, library);
+                },
+                child: Scaffold(
+                  extendBody: !wide,
+                  appBar: briskLibraryBar(
+                    context,
+                    title: 'Audio',
+                    exploring: exploring,
+                    onSearch: () => openAudioSearch(context),
+                    onSwitch: () => _select(
+                      audio,
+                      exploring ? AudioWorkspace.player : AudioWorkspace.explore,
+                    ),
+                    onSettings: () => _openSettings(context),
+                    actions: [_moreMenu(context, audio, library)],
+                  ),
+                  body: SafeArea(
+                    bottom: false,
+                    child: wide
+                        ? ListenableBuilder(
+                            listenable: audio.controller.current,
+                            builder: (context, _) => Row(
+                              children: [
+                                Expanded(child: content),
+                                if (controller.active) ...[
+                                  const VerticalDivider(width: 1),
+                                  const SizedBox(
+                                    width: 400,
+                                    child: NowPlayingScreen(embedded: true),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          )
+                        : content,
+                  ),
+                  bottomNavigationBar: wide ? null : const MiniPlayer(),
                 ),
-                onSettings: () => _openSettings(context),
-                actions: [_moreMenu(context, audio, library)],
               ),
-              body: SafeArea(
-                bottom: false,
-                child: wide
-                    ? ListenableBuilder(
-                        listenable: audio.controller.current,
-                        builder: (context, _) => Row(
-                          children: [
-                            Expanded(child: content),
-                            if (controller.active) ...[
-                              const VerticalDivider(width: 1),
-                              const SizedBox(
-                                width: 400,
-                                child: NowPlayingScreen(embedded: true),
-                              ),
-                            ],
-                          ],
-                        ),
-                      )
-                    : content,
-              ),
-              bottomNavigationBar: wide ? null : const MiniPlayer(),
             );
           },
         ),
@@ -379,22 +400,17 @@ class _LibraryStatus extends StatelessWidget {
 // Player ---------------------------------------------------------------------
 
 class _PlayerView extends StatefulWidget {
-  const _PlayerView({
-    required this.compact,
-    required this.status,
-    required this.onFolder,
-  });
+  const _PlayerView({required this.active, required this.status});
 
-  final bool compact;
+  final bool active;
   final Widget status;
-  final ValueChanged<String> onFolder;
 
   @override
   State<_PlayerView> createState() => _PlayerViewState();
 }
 
 class _PlayerViewState extends State<_PlayerView>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   static const _tabs = [
     'Tracks',
     'Albums',
@@ -404,100 +420,241 @@ class _PlayerViewState extends State<_PlayerView>
     'Folders',
   ];
   late final TabController _controller;
+  late final AnimationController _headerController;
+  final _nestedKey = GlobalKey<NestedScrollViewState>();
+  ScrollController? _outerController;
+  bool _headerVisible = true;
+  bool _heroHidden = false;
+  bool _wasCurrent = true;
+  double _innerTravel = 0;
+  int _lastTab = 0;
   bool _restored = false;
 
   @override
   void initState() {
     super.initState();
     _controller = TabController(length: _tabs.length, vsync: this);
+    _headerController = AnimationController(vsync: this, value: 1);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _attachOuterScroll());
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final isCurrent = ModalRoute.of(context)?.isCurrent ?? true;
+    if (!_wasCurrent && isCurrent) {
+      _innerTravel = 0;
+      _setHeaderVisible(true);
+    }
+    _wasCurrent = isCurrent;
     if (_restored) return;
     _restored = true;
     // Restore the tab used earlier in this session and remember changes.
     final audio = AudioScope.of(context);
-    _controller.index = audio.playerTab.clamp(0, _tabs.length - 1);
-    _controller.addListener(() => audio.playerTab = _controller.index);
+    _lastTab = audio.playerTab.clamp(0, _tabs.length - 1);
+    _controller.index = _lastTab;
+    _controller.addListener(() {
+      audio.playerTab = _controller.index;
+      if (_controller.index != _lastTab) {
+        _lastTab = _controller.index;
+        _innerTravel = 0;
+        _setHeaderVisible(true);
+      }
+    });
   }
 
   @override
   void dispose() {
+    _outerController?.removeListener(_syncHeroState);
     _controller.dispose();
+    _headerController.dispose();
     super.dispose();
+  }
+
+  void _attachOuterScroll() {
+    final outer = _nestedKey.currentState?.outerController;
+    if (outer == null || identical(outer, _outerController) || !mounted) return;
+    _outerController?.removeListener(_syncHeroState);
+    _outerController = outer..addListener(_syncHeroState);
+    _syncHeroState();
+  }
+
+  void _syncHeroState() {
+    final outer = _outerController;
+    if (outer == null || !outer.hasClients || !mounted) return;
+    final position = outer.position;
+    final hidden =
+        position.maxScrollExtent > 0 &&
+        position.pixels >= position.maxScrollExtent - 1;
+    if (hidden != _heroHidden) {
+      setState(() => _heroHidden = hidden);
+    }
+  }
+
+  void _setHeaderVisible(bool visible) {
+    if (_headerVisible == visible) return;
+    _headerVisible = visible;
+    final animate = !MediaQuery.disableAnimationsOf(context);
+    _headerController.animateTo(
+      visible ? 1 : 0,
+      duration: animate ? const Duration(milliseconds: 200) : Duration.zero,
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  bool _onTabScroll(ScrollNotification notification) {
+    if (notification.metrics.axis != Axis.vertical) return false;
+    if (notification.metrics.maxScrollExtent < 120) {
+      _innerTravel = 0;
+      _setHeaderVisible(true);
+      return false;
+    }
+    if (notification is ScrollUpdateNotification) {
+      final delta = notification.scrollDelta ?? 0;
+      if (delta == 0) return false;
+      if (delta.sign != _innerTravel.sign) _innerTravel = 0;
+      _innerTravel += delta;
+      if (_innerTravel > 20 && notification.metrics.pixels > 0) {
+        _setHeaderVisible(false);
+      } else if (_innerTravel < -16 || notification.metrics.pixels <= 0) {
+        _setHeaderVisible(true);
+      }
+    }
+    return false;
   }
 
   @override
   Widget build(BuildContext context) {
     final audio = AudioScope.of(context);
     final library = audio.loadedLibrary!;
+    final tall =
+        MediaQuery.sizeOf(context).height -
+            MediaQuery.viewInsetsOf(context).bottom >=
+        480;
+    final detail =
+        "${countLabel(library.tracks.length, 'track')} · ${countLabel(library.artists.length, 'artist')}";
     return ListenableBuilder(
-      listenable: Listenable.merge([library, audio.store, library.library]),
-      builder: (context, _) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          BriskLibraryHeader(
-            title: 'Audio',
-            artwork: BriskArtwork.audio,
-            detail:
-                "${countLabel(library.tracks.length, 'track')} · ${countLabel(library.artists.length, 'artist')}",
-            controller: _controller,
-            tabs: _tabs,
-            compact: widget.compact,
-            collections: [
-              for (final collection in ListeningCollection.values)
-                ActionChip(
-                  label: Text(collection.label),
-                  onPressed: () => openCollection(context, collection),
+      listenable: Listenable.merge([
+        library,
+        audio.store,
+        library.library,
+        ?library.device,
+      ]),
+      builder: (context, _) => NestedScrollView(
+        key: _nestedKey,
+        floatHeaderSlivers: false,
+          headerSliverBuilder: (context, _) => [
+            // Only the artwork hero sits in the outer header so scrolling back
+            // up mid-list reveals categories/filters while keeping hero
+            // off-screen until the top is reached.
+            if (tall)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 2),
+                  child: BriskWorkspaceBanner(
+                    title: 'Audio',
+                    detail: '$detail on this device',
+                    artwork: BriskArtwork.audio,
+                    minHeight: 58,
+                    verticalPadding: 8,
+                  ),
                 ),
-            ],
-          ),
-          if (!widget.compact && MediaQuery.sizeOf(context).height >= 480)
-            widget.status,
-          Expanded(
-            child: TabBarView(
-              controller: _controller,
-              children: [
-                TrackListView(
-                  storageKey: 'tracks',
-                  sortKey: 'tracks',
-                  tracks: library.tracks,
-                  emptyMessage: library.loaded
-                      ? 'No audio found yet.'
-                      : 'Loading your audio library…',
-                  onOpenAlbum: (track) => openAlbumOf(context, track),
-                  onOpenArtist: (track) => openArtistOf(context, track),
-                ),
-                _albums(context, audio, library),
-                library.artists.isEmpty
-                    ? const _Empty(
-                        'Artists appear when your audio has artist tags.',
-                      )
-                    : ArtistList(artists: library.artists),
-                const PlaylistsView(),
-                library.genres.isEmpty
-                    ? const _Empty(
-                        'Genres appear when your audio has genre tags.',
-                      )
-                    : GenreList(genres: library.genres),
-                BriskLibraryFolders(
-                  folders: [
-                    for (final folder in library.folders)
-                      (
-                        name: folder.name,
-                        count: folder.totalTracks,
-                        open: () => widget.onFolder(folder.path),
+              ),
+          ],
+          body: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AnimatedBuilder(
+                animation: _headerController,
+                builder: (context, child) {
+                  final factor = _headerController.value;
+                  return ClipRect(
+                    child: Offstage(
+                      offstage: !_headerVisible && factor == 0,
+                      child: IgnorePointer(
+                        ignoring: !_headerVisible && factor == 0,
+                        child: Align(
+                          alignment: Alignment.bottomCenter,
+                          heightFactor: factor,
+                          child: Opacity(
+                            opacity: factor.clamp(0.0, 1.0),
+                            child: child,
+                          ),
+                        ),
                       ),
+                    ),
+                  );
+                },
+                child: Material(
+                  color: Theme.of(context).colorScheme.surface,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      BriskLibraryHeader(
+                        title: 'Audio',
+                        artwork: BriskArtwork.audio,
+                        detail: detail,
+                        controller: _controller,
+                        tabs: _tabs,
+                        showBanner: false,
+                        showDetailStrip: _heroHidden,
+                        collections: [
+                          for (final collection in ListeningCollection.values)
+                            ActionChip(
+                              label: Text(collection.label),
+                              onPressed: () =>
+                                  openCollection(context, collection),
+                            ),
+                        ],
+                      ),
+                      if (tall) widget.status,
+                    ],
+                  ),
+                ),
+              ),
+              Expanded(
+                child: NotificationListener<ScrollNotification>(
+                  onNotification: _onTabScroll,
+                  child: TabBarView(
+                  controller: _controller,
+                  children: [
+                    TrackListView(
+                      storageKey: 'tracks',
+                      sortKey: 'tracks',
+                      tracks: library.tracks,
+                      usePrimaryScroll: true,
+                      active: widget.active,
+                      emptyMessage: library.loaded
+                          ? 'No audio found yet.'
+                          : 'Loading your audio library…',
+                      onOpenAlbum: (track) => openAlbumOf(context, track),
+                      onOpenArtist: (track) => openArtistOf(context, track),
+                    ),
+                    _albums(context, audio, library),
+                    library.artists.isEmpty
+                        ? const _Empty(
+                            'Artists appear when your audio has artist tags.',
+                          )
+                        : ArtistList(artists: library.artists),
+                    const PlaylistsView(),
+                    library.genres.isEmpty
+                        ? const _Empty(
+                            'Genres appear when your audio has genre tags.',
+                          )
+                        : GenreList(genres: library.genres),
+                    _StorageFoldersTab(
+                      library: library,
+                      sections: library.storageFolders,
+                    ),
                   ],
                 ),
-              ],
+              ),
             ),
+            ],
           ),
-        ],
-      ),
-    );
+        ),
+      );
   }
 
   Widget _albums(
@@ -511,35 +668,165 @@ class _PlayerViewState extends State<_PlayerView>
     if (library.albums.isEmpty) {
       return const _Empty('Albums appear when your audio has album tags.');
     }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 8, 0),
-          child: Row(
-            children: [
-              Expanded(child: Text(countLabel(library.albums.length, 'album'))),
-              PopupMenuButton<AlbumSort>(
-                tooltip: 'Sort albums: ${albumSort.label}',
-                icon: const Icon(Icons.sort),
-                initialValue: albumSort,
-                // Saved, so the album order survives restarts.
-                onSelected: (sort) => runAudioAction(
-                  context,
-                  () => audio.store.setSort('albums', sort.name, false),
+    final animate = !MediaQuery.disableAnimationsOf(context);
+    return AlbumGrid(
+      storageKey: 'albums',
+      albums: sortAlbums(library.albums, albumSort, audio.store),
+      headerSliver: SliverFloatingHeader(
+        animationStyle: animate
+            ? const AnimationStyle(duration: Duration(milliseconds: 200))
+            : AnimationStyle.noAnimation,
+        child: Material(
+          color: Theme.of(context).colorScheme.surface,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 8, 0),
+            child: Row(
+              children: [
+                Expanded(child: Text(countLabel(library.albums.length, 'album'))),
+                PopupMenuButton<AlbumSort>(
+                  tooltip: 'Sort albums: ${albumSort.label}',
+                  icon: const Icon(Icons.sort),
+                  initialValue: albumSort,
+                  // Saved, so the album order survives restarts.
+                  onSelected: (sort) => runAudioAction(
+                    context,
+                    () => audio.store.setSort('albums', sort.name, false),
+                  ),
+                  itemBuilder: (_) => [
+                    for (final sort in AlbumSort.values)
+                      PopupMenuItem(value: sort, child: Text(sort.label)),
+                  ],
                 ),
-                itemBuilder: (_) => [
-                  for (final sort in AlbumSort.values)
-                    PopupMenuItem(value: sort, child: Text(sort.label)),
-                ],
-              ),
-            ],
+              ],
+            ),
           ),
         ),
-        Expanded(
-          child: AlbumGrid(
-            storageKey: 'albums',
-            albums: sortAlbums(library.albums, albumSort, audio.store),
+      ),
+    );
+  }
+}
+
+class _StorageFoldersTab extends StatelessWidget {
+  const _StorageFoldersTab({required this.library, required this.sections});
+
+  final AudioLibrary library;
+  final List<AudioStorageFolderSection> sections;
+
+  @override
+  Widget build(BuildContext context) {
+    final dockInset = bottomOverlayClearance(context);
+    final colors = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    final savedTracks = [
+      for (final track in library.tracks)
+        if (track.folder == null) track,
+    ];
+    if (sections.isEmpty && savedTracks.isEmpty) {
+      return _Empty(
+        library.loaded
+            ? 'No music folders found yet.'
+            : 'Loading your audio folders…',
+      );
+    }
+    return CustomScrollView(
+      key: const PageStorageKey('folders'),
+      slivers: [
+        SliverPadding(
+          padding: EdgeInsets.fromLTRB(12, 8, 12, 24 + dockInset),
+          sliver: SliverList.list(
+            children: [
+              for (final section in sections) ...[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 12, 8, 6),
+                  child: Row(
+                    children: [
+                      Icon(
+                        switch (section.kind) {
+                          StorageVolumeKind.internal =>
+                            Icons.phone_android_outlined,
+                          StorageVolumeKind.sdCard => Icons.sd_card_outlined,
+                          StorageVolumeKind.connected => Icons.usb_outlined,
+                          null => Icons.folder_outlined,
+                        },
+                        size: 20,
+                        color: colors.primary,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(section.label, style: text.titleMedium),
+                      ),
+                      Text(
+                        countLabel(section.folders.length, 'folder'),
+                        style: text.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                for (final folder in section.folders)
+                  Card(
+                    child: ListTile(
+                      leading: const Icon(Icons.folder_outlined),
+                      title: Text(
+                        folder.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      subtitle: Text(
+                        folder.relativePath == folder.name
+                            ? countLabel(folder.trackCount, 'track')
+                            : '${countLabel(folder.trackCount, 'track')} · ${folder.relativePath}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => openAudioFolder(
+                        context,
+                        folder,
+                        storageLabel: section.label,
+                      ),
+                    ),
+                  ),
+              ],
+              if (savedTracks.isNotEmpty) ...[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 12, 8, 6),
+                  child: Row(
+                    children: [
+                      Icon(Icons.bookmark_outline, size: 20, color: colors.primary),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text('Saved in PORTA', style: text.titleMedium),
+                      ),
+                    ],
+                  ),
+                ),
+                Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.bookmark_outline),
+                    title: const Text('Saved tracks'),
+                    subtitle: Text(countLabel(savedTracks.length, 'track')),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => AudioPage(
+                          title: 'Saved in PORTA',
+                          body: TrackListView(
+                            storageKey: 'library-saved-tracks',
+                            sortKey: 'library-saved-tracks',
+                            tracks: savedTracks,
+                            onOpenAlbum: (track) => openAlbumOf(context, track),
+                            onOpenArtist: (track) =>
+                                openArtistOf(context, track),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
           ),
         ),
       ],
@@ -553,11 +840,18 @@ class _Empty extends StatelessWidget {
   final String message;
 
   @override
-  Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(32),
-      child: Text(message, textAlign: TextAlign.center),
-    ),
+  Widget build(BuildContext context) => CustomScrollView(
+    slivers: [
+      SliverFillRemaining(
+        hasScrollBody: false,
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(32),
+            child: Text(message, textAlign: TextAlign.center),
+          ),
+        ),
+      ),
+    ],
   );
 }
 
@@ -565,8 +859,28 @@ class _Empty extends StatelessWidget {
 
 const _allAudio = '\u0000all';
 
+List<AudioFolder> _audioFolderChain(List<AudioFolder> roots, String path) {
+  List<AudioFolder>? find(AudioFolder folder) {
+    if (folder.path == path) return [folder];
+    if (!path.startsWith(folder.path) && folder.path.isNotEmpty) return null;
+    for (final child in folder.folders) {
+      final found = find(child);
+      if (found != null) return [folder, ...found];
+    }
+    return null;
+  }
+
+  for (final root in roots) {
+    final found = find(root);
+    if (found != null) return found;
+  }
+  return const [];
+}
+
 class _ExploreView extends StatefulWidget {
-  const _ExploreView();
+  const _ExploreView({required this.active});
+
+  final bool active;
 
   @override
   State<_ExploreView> createState() => _ExploreViewState();
@@ -576,9 +890,11 @@ class _ExploreViewState extends State<_ExploreView> {
   String _query = '';
   bool _searchEverywhere = false;
   bool _grid = false;
+  String? _lastPath;
 
   void _open(AudioServices audio, String? path) => setState(() {
     audio.exploreFolder = path;
+    _lastPath = path;
     _query = '';
     _searchEverywhere = false;
   });
@@ -592,48 +908,24 @@ class _ExploreViewState extends State<_ExploreView> {
       builder: (context, _) {
         final roots = library.folders;
         final path = audio.exploreFolder;
+        if (path != _lastPath) {
+          _lastPath = path;
+          _query = '';
+          _searchEverywhere = false;
+        }
         final chain = path == null || path == _allAudio
             ? const <AudioFolder>[]
-            : _chain(roots, path);
+            : _audioFolderChain(roots, path);
         // A folder that disappeared, for example on a removed SD card,
         // returns Explore to its start.
         final missing = path != null && path != _allAudio && chain.isEmpty;
-        return PopScope(
-          canPop: path == null || missing,
-          onPopInvokedWithResult: (popped, _) {
-            if (popped) return;
-            _open(
-              audio,
-              chain.length > 1 ? chain[chain.length - 2].path : null,
-            );
-          },
-          child: path == null || missing
-              ? _home(context, audio, library, roots)
-              : path == _allAudio
-              ? _all(context, audio, library)
-              : _folder(context, audio, library, chain),
-        );
+        return path == null || missing
+            ? _home(context, audio, library, roots)
+            : path == _allAudio
+            ? _all(context, audio, library)
+            : _folder(context, audio, library, chain);
       },
     );
-  }
-
-  /// The folders from a root down to [path], or empty when it is not found.
-  List<AudioFolder> _chain(List<AudioFolder> roots, String path) {
-    for (final root in roots) {
-      final found = _find(root, path);
-      if (found != null) return found;
-    }
-    return const [];
-  }
-
-  List<AudioFolder>? _find(AudioFolder folder, String path) {
-    if (folder.path == path) return [folder];
-    if (!path.startsWith(folder.path) && folder.path.isNotEmpty) return null;
-    for (final child in folder.folders) {
-      final found = _find(child, path);
-      if (found != null) return [folder, ...found];
-    }
-    return null;
   }
 
   Widget _home(
@@ -642,10 +934,11 @@ class _ExploreViewState extends State<_ExploreView> {
     AudioLibrary library,
     List<AudioFolder> roots,
   ) {
+    final dockInset = bottomOverlayClearance(context);
     final saved = library.tracks.where((track) => track.folder == null).length;
     return ListView(
       key: const PageStorageKey('explore-home'),
-      padding: const EdgeInsets.only(bottom: 24),
+      padding: EdgeInsets.only(bottom: 24 + dockInset),
       children: [
         const BriskExploreHeading(title: 'audio'),
         ListTile(
@@ -727,6 +1020,7 @@ class _ExploreViewState extends State<_ExploreView> {
       initialSort: TrackSort.filename,
       sorts: _fileSorts,
       tracks: tracks,
+      active: widget.active,
       header: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -769,6 +1063,7 @@ class _ExploreViewState extends State<_ExploreView> {
       initialSort: TrackSort.filename,
       sorts: _fileSorts,
       tracks: tracks,
+      active: widget.active,
       emptyMessage: searching
           ? 'No audio matches your search.'
           : 'No audio files directly in this folder.',

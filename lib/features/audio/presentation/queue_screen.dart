@@ -3,33 +3,178 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../audio_services.dart';
+import '../data/audio_library.dart';
+import '../domain/audio_track.dart';
+import '../playback/audio_controller.dart';
 import 'audio_common.dart';
 
 Future<void> openQueue(BuildContext context) =>
-    Navigator.of(context)
-        .push<void>(MaterialPageRoute(builder: (_) => const QueueScreen()));
+    Navigator.of(context).push<void>(
+      PageRouteBuilder(
+        pageBuilder: (_, _, _) => const QueueScreen(),
+        transitionDuration: const Duration(milliseconds: 280),
+        reverseTransitionDuration: const Duration(milliseconds: 220),
+        transitionsBuilder: (context, animation, _, child) {
+          if (MediaQuery.disableAnimationsOf(context)) return child;
+          final curve = CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeOutCubic,
+            reverseCurve: Curves.easeInCubic,
+          );
+          return SlideTransition(
+            position: Tween(
+              begin: const Offset(0, 0.12),
+              end: Offset.zero,
+            ).animate(curve),
+            child: FadeTransition(opacity: curve, child: child),
+          );
+        },
+      ),
+    );
 
 /// The single playing queue, shared with the mini-player, Now Playing and
 /// the Android media session.
-class QueueScreen extends StatelessWidget {
+class QueueScreen extends StatefulWidget {
   const QueueScreen({super.key});
+
+  @override
+  State<QueueScreen> createState() => _QueueScreenState();
+}
+
+class _QueueScreenState extends State<QueueScreen> {
+  final _scroll = ScrollController();
+  final _currentKey = GlobalKey();
+  final _lyricsRequested = <Uri>{};
+  AudioController? _controller;
+  AudioLibrary? _library;
+  int? _lastCurrentId;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final audio = AudioScope.of(context);
+    if (!identical(audio.controller, _controller)) {
+      _controller?.removeListener(_changed);
+      _controller = audio.controller;
+      _controller!.addListener(_changed);
+    }
+    _library = audio.loadedLibrary;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _checkLyrics();
+    });
+  }
+
+  @override
+  void dispose() {
+    _controller?.removeListener(_changed);
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _changed() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _checkLyrics();
+      final id = _controller?.queue.current?.id;
+      if (id != _lastCurrentId) {
+        _lastCurrentId = id;
+        _scrollToCurrent();
+      }
+    });
+  }
+
+  void _checkLyrics() {
+    final library = _library;
+    final controller = _controller;
+    if (library == null || controller == null) return;
+    final pending = <Uri, AudioTrack>{};
+    for (final entry in controller.queue.entries) {
+      final reference = entry.track.reference;
+      if (_lyricsRequested.contains(reference) ||
+          library.hasLyrics(entry.track) != null) {
+        continue;
+      }
+      _lyricsRequested.add(reference);
+      pending[reference] = entry.track;
+    }
+    if (pending.isEmpty) return;
+    unawaited(
+      library.ensureLyricsFor(pending.values).whenComplete(() {
+        for (final reference in pending.keys) {
+          _lyricsRequested.remove(reference);
+        }
+      }),
+    );
+  }
+
+  void _scrollToCurrent() {
+    final target = _currentKey.currentContext;
+    if (target == null || !mounted) return;
+    unawaited(
+      Scrollable.ensureVisible(
+        target,
+        alignment: 0.25,
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 260),
+      ),
+    );
+  }
+
+  Future<void> _clearQueue() async {
+    final controller = _controller;
+    if (controller == null) return;
+    final confirmed = await confirmAudioAction(
+      context,
+      title: 'Clear the queue?',
+      message: 'Playback stops and the queue is emptied. Your files and playlists are not changed.',
+      confirm: 'Clear and stop',
+    );
+    if (!confirmed) return;
+    await controller.stop();
+    if (mounted) Navigator.maybePop(context);
+  }
 
   @override
   Widget build(BuildContext context) {
     final audio = AudioScope.of(context);
     final controller = audio.controller;
     return ListenableBuilder(
-      // The queue changes far less often than the position, but both arrive
-      // through the controller. Rows only depend on the queue and current id.
       listenable: controller,
       builder: (context, _) {
         final queue = controller.queue;
         final entries = queue.entries;
         final colors = Theme.of(context).colorScheme;
+        final current = queue.current;
+        final currentTrack = current == null
+            ? null
+            : audio.loadedLibrary?.resolve(current.track) ?? current.track;
+        final id = current?.id;
+        if (id != _lastCurrentId) {
+          _lastCurrentId = id;
+          WidgetsBinding.instance.addPostFrameCallback(
+            (_) => _scrollToCurrent(),
+          );
+        }
         return Scaffold(
           appBar: AppBar(
+            leading: IconButton(
+              tooltip: 'Back to Now Playing',
+              icon: const Icon(Icons.keyboard_arrow_down),
+              onPressed: () => Navigator.maybePop(context),
+            ),
             title: const Text('Queue'),
             actions: [
+              IconButton(
+                tooltip: 'Jump to current track',
+                icon: const Icon(Icons.my_location),
+                onPressed: current == null ? null : _scrollToCurrent,
+              ),
+              IconButton(
+                tooltip: 'Clear queue',
+                icon: const Icon(Icons.clear_all),
+                onPressed: entries.isEmpty ? null : _clearQueue,
+              ),
               IconButton(
                 tooltip: controller.shuffle
                     ? 'Restore original order'
@@ -72,8 +217,14 @@ class QueueScreen extends StatelessWidget {
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    if (currentTrack != null)
+                      _NowPlayingHeader(
+                        controller: controller,
+                        track: currentTrack,
+                        onTap: () => Navigator.maybePop(context),
+                      ),
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
                       child: Text(
                         'Track ${queue.index + 1} of ${entries.length}',
                         style: TextStyle(color: colors.onSurfaceVariant),
@@ -81,20 +232,20 @@ class QueueScreen extends StatelessWidget {
                     ),
                     Expanded(
                       child: ReorderableListView.builder(
+                        scrollController: _scroll,
                         buildDefaultDragHandles: false,
                         padding: const EdgeInsets.only(bottom: 24),
                         itemCount: entries.length,
-                        // onReorderItem reports the final index, which is
-                        // what the queue expects.
                         onReorderItem: controller.move,
                         itemBuilder: (context, index) {
                           final entry = entries[index];
-                          final current = index == queue.index;
+                          final isCurrent = index == queue.index;
                           final played = index < queue.index;
                           final track =
                               audio.loadedLibrary?.resolve(entry.track) ??
                               entry.track;
                           final unavailable = controller.unavailable(entry.id);
+                          final lyrics = audio.loadedLibrary?.hasLyrics(track);
                           return Dismissible(
                             key: ValueKey(entry.id),
                             direction: DismissDirection.endToStart,
@@ -111,48 +262,65 @@ class QueueScreen extends StatelessWidget {
                             ),
                             onDismissed: (_) =>
                                 unawaited(controller.removeAt(index)),
-                            child: ListTile(
-                              selected: current,
-                              selectedTileColor: colors.primaryContainer
-                                  .withValues(alpha: 0.35),
-                              leading: AudioArtwork(track: track, size: 44),
-                              title: Text(
-                                track.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: played || unavailable
-                                    ? TextStyle(color: colors.onSurfaceVariant)
-                                    : null,
-                              ),
-                              subtitle: Text(
-                                [
-                                  if (current) 'Now playing',
-                                  if (unavailable) 'Unavailable',
-                                  track.artist,
-                                ].join(' · '),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              onTap: () => controller.jumpTo(index),
-                              trailing: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  IconButton(
-                                    tooltip: 'Remove ${track.title} from queue',
-                                    icon: const Icon(Icons.close),
-                                    onPressed: () => controller.removeAt(index),
-                                  ),
-                                  ReorderableDragStartListener(
-                                    index: index,
-                                    child: Semantics(
-                                      label: 'Reorder ${track.title}',
-                                      child: const Padding(
-                                        padding: EdgeInsets.all(12),
-                                        child: Icon(Icons.drag_handle),
+                            child: Container(
+                              key: isCurrent ? _currentKey : null,
+                              child: ListTile(
+                                selected: isCurrent,
+                                selectedTileColor: colors.primaryContainer
+                                    .withValues(alpha: 0.35),
+                                leading: AudioArtwork(track: track, size: 44),
+                                title: Text(
+                                  track.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: played || unavailable
+                                      ? TextStyle(
+                                          color: colors.onSurfaceVariant,
+                                        )
+                                      : null,
+                                ),
+                                subtitle: Wrap(
+                                  spacing: 6,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    if (track.isVideo) const MusicVideoBadge(),
+                                    if (lyrics == true) const LyricsBadge(),
+                                    Text(
+                                      [
+                                        if (isCurrent) 'Now playing',
+                                        if (unavailable) 'Unavailable',
+                                        track.artist,
+                                      ].join(' · '),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ],
+                                ),
+                                onTap: () => isCurrent
+                                    ? Navigator.maybePop(context)
+                                    : controller.jumpTo(index),
+                                trailing: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    IconButton(
+                                      tooltip:
+                                          'Remove ${track.title} from queue',
+                                      icon: const Icon(Icons.close),
+                                      onPressed: () =>
+                                          controller.removeAt(index),
+                                    ),
+                                    ReorderableDragStartListener(
+                                      index: index,
+                                      child: Semantics(
+                                        label: 'Reorder ${track.title}',
+                                        child: const Padding(
+                                          padding: EdgeInsets.all(12),
+                                          child: Icon(Icons.drag_handle),
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
                             ),
                           );
@@ -193,16 +361,111 @@ class QueueScreen extends StatelessWidget {
       case 'upcoming':
         controller.clearUpcoming();
       case 'all':
-        final confirmed = await confirmAudioAction(
-          context,
-          title: 'Clear the queue?',
-          message: 'Playback stops and the queue is emptied. Your files and playlists are not changed.',
-          confirm: 'Clear and stop',
-        );
-        if (confirmed) {
-          await controller.stop();
-          if (context.mounted) Navigator.maybePop(context);
-        }
+        await _clearQueue();
     }
+  }
+}
+
+class _NowPlayingHeader extends StatelessWidget {
+  const _NowPlayingHeader({
+    required this.controller,
+    required this.track,
+    required this.onTap,
+  });
+
+  final AudioController controller;
+  final AudioTrack track;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final state = controller.state;
+    final total = state.duration.inMilliseconds;
+    final value = total <= 0
+        ? null
+        : (state.position.inMilliseconds / total).clamp(0.0, 1.0);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+      child: Material(
+        color: colors.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    AudioArtwork(track: track, size: 52, radius: 10),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            controller.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                          Text(
+                            controller.artist,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: colors.onSurfaceVariant),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton.filledTonal(
+                      tooltip: controller.playing ? 'Pause' : 'Play',
+                      icon: Icon(
+                        controller.playing
+                            ? Icons.pause_rounded
+                            : Icons.play_arrow_rounded,
+                      ),
+                      onPressed: controller.togglePlay,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(2),
+                  child: LinearProgressIndicator(
+                    minHeight: 3,
+                    value: value ?? 0,
+                    semanticsLabel: 'Playback position',
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      durationLabel(state.position),
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                    Text(
+                      total <= 0 ? '—' : durationLabel(state.duration),
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }

@@ -2,6 +2,15 @@
 
 All notable user- and contributor-facing capabilities in PORTA are summarized here.
 
+## [Unreleased] — Audio music videos & queue UX
+
+### PORTA Audio
+- Music videos are listed and played inside Audio, with an **Include music videos in Audio** setting (on by default) and an Android rule that includes videos from folders that already contain audio.
+- Music videos open with an inline 16:9 surface in Now Playing; tap the surface to play or pause. Crossfade is skipped around video tracks, and notification artwork falls back to a local Video thumbnail.
+- New **With lyrics** listening collection for tracks with embedded lyrics or a sibling `.lrc`/`.LRC`.
+- Redesigned Queue with a current-playback header, jump-to-current, clear, shuffle/restore, reorder, remove, and MV/LYRICS badges.
+- Queue and music-video behavior covered by `test/audio_music_video_test.dart`; the existing stress flow now uses the Queue's Back to Now Playing control.
+
 ## [1.0.0-phase1] — Phase 1 Baseline
 
 ### Application Shell & BRISK Design
