@@ -1,13 +1,16 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:media_kit/media_kit.dart' show SubtitleTrack;
 import 'package:media_kit_video/media_kit_video.dart';
 
 import '../../../app/porta_theme.dart';
 import '../../files/file_access.dart';
+import '../../files/file_sharing.dart';
 import '../../files/system_file_picker.dart';
 import '../../media/play_queue.dart';
 import '../../media/playback_session.dart';
@@ -24,11 +27,11 @@ Future<void> openVideoPlayer(BuildContext context) => Navigator.of(context)
     .push<void>(MaterialPageRoute(builder: (_) => const VideoPlayerScreen()));
 
 /// The full player. The picture fills the screen in every orientation with
-/// the controls over it; menus slide in as panels over the picture.
-/// Fullscreen and picture-in-picture draw the same session texture, so
-/// switching between them never restarts playback. Leaving the player keeps
-/// the video playing in PORTA's floating mini player until the viewer pauses
-/// or closes it.
+/// the controls over it; menus slide in as panels over the picture. On a
+/// phone the system bars show only with the controls. Picture-in-picture
+/// draws the same session texture, so switching never restarts playback.
+/// Leaving the player keeps the video playing in PORTA's floating mini
+/// player until the viewer pauses or closes it.
 class VideoPlayerScreen extends StatefulWidget {
   const VideoPlayerScreen({super.key, this.pickSubtitle = pickSystemFile});
 
@@ -40,9 +43,58 @@ class VideoPlayerScreen extends StatefulWidget {
 
 enum _Drag { seek, brightness, volume, pan }
 
-enum _Panel { speed, picture, queue, more }
+/// Panels and their pages. A page with a parent returns to it on Back.
+enum _Panel {
+  speed('Speed'),
+  speedAdvanced('Advanced settings', speed),
+  holdSpeed('Long-press speed', speedAdvanced),
+  ratio('Ratio'),
+  queue('Queue'),
+  more('More'),
+  subtitles('Subtitle'),
+  subtitleTracks('Current subtitle', subtitles);
+
+  const _Panel(this.title, [this.parent]);
+  final String title;
+  final _Panel? parent;
+
+  _Panel get root => parent?.root ?? this;
+}
+
+/// How the queue continues, as one choice.
+enum _PlayMode {
+  order('Order', Icons.format_list_numbered_rounded),
+  one('Repeat one', Icons.repeat_one_rounded),
+  shuffle('Shuffle', Icons.shuffle_rounded),
+  all('Repeat all', Icons.repeat_rounded),
+  once('Play once', Icons.looks_one_outlined);
+
+  const _PlayMode(this.label, this.icon);
+  final String label;
+  final IconData icon;
+
+  static _PlayMode of(VideoPlayback playback) => switch (playback) {
+    _ when playback.queue.repeat == QueueRepeat.one => one,
+    _ when playback.queue.shuffled => shuffle,
+    _ when playback.queue.repeat == QueueRepeat.all => all,
+    _ when playback.continuous => order,
+    _ => once,
+  };
+
+  void apply(VideoPlayback playback) {
+    playback.setShuffle(this == shuffle);
+    playback.setRepeat(switch (this) {
+      one => QueueRepeat.one,
+      all => QueueRepeat.all,
+      _ => QueueRepeat.off,
+    });
+    playback.setContinuous(this != once);
+  }
+}
 
 class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
+  static final _phone = Platform.isAndroid || Platform.isIOS;
+
   bool _controls = true;
   Timer? _hide;
   int _menus = 0;
@@ -60,6 +112,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   Future<bool>? _pipSupported;
   bool _pipAvailable = false;
   bool _pictureLoaded = false;
+  bool? _barsShown;
+  EdgeInsets _insets = EdgeInsets.zero;
+  Orientation? _insetsFor;
 
   // Panels and quick actions.
   _Panel? _panel;
@@ -68,6 +123,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   bool _mirror = false;
   double? _brightnessNow;
   (int, int)? _volumeNow;
+  String? _toast;
+  Timer? _toastTimer;
 
   // Gestures.
   _Drag? _drag;
@@ -77,6 +134,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   Duration _seekBase = Duration.zero;
   Duration? _seekTarget;
   bool _seekShown = false;
+  // The frame at the seek target, read one request at a time.
+  Uint8List? _seekFrame;
+  Duration? _frameFor;
+  bool _frameLoading = false;
   double _valueBase = 0;
   bool _valueReady = false;
   int _volumeSteps = 0;
@@ -124,11 +185,21 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     _unlockTimer?.cancel();
     _feedbackTimer?.cancel();
     _hudTimer?.cancel();
+    _toastTimer?.cancel();
     if (_boosting) {
       unawaited(_video?.playback.setRate(_boostFrom, remember: false));
     }
     if (_brightnessChanged) unawaited(_video?.platform.setBrightness(null));
+    unawaited(_video?.platform.releasePreview());
     if (_fullscreen) unawaited(defaultExitNativeFullscreen());
+    if (_phone && _barsShown != null) {
+      unawaited(
+        SystemChrome.setEnabledSystemUIMode(
+          SystemUiMode.manual,
+          overlays: SystemUiOverlay.values,
+        ),
+      );
+    }
     if (_orientationLocked) {
       unawaited(SystemChrome.setPreferredOrientations(const []));
     }
@@ -140,6 +211,14 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   void _showControls() {
     setState(() => _controls = true);
     _scheduleHide();
+  }
+
+  void _hideControls() {
+    _hide?.cancel();
+    setState(() {
+      _controls = false;
+      _quickExpanded = false;
+    });
   }
 
   /// Controls hide after the chosen delay while playing, never while a menu
@@ -162,12 +241,43 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
           _panel == null &&
           _scrub == null &&
           video.playback.playing) {
-        setState(() {
-          _controls = false;
-          _quickExpanded = false;
-        });
+        _hideControls();
       }
     });
+  }
+
+  /// On a phone the status and navigation bars show with the controls and
+  /// hide with them, so the picture has the whole screen.
+  void _syncSystemBars(bool shown) {
+    if (!_phone || _barsShown == shown) return;
+    _barsShown = shown;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _barsShown != shown) return;
+      unawaited(
+        SystemChrome.setEnabledSystemUIMode(
+          shown ? SystemUiMode.edgeToEdge : SystemUiMode.immersiveSticky,
+        ),
+      );
+    });
+  }
+
+  /// Insets stay at the largest seen for this orientation, so the controls
+  /// do not jump when the system bars come and go.
+  EdgeInsets _stableInsets(BuildContext context) {
+    final orientation = MediaQuery.orientationOf(context);
+    final now = MediaQuery.paddingOf(context);
+    if (_insetsFor != orientation) {
+      _insetsFor = orientation;
+      _insets = now;
+    } else {
+      _insets = EdgeInsets.fromLTRB(
+        math.max(_insets.left, now.left),
+        math.max(_insets.top, now.top),
+        math.max(_insets.right, now.right),
+        math.max(_insets.bottom, now.bottom),
+      );
+    }
+    return _insets;
   }
 
   Future<void> _menu(Future<void> Function() open) async {
@@ -183,14 +293,31 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
 
   void _openPanel(_Panel panel) {
     _hide?.cancel();
-    setState(() => _panel = panel);
+    setState(() {
+      _panel = panel;
+      _quickExpanded = false;
+    });
     if (panel == _Panel.more) unawaited(_readLevels());
   }
 
+  /// Closes the panel; like tapping the picture, it leaves the controls
+  /// hidden.
   void _closePanel() {
     if (_panel == null) return;
-    setState(() => _panel = null);
-    _showControls();
+    setState(() {
+      _panel = null;
+      _controls = false;
+    });
+  }
+
+  /// The panel's back arrow: the page that opened this one, or closed.
+  void _panelBack() {
+    final parent = _panel?.parent;
+    if (parent == null) {
+      _closePanel();
+    } else {
+      setState(() => _panel = parent);
+    }
   }
 
   /// Closes the panel, then opens a sheet once the panel has slid away.
@@ -210,11 +337,22 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     });
   }
 
+  /// A large value in the middle of the picture, such as "+10 s".
   void _say(String text) {
     _feedbackTimer?.cancel();
     setState(() => _feedback = text);
     _feedbackTimer = Timer(const Duration(milliseconds: 900), () {
       if (mounted) setState(() => _feedback = null);
+    });
+    _announce(text);
+  }
+
+  /// A short confirmation near the bottom, such as "Muted".
+  void _notice(String text) {
+    _toastTimer?.cancel();
+    setState(() => _toast = text);
+    _toastTimer = Timer(const Duration(milliseconds: 1800), () {
+      if (mounted) setState(() => _toast = null);
     });
     _announce(text);
   }
@@ -229,6 +367,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
 
   // Fullscreen, orientation and picture -----------------------------------------
 
+  /// Desktop only: a phone player is always full screen.
   Future<void> _toggleFullscreen() async {
     final entering = !_fullscreen;
     setState(() => _fullscreen = entering);
@@ -236,32 +375,25 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       await defaultEnterNativeFullscreen();
     } else {
       await defaultExitNativeFullscreen();
-      if (_orientationLocked) {
-        _orientationLocked = false;
-        await SystemChrome.setPreferredOrientations(const []);
-      }
     }
   }
 
-  Future<void> _toggleOrientationLock() async {
+  /// Turns the screen to the other orientation and keeps it there.
+  Future<void> _rotate() async {
     final landscape =
         MediaQuery.orientationOf(context) == Orientation.landscape;
-    _orientationLocked = !_orientationLocked;
+    _orientationLocked = true;
     await SystemChrome.setPreferredOrientations(
-      !_orientationLocked
-          ? const []
-          : landscape
-          ? const [
+      landscape
+          ? const [DeviceOrientation.portraitUp]
+          : const [
               DeviceOrientation.landscapeLeft,
               DeviceOrientation.landscapeRight,
-            ]
-          : const [DeviceOrientation.portraitUp],
+            ],
     );
     if (mounted) {
       setState(() {});
-      _say(
-        _orientationLocked ? 'Rotation locked' : 'Rotation follows the device',
-      );
+      _notice(landscape ? 'Portrait' : 'Landscape');
     }
   }
 
@@ -283,24 +415,50 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
 
   void _toggleNight() {
     setState(() => _night = !_night);
-    _say(_night ? 'Night mode on' : 'Night mode off');
+    _notice(_night ? 'Night mode on' : 'Night mode off');
   }
 
   void _toggleMirror() {
     setState(() => _mirror = !_mirror);
-    _say(_mirror ? 'Mirrored' : 'Mirror off');
+    _notice(_mirror ? 'Mirror on' : 'Mirror off');
   }
 
   void _toggleBackground(VideoServices video) {
     final on = !video.store.settings.backgroundPlay;
     unawaited(video.store.updateSettings({'backgroundPlay': on}));
-    _say(on ? 'Background play on' : 'Background play off');
+    _notice(on ? 'Background play on' : 'Background play off');
   }
 
   void _toggleMute(VideoPlayback playback) {
     final muting = !playback.muted;
     unawaited(playback.toggleMute());
-    _say(muting ? 'Muted' : 'Sound on');
+    _notice(muting ? 'Muted' : 'Sound on');
+  }
+
+  /// Saves the picture now on screen, without subtitles or controls: to
+  /// Pictures/PORTA on Android, through the save dialog on desktop.
+  Future<void> _screenshot(VideoServices video) async {
+    final playback = video.playback;
+    if (!video.platform.android) {
+      await _menu(() => saveCurrentFrame(context));
+      return;
+    }
+    final bytes = await playback.captureFrame();
+    final item = playback.item;
+    if (bytes == null || item == null) {
+      if (mounted) _notice('PORTA couldn’t capture this picture.');
+      return;
+    }
+    final at = videoTime(playback.state.position).replaceAll(':', '-');
+    final base = item.title.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
+    final saved = await video.platform.saveImage(bytes, '$base $at.png');
+    if (mounted) {
+      _notice(
+        saved
+            ? 'Screenshot saved to Pictures/PORTA'
+            : 'PORTA couldn’t save the screenshot.',
+      );
+    }
   }
 
   // Gestures --------------------------------------------------------------------
@@ -315,11 +473,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       return;
     }
     if (_controls) {
-      _hide?.cancel();
-      setState(() {
-        _controls = false;
-        _quickExpanded = false;
-      });
+      _hideControls();
     } else {
       _showControls();
     }
@@ -352,7 +506,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     unawaited(playback.setRate(settings.longPressSpeed, remember: false));
     if (settings.longPressVibrate) unawaited(HapticFeedback.mediumImpact());
     setState(() {});
-    _announce('Playing at ${speedLabel(settings.longPressSpeed)}');
+    _announce('${speedShort(settings.longPressSpeed)} speed playing');
   }
 
   void _endBoost(VideoPlayback playback) {
@@ -368,6 +522,27 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     _zoomStart = _zoom;
     _panStart = _pan;
     _seekBase = playback.state.position;
+    _seekFrame = null;
+    _frameFor = null;
+  }
+
+  /// Asks for the frame at the seek target. Only one request runs at a time;
+  /// when it answers and the finger has moved on, the next one is asked for.
+  void _requestFrame(VideoServices video, VideoPlayback playback) {
+    final item = playback.item;
+    final target = _seekTarget;
+    if (_frameLoading || item == null || target == null) return;
+    if (target == _frameFor) return;
+    _frameLoading = true;
+    _frameFor = target;
+    unawaited(
+      video.platform.previewFrame(item.reference, target).then((bytes) {
+        _frameLoading = false;
+        if (!mounted || _drag != _Drag.seek) return;
+        if (bytes != null) setState(() => _seekFrame = bytes);
+        _requestFrame(video, playback);
+      }),
+    );
   }
 
   void _showHud(_Drag kind, double level, String label) {
@@ -400,12 +575,13 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       if (_zoom > 1) {
         _drag = _Drag.pan;
       } else if (delta.dx.abs() > delta.dy.abs()) {
-        // Sideways: right moves forward, left moves back.
+        // Sideways: right moves forward, left moves back. The controls give
+        // way to the seek bar.
         if (!settings.swipeSeek || playback.state.duration <= Duration.zero) {
           return;
         }
         _drag = _Drag.seek;
-        _hide?.cancel();
+        _hideControls();
       } else if (_dragStart.dx < size.width / 2) {
         // Left half, up and down: volume.
         if (!settings.volumeGesture) return;
@@ -435,11 +611,11 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       case _Drag.pan:
         setState(() => _pan = _panStart + delta);
       case _Drag.seek:
-        // A full-width swipe moves up to 90 seconds. The engine seeks once,
+        // A full-width swipe moves up to two minutes. The engine seeks once,
         // when the finger lifts.
-        final span = playback.state.duration < const Duration(seconds: 90)
+        final span = playback.state.duration < const Duration(minutes: 2)
             ? playback.state.duration
-            : const Duration(seconds: 90);
+            : const Duration(minutes: 2);
         final offset = span * (delta.dx / size.width);
         var target = _seekBase + offset;
         if (target < Duration.zero) target = Duration.zero;
@@ -448,6 +624,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
           _seekTarget = target;
           _seekShown = true;
         });
+        _requestFrame(video, playback);
       case _Drag.brightness:
         if (!_valueReady) return;
         final value = (_valueBase + travel).clamp(0.01, 1.0);
@@ -457,7 +634,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
         _showHud(
           _Drag.brightness,
           value,
-          'Brightness : ${(value * 100).round()}%',
+          'Brightness :  ${(value * 100).round()}%',
         );
       case _Drag.volume:
         if (!_valueReady) return;
@@ -471,11 +648,11 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
             _volumeNow = (value, _volumeSteps);
             unawaited(video.platform.setMediaVolume(value));
           }
-          _showHud(_Drag.volume, value / _volumeSteps, 'Volume : $value');
+          _showHud(_Drag.volume, value / _volumeSteps, 'Volume :  $value');
         } else {
           final value = (_valueBase + travel * 100).clamp(0.0, 100.0);
           unawaited(playback.setVolume(value));
-          _showHud(_Drag.volume, value / 100, 'Volume : ${value.round()}');
+          _showHud(_Drag.volume, value / 100, 'Volume :  ${value.round()}');
         }
     }
   }
@@ -490,7 +667,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
         _announce('Moved to ${videoTime(target)}');
       }
       setState(() => _seekShown = false);
-      _scheduleHide();
+      unawaited(_video?.platform.releasePreview());
     } else if (drag == _Drag.volume || drag == _Drag.brightness) {
       if (_hud case final hud?) _announce(hud.label);
       _hudTimer?.cancel();
@@ -513,7 +690,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
         if (_locked) {
           setState(() => _showUnlock = true);
         } else if (_panel != null) {
-          _closePanel();
+          _panelBack();
         } else if (_fullscreen) {
           unawaited(_toggleFullscreen());
         }
@@ -541,6 +718,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                   if (mounted && _hide == null) _scheduleHide();
                 });
               }
+              _syncSystemBars(
+                !playback.inPip && ((_controls && !_locked) || _panel != null),
+              );
               // The picture fills the screen in every orientation, with the
               // controls drawn over it.
               return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -651,7 +831,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     final pip = playback.inPip;
     final controlsShown = _controls && !_locked && !pip && _panel == null;
     final motion = overlayMotion(context);
-    final insets = MediaQuery.paddingOf(context);
+    final insets = _stableInsets(context);
     return ColoredBox(
       color: Colors.black,
       child: LayoutBuilder(
@@ -741,11 +921,11 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                   child: AnimatedOpacity(
                     opacity: controlsShown ? 1 : 0,
                     duration: overlayMotion(context, 220),
-                    child: _overlay(context, video, item, size),
+                    child: _overlay(context, video, item, size, insets),
                   ),
                 ),
-              // Swipe feedback: level bars at the edges and the value in the
-              // middle; seeking shows the target time and the change.
+              // Swipe feedback: a level bar on the edge away from the finger
+              // and the value in the middle.
               IgnorePointer(
                 child: AnimatedOpacity(
                   opacity: _hudShown ? 1 : 0,
@@ -753,14 +933,12 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                   child: _levelHud(insets),
                 ),
               ),
+              // Seeking shows the seek bar with the target over its thumb.
               IgnorePointer(
                 child: AnimatedOpacity(
                   opacity: _seekShown ? 1 : 0,
                   duration: overlayMotion(context, 160),
-                  child: Align(
-                    alignment: const Alignment(0, -0.4),
-                    child: _seekPreview(playback),
-                  ),
+                  child: _seekStrip(playback, insets),
                 ),
               ),
               IgnorePointer(
@@ -770,23 +948,25 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                   child: Align(
                     alignment: Alignment.topCenter,
                     child: Padding(
-                      padding: EdgeInsets.only(top: insets.top + 64),
+                      padding: EdgeInsets.only(top: insets.top + 12),
                       child: HudPill(
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
+                            const Icon(
+                              Icons.play_arrow_rounded,
+                              color: Colors.white,
+                              size: 18,
+                            ),
+                            const SizedBox(width: 4),
                             Text(
-                              speedLabel(settings.longPressSpeed),
+                              speedShort(settings.longPressSpeed).toUpperCase(),
                               style: const TextStyle(
+                                color: portaEmber,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
-                            const SizedBox(width: 6),
-                            const Icon(
-                              Icons.fast_forward_rounded,
-                              color: portaEmber,
-                              size: 20,
-                            ),
+                            const Text(' speed playing'),
                           ],
                         ),
                       ),
@@ -814,6 +994,26 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                     ),
                   ),
                 ),
+              IgnorePointer(
+                child: AnimatedOpacity(
+                  opacity: _toast == null ? 0 : 1,
+                  duration: overlayMotion(context, 200),
+                  child: Align(
+                    alignment: Alignment.bottomCenter,
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        24,
+                        0,
+                        24,
+                        insets.bottom + (controlsShown ? 132 : 40),
+                      ),
+                      child: _toast == null
+                          ? const SizedBox.shrink()
+                          : PlayerToast(text: _toast!),
+                    ),
+                  ),
+                ),
+              ),
               if (playback.pendingResume case final position? when !pip)
                 Center(child: _resumePrompt(context, playback, position)),
               if (playback.message case final message? when !pip)
@@ -860,22 +1060,25 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     return Stack(
       children: [
         Align(
-          // Volume on the left, brightness on the right: where the finger is.
-          alignment: volume ? Alignment.centerLeft : Alignment.centerRight,
+          // The bar shows on the edge away from the finger, so the finger
+          // never covers it: volume (left finger) on the right, brightness
+          // (right finger) on the left.
+          alignment: volume
+              ? const Alignment(1, 0.1)
+              : const Alignment(-1, 0.1),
           child: Padding(
             padding: EdgeInsets.only(
-              left: insets.left + 20,
-              right: insets.right + 20,
+              left: insets.left + 16,
+              right: insets.right + 16,
             ),
             child: LevelBar(icon: icon, level: hud.level),
           ),
         ),
-        Align(
-          alignment: const Alignment(0, -0.4),
+        Center(
           child: HudPill(
             child: Text(
               hud.label,
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w500),
             ),
           ),
         ),
@@ -883,49 +1086,130 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     );
   }
 
-  Widget _seekPreview(VideoPlayback playback) {
-    final target = _seekTarget ?? Duration.zero;
+  /// The seek bar shown while swiping sideways: elapsed and total times, the
+  /// thumb at the target, and "19:20 [+00:14]" above the thumb.
+  Widget _seekStrip(VideoPlayback playback, EdgeInsets insets) {
+    final target = _seekTarget ?? playback.state.position;
     final moved = target - _seekBase;
-    final total = playback.state.duration.inMilliseconds;
-    return HudPill(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text.rich(
-            TextSpan(
-              children: [
-                TextSpan(
-                  text: videoTime(target),
-                  style: const TextStyle(
-                    fontSize: 26,
-                    fontWeight: FontWeight.w700,
-                    fontFeatures: [FontFeature.tabularFigures()],
-                  ),
-                ),
-                TextSpan(
-                  text:
-                      '  [${moved.isNegative ? '−' : '+'}${videoTime(moved.abs())}]',
-                  style: const TextStyle(
-                    fontSize: 17,
-                    color: portaEmber,
-                    fontFeatures: [FontFeature.tabularFigures()],
-                  ),
-                ),
-              ],
+    final total = playback.state.duration;
+    final fraction = total.inMilliseconds <= 0
+        ? 0.0
+        : (target.inMilliseconds / total.inMilliseconds).clamp(0.0, 1.0);
+    const tabular = [FontFeature.tabularFigures()];
+    return Align(
+      alignment: Alignment.bottomCenter,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          insets.left + 16,
+          0,
+          insets.right + 16,
+          insets.bottom + 10,
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Text(
+              videoTime(target),
+              style: const TextStyle(
+                color: Colors.white,
+                fontFeatures: tabular,
+              ),
             ),
-          ),
-          const SizedBox(height: 8),
-          SizedBox(
-            width: 180,
-            child: LinearProgressIndicator(
-              value: total > 0 ? target.inMilliseconds / total : 0,
-              minHeight: 3,
-              borderRadius: BorderRadius.circular(2),
-              color: portaEmber,
-              backgroundColor: Colors.white24,
+            const SizedBox(width: 12),
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, bounds) {
+                  final frame = _seekFrame;
+                  final label = frame == null ? 150.0 : 200.0;
+                  final x = fraction * bounds.maxWidth;
+                  return SizedBox(
+                    height: frame == null ? 64 : 166,
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        Positioned(
+                          left: (x - label / 2).clamp(
+                            0.0,
+                            math.max(0.0, bounds.maxWidth - label),
+                          ),
+                          bottom: 22,
+                          width: label,
+                          child: Center(
+                            child: HudPill(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  // The frame at the target, as X Player
+                                  // shows it, where Android can read it.
+                                  if (frame != null)
+                                    Padding(
+                                      padding: const EdgeInsets.only(bottom: 6),
+                                      child: ClipRRect(
+                                        borderRadius: BorderRadius.circular(6),
+                                        child: Image.memory(
+                                          frame,
+                                          width: 160,
+                                          height: 90,
+                                          fit: BoxFit.cover,
+                                          gaplessPlayback: true,
+                                          excludeFromSemantics: true,
+                                        ),
+                                      ),
+                                    ),
+                                  Text(
+                                    '${videoTime(target)} '
+                                    '[${moved.isNegative ? '−' : '+'}'
+                                    '${videoTime(moved.abs())}]',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                      fontFeatures: tabular,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: 6,
+                          child: Container(height: 3, color: Colors.white38),
+                        ),
+                        Positioned(
+                          left: 0,
+                          width: x,
+                          bottom: 6,
+                          child: Container(height: 3, color: portaEmber),
+                        ),
+                        Positioned(
+                          left: x - 7,
+                          bottom: 0,
+                          child: Container(
+                            width: 14,
+                            height: 14,
+                            decoration: const BoxDecoration(
+                              color: Colors.white,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
             ),
-          ),
-        ],
+            const SizedBox(width: 12),
+            Text(
+              videoTime(total),
+              style: const TextStyle(
+                color: Colors.white,
+                fontFeatures: tabular,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1066,11 +1350,11 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     VideoServices video,
     VideoItem item,
     Size size,
+    EdgeInsets insets,
   ) {
     final playback = video.playback;
     final settings = video.store.settings;
-    final wide = size.width >= 520;
-    final desktop = !Platform.isAndroid && !Platform.isIOS;
+    final landscape = size.width > size.height;
     const white = Colors.white;
     Widget button(
       IconData icon,
@@ -1091,6 +1375,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
             },
     );
     final ended = playback.ended;
+    final hasQueue = playback.queue.length > 1;
     // The shade never takes touches, so taps and swipes between the controls
     // reach the picture.
     return Stack(
@@ -1108,12 +1393,18 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                   Color(0x00000000),
                   Color(0xBF000000),
                 ],
-                stops: [0, 0.26, 0.62, 1],
+                stops: [0, 0.3, 0.62, 1],
               ),
             ),
           ),
         ),
-        SafeArea(
+        Padding(
+          padding: EdgeInsets.fromLTRB(
+            insets.left + 8,
+            insets.top + 6,
+            insets.right + 8,
+            insets.bottom + 4,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -1124,6 +1415,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                     'Back',
                     () => Navigator.of(context).maybePop(),
                   ),
+                  const SizedBox(width: 4),
                   Expanded(
                     child: Text(
                       item.title,
@@ -1131,20 +1423,15 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         color: white,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
                   ),
                   button(
                     Icons.closed_caption_outlined,
                     'Subtitles',
-                    () => _menu(
-                      () => showSubtitleTracks(
-                        context,
-                        pickSubtitle: widget.pickSubtitle,
-                      ),
-                    ),
+                    () => _openPanel(_Panel.subtitles),
                   ),
                   button(
                     Icons.playlist_play_rounded,
@@ -1158,23 +1445,17 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                   ),
                 ],
               ),
+              const SizedBox(height: 4),
               _quickActions(context, video),
               Expanded(
-                child: desktop
+                child: settings.screenshotButton
                     ? Align(
                         alignment: Alignment.centerRight,
-                        child: Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: IconButton(
-                            tooltip: 'Save current frame',
-                            style: IconButton.styleFrom(
-                              backgroundColor: const Color(0x59000000),
-                              foregroundColor: white,
-                            ),
-                            icon: const Icon(Icons.photo_camera_outlined),
-                            onPressed: () =>
-                                _menu(() => saveCurrentFrame(context)),
-                          ),
+                        child: IconButton(
+                          tooltip: 'Screenshot',
+                          color: white,
+                          icon: const Icon(Icons.photo_camera_outlined),
+                          onPressed: () => unawaited(_screenshot(video)),
                         ),
                       )
                     : const SizedBox.shrink(),
@@ -1195,25 +1476,24 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                       }),
                     ),
                   ),
-                  if (playback.queue.length > 1)
-                    button(
-                      Icons.skip_previous_rounded,
-                      'Previous',
-                      playback.hasPrevious ? playback.previous : null,
-                      size: 32,
-                    ),
-                  if (wide)
+                  if (landscape)
                     button(
                       seekBackIcon(settings.seekBack),
                       'Back ${settings.seekBack} seconds',
                       () => unawaited(
                         playback.seekBy(Duration(seconds: -settings.seekBack)),
                       ),
-                      size: 30,
+                      size: 28,
                     ),
-                  const SizedBox(width: 6),
+                  button(
+                    Icons.skip_previous_rounded,
+                    'Previous',
+                    hasQueue && playback.hasPrevious ? playback.previous : null,
+                    size: 32,
+                  ),
+                  const SizedBox(width: 4),
                   SizedBox.square(
-                    dimension: 58,
+                    dimension: 56,
                     child: FilledButton(
                       style: FilledButton.styleFrom(
                         shape: const CircleBorder(),
@@ -1242,7 +1522,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                               ? Icons.pause_rounded
                               : Icons.play_arrow_rounded,
                           key: ValueKey((ended, playback.playing)),
-                          size: 34,
+                          size: 32,
                           semanticLabel: ended
                               ? 'Replay'
                               : playback.playing
@@ -1252,8 +1532,14 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 6),
-                  if (wide)
+                  const SizedBox(width: 4),
+                  button(
+                    Icons.skip_next_rounded,
+                    'Next',
+                    hasQueue && playback.hasNext ? playback.next : null,
+                    size: 32,
+                  ),
+                  if (landscape)
                     button(
                       seekForwardIcon(settings.seekForward),
                       'Forward ${settings.seekForward} seconds',
@@ -1262,31 +1548,31 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                           Duration(seconds: settings.seekForward),
                         ),
                       ),
-                      size: 30,
-                    ),
-                  if (playback.queue.length > 1)
-                    button(
-                      Icons.skip_next_rounded,
-                      'Next',
-                      playback.hasNext ? playback.next : null,
-                      size: 32,
+                      size: 28,
                     ),
                   Expanded(
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.end,
                       children: [
+                        if (landscape)
+                          TextButton(
+                            style: TextButton.styleFrom(foregroundColor: white),
+                            onPressed: () => _openPanel(_Panel.speed),
+                            child: const Text('Speed'),
+                          ),
                         button(
                           Icons.aspect_ratio_rounded,
-                          'Picture size',
-                          () => _openPanel(_Panel.picture),
+                          'Ratio',
+                          () => _openPanel(_Panel.ratio),
                         ),
-                        button(
-                          _fullscreen
-                              ? Icons.fullscreen_exit
-                              : Icons.fullscreen,
-                          _fullscreen ? 'Exit fullscreen' : 'Fullscreen',
-                          () => unawaited(_toggleFullscreen()),
-                        ),
+                        if (!_phone)
+                          button(
+                            _fullscreen
+                                ? Icons.fullscreen_exit
+                                : Icons.fullscreen,
+                            _fullscreen ? 'Exit fullscreen' : 'Fullscreen',
+                            () => unawaited(_toggleFullscreen()),
+                          ),
                       ],
                     ),
                   ),
@@ -1299,210 +1585,206 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     );
   }
 
-  /// The row under the title: a few one-tap actions, and an arrow that opens
-  /// a longer, labelled toolbar.
+  /// The row under the title: four one-tap actions, and an arrow that turns
+  /// it into a longer, labelled toolbar until the controls hide.
   Widget _quickActions(BuildContext context, VideoServices video) {
     final playback = video.playback;
     final settings = video.store.settings;
     final motion = overlayMotion(context);
-    final rotation = Platform.isAndroid;
-    const dim = Color(0x59000000);
-    final glow = portaEmber.withValues(alpha: 0.26);
+    final landscape =
+        MediaQuery.orientationOf(context) == Orientation.landscape;
+    const dim = Color(0x66000000);
     void act(VoidCallback action) {
       action();
       _scheduleHide();
     }
 
     Widget chip(
-      IconData icon,
       String tooltip,
       VoidCallback onPressed, {
+      IconData? icon,
+      String? text,
       bool selected = false,
     }) => Padding(
-      padding: const EdgeInsets.only(right: 4),
-      child: IconButton(
-        tooltip: tooltip,
-        iconSize: 20,
-        style: IconButton.styleFrom(
-          backgroundColor: selected ? glow : dim,
-          foregroundColor: selected ? portaEmber : Colors.white,
-          minimumSize: const Size(40, 40),
-        ),
-        icon: Icon(icon),
-        onPressed: () => act(onPressed),
-      ),
-    );
-
-    Widget labelled(
-      IconData icon,
-      String label,
-      VoidCallback onPressed, {
-      bool? selected,
-    }) => Padding(
-      padding: const EdgeInsets.only(right: 6),
-      child: Semantics(
-        toggled: selected,
-        child: TextButton.icon(
-          style: TextButton.styleFrom(
-            backgroundColor: selected == true ? glow : dim,
-            foregroundColor: selected == true ? portaEmber : Colors.white,
-            shape: const StadiumBorder(),
-            minimumSize: const Size(0, 40),
-            padding: const EdgeInsets.symmetric(horizontal: 14),
+      padding: const EdgeInsets.only(right: 10),
+      child: Tooltip(
+        message: tooltip,
+        child: Semantics(
+          button: true,
+          toggled: text == null && tooltip != 'More quick actions'
+              ? selected
+              : null,
+          child: Material(
+            color: selected ? portaEmber : dim,
+            shape: const CircleBorder(),
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: () => act(onPressed),
+              child: SizedBox.square(
+                dimension: 40,
+                child: Center(
+                  child: icon != null
+                      ? Icon(
+                          icon,
+                          size: 20,
+                          color: selected
+                              ? const Color(0xFF241308)
+                              : Colors.white,
+                        )
+                      : Text(
+                          text!,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                ),
+              ),
+            ),
           ),
-          onPressed: () => act(onPressed),
-          icon: Icon(icon, size: 18),
-          label: Text(label),
         ),
       ),
     );
 
-    final speed = Padding(
-      padding: const EdgeInsets.only(right: 4),
-      child: TextButton(
-        style: TextButton.styleFrom(
-          backgroundColor: playback.rate == 1 ? dim : glow,
-          foregroundColor: playback.rate == 1 ? Colors.white : portaEmber,
-          shape: const StadiumBorder(),
-          minimumSize: const Size(52, 40),
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-        ),
-        onPressed: () => _openPanel(_Panel.speed),
-        child: Text(
-          speedLabel(playback.rate),
-          semanticsLabel: 'Playback speed ${speedLabel(playback.rate)}',
-          style: const TextStyle(fontWeight: FontWeight.w600),
-        ),
-      ),
-    );
-
+    final rotation = landscape ? 'Landscape' : 'Portrait';
+    final speed = speedShort(playback.rate).toUpperCase();
     final compact = Row(
       key: const ValueKey('compact'),
       children: [
-        if (rotation)
+        if (_phone)
           chip(
-            _orientationLocked
-                ? Icons.screen_lock_rotation_rounded
-                : Icons.screen_rotation_rounded,
-            _orientationLocked ? 'Unlock rotation' : 'Lock rotation',
-            () => unawaited(_toggleOrientationLock()),
-            selected: _orientationLocked,
+            landscape ? 'Switch to portrait' : 'Switch to landscape',
+            () => unawaited(_rotate()),
+            icon: Icons.screen_rotation_rounded,
           ),
         chip(
-          playback.muted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
           playback.muted ? 'Unmute' : 'Mute',
           () => _toggleMute(playback),
+          icon: playback.muted
+              ? Icons.volume_off_rounded
+              : Icons.volume_up_rounded,
           selected: playback.muted,
         ),
         chip(
-          Icons.headphones_rounded,
           settings.backgroundPlay
               ? 'Background play on'
               : 'Background play off',
           () => _toggleBackground(video),
+          icon: Icons.headphones_rounded,
           selected: settings.backgroundPlay,
         ),
-        speed,
         chip(
-          Icons.chevron_right_rounded,
+          'Playback speed $speed',
+          () => _openPanel(_Panel.speed),
+          text: speed,
+        ),
+        chip(
           'More quick actions',
           () => setState(() => _quickExpanded = true),
+          icon: Icons.chevron_right_rounded,
         ),
       ],
+    );
+
+    Widget tool(
+      String label,
+      VoidCallback onTap, {
+      IconData? icon,
+      String? text,
+      bool? selected,
+    }) => SizedBox(
+      width: panelLabelWidth(context, label),
+      child: PanelAction(
+        icon: icon,
+        text: text,
+        label: label,
+        diameter: 40,
+        selected: selected ?? false,
+        toggle: selected != null,
+        onTap: () => act(onTap),
+      ),
     );
 
     final expanded = SingleChildScrollView(
       key: const ValueKey('expanded'),
       scrollDirection: Axis.horizontal,
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          chip(
-            Icons.chevron_left_rounded,
-            'Fewer quick actions',
-            () => setState(() => _quickExpanded = false),
-          ),
-          labelled(
-            Icons.nightlight_round,
+          tool(
             'Night mode',
             _toggleNight,
+            icon: Icons.nightlight_round,
             selected: _night,
           ),
-          labelled(
-            Icons.repeat_rounded,
+          tool(
             'A–B repeat',
             () => unawaited(_menu(() => showLoopSheet(context))),
-            selected: playback.loopA != null && playback.loopB != null,
+            icon: Icons.repeat_rounded,
           ),
           if (_pipAvailable)
-            labelled(
-              Icons.picture_in_picture_alt_rounded,
+            tool(
               'Pop-up play',
               () => unawaited(_enterPip(playback)),
+              icon: Icons.picture_in_picture_alt_rounded,
             ),
-          labelled(
-            Icons.flip_rounded,
+          tool(
             'Mirror',
             _toggleMirror,
+            icon: Icons.flip_rounded,
             selected: _mirror,
           ),
-          if (rotation)
-            labelled(
-              Icons.screen_rotation_rounded,
-              'Auto rotate',
-              () => unawaited(_toggleOrientationLock()),
-              selected: !_orientationLocked,
+          if (_phone)
+            tool(
+              rotation,
+              () => unawaited(_rotate()),
+              icon: Icons.screen_rotation_rounded,
             ),
-          labelled(
-            playback.muted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
+          tool(
             'Mute',
             () => _toggleMute(playback),
+            icon: playback.muted
+                ? Icons.volume_off_rounded
+                : Icons.volume_up_rounded,
             selected: playback.muted,
           ),
-          labelled(
-            Icons.headphones_rounded,
+          tool(
             'Background play',
             () => _toggleBackground(video),
+            icon: Icons.headphones_rounded,
             selected: settings.backgroundPlay,
           ),
-          labelled(
-            Icons.speed_rounded,
-            'Speed',
-            () => _openPanel(_Panel.speed),
-          ),
-          labelled(
-            playback.sleepTimerActive
-                ? Icons.bedtime_rounded
-                : Icons.bedtime_outlined,
-            'Sleep timer',
-            () => unawaited(_menu(() => showSleepSheet(context))),
-            selected: playback.sleepTimerActive,
-          ),
+          tool('Speed', () => _openPanel(_Panel.speed), text: speed),
         ],
       ),
     );
 
-    return SizedBox(
-      height: 48,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8),
-        child: AnimatedSwitcher(
-          duration: motion,
-          switchInCurve: Curves.easeOutCubic,
-          switchOutCurve: Curves.easeInCubic,
-          transitionBuilder: (child, animation) => FadeTransition(
-            opacity: animation,
-            child: SlideTransition(
-              position: Tween(
-                begin: const Offset(-0.06, 0),
-                end: Offset.zero,
-              ).animate(animation),
-              child: child,
-            ),
+    return AnimatedSize(
+      duration: motion,
+      curve: Curves.easeOutCubic,
+      alignment: Alignment.topLeft,
+      child: AnimatedSwitcher(
+        duration: motion,
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeInCubic,
+        transitionBuilder: (child, animation) => FadeTransition(
+          opacity: animation,
+          child: SlideTransition(
+            position: Tween(
+              begin: const Offset(-0.04, 0),
+              end: Offset.zero,
+            ).animate(animation),
+            child: child,
           ),
-          layoutBuilder: (current, previous) => Stack(
-            alignment: Alignment.centerLeft,
-            children: [...previous, ?current],
-          ),
+        ),
+        layoutBuilder: (current, previous) => Stack(
+          alignment: Alignment.topLeft,
+          children: [...previous, ?current],
+        ),
+        child: Padding(
+          key: ValueKey(_quickExpanded),
+          padding: const EdgeInsets.only(left: 8),
           child: _quickExpanded ? expanded : compact,
         ),
       ),
@@ -1525,7 +1807,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   // Panels -------------------------------------------------------------------------
 
   /// Panels slide in from the right in landscape and up from the bottom in
-  /// portrait, over a dimmed picture; tapping the picture closes them.
+  /// portrait, over the picture; tapping the picture closes them. Pages of
+  /// one panel replace each other inside it.
   Widget _panelLayer(
     BuildContext context,
     VideoServices video,
@@ -1537,18 +1820,12 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     return Stack(
       fit: StackFit.expand,
       children: [
-        IgnorePointer(
-          ignoring: open == null,
-          child: AnimatedOpacity(
-            opacity: open == null ? 0 : 1,
-            duration: overlayMotion(context),
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: _closePanel,
-              child: const ColoredBox(color: Color(0x66000000)),
-            ),
+        if (open != null)
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: _closePanel,
+            child: const SizedBox.expand(),
           ),
-        ),
         Align(
           alignment: landscape ? Alignment.centerRight : Alignment.bottomCenter,
           child: AnimatedSwitcher(
@@ -1572,24 +1849,15 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
             child: open == null
                 ? const SizedBox.shrink()
                 : KeyedSubtree(
-                    key: ValueKey(open),
-                    child: switch (open) {
-                      _Panel.speed => _speedPanel(video, size, landscape),
-                      _Panel.picture => _picturePanel(video, size, landscape),
-                      _Panel.queue => _queuePanel(
-                        context,
-                        video,
-                        size,
-                        landscape,
-                      ),
-                      _Panel.more => _morePanel(
-                        context,
-                        video,
-                        item,
-                        size,
-                        landscape,
-                      ),
-                    },
+                    key: ValueKey(open.root),
+                    child: _panelPage(
+                      context,
+                      video,
+                      item,
+                      open,
+                      size,
+                      landscape,
+                    ),
                   ),
           ),
         ),
@@ -1597,574 +1865,798 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     );
   }
 
-  Widget _chips(List<Widget> chips) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 16),
-    child: Wrap(spacing: 8, runSpacing: 8, children: chips),
-  );
-
-  Widget _speedPanel(VideoServices video, Size size, bool landscape) {
+  Widget _panelPage(
+    BuildContext context,
+    VideoServices video,
+    VideoItem item,
+    _Panel page,
+    Size size,
+    bool landscape,
+  ) {
+    PlayerPanel panel({
+      List<Widget> children = const [],
+      Widget? body,
+      List<Widget> actions = const [],
+      bool header = true,
+      String? title,
+    }) => PlayerPanel(
+      title: title ?? page.title,
+      landscape: landscape,
+      size: size,
+      onBack: _panelBack,
+      backTooltip: page.parent == null
+          ? 'Close'
+          : 'Back to ${page.parent!.title}',
+      showHeader: header,
+      actions: actions,
+      body: body,
+      children: children,
+    );
     final playback = video.playback;
     final store = video.store;
     final settings = store.settings;
+    switch (page) {
+      case _Panel.speed:
+        return panel(children: _speedPage(video));
+      case _Panel.speedAdvanced:
+        return panel(
+          children: [
+            SwitchListTile(
+              title: const Text('Remember speed'),
+              subtitle: const Text('Remember speed for all videos.'),
+              value: settings.rememberSpeed,
+              onChanged: (on) => store.updateSettings({
+                'rememberSpeed': on,
+                if (on) 'speed': playback.rate,
+              }),
+            ),
+            const Divider(indent: 20, endIndent: 20),
+            SwitchListTile(
+              title: const Text('Long press to speed up'),
+              value: settings.longPressSpeedUp,
+              onChanged: (on) => store.updateSettings({'longPressSpeedUp': on}),
+            ),
+            PanelLink(
+              title: 'Long-press speed',
+              value: speedShort(settings.longPressSpeed),
+              onTap: () => setState(() => _panel = _Panel.holdSpeed),
+            ),
+            SwitchListTile(
+              title: const Text('Long press vibration'),
+              value: settings.longPressVibrate,
+              onChanged: (on) => store.updateSettings({'longPressVibrate': on}),
+            ),
+          ],
+        );
+      case _Panel.holdSpeed:
+        return panel(
+          children: [
+            RadioGroup<double>(
+              groupValue: settings.longPressSpeed,
+              onChanged: (speed) {
+                if (speed != null) {
+                  unawaited(store.updateSettings({'longPressSpeed': speed}));
+                }
+              },
+              child: Column(
+                children: [
+                  for (final speed in holdSpeeds)
+                    RadioListTile<double>(
+                      value: speed,
+                      title: Text(speedShort(speed)),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        );
+      case _Panel.ratio:
+        return panel(children: _ratioPage(video));
+      case _Panel.queue:
+        final mode = _PlayMode.of(playback);
+        return panel(
+          title: 'Queue (${playback.queue.length})',
+          actions: [
+            TextButton.icon(
+              style: TextButton.styleFrom(foregroundColor: Colors.white),
+              iconAlignment: IconAlignment.end,
+              onPressed: () {
+                final next = _PlayMode
+                    .values[(mode.index + 1) % _PlayMode.values.length];
+                next.apply(playback);
+                _notice(next.label);
+              },
+              icon: Icon(mode.icon, size: 20),
+              label: Text(mode.label),
+            ),
+          ],
+          body: _queueList(video),
+        );
+      case _Panel.more:
+        return panel(header: false, children: _morePage(context, video, item));
+      case _Panel.subtitles:
+        final state = playback.state;
+        final current = state.track.subtitle;
+        final tracks = _subtitleTracks(playback);
+        final on = current.id != 'no' && tracks.isNotEmpty;
+        return panel(
+          actions: [
+            Semantics(
+              label: 'Show subtitles',
+              child: Switch(
+                value: on,
+                onChanged: tracks.isEmpty
+                    ? null
+                    : (show) => unawaited(
+                        playback.selectSubtitleTrack(
+                          show ? tracks.first : SubtitleTrack.no(),
+                        ),
+                      ),
+              ),
+            ),
+          ],
+          children: [
+            PanelLink(
+              title: 'Current subtitle',
+              // The subtitle's own name when it has one, as the reference
+              // shows it; the full description is on the next page.
+              value: !on
+                  ? 'Off'
+                  : (current.title ?? '').isNotEmpty
+                  ? current.title!
+                  : trackLabel(
+                      current.id,
+                      current.title,
+                      current.language,
+                      codec: current.codec,
+                    ),
+              onTap: () => setState(() => _panel = _Panel.subtitleTracks),
+            ),
+            ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+              title: const Text('Open file'),
+              subtitle: const Text('SRT or WebVTT, UTF-8, up to 1 MiB'),
+              onTap: () {
+                _closePanel();
+                unawaited(_loadSubtitle(playback));
+              },
+            ),
+            const Divider(indent: 20, endIndent: 20),
+            ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+              title: const Text('Subtitle style'),
+              onTap: () => _fromPanel(() => showSubtitleStyleSheet(context)),
+            ),
+            ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+              title: const Text('Subtitle delay'),
+              subtitle: Text(
+                delayLabel(
+                  playback.subtitleDelay,
+                  later: 'later',
+                  earlier: 'earlier',
+                ),
+              ),
+              onTap: () =>
+                  _fromPanel(() => showDelaySheet(context, audio: false)),
+            ),
+          ],
+        );
+      case _Panel.subtitleTracks:
+        final tracks = _subtitleTracks(playback);
+        return panel(
+          children: [
+            RadioGroup<String>(
+              groupValue: playback.state.track.subtitle.id,
+              onChanged: (id) {
+                final track = [
+                  SubtitleTrack.no(),
+                  ...tracks,
+                ].where((track) => track.id == id).firstOrNull;
+                if (track != null) {
+                  unawaited(playback.selectSubtitleTrack(track));
+                }
+              },
+              child: Column(
+                children: [
+                  const RadioListTile<String>(value: 'no', title: Text('Off')),
+                  for (final track in tracks)
+                    RadioListTile<String>(
+                      value: track.id,
+                      title: Text(
+                        trackLabel(
+                          track.id,
+                          track.title,
+                          track.language,
+                          codec: track.codec,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        );
+    }
+  }
+
+  List<SubtitleTrack> _subtitleTracks(VideoPlayback playback) => [
+    for (final track in playback.state.tracks.subtitle)
+      if (track.id != 'auto' && track.id != 'no') track,
+  ];
+
+  Future<void> _loadSubtitle(VideoPlayback playback) async {
+    final file = await widget.pickSubtitle();
+    if (file == null) return;
+    try {
+      await playback.loadSubtitle(file);
+      final error = playback.session?.error;
+      if (error != null && mounted) showVideoMessage(context, error);
+    } finally {
+      await file.releaseSelection?.call();
+    }
+  }
+
+  List<Widget> _speedPage(VideoServices video) {
+    final playback = video.playback;
     final rate = playback.rate;
     // Speeds move in steps of 0.05.
     void set(double value) =>
         unawaited(playback.setRate((value * 20).round() / 20));
-    return PlayerPanel(
-      title: 'Playback speed',
-      landscape: landscape,
-      size: size,
-      onClose: _closePanel,
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Row(
-            children: [
-              IconButton.filledTonal(
-                tooltip: 'Slower',
-                icon: const Icon(Icons.remove_rounded),
-                onPressed: rate > minVideoSpeed ? () => set(rate - 0.05) : null,
+    const range = TextStyle(fontSize: 12, color: Colors.white60);
+    return [
+      Center(
+        child: Text(
+          '${rate.toStringAsFixed(2)}x',
+          style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
+        ),
+      ),
+      Semantics(
+        label: 'Playback speed',
+        child: Slider(
+          value: rate.clamp(minVideoSpeed, maxVideoSpeed),
+          min: minVideoSpeed,
+          max: maxVideoSpeed,
+          divisions: 155,
+          label: speedShort(rate),
+          onChanged: set,
+          semanticFormatterCallback: speedShort,
+        ),
+      ),
+      const Padding(
+        padding: EdgeInsets.symmetric(horizontal: 24),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text('0.25', style: range),
+            Text('8.0', style: range),
+          ],
+        ),
+      ),
+      const SizedBox(height: 12),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: GridView.count(
+          crossAxisCount: 4,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          mainAxisSpacing: 10,
+          crossAxisSpacing: 10,
+          childAspectRatio: 2,
+          children: [
+            for (final speed in videoSpeeds)
+              _pill(
+                speedShort(speed),
+                selected: (rate - speed).abs() < 0.001,
+                onTap: () => set(speed),
               ),
-              Expanded(
-                child: Column(
-                  children: [
-                    Text(
-                      speedLabel(rate),
-                      style: const TextStyle(
-                        fontSize: 26,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const Text(
-                      'Pitch is preserved.',
-                      style: TextStyle(fontSize: 12, color: Colors.white60),
-                    ),
-                  ],
-                ),
-              ),
-              IconButton.filledTonal(
-                tooltip: 'Faster',
-                icon: const Icon(Icons.add_rounded),
-                onPressed: rate < maxVideoSpeed ? () => set(rate + 0.05) : null,
-              ),
-            ],
-          ),
+          ],
         ),
-        Semantics(
-          label: 'Playback speed',
-          child: Slider(
-            value: rate.clamp(minVideoSpeed, maxVideoSpeed),
-            min: minVideoSpeed,
-            max: maxVideoSpeed,
-            divisions: 155,
-            label: speedLabel(rate),
-            onChanged: set,
-            semanticFormatterCallback: speedLabel,
-          ),
-        ),
-        _chips([
-          for (final speed in videoSpeeds)
-            ChoiceChip(
-              label: Text(speedLabel(speed)),
-              selected: (rate - speed).abs() < 0.001,
-              onSelected: (_) => set(speed),
-            ),
-        ]),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: Padding(
-            padding: const EdgeInsets.only(left: 8, top: 4),
-            child: TextButton(
-              onPressed: rate == 1 ? null : () => set(1),
-              child: const Text('Reset to normal speed'),
-            ),
-          ),
-        ),
-        const PanelHeading('Advanced'),
-        SwitchListTile(
-          title: const Text('Remember speed'),
-          subtitle: const Text('Later videos start at this speed.'),
-          value: settings.rememberSpeed,
-          onChanged: (on) => store.updateSettings({
-            'rememberSpeed': on,
-            if (on) 'speed': rate,
-          }),
-        ),
-        SwitchListTile(
-          title: const Text('Hold to speed up'),
-          subtitle: const Text(
-            'Touch and hold the picture to play faster until you let go.',
-          ),
-          value: settings.longPressSpeedUp,
-          onChanged: (on) => store.updateSettings({'longPressSpeedUp': on}),
-        ),
-        AnimatedSize(
-          duration: overlayMotion(context, 220),
-          curve: Curves.easeOutCubic,
-          alignment: Alignment.topCenter,
-          child: !settings.longPressSpeedUp
-              ? const SizedBox(width: double.infinity)
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Padding(
-                      padding: EdgeInsets.fromLTRB(20, 4, 20, 8),
-                      child: Text('Speed while holding'),
-                    ),
-                    _chips([
-                      for (final speed in const [1.5, 2.0, 3.0, 4.0])
-                        ChoiceChip(
-                          label: Text(speedLabel(speed)),
-                          selected: settings.longPressSpeed == speed,
-                          onSelected: (_) =>
-                              store.updateSettings({'longPressSpeed': speed}),
-                        ),
-                    ]),
-                    SwitchListTile(
-                      title: const Text('Vibrate when speeding up'),
-                      value: settings.longPressVibrate,
-                      onChanged: (on) =>
-                          store.updateSettings({'longPressVibrate': on}),
-                    ),
-                  ],
-                ),
-        ),
-      ],
-    );
+      ),
+      const SizedBox(height: 8),
+      PanelLink(
+        title: 'Advanced settings',
+        onTap: () => setState(() => _panel = _Panel.speedAdvanced),
+      ),
+    ];
   }
 
-  Widget _picturePanel(VideoServices video, Size size, bool landscape) {
+  /// A rounded choice that fills with the accent colour when chosen.
+  Widget _pill(
+    String text, {
+    required bool selected,
+    required VoidCallback onTap,
+  }) => Semantics(
+    button: true,
+    selected: selected,
+    child: Material(
+      color: selected ? portaEmber : Colors.white.withValues(alpha: 0.1),
+      borderRadius: BorderRadius.circular(20),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: onTap,
+        child: Center(
+          child: Text(
+            text,
+            style: TextStyle(
+              fontWeight: FontWeight.w600,
+              color: selected ? const Color(0xFF241308) : Colors.white,
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  List<Widget> _ratioPage(VideoServices video) {
     final store = video.store;
     final settings = store.settings;
-    ChoiceChip ratio(String label, double? value) => ChoiceChip(
-      label: Text(label),
-      selected: _aspect == value,
-      onSelected: (_) => _setPicture(video, aspect: value),
+    const screens = {
+      VideoFit.fit: Icons.fit_screen_outlined,
+      VideoFit.crop: Icons.fullscreen_rounded,
+      VideoFit.original: Icons.center_focus_strong_outlined,
+      VideoFit.stretch: Icons.aspect_ratio_rounded,
+    };
+    Widget ratio(String label, double value) => Padding(
+      padding: const EdgeInsets.only(right: 6),
+      child: PanelAction(
+        text: label,
+        diameter: 48,
+        selected: _aspect == value,
+        semanticsLabel: 'Ratio $label',
+        onTap: () {
+          _setPicture(video, fit: VideoFit.fit, aspect: value);
+          _notice('Switched to $label aspect ratio.');
+        },
+      ),
     );
-    return PlayerPanel(
-      title: 'Picture size',
-      landscape: landscape,
-      size: size,
-      onClose: _closePanel,
-      children: [
-        const PanelHeading('Fill'),
-        _chips([
-          for (final fit in VideoFit.values)
-            ChoiceChip(
-              label: Text(fit.label),
-              selected: _fit == fit,
-              onSelected: (_) => _setPicture(video, fit: fit, aspect: _aspect),
-            ),
-        ]),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-          child: AnimatedSwitcher(
-            duration: overlayMotion(context, 180),
-            child: Text(
-              _fit.description,
-              key: ValueKey(_fit),
-              style: const TextStyle(fontSize: 12, color: Colors.white60),
-            ),
-          ),
-        ),
-        const PanelHeading('Standard'),
-        _chips([
-          ratio('Original', null),
-          for (final MapEntry(key: label, value: value)
-              in standardRatios.entries)
+    Widget row(Map<String, double> ratios) => SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      child: Row(
+        children: [
+          for (final MapEntry(key: label, value: value) in ratios.entries)
             ratio(label, value),
-        ]),
-        const PanelHeading('Cinema'),
-        _chips([
-          for (final MapEntry(key: label, value: value) in cinemaRatios.entries)
-            ratio(label, value),
-        ]),
-        const SizedBox(height: 8),
-        SwitchListTile(
-          title: const Text('Remember picture size'),
-          subtitle: const Text('Later videos open with this fill and shape.'),
-          value: settings.rememberPicture,
-          onChanged: (on) => store.updateSettings({
-            'rememberPicture': on,
-            'pictureFit': _fit.name,
-            'pictureAspect': _aspect,
+        ],
+      ),
+    );
+    return [
+      const PanelHeading('Screen'),
+      PanelGrid(
+        children: [
+          for (final MapEntry(key: fit, value: icon) in screens.entries)
+            PanelAction(
+              icon: icon,
+              label: fit.label,
+              selected: _aspect == null && _fit == fit,
+              onTap: () {
+                _setPicture(video, fit: fit);
+                _notice('Switched to ${fit.label}.');
+              },
+            ),
+        ],
+      ),
+      const PanelHeading('Standard'),
+      row(standardRatios),
+      const PanelHeading('Cinema'),
+      row(cinemaRatios),
+      const Divider(indent: 20, endIndent: 20, height: 28),
+      SwitchListTile(
+        title: const Text('Remember ratio'),
+        subtitle: const Text('Remember ratio for all videos.'),
+        value: settings.rememberPicture,
+        onChanged: (on) => store.updateSettings({
+          'rememberPicture': on,
+          'pictureFit': _fit.name,
+          'pictureAspect': _aspect,
+        }),
+      ),
+      if (_zoom != 1 || _pan != Offset.zero)
+        ListTile(
+          leading: const Icon(Icons.zoom_out_map),
+          title: Text('Reset zoom (${(_zoom * 100).round()}%)'),
+          onTap: () => setState(() {
+            _zoom = 1;
+            _pan = Offset.zero;
           }),
         ),
-        if (_zoom != 1 || _pan != Offset.zero)
-          ListTile(
-            leading: const Icon(Icons.zoom_out_map),
-            title: Text('Reset zoom (${(_zoom * 100).round()}%)'),
-            onTap: () => setState(() {
-              _zoom = 1;
-              _pan = Offset.zero;
-            }),
-          ),
-      ],
-    );
+    ];
   }
 
-  Widget _queuePanel(
-    BuildContext context,
-    VideoServices video,
-    Size size,
-    bool landscape,
-  ) {
+  /// The queue with drag handles, thumbnails and remove buttons; the
+  /// playing video is highlighted.
+  Widget _queueList(VideoServices video) {
     final playback = video.playback;
     final entries = playback.queue.entries;
-    return PlayerPanel(
-      title: 'Queue · ${plural(entries.length, 'video')}',
-      landscape: landscape,
-      size: size,
-      onClose: _closePanel,
-      actions: [
-        IconButton(
-          tooltip: playback.queue.shuffled
-              ? 'Restore original order'
-              : 'Shuffle queue',
-          isSelected: playback.queue.shuffled,
-          icon: const Icon(Icons.shuffle),
-          selectedIcon: const Icon(Icons.shuffle_on_outlined),
-          onPressed: () => playback.setShuffle(!playback.queue.shuffled),
-        ),
-        IconButton(
-          tooltip: 'Edit queue',
-          icon: const Icon(Icons.edit_note_rounded),
-          onPressed: () => _fromPanel(() => showVideoQueue(context)),
-        ),
-      ],
-      header: [
-        SwitchListTile(
-          secondary: const Icon(Icons.playlist_play_rounded),
-          title: const Text('Play the next video automatically'),
-          value: playback.continuous,
-          onChanged: playback.setContinuous,
-        ),
-        const Divider(height: 1),
-      ],
+    return ReorderableListView.builder(
+      buildDefaultDragHandles: false,
+      padding: const EdgeInsets.only(bottom: 16),
       itemCount: entries.length,
+      onReorderItem: playback.move,
       itemBuilder: (context, index) {
         final entry = entries[index];
         final current = index == playback.queue.index;
-        final details = [
-          if (current) 'Playing',
-          if (playback.unavailable(entry.id)) 'Unavailable',
-        ].join(' · ');
-        return ListTile(
-          selected: current,
-          selectedColor: portaEmber,
-          leading: VideoThumbnail(item: entry.track, width: 104),
-          title: Text(
-            (video.loadedLibrary?.resolve(entry.track) ?? entry.track).title,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
+        // The library's copy carries the duration shown on the thumbnail.
+        final track = video.loadedLibrary?.resolve(entry.track) ?? entry.track;
+        final title = track.title;
+        return Material(
+          key: ValueKey(entry.id),
+          color: current ? Colors.white12 : Colors.transparent,
+          child: InkWell(
+            onTap: () => playback.jumpTo(index),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Row(
+                children: [
+                  ReorderableDragStartListener(
+                    index: index,
+                    child: const Padding(
+                      padding: EdgeInsets.all(12),
+                      child: Icon(
+                        Icons.drag_handle,
+                        color: Colors.white70,
+                        semanticLabel: 'Reorder',
+                      ),
+                    ),
+                  ),
+                  VideoThumbnail(item: track, width: 96),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: current ? Colors.white : Colors.white70,
+                        fontWeight: current ? FontWeight.w600 : null,
+                      ),
+                      semanticsLabel: [
+                        title,
+                        if (current) 'playing',
+                        if (playback.unavailable(entry.id)) 'unavailable',
+                      ].join(', '),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Remove from queue',
+                    icon: const Icon(Icons.close, size: 20),
+                    onPressed: entries.length > 1
+                        ? () => playback.removeAt(index)
+                        : null,
+                  ),
+                ],
+              ),
+            ),
           ),
-          subtitle: details.isEmpty ? null : Text(details),
-          onTap: () => playback.jumpTo(index),
         );
       },
     );
   }
 
-  Widget _morePanel(
+  List<Widget> _morePage(
     BuildContext context,
     VideoServices video,
     VideoItem item,
-    Size size,
-    bool landscape,
   ) {
     final playback = video.playback;
     final store = video.store;
     final settings = store.settings;
     final platform = video.platform;
-    final resolved = video.loadedLibrary?.resolve(item) ?? item;
     final favorite = isVideoFavorite(video, item);
     final library = isLibraryVideo(item);
-    final desktop = !Platform.isAndroid && !Platform.isIOS;
-    final facts = [
-      ?resolutionName(playback.state.width, playback.state.height),
-      ?resolved.format,
-      resolved.details.sizeLabel,
-    ].join(' · ');
+    final mode = _PlayMode.of(playback);
     Widget level(
+      String title,
       IconData icon,
-      String label,
       double value,
       double max,
       ValueChanged<double> onChanged,
       String Function(double) format, {
       int? divisions,
-    }) => Padding(
-      padding: const EdgeInsets.fromLTRB(20, 0, 16, 0),
-      child: Row(
-        children: [
-          Icon(icon, size: 22),
-          Expanded(
-            child: Semantics(
-              label: label,
-              child: Slider(
-                value: value.clamp(0, max),
-                max: max,
-                divisions: divisions,
-                onChanged: onChanged,
-                semanticFormatterCallback: format,
-              ),
-            ),
-          ),
-          SizedBox(
-            width: 44,
-            child: Text(format(value), textAlign: TextAlign.end),
-          ),
-        ],
-      ),
-    );
-
-    return PlayerPanel(
-      title: 'More',
-      landscape: landscape,
-      size: size,
-      onClose: _closePanel,
+    }) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 2),
-          child: Text(
-            resolved.title,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-          child: Text(
-            facts,
-            style: const TextStyle(fontSize: 12, color: Colors.white60),
-          ),
-        ),
-        PanelGrid(
-          children: [
-            PanelAction(
-              icon: Icons.audiotrack_outlined,
-              label: 'Audio track',
-              onTap: () => _fromPanel(() => showAudioTracks(context)),
-            ),
-            PanelAction(
-              icon: Icons.closed_caption_outlined,
-              label: 'Subtitles',
-              onTap: () => _fromPanel(
-                () => showSubtitleTracks(
-                  context,
-                  pickSubtitle: widget.pickSubtitle,
-                ),
-              ),
-            ),
-            PanelAction(
-              icon: Icons.headphones_rounded,
-              label: 'Background play',
-              selected: settings.backgroundPlay,
-              toggle: true,
-              onTap: () => _toggleBackground(video),
-            ),
-            if (_pipAvailable)
-              PanelAction(
-                icon: Icons.picture_in_picture_alt_rounded,
-                label: 'Pop-up play',
-                onTap: () => unawaited(_enterPip(playback)),
-              ),
-            PanelAction(
-              icon: Icons.bookmark_border_rounded,
-              label: 'Bookmarks',
-              onTap: () => _fromPanel(() => showBookmarks(context, item)),
-            ),
-            if (library)
-              PanelAction(
-                icon: favorite
-                    ? Icons.star_rounded
-                    : Icons.star_outline_rounded,
-                label: 'Favorite',
-                selected: favorite,
-                toggle: true,
-                onTap: () => unawaited(
-                  setVideoFavorite(context, [item], favorite: !favorite),
-                ),
-              ),
-            if (library)
-              PanelAction(
-                icon: Icons.playlist_add_rounded,
-                label: 'Add to playlist',
-                onTap: () =>
-                    _fromPanel(() => addVideosToPlaylist(context, [item])),
-              ),
-            PanelAction(
-              icon: Icons.info_outline_rounded,
-              label: 'Information',
-              onTap: () => _fromPanel(() => showVideoInfo(context, item)),
-            ),
-          ],
-        ),
-        const PanelHeading('Play'),
-        PanelGrid(
-          children: [
-            PanelAction(
-              icon: Icons.repeat_rounded,
-              label: 'A–B repeat',
-              selected: playback.loopA != null && playback.loopB != null,
-              onTap: () => _fromPanel(() => showLoopSheet(context)),
-            ),
-            PanelAction(
-              icon: playback.sleepTimerActive
-                  ? Icons.bedtime_rounded
-                  : Icons.bedtime_outlined,
-              label: 'Sleep timer',
-              selected: playback.sleepTimerActive,
-              onTap: () => _fromPanel(() => showSleepSheet(context)),
-            ),
-            PanelAction(
-              icon: Icons.tune_rounded,
-              label: 'Adjust picture',
-              onTap: () => _fromPanel(() => showAdjustments(context)),
-            ),
-            if (playback.chapters.isNotEmpty)
-              PanelAction(
-                icon: Icons.list_alt_rounded,
-                label: 'Chapters',
-                onTap: () => _fromPanel(() => showChapters(context)),
-              ),
-            PanelAction(
-              icon: Icons.nightlight_round,
-              label: 'Night mode',
-              selected: _night,
-              toggle: true,
-              onTap: _toggleNight,
-            ),
-            PanelAction(
-              icon: Icons.flip_rounded,
-              label: 'Mirror',
-              selected: _mirror,
-              toggle: true,
-              onTap: _toggleMirror,
-            ),
-            PanelAction(
-              icon: Icons.chevron_left_rounded,
-              label: 'Previous frame',
-              onTap: () => unawaited(playback.stepFrame(back: true)),
-            ),
-            PanelAction(
-              icon: Icons.chevron_right_rounded,
-              label: 'Next frame',
-              onTap: () => unawaited(playback.stepFrame()),
-            ),
-            if (desktop)
-              PanelAction(
-                icon: Icons.photo_camera_outlined,
-                label: 'Save frame',
-                onTap: () => _fromPanel(() => saveCurrentFrame(context)),
-              ),
-            PanelAction(
-              icon: Icons.monitor_heart_outlined,
-              label: 'Diagnostics',
-              onTap: () => _fromPanel(() => showDiagnostics(context)),
-            ),
-          ],
-        ),
-        const PanelHeading('Repeat'),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: SegmentedButton<QueueRepeat>(
-            showSelectedIcon: false,
-            segments: const [
-              ButtonSegment(
-                value: QueueRepeat.off,
-                icon: Icon(Icons.repeat_rounded),
-                label: Text('Off'),
-              ),
-              ButtonSegment(
-                value: QueueRepeat.all,
-                icon: Icon(Icons.repeat_on_rounded),
-                label: Text('All'),
-              ),
-              ButtonSegment(
-                value: QueueRepeat.one,
-                icon: Icon(Icons.repeat_one_rounded),
-                label: Text('One'),
-              ),
-            ],
-            selected: {playback.queue.repeat},
-            onSelectionChanged: (choice) => playback.setRepeat(choice.first),
-          ),
-        ),
-        const PanelHeading('Brightness and volume'),
-        if (platform.android)
-          level(
-            Icons.brightness_6_rounded,
-            'Brightness',
-            _brightnessNow ?? 0.5,
-            1,
-            (value) {
-              final level = value.clamp(0.01, 1.0);
-              setState(() => _brightnessNow = level);
-              _brightnessChanged = true;
-              unawaited(platform.setBrightness(level));
-            },
-            (value) => '${(value * 100).round()}%',
-          ),
-        if (_volumeNow case (final value, final max))
-          level(
-            Icons.volume_up_rounded,
-            'Volume',
-            value.toDouble(),
-            max.toDouble(),
-            (next) {
-              setState(() => _volumeNow = (next.round(), max));
-              unawaited(platform.setMediaVolume(next.round()));
-            },
-            (value) => '${value.round()}',
-            divisions: max,
-          )
-        else
-          level(
-            Icons.volume_up_rounded,
-            'Volume',
-            playback.volume,
-            100,
-            (next) => unawaited(playback.setVolume(next)),
-            (value) => '${value.round()}%',
-          ),
-        const PanelHeading('Decoder'),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: SegmentedButton<DecoderMode>(
-            showSelectedIcon: false,
-            segments: const [
-              ButtonSegment(
-                value: DecoderMode.automatic,
-                label: Text('Auto'),
-                tooltip: 'Automatic',
-              ),
-              ButtonSegment(
-                value: DecoderMode.hardware,
-                label: Text('HW'),
-                tooltip: 'Prefer hardware',
-              ),
-              ButtonSegment(
-                value: DecoderMode.software,
-                label: Text('SW'),
-                tooltip: 'Software only',
-              ),
-            ],
-            selected: {settings.decoder},
-            onSelectionChanged: (choice) =>
-                store.updateSettings({'decoder': choice.first.name}),
-          ),
-        ),
-        Padding(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-          child: Text(
-            '${settings.decoder.label}. Used from the next video.',
-            style: const TextStyle(fontSize: 12, color: Colors.white60),
+          child: Text(title),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 20, 0),
+          child: Row(
+            children: [
+              Icon(icon, size: 22, color: Colors.white70),
+              Expanded(
+                child: Semantics(
+                  label: title,
+                  // Steps without tick marks: a plain line, as the
+                  // reference shows it.
+                  child: SliderTheme(
+                    data: SliderTheme.of(
+                      context,
+                    ).copyWith(tickMarkShape: SliderTickMarkShape.noTickMark),
+                    child: Slider(
+                      value: value.clamp(0, max),
+                      max: max,
+                      divisions: divisions,
+                      onChanged: onChanged,
+                      semanticFormatterCallback: format,
+                    ),
+                  ),
+                ),
+              ),
+              SizedBox(
+                width: 36,
+                child: Text(format(value), textAlign: TextAlign.end),
+              ),
+            ],
           ),
         ),
       ],
     );
+
+    return [
+      PanelGrid(
+        children: [
+          PanelAction(
+            icon: Icons.music_note_outlined,
+            label: 'Audio track',
+            onTap: () => _fromPanel(() => showAudioTracks(context)),
+          ),
+          PanelAction(
+            icon: Icons.closed_caption_outlined,
+            label: 'Subtitle',
+            onTap: () => setState(() => _panel = _Panel.subtitles),
+          ),
+          PanelAction(
+            icon: Icons.headphones_rounded,
+            label: 'Background play',
+            selected: settings.backgroundPlay,
+            toggle: true,
+            onTap: () => _toggleBackground(video),
+          ),
+          if (_pipAvailable)
+            PanelAction(
+              icon: Icons.picture_in_picture_alt_rounded,
+              label: 'Pop-up play',
+              onTap: () => unawaited(_enterPip(playback)),
+            ),
+          PanelAction(
+            icon: Icons.bookmark_border_rounded,
+            label: 'Bookmark',
+            onTap: () => _fromPanel(() => showBookmarks(context, item)),
+          ),
+          if (library)
+            PanelAction(
+              icon: favorite
+                  ? Icons.favorite_rounded
+                  : Icons.favorite_border_rounded,
+              label: 'Favorites',
+              selected: favorite,
+              toggle: true,
+              onTap: () => unawaited(
+                setVideoFavorite(context, [item], favorite: !favorite),
+              ),
+            ),
+          if (library)
+            PanelAction(
+              icon: Icons.playlist_add_rounded,
+              label: 'Playlist',
+              onTap: () =>
+                  _fromPanel(() => addVideosToPlaylist(context, [item])),
+            ),
+          PanelAction(
+            icon: Icons.info_outline_rounded,
+            label: 'Information',
+            onTap: () => _fromPanel(() => showVideoInfo(context, item)),
+          ),
+        ],
+      ),
+      const Divider(indent: 20, endIndent: 20, height: 24),
+      const PanelHeading('Play option'),
+      PanelGrid(
+        children: [
+          PanelAction(
+            icon: Icons.repeat_rounded,
+            label: 'A–B repeat',
+            selected: playback.loopA != null && playback.loopB != null,
+            onTap: () => _fromPanel(() => showLoopSheet(context)),
+          ),
+          PanelAction(
+            icon: Icons.timer_outlined,
+            label: 'Timer',
+            selected: playback.sleepTimerActive,
+            onTap: () => _fromPanel(() => showSleepSheet(context)),
+          ),
+          PanelAction(
+            icon: Icons.tune_rounded,
+            label: 'Adjust picture',
+            onTap: () => _fromPanel(() => showAdjustments(context)),
+          ),
+          if (playback.chapters.isNotEmpty)
+            PanelAction(
+              icon: Icons.list_alt_rounded,
+              label: 'Chapters',
+              onTap: () => _fromPanel(() => showChapters(context)),
+            ),
+        ],
+      ),
+      const Divider(indent: 20, endIndent: 20, height: 24),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 10),
+        child: Row(
+          children: [
+            const Expanded(child: Text('Repeat mode')),
+            AnimatedSwitcher(
+              duration: overlayMotion(context, 180),
+              child: Text(
+                mode.label,
+                key: ValueKey(mode),
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(24),
+          ),
+          child: Row(
+            children: [
+              for (final option in _PlayMode.values)
+                Expanded(
+                  child: Tooltip(
+                    message: option.label,
+                    child: Semantics(
+                      button: true,
+                      selected: option == mode,
+                      label: option.label,
+                      excludeSemantics: true,
+                      child: GestureDetector(
+                        onTap: () => option.apply(playback),
+                        child: AnimatedContainer(
+                          duration: overlayMotion(context, 200),
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: option == mode
+                                ? portaEmber
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(22),
+                          ),
+                          child: Icon(
+                            option.icon,
+                            size: 22,
+                            color: option == mode
+                                ? const Color(0xFF241308)
+                                : Colors.white,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+      const Divider(indent: 20, endIndent: 20, height: 28),
+      if (platform.android)
+        level(
+          'Brightness',
+          Icons.brightness_6_outlined,
+          _brightnessNow ?? 0.5,
+          1,
+          (value) {
+            final next = value.clamp(0.01, 1.0);
+            setState(() => _brightnessNow = next);
+            _brightnessChanged = true;
+            unawaited(platform.setBrightness(next));
+          },
+          (value) => '${(value * 100).round()}',
+        ),
+      if (_volumeNow case (final value, final max))
+        level(
+          'Volume',
+          Icons.volume_up_outlined,
+          value.toDouble(),
+          max.toDouble(),
+          (next) {
+            setState(() => _volumeNow = (next.round(), max));
+            unawaited(platform.setMediaVolume(next.round()));
+          },
+          (value) => '${value.round()}',
+          divisions: max,
+        )
+      else
+        level(
+          'Volume',
+          Icons.volume_up_outlined,
+          playback.volume,
+          100,
+          (next) => unawaited(playback.setVolume(next)),
+          (value) => '${value.round()}',
+        ),
+      const Divider(indent: 20, endIndent: 20, height: 28),
+      const PanelHeading('Decoder'),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Wrap(
+          spacing: 10,
+          children: [
+            for (final (label, hardware) in const [
+              ('HW decoder', true),
+              ('SW decoder', false),
+            ])
+              SizedBox(
+                width: 120,
+                height: 40,
+                child: _pill(
+                  label,
+                  selected:
+                      (settings.decoder != DecoderMode.software) == hardware,
+                  onTap: () => store.updateSettings({
+                    'decoder': hardware
+                        ? (settings.decoder == DecoderMode.software
+                              ? DecoderMode.automatic.name
+                              : settings.decoder.name)
+                        : DecoderMode.software.name,
+                  }),
+                ),
+              ),
+          ],
+        ),
+      ),
+      const Padding(
+        padding: EdgeInsets.fromLTRB(20, 8, 20, 0),
+        child: Text(
+          'Used from the next video.',
+          style: TextStyle(fontSize: 12, color: Colors.white60),
+        ),
+      ),
+      const PanelHeading('Custom'),
+      CheckboxListTile(
+        controlAffinity: ListTileControlAffinity.leading,
+        title: const Text('Screenshot'),
+        subtitle: const Text('Show the screenshot button on the player.'),
+        value: settings.screenshotButton,
+        onChanged: (on) =>
+            store.updateSettings({'screenshotButton': on ?? true}),
+      ),
+      const Divider(indent: 20, endIndent: 20, height: 24),
+      PanelGrid(
+        children: [
+          PanelAction(
+            icon: Icons.chevron_left_rounded,
+            label: 'Previous frame',
+            onTap: () => unawaited(playback.stepFrame(back: true)),
+          ),
+          PanelAction(
+            icon: Icons.chevron_right_rounded,
+            label: 'Next frame',
+            onTap: () => unawaited(playback.stepFrame()),
+          ),
+          if (canShareFiles)
+            PanelAction(
+              icon: Icons.share_outlined,
+              label: 'Share',
+              onTap: () async {
+                _closePanel();
+                if (!await shareFiles([item.reference]) && mounted) {
+                  _notice('This video could not be shared.');
+                }
+              },
+            ),
+          PanelAction(
+            icon: Icons.monitor_heart_outlined,
+            label: 'Diagnostics',
+            onTap: () => _fromPanel(() => showDiagnostics(context)),
+          ),
+        ],
+      ),
+    ];
   }
 }
 

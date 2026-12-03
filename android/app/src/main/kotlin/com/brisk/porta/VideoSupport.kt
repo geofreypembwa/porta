@@ -2,6 +2,7 @@ package com.brisk.porta
 
 import android.app.Activity
 import android.app.PictureInPictureParams
+import android.content.ContentValues
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -11,12 +12,15 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.ParcelFileDescriptor
+import android.provider.MediaStore
 import android.provider.Settings
 import android.util.Rational
 import android.view.WindowManager
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.Executors
@@ -39,6 +43,12 @@ internal class VideoSupport(
     private val main = Handler(Looper.getMainLooper())
     private val thumbnails by lazy { File(activity.cacheDir, "porta-video-thumbnails").apply { mkdirs() } }
 
+    // One retriever stays open while a seek swipe asks for frames. Only the
+    // worker thread touches these.
+    private var previewSource: String? = null
+    private var previewDescriptor: ParcelFileDescriptor? = null
+    private var previewRetriever: MediaMetadataRetriever? = null
+
     private var autoEnter = false
     private var playing = false
     private var aspect = Rational(16, 9)
@@ -52,6 +62,17 @@ internal class VideoSupport(
             "details" -> background(result) { details(call.argument<String>("uri")) }
             "thumbnail" -> background(result) {
                 thumbnail(call.argument<String>("uri"), call.argument<Int>("width") ?: 320)
+            }
+            "previewFrame" -> background(result) {
+                previewFrame(
+                    call.argument<String>("uri"),
+                    call.argument<Number>("ms")?.toLong() ?: 0L,
+                    call.argument<Int>("width") ?: 240,
+                )
+            }
+            "releasePreview" -> background(result) {
+                releasePreview()
+                null
             }
             "clearThumbnails" -> background(result) {
                 thumbnails.listFiles()?.forEach { it.delete() }
@@ -86,6 +107,9 @@ internal class VideoSupport(
                 }
                 result.success(level)
             }
+            "saveImage" -> background(result) {
+                saveImage(call.argument<ByteArray>("bytes"), call.argument<String>("name"))
+            }
             "getVolume" -> {
                 val audio = activity.getSystemService(Context.AUDIO_SERVICE) as AudioManager
                 result.success(
@@ -108,6 +132,35 @@ internal class VideoSupport(
                 result.success(null)
             }
             else -> result.notImplemented()
+        }
+    }
+
+    /**
+     * Saves a PNG to Pictures/PORTA through MediaStore, which needs no storage
+     * permission on Android 10 and later. Returns false where that is not
+     * available or the write fails.
+     */
+    private fun saveImage(bytes: ByteArray?, name: String?): Boolean {
+        if (bytes == null || name.isNullOrBlank() || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            return false
+        }
+        val resolver = activity.contentResolver
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, name)
+            put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+            put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/PORTA")
+            put(MediaStore.Images.Media.IS_PENDING, 1)
+        }
+        val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return false
+        return try {
+            resolver.openOutputStream(uri)?.use { it.write(bytes) } ?: throw java.io.IOException()
+            values.clear()
+            values.put(MediaStore.Images.Media.IS_PENDING, 0)
+            resolver.update(uri, values, null, null)
+            true
+        } catch (_: Exception) {
+            resolver.delete(uri, null, null)
+            false
         }
     }
 
@@ -191,6 +244,45 @@ internal class VideoSupport(
         }
         trimCache()
         return target.path
+    }
+
+    /** A JPEG of the frame near [ms], for the seek swipe's preview. */
+    private fun previewFrame(raw: String?, ms: Long, requestedWidth: Int): ByteArray? {
+        val source = raw ?: throw SecurityException()
+        if (previewSource != source) {
+            releasePreview()
+            val descriptor = storage.openReadOnly(Uri.parse(source))
+            val retriever = MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(descriptor.fileDescriptor)
+            } catch (error: Exception) {
+                retriever.release()
+                descriptor.close()
+                throw error
+            }
+            previewSource = source
+            previewDescriptor = descriptor
+            previewRetriever = retriever
+        }
+        val retriever = previewRetriever ?: return null
+        val frame = scaledFrame(retriever, ms.coerceAtLeast(0L) * 1000L, requestedWidth.coerceIn(64, 480))
+            ?: return null
+        return try {
+            ByteArrayOutputStream().use { out ->
+                frame.compress(Bitmap.CompressFormat.JPEG, 75, out)
+                out.toByteArray()
+            }
+        } finally {
+            frame.recycle()
+        }
+    }
+
+    private fun releasePreview() {
+        previewRetriever?.release()
+        previewDescriptor?.close()
+        previewRetriever = null
+        previewDescriptor = null
+        previewSource = null
     }
 
     /** Avoids a black opening frame by trying later positions. */
@@ -311,6 +403,7 @@ internal class VideoSupport(
 
     fun dispose() {
         channel.setMethodCallHandler(null)
+        worker.execute { releasePreview() }
         worker.shutdown()
     }
 }

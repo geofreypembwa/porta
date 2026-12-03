@@ -404,7 +404,19 @@ Future<void> showSubtitleStyleSheet(BuildContext context) {
 
 // Speed -----------------------------------------------------------------------------
 
-const videoSpeeds = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0, 4.0, 8.0];
+const videoSpeeds = [0.25, 0.5, 1.0, 1.25, 1.5, 2.0, 4.0, 8.0];
+
+/// Speeds offered for touch-and-hold.
+const holdSpeeds = [0.5, 1.5, 2.0, 3.0, 4.0];
+
+/// A speed as the player's buttons show it: "1x", "1.25x", "0.5x".
+String speedShort(double rate) {
+  final rounded = (rate * 100).round() / 100;
+  final text = rounded == rounded.roundToDouble()
+      ? rounded.toStringAsFixed(0)
+      : '$rounded';
+  return '${text}x';
+}
 
 String speedLabel(double rate) {
   final rounded = (rate * 100).round() / 100;

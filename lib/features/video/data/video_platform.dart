@@ -10,12 +10,9 @@ import 'desktop_thumbnails.dart';
 /// thumbnails run offline through [DesktopThumbnails] while Android-only actions
 /// cleanly report unavailable.
 class VideoPlatform {
-  VideoPlatform({
-    MethodChannel? channel,
-    bool? android,
-    this.desktopThumbnails,
-  }) : _channel = channel ?? const MethodChannel('porta/video'),
-       android = android ?? Platform.isAndroid {
+  VideoPlatform({MethodChannel? channel, bool? android, this.desktopThumbnails})
+    : _channel = channel ?? const MethodChannel('porta/video'),
+      android = android ?? Platform.isAndroid {
     if (this.android) _channel.setMethodCallHandler(_handle);
   }
 
@@ -143,6 +140,30 @@ class VideoPlatform {
     }
     return null;
   }
+
+  /// Saves a PNG picture to Pictures/PORTA on Android. False where that is
+  /// not possible.
+  Future<bool> saveImage(Uint8List bytes, String name) async =>
+      await _call<bool>('saveImage', {'bytes': bytes, 'name': name}) ?? false;
+
+  /// A small JPEG of the frame near [at], for the seek swipe's preview.
+  /// Android only; null elsewhere or when the frame cannot be read. Call
+  /// [releasePreview] when the swipe ends.
+  Future<Uint8List?> previewFrame(
+    Uri reference,
+    Duration at, {
+    int width = 240,
+  }) async {
+    if (reference.scheme != 'file') return null;
+    return _call<Uint8List>('previewFrame', {
+      'uri': reference.toString(),
+      'ms': at.inMilliseconds,
+      'width': width,
+    });
+  }
+
+  /// Closes the video file held open for [previewFrame].
+  Future<void> releasePreview() => _call('releasePreview');
 
   /// Sets Android's media volume without showing the system volume panel.
   Future<void> setMediaVolume(int value) =>

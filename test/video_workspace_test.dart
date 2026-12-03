@@ -206,6 +206,13 @@ void main() {
     return video;
   }
 
+  Finder panelScroll() => find
+      .descendant(
+        of: find.byType(PlayerPanel),
+        matching: find.byType(Scrollable),
+      )
+      .first;
+
   Future<void> closePlayer(WidgetTester tester) async {
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));
@@ -272,43 +279,69 @@ void main() {
     await closePlayer(tester);
   });
 
-  testWidgets('speed and picture panels slide in and change the player', (
+  testWidgets('speed and ratio panels change the player and go back', (
     tester,
   ) async {
     final video = await openPlayer(tester);
     await video.playback.pause();
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('1.0×'));
+    await tester.tap(find.text('1X'));
     await tester.pumpAndSettle();
-    expect(find.text('Playback speed'), findsOneWidget);
-    await tester.tap(find.widgetWithText(ChoiceChip, '4.0×'));
+    expect(find.text('1.00x'), findsOneWidget);
+    await tester.tap(find.text('4x'));
     await tester.pumpAndSettle();
     expect(video.playback.rate, 4);
+
+    // Advanced settings is a page of the panel; its arrow returns.
+    await tester.tap(find.text('Advanced settings'));
+    await tester.pumpAndSettle();
+    expect(find.text('Remember speed'), findsOneWidget);
+    await tester.tap(find.text('Long-press speed'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('4x'));
+    await tester.pumpAndSettle();
+    expect(video.store.settings.longPressSpeed, 4);
+    await tester.tap(find.byTooltip('Back to Advanced settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Back to Speed'));
+    await tester.pumpAndSettle();
+    expect(find.text('4.00x'), findsOneWidget);
     await tester.tap(find.byTooltip('Close'));
     await tester.pumpAndSettle();
-    expect(find.text('Playback speed'), findsNothing);
+    expect(find.text('4.00x'), findsNothing);
 
-    await tester.tap(find.byTooltip('Picture size'));
+    // Closing a panel leaves the controls hidden; a tap brings them back.
+    await tester.tapAt(tester.getCenter(find.byType(VideoPlayerScreen)));
+    await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Remember picture size'));
+
+    // One choice of screen or ratio at a time, confirmed at the bottom.
+    await tester.tap(find.byTooltip('Ratio'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Remember picture size'));
+    await tester.scrollUntilVisible(
+      find.text('Remember ratio'),
+      200,
+      scrollable: panelScroll(),
+    );
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(ChoiceChip, '2.35:1'));
+    await tester.tap(find.text('Remember ratio'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('2.35:1'));
     await tester.pumpAndSettle();
     expect(video.store.settings.rememberPicture, isTrue);
     expect(video.store.settings.pictureAspect, 2.35);
+    expect(find.text('Switched to 2.35:1 aspect ratio.'), findsOneWidget);
 
     // System Back closes the panel before it leaves the player.
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(find.text('Remember picture size'), findsNothing);
+    expect(find.text('Remember ratio'), findsNothing);
     expect(find.byType(VideoPlayerScreen), findsOneWidget);
     await closePlayer(tester);
   });
 
-  testWidgets('More panel and quick actions toggle night mode and mute', (
+  testWidgets('quick actions, the More panel and the Subtitle panel', (
     tester,
   ) async {
     final video = await openPlayer(tester);
@@ -320,14 +353,8 @@ void main() {
     expect(video.playback.muted, isTrue);
     expect(find.byTooltip('Unmute'), findsOneWidget);
 
+    // The arrow turns the row into a labelled toolbar.
     await tester.tap(find.byTooltip('More quick actions'));
-    await tester.pumpAndSettle();
-    expect(find.text('Night mode'), findsOneWidget);
-    await tester.tap(find.byTooltip('Fewer quick actions'));
-    await tester.pumpAndSettle();
-    expect(find.text('Night mode'), findsNothing);
-
-    await tester.tap(find.byTooltip('More options'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Night mode'));
     await tester.pumpAndSettle();
@@ -335,8 +362,11 @@ void main() {
       tester.getSemantics(find.text('Night mode')),
       isSemantics(isToggled: true),
     );
+
+    await tester.tap(find.byTooltip('More options'));
+    await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
-      find.text('One'),
+      find.byTooltip('Repeat one'),
       200,
       scrollable: find
           .descendant(
@@ -346,9 +376,59 @@ void main() {
           .first,
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('One'));
+    await tester.tap(find.byTooltip('Repeat one'));
     await tester.pumpAndSettle();
     expect(video.playback.queue.repeat.name, 'one');
+
+    // Subtitle opens a page of the same panel.
+    await tester.scrollUntilVisible(
+      find.text('Subtitle'),
+      -200,
+      scrollable: find
+          .descendant(
+            of: find.byType(PlayerPanel),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Subtitle'));
+    await tester.pumpAndSettle();
+    expect(find.text('Current subtitle'), findsOneWidget);
+    expect(find.text('Open file'), findsOneWidget);
     await closePlayer(tester);
+  });
+
+  testWidgets('toolbar labels break between words, never inside one', (
+    tester,
+  ) async {
+    late double background;
+    late double mute;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) {
+            background = panelLabelWidth(context, 'Background play');
+            mute = panelLabelWidth(context, 'Mute');
+            return Center(
+              child: SizedBox(
+                width: background,
+                child: const Text(
+                  'Background play',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 12, height: 1.2),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+    // Short labels keep the usual width.
+    expect(mute, 72);
+    // "Background" fits on one line, so the label takes two lines
+    // ("Background" / "play"), not three ("Backgro" / "und" / "play").
+    expect(background, greaterThan(72));
+    expect(tester.getSize(find.text('Background play')).height, lessThan(36));
   });
 }

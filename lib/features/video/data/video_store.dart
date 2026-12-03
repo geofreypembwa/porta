@@ -141,6 +141,7 @@ class VideoSettings {
     this.rememberPicture = false,
     this.pictureFit = '',
     this.pictureAspect,
+    this.screenshotButton = true,
   });
 
   final ResumeMode resume;
@@ -190,6 +191,9 @@ class VideoSettings {
   final String pictureFit;
   final double? pictureAspect;
 
+  /// Shows the screenshot button at the edge of the player.
+  final bool screenshotButton;
+
   static VideoSettings decode(Object? value) {
     if (value is! Map<String, dynamic>) return const VideoSettings();
     int seconds(String key, int fallback, int min, int max) =>
@@ -233,7 +237,7 @@ class VideoSettings {
       rememberSpeed: value['rememberSpeed'] == true,
       longPressSpeedUp: value['longPressSpeedUp'] != false,
       longPressSpeed: switch (value['longPressSpeed']) {
-        final num n => n.toDouble().clamp(1.25, 4.0),
+        final num n => n.toDouble().clamp(0.5, 4.0),
         _ => 2,
       },
       longPressVibrate: value['longPressVibrate'] != false,
@@ -245,6 +249,7 @@ class VideoSettings {
         final num n when n >= 0.2 && n <= 5 => n.toDouble(),
         _ => null,
       },
+      screenshotButton: value['screenshotButton'] != false,
     );
   }
 
@@ -279,6 +284,7 @@ class VideoSettings {
     'rememberPicture': rememberPicture,
     'pictureFit': pictureFit,
     'pictureAspect': pictureAspect,
+    'screenshotButton': screenshotButton,
   };
 
   /// Returns a copy with [changes] applied through the JSON form, which keeps
