@@ -23,7 +23,8 @@ Supporting phrase: *Your videos, within reach.* The screen-by-screen status is i
 | Hardware decoding failure retries **once** in software at the same position, with a message. | Brief requirement | No retry loops. Software decoding is never chosen silently for every video. |
 | Subtitles are drawn by Flutter from the engine's subtitle text (media_kit's default, libass off). | Platform fact | Text styling works for SRT, WebVTT and text tracks. ASS styling is not preserved and bitmap subtitles are not shown. This is stated in the app. |
 | Swipe-to-seek previews and commits **one** seek when the finger lifts. A full-width swipe covers up to 90 s. | Brief requirement | No decoder seek on every pointer event. |
-| Brightness gesture changes **this window's** brightness only, and is restored when the player closes. Volume gesture changes PORTA's player volume (0–100), never the system volume. | Brief requirement | Distinguishes screen brightness from picture brightness, and never raises volume above the system level. |
+| Brightness gesture changes **this window's** brightness only, and is restored when the player closes. ~~Volume gesture changes PORTA's player volume (0–100), never the system volume.~~ | Brief requirement (volume part superseded 2026-12-03) | Distinguishes screen brightness from picture brightness. |
+| **Superseded 2026-12-03:** the player follows the X Player layout the developer asked for. Swipe **left side** up/down for volume and **right side** for brightness. On Android the volume swipe changes the **system media volume** in its own steps (no system panel shown); elsewhere it changes PORTA's player volume. The picture fills the screen in portrait too, and menus are panels over the picture. | Developer request | Matches the gesture layout of common phone players. The system volume is what the phone's buttons change, so the level shown matches them. |
 | Leaving the player keeps the video playing in a floating mini player inside PORTA, with picture, Play/Pause and Close. | Brief (VID-19), adopted | It uses the same texture, so there is no second decoder. |
 
 ## Architecture
@@ -56,14 +57,19 @@ Example: tapping the third video in Explore calls `playVideos(context, folderVid
 - **Screen lock:** hides the controls and disables gestures. Tapping shows "Unlock controls". System Back while locked shows the unlock button instead of leaving.
 - **Gestures:**
   - Double-tap the left third to skip back and the right third to skip forward. Repeated taps add up. Double-tap the middle to play or pause.
-  - Swipe sideways to seek.
-  - Swipe vertically on the left for brightness (Android) and on the right for volume.
+  - Swipe sideways to seek: right moves forward, left moves back. A pill shows the target time and the change, for example "09:58 [+00:16]", and the engine seeks once when the finger lifts.
+  - Swipe up or down on the **left** for volume and on the **right** for brightness (Android). A level bar appears at that edge and the value in the middle ("Volume : 11", "Brightness : 80%").
+  - Touch and hold the picture to play at the hold speed (2× by default; 1.5×–4×, optional vibration) until the finger lifts.
   - Pinch to zoom from 100% to 400%, and drag to pan while zoomed. Picture size → Reset zoom undoes it.
   - Each gesture can be turned off in Video settings. Every gesture has a visible control as an alternative.
-- **Picture size:** Fit, Crop to fill (labelled as cutting edges) and Stretch (labelled as distorting). There are aspect overrides for 16:9, 4:3, 21:9 and 1:1, and Original. These are display settings for the current player.
-- **Back order:** an open sheet closes first; then the screen lock (shows unlock); then fullscreen (exits); then the player (returns to where it was opened). In lists, Back clears the selection first. In Explore, Back goes to the parent folder, and at Explore's top level returns to Library; only Back in Library leaves Videos. Home always opens Videos on Library (2026-12-03).
+- **Layout (2026-12-03):** the picture fills the screen in every orientation. Over it: a top bar (Back, title, Subtitles, Queue, More), a quick-action row (rotation lock on Android, Mute, Background play, Speed, and an arrow that opens a scrolling labelled toolbar: Night mode, A–B repeat, Pop-up play, Mirror, Auto rotate, Mute, Background play, Speed, Sleep timer), the timeline, and a bottom row (Lock, Previous, Play, Next, Picture size, Fullscreen; skip back and forward when the player is at least 520 dp wide). Desktop adds a Save frame button at the right edge.
+- **Panels:** Speed, Picture size, Queue and More slide in over a dimmed picture, from the right in landscape and up from the bottom in portrait. Tapping the picture or Back closes them. Audio track, Subtitles, Bookmarks, A–B, Sleep timer and similar detailed choices still open their existing sheets.
+- **Picture size:** Fit, Fill (cuts edges), Original (the video's own size, shrunk only to fit) and Stretch (distorts). Shapes: Original, 16:9, 4:3, 18:9, 19.5:9, 20:9, 21:9, 1:1, and cinema 1.85:1, 2.21:1, 2.35:1, 2.39:1. *Remember picture size* keeps the choice for later videos. Night mode dims the picture only; Mirror flips it.
+- **Speed:** 0.25× to 8× in 0.05 steps, with chips and −/+ buttons. *Remember speed* keeps it for later videos and later visits.
+- **Back order:** an open sheet or panel closes first; then the screen lock (shows unlock); then fullscreen (exits); then the player (returns to where it was opened). In lists, Back clears the selection first. In Explore, Back goes to the parent folder, and at Explore's top level returns to Library; only Back in Library leaves Videos. Home always opens Videos on Library (2026-12-03).
 - **Keyboard (desktop):** Space play/pause, ←/→ seek by the skip intervals, ↑/↓ volume, F fullscreen, Esc exits fullscreen or the player, M mute, N/P next/previous, S subtitles, `.`/`,` next/previous frame, Ctrl+F search in the workspace. Shortcuts only act while the player has focus, so they never fire while typing in a dialog.
-- **Motion:** the floating player and the workspace switch resize over 180–200 ms and the controls fade over 200 ms, all skipped when the system asks for reduced motion.
+- **Motion:** the floating player and the workspace switch resize over 180–200 ms and the controls fade over 220 ms. Panels slide in over 300 ms and out over 220 ms; the quick toolbar slides and fades; Mirror turns the picture over; toggles change colour over 200 ms. All of it is skipped when the system asks for reduced motion.
+- **Video list colours:** each row and grid card in the video lists is washed in its thumbnail's strongest colour, as strongly as the picture is colourful: a vivid purple scene gives a clear purple row, a grey one a faint wash, a black-and-white one none. The colour is read from the thumbnail decoded at 16 × 9 pixels and fades in when ready.
 
 ## Capabilities
 

@@ -126,11 +126,27 @@ class VideoPlatform {
   Future<void> setBrightness(double? value) =>
       _call('setBrightness', {'value': value ?? -1.0});
 
-  /// The window's brightness override, or null when it follows the system.
+  /// The brightness the viewer sees (0 to 1): this window's override, or the
+  /// system level while the window follows it. Null when unknown.
   Future<double?> brightness() async {
     final value = await _call<double>('getBrightness');
     return value == null || value < 0 ? null : value;
   }
+
+  /// Android's media volume in its own steps, as (value, max). Null where the
+  /// system volume is not available to PORTA.
+  Future<(int, int)?> mediaVolume() async {
+    final value = await _call<Map<Object?, Object?>>('getVolume');
+    if (value case {'value': final int level, 'max': final int max}
+        when max > 0) {
+      return (level, max);
+    }
+    return null;
+  }
+
+  /// Sets Android's media volume without showing the system volume panel.
+  Future<void> setMediaVolume(int value) =>
+      _call('setVolume', {'value': value});
 
   Future<T?> _call<T>(String method, [Map<String, Object?>? arguments]) async {
     if (!android) return null;

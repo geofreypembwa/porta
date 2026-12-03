@@ -13,25 +13,41 @@ import '../playback/video_playback.dart';
 import '../video_services.dart';
 import 'video_common.dart';
 
-/// How the picture fills the player. Crop never stretches; Stretch does and
+/// How the picture fills the player. Fill never stretches; Stretch does and
 /// says so.
 enum VideoFit {
-  fit('Fit to screen', BoxFit.contain),
-  crop('Crop to fill', BoxFit.cover),
-  stretch('Stretch to fill', BoxFit.fill);
+  fit('Fit', 'Shows the whole picture.', BoxFit.contain),
+  crop('Fill', 'Fills the screen and cuts off the edges.', BoxFit.cover),
+  original(
+    'Original',
+    'The video’s own size, made smaller only when it does not fit.',
+    BoxFit.scaleDown,
+  ),
+  stretch('Stretch', 'Distorts the picture to fill the screen.', BoxFit.fill);
 
-  const VideoFit(this.label, this.boxFit);
+  const VideoFit(this.label, this.description, this.boxFit);
   final String label;
+  final String description;
   final BoxFit boxFit;
 }
 
-/// Aspect-ratio overrides. Null uses the video's own ratio.
-const aspectOverrides = <String, double?>{
-  'Original': null,
+/// Aspect-ratio overrides for TV and phone shapes.
+const standardRatios = <String, double>{
   '16:9': 16 / 9,
   '4:3': 4 / 3,
+  '18:9': 18 / 9,
+  '19.5:9': 19.5 / 9,
+  '20:9': 20 / 9,
   '21:9': 21 / 9,
   '1:1': 1,
+};
+
+/// Aspect-ratio overrides for cinema releases.
+const cinemaRatios = <String, double>{
+  '1.85:1': 1.85,
+  '2.21:1': 2.21,
+  '2.35:1': 2.35,
+  '2.39:1': 2.39,
 };
 
 String trackLabel(String id, String? title, String? language, {String? codec}) {
@@ -388,57 +404,11 @@ Future<void> showSubtitleStyleSheet(BuildContext context) {
 
 // Speed -----------------------------------------------------------------------------
 
-const videoSpeeds = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0];
+const videoSpeeds = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0, 4.0, 8.0];
 
-String speedLabel(double rate) =>
-    '${rate == rate.roundToDouble() ? rate.toStringAsFixed(1) : rate}×';
-
-Future<void> showSpeedSheet(BuildContext context) {
-  final playback = VideoScope.of(context).playback;
-  return showVideoSheet<void>(
-    context,
-    title: 'Playback speed',
-    listenable: playback,
-    children: (sheet) => [
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20),
-        child: Text('${speedLabel(playback.rate)} · Pitch is preserved.'),
-      ),
-      Slider(
-        value: playback.rate.clamp(0.25, 3.0),
-        min: 0.25,
-        max: 3,
-        divisions: 55,
-        label: speedLabel(playback.rate),
-        onChanged: playback.setRate,
-      ),
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final speed in videoSpeeds)
-              ChoiceChip(
-                label: Text(speedLabel(speed)),
-                selected: (playback.rate - speed).abs() < 0.001,
-                onSelected: (_) => playback.setRate(speed),
-              ),
-          ],
-        ),
-      ),
-      Align(
-        alignment: Alignment.centerLeft,
-        child: Padding(
-          padding: const EdgeInsets.only(left: 8),
-          child: TextButton(
-            onPressed: () => playback.setRate(1),
-            child: const Text('Reset to normal speed'),
-          ),
-        ),
-      ),
-    ],
-  );
+String speedLabel(double rate) {
+  final rounded = (rate * 100).round() / 100;
+  return '${rounded == rounded.roundToDouble() ? rounded.toStringAsFixed(1) : rounded}×';
 }
 
 // Chapters, bookmarks and A–B -------------------------------------------------------

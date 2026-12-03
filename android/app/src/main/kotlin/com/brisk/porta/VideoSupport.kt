@@ -2,13 +2,16 @@ package com.brisk.porta
 
 import android.app.Activity
 import android.app.PictureInPictureParams
+import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.media.AudioManager
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.util.Rational
 import android.view.WindowManager
 import io.flutter.plugin.common.BinaryMessenger
@@ -73,7 +76,37 @@ internal class VideoSupport(
                 window.attributes = attributes
                 result.success(null)
             }
-            "getBrightness" -> result.success(activity.window.attributes.screenBrightness.toDouble())
+            "getBrightness" -> {
+                // The window's own level, or the system level while the window follows it.
+                val own = activity.window.attributes.screenBrightness
+                val level = if (own >= 0f) own.toDouble() else try {
+                    Settings.System.getInt(activity.contentResolver, Settings.System.SCREEN_BRIGHTNESS) / 255.0
+                } catch (_: Settings.SettingNotFoundException) {
+                    -1.0
+                }
+                result.success(level)
+            }
+            "getVolume" -> {
+                val audio = activity.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                result.success(
+                    mapOf(
+                        "value" to audio.getStreamVolume(AudioManager.STREAM_MUSIC),
+                        "max" to audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC),
+                    ),
+                )
+            }
+            "setVolume" -> {
+                // Media volume in the system's own steps, without the system volume panel.
+                val audio = activity.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                val value = (call.argument<Int>("value") ?: 0).coerceIn(0, max)
+                try {
+                    audio.setStreamVolume(AudioManager.STREAM_MUSIC, value, 0)
+                } catch (_: SecurityException) {
+                    // Do Not Disturb can refuse volume changes.
+                }
+                result.success(null)
+            }
             else -> result.notImplemented()
         }
     }

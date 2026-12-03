@@ -103,6 +103,7 @@ class VideoPlayback extends ChangeNotifier {
   DateTime _lastSave = DateTime.fromMillisecondsSinceEpoch(0);
 
   double _rate = 1;
+  bool _rateChosen = false;
   double _volume = 100;
   double? _mutedVolume;
   Duration _subtitleDelay = Duration.zero;
@@ -316,9 +317,15 @@ class VideoPlayback extends ChangeNotifier {
     _notify();
   }
 
-  Future<void> setRate(double value) async {
-    _rate = value.clamp(0.25, 3.0);
+  /// Sets the speed. With Remember speed on, it is also kept for later
+  /// videos; [remember] false is for a brief change such as hold-to-speed-up.
+  Future<void> setRate(double value, {bool remember = true}) async {
+    _rate = value.clamp(minVideoSpeed, maxVideoSpeed);
+    _rateChosen = true;
     await _session?.setRate(_rate);
+    if (remember && store.settings.rememberSpeed) {
+      unawaited(store.updateSettings({'speed': _rate}));
+    }
     _notify();
   }
 
@@ -795,6 +802,9 @@ class VideoPlayback extends ChangeNotifier {
     }
     if (session != _session) return;
     final current = item;
+    if (!_rateChosen && store.settings.rememberSpeed) {
+      _rate = store.settings.defaultSpeed;
+    }
     if (_rate != 1) await session.setRate(_rate);
     if (muted) {
       await session.setVolume(0);

@@ -13,6 +13,7 @@ import 'package:porta/features/files/file_access.dart';
 import 'package:porta/features/files/file_details.dart';
 import 'package:porta/features/media/media_coordinator.dart';
 import 'package:porta/features/video/presentation/video_mini_player.dart';
+import 'package:porta/features/video/presentation/video_player_chrome.dart';
 import 'package:porta/features/video/presentation/video_player_screen.dart';
 import 'package:porta/features/video/presentation/video_workspace.dart';
 import 'package:porta/features/video/video_services.dart';
@@ -191,5 +192,163 @@ void main() {
     expect(coordinator.pausedBy(MediaKind.audio, MediaKind.video), isTrue);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));
+  });
+
+  Future<VideoServices> openPlayer(WidgetTester tester) async {
+    final video = fakeVideo();
+    await tester.pumpWidget(PortaApp(pickFile: () async => null, video: video));
+    unawaited(
+      video.playback.playSelection(memorySelection('Clip.mp4', const [])),
+    );
+    await pumpPlayback(tester);
+    await tester.tap(find.text('Clip'));
+    await tester.pumpAndSettle();
+    return video;
+  }
+
+  Future<void> closePlayer(WidgetTester tester) async {
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+  }
+
+  testWidgets('swipes: left side sets volume, sideways previews a seek', (
+    tester,
+  ) async {
+    final video = await openPlayer(tester);
+    await video.playback.pause();
+    await tester.pumpAndSettle();
+    final player = tester.getRect(find.byType(VideoPlayerScreen));
+
+    // Left half, downwards: volume falls and the level is shown.
+    final left = await tester.startGesture(
+      Offset(player.left + player.width * 0.2, player.center.dy - 150),
+    );
+    for (var i = 0; i < 6; i++) {
+      await left.moveBy(const Offset(0, 40));
+      await tester.pump();
+    }
+    expect(find.textContaining('Volume : '), findsOneWidget);
+    expect(video.playback.volume, lessThan(100));
+    await left.up();
+    await tester.pumpAndSettle();
+
+    // Right half, up and down, is brightness: it never changes the volume.
+    final before = video.playback.volume;
+    await tester.dragFrom(
+      Offset(player.left + player.width * 0.8, player.center.dy),
+      const Offset(0, -200),
+    );
+    await tester.pumpAndSettle();
+    expect(video.playback.volume, before);
+
+    // Sideways to the right moves forward, previewing time and change.
+    final start = video.playback.state.position;
+    final seek = await tester.startGesture(
+      Offset(player.left + player.width * 0.3, player.center.dy),
+    );
+    for (var i = 0; i < 5; i++) {
+      await seek.moveBy(const Offset(40, 0));
+      await tester.pump();
+    }
+    expect(find.textContaining('[+'), findsOneWidget);
+    await seek.up();
+    await tester.pumpAndSettle();
+    expect(video.playback.state.position, greaterThan(start));
+    await closePlayer(tester);
+  });
+
+  testWidgets('holding the picture plays faster until the finger lifts', (
+    tester,
+  ) async {
+    final video = await openPlayer(tester);
+    expect(video.playback.playing, isTrue);
+    final player = tester.getRect(find.byType(VideoPlayerScreen));
+    final hold = await tester.startGesture(player.center);
+    await tester.pump(const Duration(milliseconds: 700));
+    expect(video.playback.rate, 2);
+    await hold.up();
+    await tester.pump();
+    expect(video.playback.rate, 1);
+    await closePlayer(tester);
+  });
+
+  testWidgets('speed and picture panels slide in and change the player', (
+    tester,
+  ) async {
+    final video = await openPlayer(tester);
+    await video.playback.pause();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('1.0×'));
+    await tester.pumpAndSettle();
+    expect(find.text('Playback speed'), findsOneWidget);
+    await tester.tap(find.widgetWithText(ChoiceChip, '4.0×'));
+    await tester.pumpAndSettle();
+    expect(video.playback.rate, 4);
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+    expect(find.text('Playback speed'), findsNothing);
+
+    await tester.tap(find.byTooltip('Picture size'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Remember picture size'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Remember picture size'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ChoiceChip, '2.35:1'));
+    await tester.pumpAndSettle();
+    expect(video.store.settings.rememberPicture, isTrue);
+    expect(video.store.settings.pictureAspect, 2.35);
+
+    // System Back closes the panel before it leaves the player.
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Remember picture size'), findsNothing);
+    expect(find.byType(VideoPlayerScreen), findsOneWidget);
+    await closePlayer(tester);
+  });
+
+  testWidgets('More panel and quick actions toggle night mode and mute', (
+    tester,
+  ) async {
+    final video = await openPlayer(tester);
+    await video.playback.pause();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Mute'));
+    await tester.pumpAndSettle();
+    expect(video.playback.muted, isTrue);
+    expect(find.byTooltip('Unmute'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('More quick actions'));
+    await tester.pumpAndSettle();
+    expect(find.text('Night mode'), findsOneWidget);
+    await tester.tap(find.byTooltip('Fewer quick actions'));
+    await tester.pumpAndSettle();
+    expect(find.text('Night mode'), findsNothing);
+
+    await tester.tap(find.byTooltip('More options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Night mode'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getSemantics(find.text('Night mode')),
+      isSemantics(isToggled: true),
+    );
+    await tester.scrollUntilVisible(
+      find.text('One'),
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byType(PlayerPanel),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('One'));
+    await tester.pumpAndSettle();
+    expect(video.playback.queue.repeat.name, 'one');
+    await closePlayer(tester);
   });
 }

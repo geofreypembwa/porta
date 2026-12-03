@@ -3,7 +3,8 @@ import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart' show Icons;
+import 'package:material_ui/material_ui.dart'
+    show Brightness, ColorScheme, Colors, HSLColor, Icons;
 import 'package:porta/features/audio/data/json_file.dart';
 import 'package:porta/features/files/file_access.dart';
 import 'package:porta/features/files/file_details.dart';
@@ -18,6 +19,7 @@ import 'package:porta/features/video/domain/video_item.dart';
 import 'package:porta/features/video/playback/video_playback.dart';
 import 'package:porta/features/video/presentation/video_list_view.dart';
 import 'package:porta/features/video/presentation/video_player_screen.dart';
+import 'package:porta/features/video/presentation/video_tint.dart';
 
 import 'support/fake_video.dart';
 import 'support/test_file_access.dart';
@@ -340,7 +342,7 @@ void main() {
         'controlsTimeout': -4,
       });
       expect(settings.seekBack, 120);
-      expect(settings.defaultSpeed, 3);
+      expect(settings.defaultSpeed, 8);
       expect(settings.decoder, DecoderMode.automatic);
       expect(settings.controlsTimeout, 0);
     });
@@ -702,5 +704,54 @@ void main() {
     expect(seekForwardIcon(30), Icons.forward_30);
     expect(seekBackIcon(15), Icons.replay);
     expect(seekForwardIcon(15), Icons.fast_forward_rounded);
+  });
+
+  group('thumbnail colours', () {
+    Uint8List picture(List<(int, int, int, int)> parts) => Uint8List.fromList([
+      for (final (count, r, g, b) in parts)
+        for (var i = 0; i < count; i++) ...[r, g, b, 255],
+    ]);
+    double hue(VideoTint tint) => HSLColor.fromColor(tint.color).hue;
+
+    test('a purple scene reads purple and strongly', () {
+      final tint = thumbnailTint(picture([(144, 120, 40, 200)]))!;
+      expect(hue(tint), inInclusiveRange(260, 290));
+      expect(tint.intensity, greaterThan(0.9));
+    });
+
+    test('the strongest colour wins over grey and a little blue', () {
+      final tint = thumbnailTint(
+        picture([(90, 128, 128, 128), (40, 230, 200, 30), (14, 60, 90, 140)]),
+      )!;
+      expect(hue(tint), inInclusiveRange(45, 60), reason: 'yellow');
+      expect(tint.intensity, lessThan(0.9));
+    });
+
+    test('black and white pictures have no colour', () {
+      expect(
+        thumbnailTint(picture([(100, 20, 20, 20), (44, 220, 220, 220)])),
+        isNull,
+      );
+    });
+
+    test('vivid pictures tint their rows more than muted ones', () {
+      final colors = ColorScheme.fromSeed(
+        seedColor: Colors.orange,
+        brightness: Brightness.dark,
+      );
+      final base = colors.surfaceContainerLow;
+      double distance(VideoTint tint) {
+        final c = tintedSurface(tint, colors);
+        return (c.r - base.r).abs() +
+            (c.g - base.g).abs() +
+            (c.b - base.b).abs();
+      }
+
+      const purple = Colors.purple;
+      expect(
+        distance((color: purple, intensity: 1)),
+        greaterThan(distance((color: purple, intensity: 0.1))),
+      );
+    });
   });
 }
