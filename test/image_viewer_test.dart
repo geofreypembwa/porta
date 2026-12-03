@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:porta/app/porta_app.dart';
@@ -103,7 +104,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(controller.value.getTranslation().x, isNot(offset));
 
-    await tester.tap(find.text('Fit to screen'));
+    await tester.tap(find.byTooltip('Fit to screen'));
     await tester.pump();
     expect(controller.value.getMaxScaleOnAxis(), 1);
     expect(controller.value.getTranslation().x, 0);
@@ -121,9 +122,36 @@ void main() {
     await tester.tap(find.byTooltip('Expand image'));
     await tester.pumpAndSettle();
     expect(find.text('map.dat'), findsNothing);
+    expect(find.byTooltip('Zoom in'), findsNothing);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('map.dat'), findsOneWidget);
+
+    // A single tap hides the bars and controls without moving the picture;
+    // another brings them back.
+    final before = tester.getRect(canvas);
+    await tester.tapAt(tester.getCenter(canvas));
+    // A single tap is told apart from a double tap after this window.
+    await tester.pump(kDoubleTapTimeout + const Duration(milliseconds: 20));
+    await tester.pumpAndSettle();
+    expect(find.text('map.dat'), findsNothing);
+    expect(find.byTooltip('Rotate clockwise'), findsNothing);
+    expect(tester.getRect(canvas), before);
+    expect(
+      tester
+          .widget<RotatedBox>(
+            find.descendant(of: canvas, matching: find.byType(RotatedBox)),
+          )
+          .quarterTurns,
+      1,
+      reason: 'the view is kept',
+    );
+    await tester.tapAt(tester.getCenter(canvas));
+    // A single tap is told apart from a double tap after this window.
+    await tester.pump(kDoubleTapTimeout + const Duration(milliseconds: 20));
+    await tester.pumpAndSettle();
+    expect(find.text('map.dat'), findsOneWidget);
+    expect(find.byTooltip('Rotate clockwise'), findsOneWidget);
 
     final center = tester.getCenter(canvas);
     await tester.tapAt(center);
@@ -132,7 +160,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(controller.value.getMaxScaleOnAxis(), closeTo(2, 0.001));
 
-    await tester.tap(find.text('Fit to screen'));
+    await tester.tap(find.byTooltip('Fit to screen'));
     await tester.pump();
     final left = await tester.startGesture(
       center - const Offset(42, 0),

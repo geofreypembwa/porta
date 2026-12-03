@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:ui' show FontFeature, ImageFilter;
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/porta_theme.dart';
 import '../files/file_access.dart';
 import '../files/file_router.dart';
 import '../files/system_file_picker.dart' show reopenFile;
@@ -36,6 +38,7 @@ class ImageViewerScreen extends StatefulWidget {
 class _ImageViewerScreenState extends State<ImageViewerScreen> {
   static const _minScale = 1.0;
   static const _maxScale = 8.0;
+  static final _darkTheme = portaTheme(Brightness.dark);
 
   final _transform = TransformationController();
   final _canvasKey = GlobalKey();
@@ -99,10 +102,9 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
 
   void _fit() => _transform.value = Matrix4.identity();
 
-  void _toggleExpanded() => setState(() {
-    _expanded = !_expanded;
-    _fit();
-  });
+  /// Hides or shows the bars and controls. The picture keeps its zoom and
+  /// position, since it never moves when they hide.
+  void _toggleExpanded() => setState(() => _expanded = !_expanded);
 
   void _zoom(double target, Offset anchor, Size viewport) {
     final scale = target.clamp(_minScale, _maxScale);
@@ -274,187 +276,296 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
     ];
   }
 
+  /// Zoom, rotate, fit and gallery stepping, in a pill floating over the
+  /// picture.
   Widget _controls() => ValueListenableBuilder(
     valueListenable: _transform,
     builder: (context, matrix, _) {
       final scale = matrix.getMaxScaleOnAxis();
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        child: Wrap(
-          alignment: WrapAlignment.center,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            if (_gallery != null)
+      final colors = Theme.of(context).colorScheme;
+      const dense = VisualDensity.compact;
+      return Material(
+        color: colors.surfaceContainerHigh.withValues(alpha: .86),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+        clipBehavior: Clip.antiAlias,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+          child: Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (_gallery != null)
+                IconButton(
+                  tooltip: 'Previous image',
+                  visualDensity: dense,
+                  onPressed: _hasPrevious && !_navigating
+                      ? () => _step(-1)
+                      : null,
+                  icon: const Icon(Icons.chevron_left),
+                ),
               IconButton(
-                tooltip: 'Previous image',
-                onPressed: _hasPrevious && !_navigating
-                    ? () => _step(-1)
-                    : null,
-                icon: const Icon(Icons.chevron_left),
+                tooltip: 'Zoom out',
+                visualDensity: dense,
+                onPressed: scale <= _minScale
+                    ? null
+                    : () => _zoomAtCenter(scale / 1.5),
+                icon: const Icon(Icons.remove),
               ),
-            IconButton(
-              tooltip: 'Zoom out',
-              onPressed: scale <= _minScale
-                  ? null
-                  : () => _zoomAtCenter(scale / 1.5),
-              icon: const Icon(Icons.remove),
-            ),
-            Text('${(scale * 100).round()}%'),
-            IconButton(
-              tooltip: 'Zoom in',
-              onPressed: scale >= _maxScale
-                  ? null
-                  : () => _zoomAtCenter(scale * 1.5),
-              icon: const Icon(Icons.add),
-            ),
-            IconButton(
-              tooltip: 'Rotate clockwise',
-              onPressed: () => _rotate(1),
-              icon: const Icon(Icons.rotate_right),
-            ),
-            IconButton(
-              tooltip: _expanded ? 'Exit expanded image' : 'Expand image',
-              onPressed: _toggleExpanded,
-              icon: Icon(_expanded ? Icons.fullscreen_exit : Icons.fullscreen),
-            ),
-            TextButton.icon(
-              onPressed: _fit,
-              icon: const Icon(Icons.fit_screen_outlined),
-              label: const Text('Fit to screen'),
-            ),
-            if (_gallery != null)
+              SizedBox(
+                width: 46,
+                child: Text(
+                  '${(scale * 100).round()}%',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
               IconButton(
-                tooltip: 'Next image',
-                onPressed: _hasNext && !_navigating ? () => _step(1) : null,
-                icon: const Icon(Icons.chevron_right),
+                tooltip: 'Zoom in',
+                visualDensity: dense,
+                onPressed: scale >= _maxScale
+                    ? null
+                    : () => _zoomAtCenter(scale * 1.5),
+                icon: const Icon(Icons.add),
               ),
-          ],
+              IconButton(
+                tooltip: 'Rotate clockwise',
+                visualDensity: dense,
+                onPressed: () => _rotate(1),
+                icon: const Icon(Icons.rotate_right),
+              ),
+              IconButton(
+                tooltip: 'Fit to screen',
+                visualDensity: dense,
+                onPressed: _fit,
+                icon: const Icon(Icons.fit_screen_outlined),
+              ),
+              IconButton(
+                tooltip: 'Expand image',
+                visualDensity: dense,
+                onPressed: _toggleExpanded,
+                icon: const Icon(Icons.fullscreen),
+              ),
+              if (_gallery != null)
+                IconButton(
+                  tooltip: 'Next image',
+                  visualDensity: dense,
+                  onPressed: _hasNext && !_navigating ? () => _step(1) : null,
+                  icon: const Icon(Icons.chevron_right),
+                ),
+            ],
+          ),
         ),
       );
     },
   );
 
-  Widget _render(ViewerImage image) {
-    final colors = Theme.of(context).colorScheme;
-    final details = _file.details;
-    return Image(
-      key: ValueKey(_file),
-      image: image.provider,
-      fit: BoxFit.contain,
-      filterQuality: FilterQuality.medium,
-      semanticLabel: details.name,
-      errorBuilder: (_, _, _) =>
-          ViewerStatus.error(ImageOpenProblem.corrupt.message),
-      frameBuilder: (context, child, frame, sync) {
-        if (!sync && frame == null) {
-          return const ViewerStatus.loading('Loading image…');
-        }
-        return Column(
-          children: [
-            if (!_expanded)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
-                child: Text(
-                  '${_format.label}  ·  ${image.width} × ${image.height}  ·  ${details.sizeLabel}',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: colors.onSurfaceVariant),
+  /// The picture with pinch, pan, double-tap zoom, swipe to step through the
+  /// gallery, and a single tap to hide or show everything else.
+  Widget _render(ViewerImage image) => Image(
+    key: ValueKey(_file),
+    image: image.provider,
+    fit: BoxFit.contain,
+    filterQuality: FilterQuality.medium,
+    semanticLabel: _file.details.name,
+    errorBuilder: (_, _, _) =>
+        ViewerStatus.error(ImageOpenProblem.corrupt.message),
+    frameBuilder: (context, child, frame, sync) {
+      if (!sync && frame == null) {
+        return const ViewerStatus.loading('Loading image…');
+      }
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final size = constraints.biggest;
+          final center = size.center(Offset.zero);
+          return SizedBox.expand(
+            key: _canvasKey,
+            child: Listener(
+              onPointerDown: _pointerDown,
+              onPointerUp: _pointerUp,
+              onPointerCancel: (_) {
+                _pointers = (_pointers - 1).clamp(0, 10);
+                _pointerStart = null;
+              },
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _toggleExpanded,
+                onDoubleTapDown: (details) =>
+                    _doubleTapAnchor = details.localPosition,
+                onDoubleTap: () => _zoom(
+                  _scale > 1.05 ? _minScale : 2.0,
+                  _doubleTapAnchor ?? center,
+                  size,
+                ),
+                child: InteractiveViewer(
+                  transformationController: _transform,
+                  minScale: _minScale,
+                  maxScale: _maxScale,
+                  child: SizedBox.expand(
+                    child: RotatedBox(
+                      quarterTurns: _quarterTurns,
+                      child: child,
+                    ),
+                  ),
                 ),
               ),
-            Expanded(
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final size = constraints.biggest;
-                  final center = size.center(Offset.zero);
-                  return ColoredBox(
-                    key: _canvasKey,
-                    color: colors.surfaceContainerLow,
-                    child: Listener(
-                      onPointerDown: _pointerDown,
-                      onPointerUp: _pointerUp,
-                      onPointerCancel: (_) {
-                        _pointers = (_pointers - 1).clamp(0, 10);
-                        _pointerStart = null;
-                      },
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onDoubleTapDown: (details) =>
-                            _doubleTapAnchor = details.localPosition,
-                        onDoubleTap: () => _zoom(
-                          _scale > 1.05 ? _minScale : 2.0,
-                          _doubleTapAnchor ?? center,
-                          size,
-                        ),
-                        child: InteractiveViewer(
-                          transformationController: _transform,
-                          minScale: _minScale,
-                          maxScale: _maxScale,
-                          child: SizedBox.expand(
-                            child: RotatedBox(
-                              quarterTurns: _quarterTurns,
-                              child: child,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  );
-                },
-              ),
             ),
-            _controls(),
-          ],
-        );
-      },
+          );
+        },
+      );
+    },
+  );
+
+  /// A dim, heavily blurred copy of a still picture behind it, so the
+  /// letterbox takes on the photo's colours. Decoded at 48 pixels, so it
+  /// costs almost nothing; animated formats are left on plain black.
+  Widget _ambient(ViewerImage image) {
+    if (_format != ImageFormat.jpeg &&
+        _format != ImageFormat.png &&
+        _format != ImageFormat.bmp) {
+      return const SizedBox.shrink();
+    }
+    return ImageFiltered(
+      imageFilter: ImageFilter.blur(
+        sigmaX: 28,
+        sigmaY: 28,
+        tileMode: TileMode.mirror,
+      ),
+      child: Image(
+        image: ResizeImage(
+          image.provider,
+          width: 48,
+          policy: ResizeImagePolicy.fit,
+        ),
+        fit: BoxFit.cover,
+        filterQuality: FilterQuality.low,
+        color: Colors.black.withValues(alpha: .62),
+        colorBlendMode: BlendMode.darken,
+        excludeFromSemantics: true,
+        gaplessPlayback: true,
+        errorBuilder: (_, _, _) => const SizedBox.shrink(),
+      ),
     );
   }
+
+  /// Shows or hides the floating chrome with a short fade.
+  Widget _fade({required bool visible, required Widget child}) =>
+      AnimatedSwitcher(
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 180),
+        child: visible ? child : const SizedBox.shrink(),
+      );
 
   @override
   Widget build(BuildContext context) {
     final gallery = _gallery;
-    return PopScope(
-      canPop: !_expanded,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _expanded) _toggleExpanded();
-      },
-      child: Focus(
-        focusNode: _focus,
-        autofocus: true,
-        onKeyEvent: _key,
-        child: Scaffold(
-          appBar: _expanded
-              ? null
-              : ViewerAppBar(
-                  file: _file.details,
-                  format: _format.label,
-                  subtitle: gallery == null
-                      ? null
-                      : '${_index + 1} of ${gallery.files.length}',
-                  facts: _facts,
+    final loaded = _loaded;
+    final chrome = !_expanded;
+    // Photos are viewed on a dark canvas whatever PORTA's theme is.
+    return Theme(
+      data: _darkTheme,
+      child: PopScope(
+        canPop: !_expanded,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop && _expanded) _toggleExpanded();
+        },
+        child: Focus(
+          focusNode: _focus,
+          autofocus: true,
+          onKeyEvent: _key,
+          child: Scaffold(
+            backgroundColor: Colors.black,
+            // The picture always fills the screen, so hiding the bars never
+            // moves or resizes it.
+            extendBodyBehindAppBar: true,
+            appBar: PreferredSize(
+              preferredSize: const Size.fromHeight(kToolbarHeight),
+              child: _fade(
+                visible: chrome,
+                child: DecoratedBox(
+                  decoration: const BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Color(0xB3000000), Color(0x00000000)],
+                    ),
+                  ),
+                  child: Theme(
+                    data: _darkTheme.copyWith(
+                      appBarTheme: _darkTheme.appBarTheme.copyWith(
+                        backgroundColor: Colors.transparent,
+                        surfaceTintColor: Colors.transparent,
+                        elevation: 0,
+                        scrolledUnderElevation: 0,
+                      ),
+                    ),
+                    child: ViewerAppBar(
+                      file: _file.details,
+                      format: _format.label,
+                      subtitle: gallery == null
+                          ? null
+                          : '${_index + 1} of ${gallery.files.length}',
+                      facts: _facts,
+                    ),
+                  ),
                 ),
-          body: SafeArea(
-            top: _expanded,
-            child: FutureBuilder<ViewerImage>(
+              ),
+            ),
+            body: FutureBuilder<ViewerImage>(
               future: _image,
               builder: (context, snapshot) {
                 final error = snapshot.error;
-                if (error != null) {
-                  return Column(
-                    children: [
-                      Expanded(
-                        child: ViewerStatus.error(
-                          error is ImageOpenProblem
-                              ? error.message
-                              : ImageOpenProblem.corrupt.message,
+                final image = snapshot.data;
+                final padding = MediaQuery.paddingOf(context);
+                return Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    if (image != null && error == null)
+                      Positioned.fill(child: _ambient(image)),
+                    if (error != null)
+                      ViewerStatus.error(
+                        error is ImageOpenProblem
+                            ? error.message
+                            : ImageOpenProblem.corrupt.message,
+                      )
+                    else if (image == null)
+                      const ViewerStatus.loading('Loading image…')
+                    else
+                      _render(image),
+                    if (loaded != null && error == null)
+                      Positioned(
+                        top: padding.top + 4,
+                        left: 16,
+                        right: 16,
+                        child: IgnorePointer(
+                          child: _fade(
+                            visible: chrome,
+                            child: Text(
+                              '${_format.label}  ·  ${loaded.width} × ${loaded.height}  ·  ${_file.details.sizeLabel}',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                color: Color(0xDDFFFFFF),
+                                shadows: [
+                                  Shadow(blurRadius: 6, color: Colors.black),
+                                ],
+                              ),
+                            ),
+                          ),
                         ),
                       ),
-                      if (gallery != null) _controls(),
-                    ],
-                  );
-                }
-                final image = snapshot.data;
-                return image == null
-                    ? const ViewerStatus.loading('Loading image…')
-                    : _render(image);
+                    if ((image != null && error == null) || gallery != null)
+                      Positioned(
+                        left: 12,
+                        right: 12,
+                        bottom: padding.bottom + 12,
+                        child: Center(
+                          child: _fade(visible: chrome, child: _controls()),
+                        ),
+                      ),
+                  ],
+                );
               },
             ),
           ),
