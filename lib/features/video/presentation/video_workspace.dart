@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../shared/brisk_artwork.dart';
 import '../../../shared/brisk_library.dart';
+import '../../../shared/bottom_chrome.dart';
 import '../../device_library/device_library.dart';
 import '../../media/folder_tree.dart';
 import '../data/video_library.dart';
@@ -158,7 +159,11 @@ class _VideoWorkspaceScreenState extends State<VideoWorkspaceScreen> {
               ),
             ),
           ),
-          bottomNavigationBar: const VideoMiniPlayer(),
+          // Inside PORTA's phone shell the shared bottom chrome already
+          // shows the video mini-player above the dock.
+          bottomNavigationBar: BottomChromeHost.hosted(context)
+              ? null
+              : const VideoMiniPlayer(),
         ),
       ),
     );

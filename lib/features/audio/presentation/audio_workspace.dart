@@ -1,9 +1,12 @@
 import '../../../shared/brisk_artwork.dart';
 import '../../../shared/brisk_library.dart';
+import '../../../shared/bottom_chrome.dart';
+import '../../../shared/collapsing_header.dart';
 
 import 'dart:async';
 
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -72,9 +75,13 @@ class AudioWorkspaceScreen extends StatefulWidget {
   State<AudioWorkspaceScreen> createState() => _AudioWorkspaceScreenState();
 }
 
-class _AudioWorkspaceScreenState extends State<AudioWorkspaceScreen> {
+class _AudioWorkspaceScreenState extends State<AudioWorkspaceScreen>
+    with SingleTickerProviderStateMixin {
   bool _started = false;
+  // Explore keeps the earlier binary collapse for its status line.
   final _collapse = ScrollCollapseTracker();
+  // Player hides its banner, tabs and chips with the scroll, top first.
+  late final _header = CollapsingHeaderController(this);
 
   AudioServices? _audio;
 
@@ -90,22 +97,37 @@ class _AudioWorkspaceScreenState extends State<AudioWorkspaceScreen> {
   }
 
   void _external() {
-    if (mounted) setState(_collapse.reset);
+    if (!mounted) return;
+    _header.show(animate: false);
+    setState(_collapse.reset);
   }
 
   @override
   void dispose() {
     _audio?.workspaceChanges.removeListener(_external);
+    _header.dispose();
     super.dispose();
   }
 
-  void _select(AudioServices audio, AudioWorkspace workspace) => setState(() {
-    audio.workspace = workspace;
-    _collapse.reset();
-  });
+  void _select(AudioServices audio, AudioWorkspace workspace) {
+    _header.show();
+    setState(() {
+      audio.workspace = workspace;
+      _collapse.reset();
+    });
+  }
 
   bool _onScroll(ScrollNotification notification) {
-    if (_collapse.handle(notification)) setState(() {});
+    if (_audio?.workspace == AudioWorkspace.explore &&
+        _collapse.handle(notification)) {
+      setState(() {});
+    }
+    // A partly hidden header settles on the nearer end when the drag ends.
+    if (notification is UserScrollNotification &&
+        notification.metrics.axis == Axis.vertical &&
+        notification.direction == ScrollDirection.idle) {
+      _header.settle();
+    }
     return false;
   }
 
@@ -165,7 +187,10 @@ class _AudioWorkspaceScreenState extends State<AudioWorkspaceScreen> {
                       index: audio.workspace.index,
                       children: [
                         _PlayerView(
-                          compact: _collapse.collapsed,
+                          header: _header,
+                          chrome: BottomChromeHost.hosted(context)
+                              ? BottomChromeScope.maybeOf(context)
+                              : null,
                           status: _LibraryStatus(
                             library: library,
                             onDeviceSettings: widget.onDeviceSettings,
@@ -217,7 +242,11 @@ class _AudioWorkspaceScreenState extends State<AudioWorkspaceScreen> {
                       )
                     : content,
               ),
-              bottomNavigationBar: wide ? null : const MiniPlayer(),
+              // Inside PORTA's phone shell the shared bottom chrome already
+              // shows the mini-player above the dock.
+              bottomNavigationBar: wide || BottomChromeHost.hosted(context)
+                  ? null
+                  : const MiniPlayer(),
             );
           },
         ),
@@ -380,12 +409,16 @@ class _LibraryStatus extends StatelessWidget {
 
 class _PlayerView extends StatefulWidget {
   const _PlayerView({
-    required this.compact,
+    required this.header,
+    required this.chrome,
     required this.status,
     required this.onFolder,
   });
 
-  final bool compact;
+  final CollapsingHeaderController header;
+
+  /// The shared bottom chrome when PORTA's phone shell shows it.
+  final BottomChromeController? chrome;
   final Widget status;
   final ValueChanged<String> onFolder;
 
@@ -433,66 +466,86 @@ class _PlayerViewState extends State<_PlayerView>
   Widget build(BuildContext context) {
     final audio = AudioScope.of(context);
     final library = audio.loadedLibrary!;
+    final behavior = ScrollConfiguration.of(context);
     return ListenableBuilder(
       listenable: Listenable.merge([library, audio.store, library.library]),
       builder: (context, _) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          BriskLibraryHeader(
-            title: 'Audio',
-            artwork: BriskArtwork.audio,
-            detail:
-                "${countLabel(library.tracks.length, 'track')} · ${countLabel(library.artists.length, 'artist')}",
-            controller: _controller,
-            tabs: _tabs,
-            compact: widget.compact,
-            collections: [
-              for (final collection in ListeningCollection.values)
-                ActionChip(
-                  label: Text(collection.label),
-                  onPressed: () => openCollection(context, collection),
-                ),
-            ],
-          ),
-          if (!widget.compact && MediaQuery.sizeOf(context).height >= 480)
-            widget.status,
-          Expanded(
-            child: TabBarView(
-              controller: _controller,
+          // Scrolling down hides, in order: the title banner, the category
+          // tabs, then the collection chips and status line. The lists below
+          // only scroll once the header is gone.
+          CollapsingHeader(
+            controller: widget.header,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                TrackListView(
-                  storageKey: 'tracks',
-                  sortKey: 'tracks',
-                  tracks: library.tracks,
-                  emptyMessage: library.loaded
-                      ? 'No audio found yet.'
-                      : 'Loading your audio library…',
-                  onOpenAlbum: (track) => openAlbumOf(context, track),
-                  onOpenArtist: (track) => openArtistOf(context, track),
-                ),
-                _albums(context, audio, library),
-                library.artists.isEmpty
-                    ? const _Empty(
-                        'Artists appear when your audio has artist tags.',
-                      )
-                    : ArtistList(artists: library.artists),
-                const PlaylistsView(),
-                library.genres.isEmpty
-                    ? const _Empty(
-                        'Genres appear when your audio has genre tags.',
-                      )
-                    : GenreList(genres: library.genres),
-                BriskLibraryFolders(
-                  folders: [
-                    for (final folder in library.folders)
-                      (
-                        name: folder.name,
-                        count: folder.totalTracks,
-                        open: () => widget.onFolder(folder.path),
+                BriskLibraryHeader(
+                  title: 'Audio',
+                  artwork: BriskArtwork.audio,
+                  detail:
+                      "${countLabel(library.tracks.length, 'track')} · ${countLabel(library.artists.length, 'artist')}",
+                  controller: _controller,
+                  tabs: _tabs,
+                  collections: [
+                    for (final collection in ListeningCollection.values)
+                      ActionChip(
+                        label: Text(collection.label),
+                        onPressed: () => openCollection(context, collection),
                       ),
                   ],
                 ),
+                if (MediaQuery.sizeOf(context).height >= 480) widget.status,
               ],
+            ),
+          ),
+          Expanded(
+            child: ScrollConfiguration(
+              behavior: behavior.copyWith(
+                physics: CollapsingHeaderPhysics(
+                  header: widget.header,
+                  chrome: widget.chrome,
+                  parent: behavior.getScrollPhysics(context),
+                ),
+              ),
+              child: TabBarView(
+                controller: _controller,
+                children: [
+                  TrackListView(
+                    storageKey: 'tracks',
+                    sortKey: 'tracks',
+                    tracks: library.tracks,
+                    emptyMessage: library.loaded
+                        ? 'No audio found yet.'
+                        : 'Loading your audio library…',
+                    onOpenAlbum: (track) => openAlbumOf(context, track),
+                    onOpenArtist: (track) => openArtistOf(context, track),
+                  ),
+                  _albums(context, audio, library),
+                  library.artists.isEmpty
+                      ? const _Empty(
+                          'Artists appear when your audio has artist tags.',
+                        )
+                      : ArtistList(artists: library.artists),
+                  const PlaylistsView(),
+                  library.genres.isEmpty
+                      ? const _Empty(
+                          'Genres appear when your audio has genre tags.',
+                        )
+                      : GenreList(genres: library.genres),
+                  BriskLibraryFolders(
+                    folders: [
+                      for (final folder in library.folders)
+                        (
+                          name: folder.name,
+                          count: folder.totalTracks,
+                          open: () => widget.onFolder(folder.path),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         ],

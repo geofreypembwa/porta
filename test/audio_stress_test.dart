@@ -129,6 +129,9 @@ void main() {
 
       // Lyrics, with track changes while it is open. Lyrics looks for an
       // .lrc file with real file access, which needs real time to finish.
+      // The listening tools live in Now Playing's overflow menu.
+      await tester.tap(find.byTooltip('More options').last);
+      await settle(tester);
       await tester.tap(find.text('Lyrics'));
       await finishFileChecks(tester);
       unawaited(audio.controller.next());
@@ -140,13 +143,15 @@ void main() {
       await settle(tester);
 
       // Sheets in succession.
-      await tester.tap(find.byTooltip('Sleep timer'));
+      await tester.tap(find.byTooltip('More options').last);
+      await settle(tester);
+      await tester.tap(find.text('Sleep timer'));
       await settle(tester);
       await tester.tapAt(const Offset(10, 10));
       await settle(tester);
       await tester.tap(find.byTooltip('More options').last);
       await settle(tester);
-      await tester.tap(find.text('File information'));
+      await tester.tap(find.text('Track information'));
       await settle(tester);
       await tester.tapAt(const Offset(10, 10));
       await settle(tester);
@@ -195,7 +200,8 @@ void main() {
       }
       await tester.tap(find.byTooltip(RegExp('Remove .* from queue')).last);
       await settle(tester);
-      await tester.pageBack();
+      // The queue is a sheet over Now Playing; tapping above it closes it.
+      await tester.tapAt(const Offset(10, 10));
       await settle(tester);
       await tester.tap(find.byTooltip('Collapse'));
       await settle(tester);

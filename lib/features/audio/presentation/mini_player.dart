@@ -48,7 +48,12 @@ class MiniPlayer extends StatelessWidget {
                                     'Now playing: ${controller.title}, ${controller.artist}. Open player.',
                                 excludeSemantics: true,
                                 child: InkWell(
-                                  onTap: () => openNowPlaying(context),
+                                  // Now Playing grows out of this bar and
+                                  // shrinks back into it when collapsed.
+                                  onTap: () => openNowPlaying(
+                                    context,
+                                    from: globalRectOf(context),
+                                  ),
                                   child: Padding(
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 12,

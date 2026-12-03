@@ -22,8 +22,6 @@ import '../library/local_library.dart';
 import '../search/search_history.dart';
 import '../audio/audio_services.dart';
 import '../audio/presentation/audio_workspace.dart';
-import '../audio/presentation/mini_player.dart';
-import '../video/presentation/video_mini_player.dart';
 import '../video/presentation/video_workspace.dart';
 import '../video/video_services.dart';
 import '../files/file_actions.dart';
@@ -37,6 +35,8 @@ import 'browse_page.dart';
 import 'home_data.dart';
 import 'home_page.dart';
 import 'more_page.dart';
+import '../../shared/bottom_chrome.dart';
+import 'porta_bottom_chrome.dart';
 import 'porta_sidebar.dart';
 import 'premium_dock.dart';
 import 'recent_page.dart';
@@ -67,7 +67,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   bool _sharedWaiting = false;
   bool _choosingBatch = false;
-  bool _dockVisible = true;
   final _tabHistory = [0];
   final _searchHistory = SearchHistory();
   int get _tab => _tabHistory.last;
@@ -301,8 +300,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   void _selectTab(int index) {
     if (_tab == index) return;
+    BottomChromeScope.maybeOf(context)?.show();
     setState(() {
-      _dockVisible = true;
       if (index == 0) {
         _tabHistory.removeRange(1, _tabHistory.length);
       } else {
@@ -312,13 +311,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     });
   }
 
-  bool _handleDockScroll(ScrollNotification notification, int tab) {
-    if (tab == 0) return false;
-    final show = dockVisibilityForScroll(notification);
-    if (show != null && show != _dockVisible) {
-      setState(() => _dockVisible = show);
-    }
-    return false;
+  /// Home keeps the dock and mini-player in place; Browse, Recent and More
+  /// let them slide away with the scroll. Desktop has no dock to hide.
+  bool _handleDockScroll(
+    ScrollNotification notification,
+    int tab,
+    bool desktop,
+  ) {
+    if (tab == 0 || desktop) return false;
+    return BottomChromeScope.maybeOf(context)?.handleScroll(notification) ??
+        false;
   }
 
   void _showSelectionDetails(FileDetails details, String message) {
@@ -802,8 +804,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       canPop: _tabHistory.length == 1,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && _tabHistory.length > 1) {
+          BottomChromeScope.maybeOf(context)?.show();
           setState(() {
-            _dockVisible = true;
             _tabHistory.removeLast();
           });
         }
@@ -825,7 +827,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               final tab = desktop && _tab == 3 ? 0 : _tab;
               final body = NotificationListener<ScrollNotification>(
                 onNotification: (notification) =>
-                    _handleDockScroll(notification, tab),
+                    _handleDockScroll(notification, tab, desktop),
                 child: _scroll(
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -877,24 +879,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         )
                       : body,
                 ),
-                // The shared mini-player sits above PORTA's navigation.
-                bottomNavigationBar: desktop
-                    ? const Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [VideoMiniPlayer(), MiniPlayer()],
-                      )
-                    : Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const VideoMiniPlayer(),
-                          const MiniPlayer(),
-                          PremiumDock(
-                            selectedIndex: tab,
-                            onSelected: _selectTab,
-                            visible: tab == 0 || _dockVisible,
-                          ),
-                        ],
-                      ),
+                // The shared mini-players sit above PORTA's navigation, in
+                // the same layer every library workspace shows.
+                bottomNavigationBar: PortaBottomChrome(
+                  dock: desktop
+                      ? null
+                      : PremiumDock(selectedIndex: tab, onSelected: _selectTab),
+                ),
               );
             },
           ),
@@ -1282,14 +1273,36 @@ class _LibraryDockShell extends StatefulWidget {
 }
 
 class _LibraryDockShellState extends State<_LibraryDockShell> {
-  bool _dockVisible = true;
+  BottomChromeController? _chrome;
 
-  bool _onScroll(ScrollNotification notification) {
-    final show = dockVisibilityForScroll(notification);
-    if (show != null && show != _dockVisible) {
-      setState(() => _dockVisible = show);
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final chrome = BottomChromeScope.maybeOf(context);
+    if (chrome != _chrome) {
+      _chrome = chrome;
+      // A workspace always opens with the dock and mini-player in view.
+      // Deferred so the parent route's chrome is not rebuilt mid-build.
+      _showChromeAfterFrame();
     }
-    return false;
+  }
+
+  @override
+  void dispose() {
+    // Returning to Home shows its chrome again, as before.
+    _showChromeAfterFrame();
+    super.dispose();
+  }
+
+  void _showChromeAfterFrame() {
+    final chrome = _chrome;
+    if (chrome == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) => chrome.show());
+  }
+
+  bool _onScroll(ScrollNotification notification, bool desktop) {
+    if (desktop) return false;
+    return _chrome?.handleScroll(notification) ?? false;
   }
 
   @override
@@ -1315,19 +1328,26 @@ class _LibraryDockShellState extends State<_LibraryDockShell> {
               children: [
                 Expanded(
                   child: NotificationListener<ScrollNotification>(
-                    onNotification: _onScroll,
+                    onNotification: (notification) =>
+                        _onScroll(notification, desktop),
                     child: MediaQuery.removePadding(
                       context: context,
                       removeBottom: !desktop,
-                      child: widget.child,
+                      // On phones the shell shows the mini-players, so the
+                      // workspace leaves out its own.
+                      child: BottomChromeHost(
+                        active: !desktop,
+                        child: widget.child,
+                      ),
                     ),
                   ),
                 ),
                 if (!desktop)
-                  PremiumDock(
-                    selectedIndex: 3,
-                    visible: _dockVisible,
-                    onSelected: widget.onSelectTab,
+                  PortaBottomChrome(
+                    dock: PremiumDock(
+                      selectedIndex: 3,
+                      onSelected: widget.onSelectTab,
+                    ),
                   ),
               ],
             ),

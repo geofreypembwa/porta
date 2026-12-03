@@ -9,6 +9,7 @@ import 'package:porta/features/files/file_access.dart';
 import 'package:porta/features/files/file_details.dart';
 import 'package:porta/features/library/library_view.dart';
 import 'package:porta/features/library/local_library.dart';
+import 'package:porta/shared/bottom_chrome.dart';
 
 import 'support/test_file_access.dart';
 
@@ -42,8 +43,7 @@ void main() {
     await tester.pumpWidget(PortaApp(pickFile: () async => null));
     await tester.pumpAndSettle();
 
-    PremiumDock dock() => tester.widget(find.byType(PremiumDock));
-    expect(dock().visible, isTrue);
+    expect(chromeHidden(tester), 0);
 
     await tester.tap(find.text('Browse'));
     await tester.pumpAndSettle();
@@ -52,16 +52,16 @@ void main() {
       const Offset(0, -420),
       1200,
     );
-    await tester.pump();
-    expect(dock().visible, isFalse);
+    await tester.pumpAndSettle();
+    expect(chromeHidden(tester), 1);
 
     await tester.fling(
       find.byType(SingleChildScrollView).first,
       const Offset(0, 240),
       1200,
     );
-    await tester.pump();
-    expect(dock().visible, isTrue);
+    await tester.pumpAndSettle();
+    expect(chromeHidden(tester), 0);
 
     await tester.tap(find.text('Home'));
     await tester.pumpAndSettle();
@@ -70,8 +70,36 @@ void main() {
       const Offset(0, -420),
       1200,
     );
+    await tester.pumpAndSettle();
+    expect(chromeHidden(tester), 0);
+  });
+
+  testWidgets('bottom chrome follows the scroll and settles at either end', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 680);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(PortaApp(pickFile: () async => null));
+    await tester.tap(find.text('Browse'));
+    await tester.pumpAndSettle();
+    final scroll = find.byType(SingleChildScrollView).first;
+
+    // A slow partial drag moves the chrome part of the way while the
+    // finger is down.
+    final gesture = await tester.startGesture(tester.getCenter(scroll));
+    await gesture.moveBy(const Offset(0, -20));
+    await gesture.moveBy(const Offset(0, -30));
     await tester.pump();
-    expect(dock().visible, isTrue);
+    final partway = chromeHidden(tester);
+    expect(partway, greaterThan(0));
+    expect(partway, lessThan(1));
+
+    // Releasing settles on the nearer end instead of stopping halfway.
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(chromeHidden(tester), anyOf(0, 1));
+    expect(tester.takeException(), isNull);
   });
 
   for (final width in [390.0, 1280.0]) {
@@ -376,29 +404,26 @@ void main() {
     await tester.pumpWidget(PortaApp(pickFile: () async => null));
     await tester.tap(find.text('Browse'));
     await tester.pumpAndSettle();
-    expect(
-      tester.widget<PremiumDock>(find.byType(PremiumDock)).visible,
-      isTrue,
-    );
+    expect(chromeHidden(tester), 0);
 
     await tester.drag(
       find.byType(SingleChildScrollView),
       const Offset(0, -160),
     );
     await tester.pumpAndSettle();
-    expect(
-      tester.widget<PremiumDock>(find.byType(PremiumDock)).visible,
-      isFalse,
-    );
+    expect(chromeHidden(tester), 1);
 
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(
-      tester.widget<PremiumDock>(find.byType(PremiumDock)).visible,
-      isTrue,
-    );
+    expect(chromeHidden(tester), 0);
   });
 }
+
+/// How far the shared bottom chrome (mini-players and dock) has slid away:
+/// 0 when fully shown, 1 when fully hidden.
+double chromeHidden(WidgetTester tester) => BottomChromeScope.maybeOf(
+  tester.element(find.byType(PremiumDock, skipOffstage: false).first),
+)!.hidden;
 
 class _UnreadableFile implements FileAccess {
   const _UnreadableFile();

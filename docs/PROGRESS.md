@@ -12,6 +12,7 @@
 | PORTA Documents & Office | Complete | Library/Explore, `pdfrx` PDF (outline, bookmarks, search), sparse `SpreadsheetGrid` (`XLSX`/`XLSM`/`CSV`/`TSV`), vendored `office_viewer_engine_dart` (`DOCX`/`PPTX`), static safe HTML & UTF-8/UTF-16/Latin-1 text. |
 | Phase 1 cleanup & verification | Verified | See [Phase 1 baseline](milestones/phase-1-baseline.md) for baseline test, Linux build, and Android 14 (`A202SH`) verification evidence. |
 | Phase 2 Storage UX & Media Upgrades | Implemented (Storage UX verified on phone; automated tests pass) | Direct Home/Browse volumes (Internal, conditional SD/connected storage) & in-app Downloads browser; `Manage storage access` & `Grant folder access` relocated to Settings; shared Audio+Video Android media session + background video audio option; Android M3U/M3U8 import/export; desktop offline video thumbnails; Audio ReplayGain & crossfade. See [Phase 2 milestone](milestones/phase-2-storage-and-media.md). |
+| Phase 2 Audio Experience UI upgrade | Code written for all stages, unverified | Shared bottom chrome layer, sequential Audio header hiding, Now Playing container transform with drag-to-collapse and More menu, Queue sheet. Analysis, tests and builds blocked: project needs Flutter ≥ 3.50, machine has 3.47.9. See [Phase 2 Audio Experience](milestones/phase-2-audio-experience.md). |
 
 ## Open Gates for Release & Phase 2
 

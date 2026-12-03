@@ -11,6 +11,7 @@ import '../features/home/home_screen.dart';
 import '../features/library/local_library.dart';
 import '../features/media/media_coordinator.dart';
 import '../features/video/video_services.dart';
+import '../shared/bottom_chrome.dart';
 import 'porta_theme.dart';
 import 'welcome_screen.dart';
 
@@ -107,6 +108,10 @@ class _PortaAppState extends State<PortaApp> with WidgetsBindingObserver {
       theme: portaTheme(Brightness.light),
       darkTheme: portaTheme(Brightness.dark),
       themeMode: _library.mode,
+      // One bottom-chrome state above every route, so Home and the library
+      // workspaces share the dock and mini-player position.
+      builder: (context, child) =>
+          BottomChromeScope(child: child ?? const SizedBox.shrink()),
       home: _library.onboarded
           ? HomeScreen(
               library: _library,

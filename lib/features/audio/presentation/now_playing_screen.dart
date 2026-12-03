@@ -19,29 +19,252 @@ import 'equalizer_screen.dart';
 import 'queue_screen.dart';
 
 /// Opens Now Playing for the current session. Never starts a new session.
-Future<void> openNowPlaying(BuildContext context) =>
+///
+/// [from] is the global rectangle of the mini-player that was tapped. Now
+/// Playing grows out of it (artwork, title and controls rise from the
+/// mini-player into their full-screen places) and shrinks back into it when
+/// collapsed. Without it, the page grows from the bottom edge.
+Future<void> openNowPlaying(BuildContext context, {Rect? from}) =>
     Navigator.of(context).push<void>(
-      PageRouteBuilder(
-        pageBuilder: (_, _, _) => const NowPlayingScreen(),
-        transitionDuration: const Duration(milliseconds: 260),
-        reverseTransitionDuration: const Duration(milliseconds: 200),
-        transitionsBuilder: (context, animation, _, child) {
-          if (MediaQuery.disableAnimationsOf(context)) return child;
-          final curve = CurvedAnimation(
-            parent: animation,
-            curve: Curves.easeOutCubic,
-            reverseCurve: Curves.easeInCubic,
-          );
-          return SlideTransition(
-            position: Tween(
-              begin: const Offset(0, 0.08),
-              end: Offset.zero,
-            ).animate(curve),
-            child: FadeTransition(opacity: curve, child: child),
-          );
-        },
+      NowPlayingRoute(
+        origin: from,
+        reduceMotion: MediaQuery.disableAnimationsOf(context),
       ),
     );
+
+/// The global rectangle of the widget that owns [context], for
+/// [openNowPlaying]'s `from`.
+Rect? globalRectOf(BuildContext context) {
+  final box = context.findRenderObject();
+  if (box is! RenderBox || !box.hasSize || !box.attached) return null;
+  return box.localToGlobal(Offset.zero) & box.size;
+}
+
+/// Now Playing's route: a container transform from the mini-player, and a
+/// drag down anywhere on the page to collapse it back.
+class NowPlayingRoute extends PageRoute<void> {
+  NowPlayingRoute({this.origin, this.reduceMotion = false});
+
+  final Rect? origin;
+  final bool reduceMotion;
+
+  /// A drag that moves the page down by this share of the screen height, or
+  /// a downward flick, collapses Now Playing.
+  static const collapseFraction = 0.25;
+  static const flickVelocity = 700.0;
+
+  @override
+  Color? get barrierColor => null;
+
+  @override
+  String? get barrierLabel => null;
+
+  @override
+  bool get maintainState => true;
+
+  @override
+  Duration get transitionDuration =>
+      reduceMotion ? Duration.zero : const Duration(milliseconds: 320);
+
+  @override
+  Duration get reverseTransitionDuration =>
+      reduceMotion ? Duration.zero : const Duration(milliseconds: 260);
+
+  /// Where the page starts and ends inside a screen of [size].
+  Rect startRect(Size size) =>
+      origin ?? Rect.fromLTWH(0, size.height - 72, size.width, 72);
+
+  /// The route's animation, driven directly while the user drags.
+  AnimationController get dragController => controller!;
+
+  @override
+  Widget buildPage(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+  ) => _CollapseDrag(route: this, child: const NowPlayingScreen());
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    // With reduced motion the durations are zero, so opening and closing
+    // are instant; a drag still follows the finger, which is direct
+    // manipulation rather than animation.
+    final colors = Theme.of(context).colorScheme;
+    return AnimatedBuilder(
+      animation: animation,
+      child: child,
+      builder: (context, child) {
+        final size = MediaQuery.sizeOf(context);
+        final full = Offset.zero & size;
+        final start = startRect(size);
+        // While a finger drags, the page follows it one to one; otherwise
+        // the transition eases.
+        final dragging = navigator?.userGestureInProgress ?? false;
+        final t = dragging
+            ? animation.value
+            : (animation.status == AnimationStatus.reverse
+                      ? Curves.easeInCubic
+                      : Curves.easeOutCubic)
+                  .transform(animation.value);
+        final rect = Rect.lerp(start, full, t)!;
+        final radius = 16 * (1 - t);
+        // The page fades in over the first part of the growth, on top of a
+        // surface that matches the mini-player, so it reads as one object.
+        final opacity = (t / 0.45).clamp(0.0, 1.0);
+        return Stack(
+          children: [
+            Positioned.fromRect(
+              rect: rect,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(radius),
+                child: ColoredBox(
+                  color: Color.lerp(
+                    colors.surfaceContainerHigh,
+                    colors.surface,
+                    t,
+                  )!,
+                  // Laid out once at full size and moved, never resized, so
+                  // each frame is a translation and a clip.
+                  child: OverflowBox(
+                    alignment: Alignment.topLeft,
+                    minWidth: size.width,
+                    maxWidth: size.width,
+                    minHeight: size.height,
+                    maxHeight: size.height,
+                    child: Transform.translate(
+                      offset: Offset(-rect.left, 0),
+                      child: Opacity(opacity: opacity, child: child),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Drag down anywhere on Now Playing to collapse it. A drag that starts on
+/// content that can scroll is handled once that content is at its top.
+class _CollapseDrag extends StatefulWidget {
+  const _CollapseDrag({required this.route, required this.child});
+
+  final NowPlayingRoute route;
+  final Widget child;
+
+  @override
+  State<_CollapseDrag> createState() => _CollapseDragState();
+}
+
+class _CollapseDragState extends State<_CollapseDrag> {
+  bool _active = false;
+
+  NowPlayingRoute get _route => widget.route;
+
+  /// Pixels the page travels between open and the mini-player.
+  double get _travel =>
+      math.max(1.0, _route.startRect(MediaQuery.sizeOf(context)).top);
+
+  void _start() {
+    if (_active || !_route.isCurrent) return;
+    _active = true;
+    _route.navigator?.didStartUserGesture();
+  }
+
+  void _update(double dy) {
+    if (!_active) return;
+    final controller = _route.dragController;
+    controller.value = (controller.value - dy / _travel).clamp(0.0, 1.0);
+  }
+
+  void _end(double velocity) {
+    if (!_active) return;
+    _active = false;
+    final navigator = _route.navigator;
+    final controller = _route.dragController;
+    final moved = (1 - controller.value) * _travel;
+    final collapse =
+        velocity > NowPlayingRoute.flickVelocity ||
+        (velocity > -NowPlayingRoute.flickVelocity &&
+            moved >
+                MediaQuery.sizeOf(context).height *
+                    NowPlayingRoute.collapseFraction);
+    if (collapse) {
+      // Pop continues the reverse animation from where the finger left it.
+      navigator?.pop();
+    } else if (controller.value < 1) {
+      unawaited(
+        controller.animateTo(
+          1,
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+        ),
+      );
+    }
+    if (controller.isAnimating) {
+      late final AnimationStatusListener listener;
+      listener = (status) {
+        if (status == AnimationStatus.forward ||
+            status == AnimationStatus.reverse) {
+          return;
+        }
+        controller.removeStatusListener(listener);
+        navigator?.didStopUserGesture();
+      };
+      controller.addStatusListener(listener);
+    } else {
+      navigator?.didStopUserGesture();
+    }
+  }
+
+  @override
+  void dispose() {
+    if (_active) _route.navigator?.didStopUserGesture();
+    super.dispose();
+  }
+
+  bool _onScroll(ScrollNotification notification) {
+    if (notification.metrics.axis != Axis.vertical) return false;
+    switch (notification) {
+      // Pulling down past the top of scrolled content collapses the page.
+      case OverscrollNotification(:final overscroll, dragDetails: _?)
+          when overscroll < 0 || _active:
+        _start();
+        _update(-overscroll);
+      case ScrollUpdateNotification(:final scrollDelta?, dragDetails: _?)
+          when _active:
+        // Dragging back up first returns the page to the top.
+        _update(-scrollDelta);
+      case ScrollEndNotification(:final dragDetails):
+        if (_active) _end(dragDetails?.primaryVelocity ?? 0);
+      default:
+        break;
+    }
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      NotificationListener<ScrollNotification>(
+        onNotification: _onScroll,
+        child: GestureDetector(
+          // Content that can scroll vertically wins its own drags; everything
+          // else (artwork, titles, empty space) collapses the page.
+          onVerticalDragStart: (_) => _start(),
+          onVerticalDragUpdate: (details) => _update(details.primaryDelta ?? 0),
+          onVerticalDragEnd: (details) => _end(details.primaryVelocity ?? 0),
+          onVerticalDragCancel: () => _end(0),
+          child: widget.child,
+        ),
+      );
+}
 
 class NowPlayingScreen extends StatefulWidget {
   const NowPlayingScreen({super.key, this.embedded = false});
@@ -77,7 +300,27 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
                 ),
               )
             : _content(context, audio, track);
-        if (widget.embedded) return body;
+        if (widget.embedded) {
+          // The wide-screen pane has no app bar, so it carries the same Queue
+          // and overflow actions in a row of its own.
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  IconButton(
+                    tooltip: 'Queue',
+                    icon: const Icon(Icons.queue_music),
+                    onPressed: () => openQueue(context),
+                  ),
+                  if (track != null) _moreMenu(context, audio, track),
+                ],
+              ),
+              Expanded(child: body),
+            ],
+          );
+        }
         return CallbackShortcuts(
           bindings: {
             const SingleActivator(LogicalKeyboardKey.space): () =>
@@ -107,8 +350,8 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
                   if (track != null) _moreMenu(context, audio, track),
                 ],
               ),
-              // Collapse uses the button or system Back. A swipe-down gesture
-              // would compete with scrolling on small screens.
+              // Collapse with the chevron, system Back, or a drag down
+              // anywhere on the page (see _CollapseDrag).
               body: SafeArea(top: false, child: body),
             ),
           ),
@@ -209,8 +452,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
             _progress(controller, status),
             const SizedBox(height: 4),
             _transport(context, audio, longForm),
-            const SizedBox(height: 12),
-            _extras(context, audio, track),
+            _listeningState(context, audio),
           ],
         );
         final content = wide
@@ -406,108 +648,138 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
         ),
       );
 
-  /// The listening tools as an even grid: one row on wide screens, two rows
-  /// of three on phones, so nothing wraps unevenly.
-  Widget _extras(BuildContext context, AudioServices audio, AudioTrack track) {
+  /// Only what changes what you hear right now: a running sleep timer and a
+  /// speed other than 1.0×. Each opens its sheet. Nothing shows otherwise,
+  /// so the screen stays focused.
+  Widget _listeningState(BuildContext context, AudioServices audio) {
     final controller = audio.controller;
     final sleepAt = controller.sleepAt;
-    final tools = <Widget>[
-      _Tool(
-        icon: Icons.lyrics_outlined,
-        label: 'Lyrics',
-        onPressed: () => Navigator.of(context).push<void>(
-          MaterialPageRoute(builder: (_) => LyricsScreen(track: track)),
+    final chips = <Widget>[
+      if (controller.sleepTimerActive)
+        ActionChip(
+          avatar: const Icon(Icons.bedtime, size: 18),
+          tooltip: 'Sleep timer on. Tap to change or cancel.',
+          label: controller.sleepAfterTrack || sleepAt == null
+              ? const Text('Sleep after track')
+              : _Countdown(until: sleepAt, prefix: 'Sleep in '),
+          onPressed: () => showSleepTimerSheet(context),
         ),
-      ),
-      _Tool(
-        icon: Icons.equalizer,
-        label: 'Equalizer',
-        active: audio.store.effects.enabled,
-        onPressed: () => openEqualizer(context),
-      ),
-      _Tool(
-        icon: Icons.speed,
-        label: '${_speed(controller.rate)}×',
-        tooltip: 'Playback speed ${_speed(controller.rate)} times',
-        active: controller.rate != 1,
-        onPressed: () => showSpeedSheet(context),
-      ),
-      _Tool(
-        icon: controller.sleepTimerActive
-            ? Icons.bedtime
-            : Icons.bedtime_outlined,
-        labelWidget: controller.sleepAfterTrack
-            ? const Text('After track', maxLines: 1)
-            : sleepAt == null
-            ? const Text('Sleep', maxLines: 1)
-            : _Countdown(until: sleepAt),
-        tooltip: controller.sleepTimerActive
-            ? 'Sleep timer on. Tap to change or cancel.'
-            : 'Sleep timer',
-        active: controller.sleepTimerActive,
-        onPressed: () => showSleepTimerSheet(context),
-      ),
-      _Tool(
-        icon: Icons.bookmark_border,
-        label: 'Bookmarks',
-        onPressed: () => showBookmarksSheet(context, track),
-      ),
-      _Tool(
-        icon: Icons.info_outline,
-        label: 'Info',
-        tooltip: 'Track information',
-        onPressed: () => showTrackInfo(context, track),
-      ),
+      if (controller.rate != 1)
+        ActionChip(
+          avatar: const Icon(Icons.speed, size: 18),
+          tooltip: 'Playback speed ${_speed(controller.rate)} times',
+          label: Text('${_speed(controller.rate)}×'),
+          onPressed: () => showSpeedSheet(context),
+        ),
     ];
-    return LayoutBuilder(
-      builder: (context, bounds) {
-        if (bounds.maxWidth >= tools.length * 76) {
-          return Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            children: tools,
-          );
-        }
-        final half = tools.length ~/ 2;
-        return Column(
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              children: tools.sublist(0, half),
-            ),
-            const SizedBox(height: 4),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              children: tools.sublist(half),
-            ),
-          ],
-        );
-      },
+    if (chips.isEmpty) return const SizedBox(height: 12);
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Wrap(
+        alignment: WrapAlignment.center,
+        spacing: 8,
+        runSpacing: 4,
+        children: chips,
+      ),
     );
   }
 
+  /// The listening tools, moved here from the old control grid so the main
+  /// screen stays focused. Each entry opens the existing feature, and the
+  /// trailing text shows its current state where it has one.
   Widget _moreMenu(
     BuildContext context,
     AudioServices audio,
     AudioTrack track,
-  ) => PopupMenuButton<String>(
-    tooltip: 'More options',
-    onSelected: (value) {
-      switch (value) {
-        case 'info':
-          showTrackInfo(context, track);
-        case 'playlist':
-          addToPlaylist(context, [track]);
-        case 'stop':
-          unawaited(audio.controller.stop());
-          Navigator.maybePop(context);
-      }
-    },
-    itemBuilder: (_) => [
-      const PopupMenuItem(value: 'info', child: Text('File information')),
-      if (canFavorite(track))
-        const PopupMenuItem(value: 'playlist', child: Text('Add to playlist')),
-      const PopupMenuItem(value: 'stop', child: Text('Stop and close player')),
-    ],
+  ) {
+    final controller = audio.controller;
+    final sleepAt = controller.sleepAt;
+    return PopupMenuButton<String>(
+      tooltip: 'More options',
+      onSelected: (value) {
+        switch (value) {
+          case 'equalizer':
+            unawaited(openEqualizer(context));
+          case 'speed':
+            unawaited(showSpeedSheet(context));
+          case 'sleep':
+            unawaited(showSleepTimerSheet(context));
+          case 'bookmarks':
+            unawaited(showBookmarksSheet(context, track));
+          case 'lyrics':
+            unawaited(
+              Navigator.of(context).push<void>(
+                MaterialPageRoute(builder: (_) => LyricsScreen(track: track)),
+              ),
+            );
+          case 'info':
+            unawaited(showTrackInfo(context, track));
+          case 'playlist':
+            addToPlaylist(context, [track]);
+          case 'stop':
+            unawaited(controller.stop());
+            // The wide-screen pane closes by itself; popping would leave
+            // the Audio workspace behind it.
+            if (!widget.embedded) Navigator.maybePop(context);
+        }
+      },
+      itemBuilder: (_) => [
+        _menuEntry(
+          'equalizer',
+          Icons.equalizer,
+          'Equalizer',
+          state: audio.store.effects.enabled ? 'On' : 'Off',
+        ),
+        _menuEntry(
+          'speed',
+          Icons.speed,
+          'Playback speed',
+          state: '${_speed(controller.rate)}×',
+        ),
+        _menuEntry(
+          'sleep',
+          controller.sleepTimerActive ? Icons.bedtime : Icons.bedtime_outlined,
+          'Sleep timer',
+          state: controller.sleepAfterTrack
+              ? 'After track'
+              : sleepAt != null
+              ? durationLabel(_until(sleepAt))
+              : 'Off',
+        ),
+        _menuEntry('bookmarks', Icons.bookmark_border, 'Bookmarks'),
+        _menuEntry('lyrics', Icons.lyrics_outlined, 'Lyrics'),
+        _menuEntry('info', Icons.info_outline, 'Track information'),
+        const PopupMenuDivider(),
+        if (canFavorite(track))
+          _menuEntry('playlist', Icons.playlist_add, 'Add to playlist'),
+        _menuEntry('stop', Icons.stop_circle_outlined, 'Stop and close player'),
+      ],
+    );
+  }
+
+  PopupMenuItem<String> _menuEntry(
+    String value,
+    IconData icon,
+    String label, {
+    String? state,
+  }) => PopupMenuItem(
+    value: value,
+    child: Row(
+      children: [
+        Icon(icon, size: 22),
+        const SizedBox(width: 16),
+        Expanded(child: Text(label)),
+        if (state != null) ...[
+          const SizedBox(width: 16),
+          Text(
+            state,
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ],
+    ),
   );
 }
 
@@ -605,60 +877,13 @@ class _StateButton extends StatelessWidget {
   );
 }
 
-class _Tool extends StatelessWidget {
-  const _Tool({
-    required this.icon,
-    required this.onPressed,
-    this.label,
-    this.labelWidget,
-    this.tooltip,
-    this.active = false,
-  });
-
-  final IconData icon;
-  final VoidCallback onPressed;
-  final String? label;
-  final Widget? labelWidget;
-  final String? tooltip;
-  final bool active;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final color = active ? colors.primary : colors.onSurface;
-    return Tooltip(
-      message: tooltip ?? label ?? '',
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: onPressed,
-        child: SizedBox(
-          width: 76,
-          height: 60,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, color: color),
-              const SizedBox(height: 4),
-              DefaultTextStyle.merge(
-                style: TextStyle(fontSize: 12, color: color),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                child: labelWidget ?? Text(label ?? ''),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// A sleep-timer countdown that ticks once a second on its own timer, so it
 /// does not depend on playback updates.
 class _Countdown extends StatefulWidget {
-  const _Countdown({required this.until});
+  const _Countdown({required this.until, this.prefix = ''});
 
   final DateTime until;
+  final String prefix;
 
   @override
   State<_Countdown> createState() => _CountdownState();
@@ -681,7 +906,7 @@ class _CountdownState extends State<_Countdown> {
 
   @override
   Widget build(BuildContext context) =>
-      Text(durationLabel(_until(widget.until)));
+      Text('${widget.prefix}${durationLabel(_until(widget.until))}');
 }
 
 String _speed(double rate) =>

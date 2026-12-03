@@ -1,43 +1,25 @@
-import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/porta_theme.dart';
 
-/// Returns whether a vertical scroll event should show (`true`) or hide
-/// (`false`) the phone dock, or `null` when visibility should stay unchanged.
-bool? dockVisibilityForScroll(ScrollNotification notification) {
-  if (notification.metrics.axis != Axis.vertical) return null;
-  if (notification is ScrollUpdateNotification &&
-      notification.dragDetails != null &&
-      notification.scrollDelta != null) {
-    return notification.scrollDelta! < 0;
-  }
-  if (notification is UserScrollNotification) {
-    return switch (notification.direction) {
-      ScrollDirection.reverse => false,
-      ScrollDirection.forward => true,
-      ScrollDirection.idle => null,
-    };
-  }
-  return null;
-}
-
 /// The phone-first primary navigation surface.
 ///
 /// It deliberately floats above the page instead of becoming part of the
-/// content surface. Home keeps it available while browsing the dashboard;
-/// secondary tabs can collapse it while the user reads a longer list.
+/// content surface. Hiding while scrolling is handled by the shared bottom
+/// chrome (`PortaBottomChrome`), which moves the dock and the mini-players
+/// together.
 class PremiumDock extends StatelessWidget {
   const PremiumDock({
     super.key,
     required this.selectedIndex,
     required this.onSelected,
-    required this.visible,
   });
+
+  /// The dock's fixed height, including its outer margin.
+  static const height = 94.0;
 
   final int selectedIndex;
   final ValueChanged<int> onSelected;
-  final bool visible;
 
   static const destinations = [
     ('Home', Icons.home_outlined, Icons.home),
@@ -53,53 +35,37 @@ class PremiumDock extends StatelessWidget {
     return Semantics(
       container: true,
       label: 'Main navigation',
-      child: AnimatedSize(
-        duration: const Duration(milliseconds: 180),
-        curve: Curves.easeOutCubic,
-        alignment: Alignment.bottomCenter,
-        child: SizedBox(
-          height: visible ? 94 : 0,
-          child: IgnorePointer(
-            ignoring: !visible,
-            child: AnimatedOpacity(
-              duration: const Duration(milliseconds: 120),
-              opacity: visible ? 1 : 0,
-              child: SafeArea(
-                top: false,
-                minimum: const EdgeInsets.fromLTRB(16, 8, 16, 10),
-                child: Material(
-                  color: palette.surface.withValues(alpha: .96),
-                  elevation: 12,
-                  shadowColor: Colors.black.withValues(alpha: .28),
-                  borderRadius: BorderRadius.circular(28),
-                  clipBehavior: Clip.antiAlias,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      border: Border.all(color: palette.border),
-                      borderRadius: BorderRadius.circular(28),
+      child: SizedBox(
+        height: height,
+        child: SafeArea(
+          top: false,
+          minimum: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+          child: Material(
+            color: palette.surface.withValues(alpha: .96),
+            elevation: 12,
+            shadowColor: Colors.black.withValues(alpha: .28),
+            borderRadius: BorderRadius.circular(28),
+            clipBehavior: Clip.antiAlias,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                border: Border.all(color: palette.border),
+                borderRadius: BorderRadius.circular(28),
+              ),
+              child: Row(
+                children: [
+                  for (var index = 0; index < destinations.length; index++)
+                    Expanded(
+                      child: _DockDestination(
+                        label: destinations[index].$1,
+                        icon: destinations[index].$2,
+                        selectedIcon: destinations[index].$3,
+                        selected: selectedIndex == index,
+                        text: text,
+                        palette: palette,
+                        onTap: () => onSelected(index),
+                      ),
                     ),
-                    child: Row(
-                      children: [
-                        for (
-                          var index = 0;
-                          index < destinations.length;
-                          index++
-                        )
-                          Expanded(
-                            child: _DockDestination(
-                              label: destinations[index].$1,
-                              icon: destinations[index].$2,
-                              selectedIcon: destinations[index].$3,
-                              selected: selectedIndex == index,
-                              text: text,
-                              palette: palette,
-                              onTap: () => onSelected(index),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
+                ],
               ),
             ),
           ),

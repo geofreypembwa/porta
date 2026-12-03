@@ -191,7 +191,9 @@ void main() {
       reason: 'state is not colour alone',
     );
 
-    await tester.tap(find.byTooltip('Sleep timer'));
+    await tester.tap(find.byTooltip('More options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sleep timer'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('15 minutes'));
     // The countdown ticks every second, so the tree never fully settles.
@@ -199,5 +201,108 @@ void main() {
     expect(audio.controller.sleepTimerActive, isTrue);
     audio.controller.cancelSleepTimer();
     await tester.pumpAndSettle();
+  });
+
+  Future<AudioServices> openNowPlayingFor(
+    WidgetTester tester,
+    List<AudioTrack> tracks,
+  ) async {
+    final audio = fakeAudio([]);
+    await tester.pumpWidget(PortaApp(pickFile: () async => null, audio: audio));
+    unawaited(audio.controller.playTracks(tracks));
+    await pumpPlayback(tester);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(MiniPlayer),
+        matching: find.text('Morning Song'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(NowPlayingScreen), findsOneWidget);
+    return audio;
+  }
+
+  testWidgets('Now Playing keeps five controls and moves tools to its menu', (
+    tester,
+  ) async {
+    await openNowPlayingFor(tester, [song]);
+    for (final tooltip in [
+      'Shuffle off',
+      'Previous',
+      'Next',
+      'Repeat off. Tap to change.',
+    ]) {
+      expect(find.byTooltip(tooltip), findsOneWidget, reason: tooltip);
+    }
+    expect(find.text('Bookmarks'), findsNothing, reason: 'no control grid');
+
+    await tester.tap(find.byTooltip('More options'));
+    await tester.pumpAndSettle();
+    for (final label in [
+      'Equalizer',
+      'Playback speed',
+      'Sleep timer',
+      'Bookmarks',
+      'Lyrics',
+      'Track information',
+      'Stop and close player',
+    ]) {
+      expect(find.text(label), findsOneWidget, reason: label);
+    }
+    expect(find.text('1.0×'), findsOneWidget, reason: 'current speed shown');
+    await tester.tap(find.text('Track information'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('dragging Now Playing down collapses it; a short drag returns', (
+    tester,
+  ) async {
+    final audio = await openNowPlayingFor(tester, [song]);
+    final height =
+        tester.view.physicalSize.height / tester.view.devicePixelRatio;
+
+    await tester.timedDrag(
+      find.text('Now Playing'),
+      Offset(0, height * 0.1),
+      const Duration(milliseconds: 600),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(NowPlayingScreen), findsOneWidget);
+
+    await tester.timedDrag(
+      find.text('Now Playing'),
+      Offset(0, height * 0.4),
+      const Duration(milliseconds: 600),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(NowPlayingScreen), findsNothing);
+    expect(audio.controller.playing, isTrue, reason: 'collapse never stops');
+    expect(find.byType(MiniPlayer), findsOneWidget);
+  });
+
+  testWidgets('Queue slides up over Now Playing and drags down to close', (
+    tester,
+  ) async {
+    final audio = await openNowPlayingFor(tester, [song, song]);
+    await tester.tap(find.byTooltip('Queue'));
+    await tester.pumpAndSettle();
+    expect(find.text('Up next'), findsOneWidget);
+    expect(find.text('Track 1 of 2'), findsOneWidget);
+    expect(find.byIcon(Icons.drag_handle), findsNWidgets(2));
+
+    // The pinned header has its own play/pause.
+    await tester.tap(find.byTooltip('Pause').last);
+    await tester.pump();
+    expect(audio.controller.playing, isFalse);
+
+    await tester.timedDrag(
+      find.text('Up next'),
+      const Offset(0, 500),
+      const Duration(milliseconds: 300),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Up next'), findsNothing);
+    expect(find.byType(NowPlayingScreen), findsOneWidget);
   });
 }
