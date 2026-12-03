@@ -655,12 +655,16 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
                     onPressed: widget.onStorage,
                     child: const Text('Library & storage'),
                   ),
+                // Full width, like the empty states of the other libraries.
                 if (files.isEmpty && !_loading)
-                  LibraryEmpty(
-                    message: query.isNotEmpty
-                        ? 'No matching images.'
-                        : 'No images here yet.',
-                    onOpen: widget.onPick,
+                  SizedBox(
+                    width: double.infinity,
+                    child: LibraryEmpty(
+                      message: query.isNotEmpty
+                          ? 'No matching images.'
+                          : 'No images here yet.',
+                      onOpen: widget.onPick,
+                    ),
                   ),
               ],
             ),
