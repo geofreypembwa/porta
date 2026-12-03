@@ -705,17 +705,27 @@ class _VideoListViewState extends State<VideoListView> {
     bool grid,
   ) {
     final colors = Theme.of(context).colorScheme;
+    void playAll() => playVideos(context, visible, continuous: true);
+    // Six controls only fit on one line of a phone when Play all drops its
+    // label; tap targets stay full size.
+    final narrow = MediaQuery.sizeOf(context).width < 440;
     return BriskLibraryListControls(
       title: plural(visible.length, 'video'),
       actions: [
-        FilledButton.icon(
-          onPressed: visible.isEmpty
-              ? null
-              : () => playVideos(context, visible, continuous: true),
-          icon: const Icon(Icons.play_arrow_rounded),
-          label: const Text('Play all'),
-        ),
-        const SizedBox(width: 4),
+        if (narrow)
+          IconButton.filled(
+            tooltip: 'Play all',
+            onPressed: visible.isEmpty ? null : playAll,
+            icon: const Icon(Icons.play_arrow_rounded),
+          )
+        else ...[
+          FilledButton.icon(
+            onPressed: visible.isEmpty ? null : playAll,
+            icon: const Icon(Icons.play_arrow_rounded),
+            label: const Text('Play all'),
+          ),
+          const SizedBox(width: 4),
+        ],
         IconButton(
           tooltip: 'Shuffle',
           onPressed: visible.isEmpty
