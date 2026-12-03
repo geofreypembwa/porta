@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../shared/brisk_artwork.dart';
 import '../../shared/brisk_library.dart';
+import '../../shared/storage_folders.dart';
 import '../device_library/device_library.dart';
 import '../library/library_view.dart';
 import '../library/local_library.dart';
@@ -161,6 +162,12 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
     }
   }
 
+  /// The storage volume name of [file], when the device index or the local
+  /// image library knows it.
+  String? _volume(LibraryFile file) =>
+      _indexed[file.reference]?.volume ??
+      _localImages?.item(file.reference)?.volume;
+
   String? _parent(LibraryFile file) {
     final indexed = _indexed[file.reference];
     if (indexed != null) return indexed.parent;
@@ -201,8 +208,9 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
     );
   }
 
+  /// Opens [folder] where the user is: from Library's Folders tab it stays
+  /// in Library (Back returns to the tab), from Explore it stays in Explore.
   void _browseFolder(String folder) => setState(() {
-    _exploring = true;
     _folder = folder;
     _favorites = false;
   });
@@ -238,15 +246,22 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
   Widget build(BuildContext context) => BriskLibrarySearchShortcut(
     onSearch: () => _showSearch(),
     child: PopScope(
-      canPop: _folder == null && !_favorites && !_selecting,
+      // Back ends a selection, then leaves a folder or Favorites, then
+      // returns from Explore to Library. Only Back in Library leaves Images.
+      canPop: _folder == null && !_favorites && !_selecting && !_exploring,
       onPopInvokedWithResult: (popped, _) {
         if (popped) return;
         if (_selecting) {
           _endSelection();
-        } else {
+        } else if (_folder != null || _favorites) {
           setState(() {
             _folder = null;
             _favorites = false;
+          });
+        } else {
+          setState(() {
+            _exploring = false;
+            _searching = false;
           });
         }
       },
@@ -290,7 +305,10 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (!_exploring && !_favorites && !_searching)
+                  if (!_exploring &&
+                      !_favorites &&
+                      !_searching &&
+                      _folder == null)
                     BriskLibraryHeader(
                       title: 'Images',
                       detail: "$count ${count == 1 ? 'image' : 'images'}",
@@ -363,7 +381,11 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
                       ),
                     ),
                   Expanded(
-                    child: _exploring || _favorites || _searching
+                    child:
+                        _exploring ||
+                            _favorites ||
+                            _searching ||
+                            _folder != null
                         ? _exploring && _folder == null
                               ? _folders(images)
                               : _files(images)
@@ -392,13 +414,46 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
 
   Widget _folders(List<LibraryFile> images) {
     final folders = <String, int>{};
+    final volumes = <String, String>{};
     for (final file in images) {
       final folder = _parent(file);
       if (folder != null && folder.isNotEmpty) {
         folders.update(folder, (count) => count + 1, ifAbsent: () => 1);
+        if (_volume(file) case final volume?) volumes[folder] = volume;
       }
     }
     final entries = folders.keys.toList()..sort();
+    if (!_exploring) {
+      // Library's Folders tab: grouped by storage, opening inside Library.
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: StorageGroupedFolders(
+              storageKey: 'images-library-folders',
+              volumes: widget.device.volumeLocations,
+              emptyText: 'No image folders found yet.',
+              entries: [
+                for (final folder in entries)
+                  (
+                    name: _folderName(folder),
+                    path: folder,
+                    volume: volumes[folder],
+                    detail:
+                        '${folders[folder]} ${folders[folder] == 1 ? 'image' : 'images'}',
+                    open: () => _browseFolder(folder),
+                  ),
+              ],
+            ),
+          ),
+          if (_more)
+            TextButton(
+              onPressed: _loading ? null : _load,
+              child: const Text('Load more images'),
+            ),
+        ],
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

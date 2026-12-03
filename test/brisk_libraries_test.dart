@@ -94,9 +94,13 @@ void main() {
 
       await tester.tap(find.widgetWithText(Tab, 'Folders'));
       await tester.pumpAndSettle();
+      // Folders are grouped by storage; a desktop folder is under Other.
+      expect(find.text('Other locations'), findsOneWidget);
       await tester.tap(find.widgetWithText(ListTile, 'images'));
       await tester.pumpAndSettle();
       expect(find.text('sample.png'), findsOneWidget);
+      // The folder opens inside Library, not Explore.
+      expect(find.widgetWithText(OutlinedButton, 'Explore'), findsOneWidget);
       await tester.tap(find.text('Search this folder'));
       await tester.pumpAndSettle();
       expect(find.text('Search all'), findsOneWidget);
@@ -112,6 +116,27 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('Back from Images Explore returns to Library first', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1280, 900);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(PortaApp(pickFile: () async => null));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Images').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Explore'));
+    await tester.pumpAndSettle();
+    expect(find.text('Explore images'), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Explore images'), findsNothing);
+    expect(find.byType(BriskLibraryHeader), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('desktop Ctrl+K opens a library search', (tester) async {
     tester.view.devicePixelRatio = 1;
