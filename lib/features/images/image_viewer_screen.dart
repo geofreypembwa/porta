@@ -388,24 +388,27 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
                 _pointers = (_pointers - 1).clamp(0, 10);
                 _pointerStart = null;
               },
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: _toggleExpanded,
-                onDoubleTapDown: (details) =>
-                    _doubleTapAnchor = details.localPosition,
-                onDoubleTap: () => _zoom(
-                  _scale > 1.05 ? _minScale : 2.0,
-                  _doubleTapAnchor ?? center,
-                  size,
-                ),
-                child: InteractiveViewer(
-                  transformationController: _transform,
-                  minScale: _minScale,
-                  maxScale: _maxScale,
-                  child: SizedBox.expand(
-                    child: RotatedBox(
-                      quarterTurns: _quarterTurns,
-                      child: child,
+              child: Semantics(
+                onTapHint: _expanded ? 'show controls' : 'hide controls',
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _toggleExpanded,
+                  onDoubleTapDown: (details) =>
+                      _doubleTapAnchor = details.localPosition,
+                  onDoubleTap: () => _zoom(
+                    _scale > 1.05 ? _minScale : 2.0,
+                    _doubleTapAnchor ?? center,
+                    size,
+                  ),
+                  child: InteractiveViewer(
+                    transformationController: _transform,
+                    minScale: _minScale,
+                    maxScale: _maxScale,
+                    child: SizedBox.expand(
+                      child: RotatedBox(
+                        quarterTurns: _quarterTurns,
+                        child: child,
+                      ),
                     ),
                   ),
                 ),
