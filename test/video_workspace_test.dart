@@ -14,6 +14,7 @@ import 'package:porta/features/files/file_details.dart';
 import 'package:porta/features/media/media_coordinator.dart';
 import 'package:porta/features/video/presentation/video_mini_player.dart';
 import 'package:porta/features/video/presentation/video_player_screen.dart';
+import 'package:porta/features/video/presentation/video_workspace.dart';
 import 'package:porta/features/video/video_services.dart';
 
 import 'support/fake_audio.dart';
@@ -64,7 +65,7 @@ Future<void> openVideos(WidgetTester tester) async {
 }
 
 void main() {
-  testWidgets('Videos opens on Player and remembers Explore in a session', (
+  testWidgets('Videos opens on Library, and Back from Explore returns there', (
     tester,
   ) async {
     final video = fakeVideo();
@@ -77,19 +78,21 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('All video files'), findsOneWidget);
 
+    // Back at the top of Explore goes to Library, not Home.
     await tester.pageBack();
     await tester.pumpAndSettle();
-    await openVideos(tester);
-    expect(find.text('All video files'), findsOneWidget);
-    expect(video.workspace, VideoWorkspace.explore);
+    expect(find.byType(VideoWorkspaceScreen), findsOneWidget);
+    expect(video.workspace, VideoWorkspace.player);
 
-    // A new application session starts on Player again.
-    await tester.pumpWidget(const SizedBox());
-    await tester.pumpWidget(
-      PortaApp(pickFile: () async => null, video: fakeVideo()),
-    );
+    // Back in Library leaves Videos; the hidden Explore does not catch it.
+    await tester.pageBack();
     await tester.pumpAndSettle();
+    expect(find.byType(VideoWorkspaceScreen), findsNothing);
+
+    // Home always opens Videos on Library.
+    video.workspace = VideoWorkspace.explore;
     await openVideos(tester);
+    expect(video.workspace, VideoWorkspace.player);
     expect(find.text('All video files'), findsNothing);
     expect(find.widgetWithText(Tab, 'Collections'), findsOneWidget);
   });

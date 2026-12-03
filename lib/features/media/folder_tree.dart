@@ -21,6 +21,15 @@ class MediaFolder<T> {
     }
   }
 
+  /// This folder and every folder below it that directly holds items, in
+  /// tree order. Library Folders tabs list these flat.
+  Iterable<MediaFolder<T>> get withItems sync* {
+    if (items.isNotEmpty) yield this;
+    for (final folder in folders) {
+      yield* folder.withItems;
+    }
+  }
+
   /// The chain of folders from this one down to [target], or null.
   List<MediaFolder<T>>? find(String target) {
     if (path == target) return [this];

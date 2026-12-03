@@ -7,9 +7,9 @@ import 'package:porta/features/audio/domain/audio_track.dart';
 import 'package:porta/features/audio/domain/lyrics.dart';
 import 'package:porta/features/audio/domain/m3u.dart';
 import 'package:porta/features/audio/presentation/library_folders_view.dart';
-import 'package:porta/features/device_library/device_library.dart';
 import 'package:porta/features/media/play_queue.dart';
 import 'package:porta/features/files/file_details.dart';
+import 'package:porta/shared/storage_folders.dart';
 
 AudioTrack track(
   String name, {
@@ -307,21 +307,21 @@ void main() {
       );
       expect(audioFoldersIn(roots).map(folderLabel), isNot(contains('B')));
 
-      const mounted = [
-        DeviceVolume(id: 'p', name: 'Phone', primary: true),
-        DeviceVolume(id: 's', name: 'SanDisk', removable: true),
-        DeviceVolume(id: 'u', name: 'USB drive', removable: true),
-      ];
-      AudioStorage of(String? volume, String path) =>
-          storageOf(volume: volume, path: path, mounted: mounted);
-      expect(of('Phone', '/x'), AudioStorage.internal);
-      expect(of('SanDisk', '/x'), AudioStorage.sdCard);
-      expect(of('USB drive', '/x'), AudioStorage.other);
+      const volumes = {
+        'Phone': StorageLocation.internal,
+        'SanDisk': StorageLocation.sdCard,
+        'USB drive': StorageLocation.other,
+      };
+      StorageLocation of(String? volume, String path) =>
+          storageOf(volume: volume, path: path, volumes: volumes);
+      expect(of('Phone', '/x'), StorageLocation.internal);
+      expect(of('SanDisk', '/x'), StorageLocation.sdCard);
+      expect(of('USB drive', '/x'), StorageLocation.other);
       // Without a known volume, Android's mount paths decide.
-      expect(of(null, '/storage/emulated/0/Music'), AudioStorage.internal);
-      expect(of(null, '/storage/1234-ABCD/Audio'), AudioStorage.sdCard);
-      expect(of('SD card', '/mnt/x'), AudioStorage.sdCard);
-      expect(of(null, r'C:\Music'), AudioStorage.other);
+      expect(of(null, '/storage/emulated/0/Music'), StorageLocation.internal);
+      expect(of(null, '/storage/1234-ABCD/Audio'), StorageLocation.sdCard);
+      expect(of('SD card', '/mnt/x'), StorageLocation.sdCard);
+      expect(of(null, r'C:\Music'), StorageLocation.other);
     });
 
     test('splitPath handles Android and Windows paths', () {

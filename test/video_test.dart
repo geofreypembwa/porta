@@ -164,6 +164,11 @@ void main() {
       ]);
       expect(roots.single.totalItems, 2);
       expect(roots.single.find('/storage/emulated/0/DCIM/Camera')!.length, 3);
+      // Library's Folders tab lists only folders that hold videos, flat.
+      expect(roots.single.withItems.map((folder) => folder.name), [
+        'Camera',
+        'Movies',
+      ]);
     });
 
     test('sorting is stable and puts missing values last', () {

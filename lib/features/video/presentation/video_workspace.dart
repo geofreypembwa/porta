@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../shared/brisk_artwork.dart';
 import '../../../shared/brisk_library.dart';
 import '../../../shared/bottom_chrome.dart';
+import '../../../shared/storage_folders.dart';
 import '../../device_library/device_library.dart';
 import '../../media/folder_tree.dart';
 import '../data/video_library.dart';
@@ -19,18 +20,25 @@ import 'video_mini_player.dart';
 import 'video_search_screen.dart';
 import 'video_settings_screen.dart';
 
+/// Opens the Videos workspace. [workspace], when given, is the view it
+/// opens on; Home passes [VideoWorkspace.player] so Videos always starts in
+/// Library.
 Future<void> openVideoWorkspace(
   BuildContext context, {
   VoidCallback? onDeviceSettings,
   Widget Function(Widget)? wrap,
-}) => Navigator.of(context).push<void>(
-  MaterialPageRoute(
-    builder: (_) {
-      final screen = VideoWorkspaceScreen(onDeviceSettings: onDeviceSettings);
-      return wrap?.call(screen) ?? screen;
-    },
-  ),
-);
+  VideoWorkspace? workspace,
+}) {
+  if (workspace != null) VideoScope.of(context).workspace = workspace;
+  return Navigator.of(context).push<void>(
+    MaterialPageRoute(
+      builder: (_) {
+        final screen = VideoWorkspaceScreen(onDeviceSettings: onDeviceSettings);
+        return wrap?.call(screen) ?? screen;
+      },
+    ),
+  );
+}
 
 /// Video: Player for viewing-oriented browsing and Explore for folders. Both
 /// share one library and one playback session.
@@ -146,12 +154,12 @@ class _VideoWorkspaceScreenState extends State<VideoWorkspaceScreen> {
                             library: library,
                             onDeviceSettings: widget.onDeviceSettings,
                           ),
-                          onFolder: (path) {
-                            video.exploreFolder = path;
-                            _switch(video, VideoWorkspace.explore);
-                          },
                         ),
-                        const _ExploreView(),
+                        _ExploreView(
+                          active: video.workspace == VideoWorkspace.explore,
+                          // Back from the top of Explore returns to Library.
+                          onExit: () => _switch(video, VideoWorkspace.player),
+                        ),
                       ],
                     ),
                   ),
@@ -282,15 +290,10 @@ class _VideoLibraryStatus extends StatelessWidget {
 // Player --------------------------------------------------------------------------
 
 class _PlayerView extends StatefulWidget {
-  const _PlayerView({
-    required this.compact,
-    required this.status,
-    required this.onFolder,
-  });
+  const _PlayerView({required this.compact, required this.status});
 
   final bool compact;
   final Widget status;
-  final ValueChanged<String> onFolder;
 
   @override
   State<_PlayerView> createState() => _PlayerViewState();
@@ -364,14 +367,25 @@ class _PlayerViewState extends State<_PlayerView>
                 ),
                 const VideoPlaylistsView(),
                 const VideoCollectionsView(),
-                BriskLibraryFolders(
-                  folders: [
-                    for (final folder in library.folders)
-                      (
-                        name: folder.name,
-                        count: folder.totalItems,
-                        open: () => widget.onFolder(folder.path),
-                      ),
+                // Grouped by storage; folders open inside Library.
+                StorageGroupedFolders(
+                  storageKey: 'video-library-folders',
+                  volumes: library.device?.volumeLocations ?? const {},
+                  loaded: library.loaded,
+                  emptyText: 'No video folders found yet.',
+                  entries: [
+                    for (final root in library.folders)
+                      for (final folder in root.withItems)
+                        (
+                          name: folderNameOf(
+                            folder.path,
+                            fallback: folder.name,
+                          ),
+                          path: folder.path,
+                          volume: folder.volume,
+                          detail: plural(folder.items.length, 'video'),
+                          open: () => _openFolder(context, folder.path),
+                        ),
                   ],
                 ),
               ],
@@ -383,12 +397,75 @@ class _PlayerViewState extends State<_PlayerView>
   }
 }
 
+/// A folder from Library's Folders tab, as a video list inside Library.
+/// Back returns to the Folders tab.
+Future<void> _openFolder(BuildContext context, String path) => Navigator.of(
+  context,
+).push<void>(MaterialPageRoute(builder: (_) => _LibraryFolderPage(path: path)));
+
+class _LibraryFolderPage extends StatelessWidget {
+  const _LibraryFolderPage({required this.path});
+
+  final String path;
+
+  @override
+  Widget build(BuildContext context) {
+    final library = VideoScope.of(context).loadedLibrary!;
+    // Looked up on every change, so a refresh shows new files and a removed
+    // folder (for example on an ejected SD card) says so.
+    return ListenableBuilder(
+      listenable: Listenable.merge([library, library.store]),
+      builder: (context, _) {
+        MediaFolder<VideoItem>? folder;
+        for (final root in library.folders) {
+          folder = root.find(path)?.last;
+          if (folder != null) break;
+        }
+        return VideoPage(
+          title: folder == null
+              ? 'Folder'
+              : folderNameOf(path, fallback: folder.name),
+          body: folder == null
+              ? const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Text('This folder is no longer available.'),
+                  ),
+                )
+              : VideoListView(
+                  key: ValueKey(path),
+                  listKey: 'library-folder',
+                  items: folder.items,
+                  defaultSort: VideoSort.title,
+                  emptyMessage: 'No videos in this folder.',
+                  header: StorageFolderCaption(
+                    path: path,
+                    location: storageOf(
+                      volume: folder.volume,
+                      path: path,
+                      volumes: library.device?.volumeLocations ?? const {},
+                    ),
+                  ),
+                ),
+        );
+      },
+    );
+  }
+}
+
 // Explore -------------------------------------------------------------------------
 
 const _allVideos = '\u0000all';
 
 class _ExploreView extends StatefulWidget {
-  const _ExploreView();
+  const _ExploreView({required this.active, required this.onExit});
+
+  /// Whether Explore is the visible view. A hidden Explore stays mounted in
+  /// the IndexedStack, so it must not catch Back for Library.
+  final bool active;
+
+  /// Called by Back at the top of Explore.
+  final VoidCallback onExit;
 
   @override
   State<_ExploreView> createState() => _ExploreViewState();
@@ -427,10 +504,15 @@ class _ExploreViewState extends State<_ExploreView> {
         // A folder that disappeared, such as on a removed SD card, returns
         // Explore to its start.
         final missing = path != null && path != _allVideos && chain.isEmpty;
+        // Back moves up one folder at a time, then from the top of Explore
+        // to Library. Only Back in Library leaves Videos.
         return PopScope(
-          canPop: path == null || missing,
+          canPop: !widget.active,
           onPopInvokedWithResult: (popped, _) {
-            if (!popped) {
+            if (popped) return;
+            if (path == null || missing) {
+              widget.onExit();
+            } else {
               _open(
                 video,
                 chain.length > 1 ? chain[chain.length - 2].path : null,

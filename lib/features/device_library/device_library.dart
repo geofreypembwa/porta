@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../files/file_details.dart';
 import '../files/system_file_picker.dart' show storageVolumeChanges;
 import '../library/local_library.dart';
+import '../../shared/storage_folders.dart';
 
 enum DeviceAccess { unavailable, limited, granted }
 
@@ -145,6 +146,17 @@ class DeviceLibrary extends ChangeNotifier {
   Map<String, String> volumes = const {};
   List<DeviceVolume> mountedVolumes = const [];
   DateTime? lastScan;
+
+  /// Where each mounted volume is, by name, for grouping folders by
+  /// storage (see `storageOf`).
+  Map<String, StorageLocation> get volumeLocations => {
+    for (final volume in mountedVolumes)
+      volume.name: switch (volume.kind) {
+        StorageVolumeKind.internal => StorageLocation.internal,
+        StorageVolumeKind.sdCard => StorageLocation.sdCard,
+        StorageVolumeKind.connected => StorageLocation.other,
+      },
+  };
 
   /// First internal primary storage volume, when available.
   DeviceVolume? get internalVolume {
