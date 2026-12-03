@@ -61,7 +61,7 @@ Example: tapping the third video in Explore calls `playVideos(context, folderVid
   - Pinch to zoom from 100% to 400%, and drag to pan while zoomed. Picture size → Reset zoom undoes it.
   - Each gesture can be turned off in Video settings. Every gesture has a visible control as an alternative.
 - **Picture size:** Fit, Crop to fill (labelled as cutting edges) and Stretch (labelled as distorting). There are aspect overrides for 16:9, 4:3, 21:9 and 1:1, and Original. These are display settings for the current player.
-- **Back order:** an open sheet closes first; then the screen lock (shows unlock); then fullscreen (exits); then the player (returns to where it was opened). In lists, Back clears the selection first. In Explore, Back goes to the parent folder.
+- **Back order:** an open sheet closes first; then the screen lock (shows unlock); then fullscreen (exits); then the player (returns to where it was opened). In lists, Back clears the selection first. In Explore, Back goes to the parent folder, and at Explore's top level returns to Library; only Back in Library leaves Videos. Home always opens Videos on Library (2026-12-03).
 - **Keyboard (desktop):** Space play/pause, ←/→ seek by the skip intervals, ↑/↓ volume, F fullscreen, Esc exits fullscreen or the player, M mute, N/P next/previous, S subtitles, `.`/`,` next/previous frame, Ctrl+F search in the workspace. Shortcuts only act while the player has focus, so they never fire while typing in a dialog.
 - **Motion:** the floating player and the workspace switch resize over 180–200 ms and the controls fade over 200 ms, all skipped when the system asks for reduced motion.
 

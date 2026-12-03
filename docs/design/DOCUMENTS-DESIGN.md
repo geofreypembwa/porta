@@ -8,6 +8,7 @@ Supporting phrase: *Your documents, within reach.* Screen-by-screen status is in
 | --- | --- | --- |
 | Home's existing Documents tile opens a Documents workspace with Library and Explore. There is no new global navigation and no separate Office category. | From the brief | Reuses the shell. |
 | Every new PORTA session opens Documents on Library. Workspace, tab and Explore folder are kept in memory only. | **Proposed** (Audio rule applied by analogy, not yet approved for Documents) | Predictable start; nothing private is written. |
+| Home always opens Documents on Library; Back at Explore's top level returns to Library, and only Back in Library leaves. The Folders tab groups folders by storage and opens them inside Library. The Library header hides with the scroll, top first. | **Proposed** (Audio behaviour applied by analogy, 2026-12-03; awaiting review) | One navigation model across workspaces. |
 | Sort order is saved per list: `library:<family>`, `explore`, `search`, `collection:*`. | From the brief | Remembered after restart. |
 | Documents reuses the Android device index (`kind = documents`), files known to PORTA, and desktop folders. | From the brief | No second scanner or Favorites store. |
 | Recently opened and saved positions are separate from PORTA Recent, and each has its own switch and clear action. | From the brief; the separation is an engineering choice | Clear privacy choices. Clearing never touches files, Favorites or Recent. |
