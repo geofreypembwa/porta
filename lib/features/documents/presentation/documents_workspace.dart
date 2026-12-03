@@ -714,6 +714,7 @@ class _ExploreView extends StatelessWidget {
         },
         child: _ExploreHome(
           roots: roots,
+          volumes: library.device?.volumeLocations ?? const {},
           loading: library.loading,
           open: (folder) => _go(context, folder.path),
         ),
@@ -784,11 +785,13 @@ class _ExploreView extends StatelessWidget {
 class _ExploreHome extends StatelessWidget {
   const _ExploreHome({
     required this.roots,
+    required this.volumes,
     required this.loading,
     required this.open,
   });
 
   final List<MediaFolder<DocumentItem>> roots;
+  final Map<String, StorageLocation> volumes;
   final bool loading;
   final ValueChanged<MediaFolder<DocumentItem>> open;
 
@@ -809,7 +812,13 @@ class _ExploreHome extends StatelessWidget {
           ),
         for (final root in roots)
           ListTile(
-            leading: const Icon(Icons.sd_storage_outlined),
+            leading: Icon(
+              storageOf(
+                volume: root.volume,
+                path: root.path,
+                volumes: volumes,
+              ).icon,
+            ),
             title: Text(root.name),
             subtitle: Text(
               '${root.totalItems == 1 ? '1 document' : '${root.totalItems} documents'} · ${root.path}',

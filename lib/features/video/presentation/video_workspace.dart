@@ -614,9 +614,11 @@ class _ExploreViewState extends State<_ExploreView> {
         for (final root in roots)
           ListTile(
             leading: Icon(
-              root.volume?.toLowerCase().contains('sd') ?? false
-                  ? Icons.sd_card_outlined
-                  : Icons.phone_android_outlined,
+              storageOf(
+                volume: root.volume,
+                path: root.path,
+                volumes: library.device?.volumeLocations ?? const {},
+              ).icon,
             ),
             title: Text(root.name),
             subtitle: Text(

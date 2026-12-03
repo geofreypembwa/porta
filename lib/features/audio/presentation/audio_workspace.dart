@@ -2,6 +2,7 @@ import '../../../shared/brisk_artwork.dart';
 import '../../../shared/brisk_library.dart';
 import '../../../shared/bottom_chrome.dart';
 import '../../../shared/collapsing_header.dart';
+import '../../../shared/storage_folders.dart';
 
 import 'dart:async';
 
@@ -738,9 +739,11 @@ class _ExploreViewState extends State<_ExploreView> {
         for (final root in roots)
           ListTile(
             leading: Icon(
-              root.volume?.toLowerCase().contains('sd') ?? false
-                  ? Icons.sd_card_outlined
-                  : Icons.phone_android_outlined,
+              storageOf(
+                volume: root.volume,
+                path: root.path,
+                volumes: library.device?.volumeLocations ?? const {},
+              ).icon,
             ),
             title: Text(root.name),
             subtitle: Text(
