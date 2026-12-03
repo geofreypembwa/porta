@@ -426,10 +426,12 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
         _valueReady = true;
       }
     }
-    if (!mounted) return;
+    // The finger may have lifted while the current level was being read.
+    final drag = _drag;
+    if (!mounted || drag == null) return;
     // A finger travelling three quarters of the height covers the full range.
     final travel = -delta.dy / (size.height * 0.75);
-    switch (_drag!) {
+    switch (drag) {
       case _Drag.pan:
         setState(() => _pan = _panStart + delta);
       case _Drag.seek:
