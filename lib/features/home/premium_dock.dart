@@ -15,8 +15,12 @@ class PremiumDock extends StatelessWidget {
     required this.onSelected,
   });
 
-  /// The dock's fixed height, including its outer margin.
-  static const height = 94.0;
+  /// The dock's height above the system navigation area, including its
+  /// top margin.
+  static const height = 84.0;
+
+  /// The least space kept below the dock when the system reserves none.
+  static const _bottomMargin = 10.0;
 
   final int selectedIndex;
   final ValueChanged<int> onSelected;
@@ -32,14 +36,18 @@ class PremiumDock extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = PortaPalette.of(context);
     final text = Theme.of(context).textTheme;
+    // The system navigation area (gesture bar or buttons) is added below the
+    // dock rather than taken out of it, so the destinations never overflow
+    // on phones with a tall navigation bar.
+    final inset = MediaQuery.paddingOf(context).bottom;
     return Semantics(
       container: true,
       label: 'Main navigation',
       child: SizedBox(
-        height: height,
+        height: height + (inset > _bottomMargin ? inset : _bottomMargin),
         child: SafeArea(
           top: false,
-          minimum: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+          minimum: const EdgeInsets.fromLTRB(16, 8, 16, _bottomMargin),
           child: Material(
             color: palette.surface.withValues(alpha: .96),
             elevation: 12,

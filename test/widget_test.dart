@@ -34,6 +34,25 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('the dock sits above a tall system navigation bar', (
+    tester,
+  ) async {
+    // Three-button navigation reserves 48 dp at the bottom.
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 780);
+    tester.view.padding = const FakeViewPadding(bottom: 48);
+    tester.view.viewPadding = const FakeViewPadding(bottom: 48);
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(PortaApp(pickFile: () async => null));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull, reason: 'no overflow');
+    final dock = tester.getRect(find.byType(PremiumDock));
+    final home = tester.getRect(find.text('Home').last);
+    expect(dock.bottom, 780);
+    expect(home.bottom, lessThanOrEqualTo(780 - 48));
+  });
+
   testWidgets('premium dock stays on Home and yields space in other tabs', (
     tester,
   ) async {
