@@ -761,6 +761,32 @@ void main() {
       },
     );
 
+    testWidgets('Library header hides with the scroll, top first', (
+      tester,
+    ) async {
+      await openWorkspace(tester, [
+        for (var i = 0; i < 40; i++) 'doc ${i.toString().padLeft(2, '0')}.txt',
+      ]);
+      final tabs = find.widgetWithText(Tab, 'All');
+      expect(tabs.hitTestable(), findsOneWidget);
+      // A short drag settles back on the nearer end: still shown.
+      await tester.drag(find.text('doc 00.txt'), const Offset(0, -30));
+      await tester.pumpAndSettle();
+      expect(tabs.hitTestable(), findsOneWidget);
+
+      // A long drag hides it; the tabs go with it.
+      await tester.drag(find.text('doc 03.txt'), const Offset(0, -900));
+      await tester.pumpAndSettle();
+      expect(tabs.hitTestable(), findsNothing);
+
+      // Switching workspaces brings it back.
+      await tester.tap(find.text('Explore'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Library'));
+      await tester.pumpAndSettle();
+      expect(tabs.hitTestable(), findsOneWidget);
+    });
+
     testWidgets('sort choice persists for its list', (tester) async {
       final (documents, _) = await openWorkspace(tester, [
         'b.txt',

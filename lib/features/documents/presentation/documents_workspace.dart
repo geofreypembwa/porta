@@ -1,9 +1,12 @@
 import 'dart:async';
 
+import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:material_ui/material_ui.dart';
 
+import '../../../shared/bottom_chrome.dart';
 import '../../../shared/brisk_artwork.dart';
 import '../../../shared/brisk_library.dart';
+import '../../../shared/collapsing_header.dart';
 import '../../../shared/storage_folders.dart';
 import '../../library/local_library.dart';
 import '../../media/folder_tree.dart';
@@ -79,10 +82,14 @@ class DocumentsWorkspaceScreen extends StatefulWidget {
 }
 
 class _DocumentsWorkspaceScreenState extends State<DocumentsWorkspaceScreen>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   late DocumentServices _services;
   late final TabController _tabs;
+  // Explore's status line collapses with the scroll.
   final _collapse = ScrollCollapseTracker();
+  // Library hides its banner, tabs and chips with the scroll, top first,
+  // as Audio does.
+  late final _header = CollapsingHeaderController(this);
 
   @override
   void initState() {
@@ -99,25 +106,40 @@ class _DocumentsWorkspaceScreenState extends State<DocumentsWorkspaceScreen>
   }
 
   void _workspaceChanged() {
-    if (mounted) setState(_collapse.reset);
+    if (!mounted) return;
+    _header.show(animate: false);
+    setState(_collapse.reset);
   }
 
   @override
   void dispose() {
     _services.workspaceChanges.removeListener(_workspaceChanged);
     _tabs.dispose();
+    _header.dispose();
     super.dispose();
   }
 
   void _open(DocumentItem item) => widget.onOpen(item.file);
 
-  void _setWorkspace(DocumentWorkspace workspace) => setState(() {
-    _services.workspace = workspace;
-    _collapse.reset();
-  });
+  void _setWorkspace(DocumentWorkspace workspace) {
+    _header.show();
+    setState(() {
+      _services.workspace = workspace;
+      _collapse.reset();
+    });
+  }
 
   bool _onScroll(ScrollNotification notification) {
-    if (_collapse.handle(notification)) setState(() {});
+    if (_services.workspace == DocumentWorkspace.explore &&
+        _collapse.handle(notification)) {
+      setState(() {});
+    }
+    // A partly hidden header settles on the nearer end when the drag ends.
+    if (notification is UserScrollNotification &&
+        notification.metrics.axis == Axis.vertical &&
+        notification.direction == ScrollDirection.idle) {
+      _header.settle();
+    }
     return false;
   }
 
@@ -126,6 +148,10 @@ class _DocumentsWorkspaceScreenState extends State<DocumentsWorkspaceScreen>
     final library = _services.loadedLibrary;
     final explore = _services.workspace == DocumentWorkspace.explore;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final behavior = ScrollConfiguration.of(context);
+    final chrome = BottomChromeHost.hosted(context)
+        ? BottomChromeScope.maybeOf(context)
+        : null;
     void search() {
       if (library == null) return;
       Navigator.of(context).push<void>(
@@ -175,38 +201,56 @@ class _DocumentsWorkspaceScreenState extends State<DocumentsWorkspaceScreen>
                 builder: (context, _) => Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    // Scrolling down hides, in order: the title banner, the
+                    // tabs, then the collection chips and status line. The
+                    // lists below only scroll once the header is gone.
                     if (!explore)
-                      BriskLibraryHeader(
-                        title: 'Documents',
-                        artwork: BriskArtwork.gateway,
-                        detail:
-                            "${library.items.length} ${library.items.length == 1 ? 'document' : 'documents'}",
-                        controller: _tabs,
-                        compact: _collapse.collapsed,
-                        tabs: [
-                          'All',
-                          for (final family in _libraryFamilies) family.label,
-                          'Folders',
-                        ],
-                        collections: [
-                          for (final collection in DocumentCollection.values)
-                            ActionChip(
-                              label: Text(collection.label),
-                              onPressed: () =>
-                                  _openCollection(context, collection, _open),
+                      CollapsingHeader(
+                        controller: _header,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            BriskLibraryHeader(
+                              title: 'Documents',
+                              artwork: BriskArtwork.gateway,
+                              detail:
+                                  "${library.items.length} ${library.items.length == 1 ? 'document' : 'documents'}",
+                              controller: _tabs,
+                              tabs: [
+                                'All',
+                                for (final family in _libraryFamilies)
+                                  family.label,
+                                'Folders',
+                              ],
+                              collections: [
+                                for (final collection
+                                    in DocumentCollection.values)
+                                  ActionChip(
+                                    label: Text(collection.label),
+                                    onPressed: () => _openCollection(
+                                      context,
+                                      collection,
+                                      _open,
+                                    ),
+                                  ),
+                              ],
                             ),
-                        ],
+                            ?_status(context, library),
+                          ],
+                        ),
+                      )
+                    else
+                      AnimatedSize(
+                        duration: reduceMotion
+                            ? Duration.zero
+                            : const Duration(milliseconds: 200),
+                        alignment: Alignment.topCenter,
+                        child: _collapse.collapsed
+                            ? const SizedBox(width: double.infinity)
+                            : _status(context, library) ??
+                                  const SizedBox.shrink(),
                       ),
-                    AnimatedSize(
-                      duration: reduceMotion
-                          ? Duration.zero
-                          : const Duration(milliseconds: 200),
-                      alignment: Alignment.topCenter,
-                      child: _collapse.collapsed
-                          ? const SizedBox(width: double.infinity)
-                          : _status(context, library) ??
-                                const SizedBox.shrink(),
-                    ),
                     Expanded(
                       child: NotificationListener<ScrollNotification>(
                         onNotification: _onScroll,
@@ -218,56 +262,66 @@ class _DocumentsWorkspaceScreenState extends State<DocumentsWorkspaceScreen>
                                 onExit: () =>
                                     _setWorkspace(DocumentWorkspace.library),
                               )
-                            : TabBarView(
-                                controller: _tabs,
-                                children: [
-                                  _LibraryList(
-                                    family: null,
-                                    onOpen: _open,
-                                    onPickFile: widget.onPickFile,
+                            : ScrollConfiguration(
+                                behavior: behavior.copyWith(
+                                  physics: CollapsingHeaderPhysics(
+                                    header: _header,
+                                    chrome: chrome,
+                                    parent: behavior.getScrollPhysics(context),
                                   ),
-                                  for (final family in _libraryFamilies)
+                                ),
+                                child: TabBarView(
+                                  controller: _tabs,
+                                  children: [
                                     _LibraryList(
-                                      family: family,
+                                      family: null,
                                       onOpen: _open,
                                       onPickFile: widget.onPickFile,
                                     ),
-                                  // Grouped by storage; folders open inside
-                                  // Library.
-                                  StorageGroupedFolders(
-                                    storageKey: 'documents-library-folders',
-                                    volumes:
-                                        library.device?.volumeLocations ??
-                                        const {},
-                                    loaded: !library.loading,
-                                    emptyText: 'No document folders found yet.',
-                                    entries: [
-                                      for (final root in library.folders)
-                                        for (final folder in root.withItems)
-                                          (
-                                            name: folderNameOf(
-                                              folder.path,
-                                              fallback: folder.name,
-                                            ),
-                                            path: folder.path,
-                                            volume: folder.volume,
-                                            detail: folder.items.length == 1
-                                                ? '1 document'
-                                                : '${folder.items.length} documents',
-                                            open: () => Navigator.of(context)
-                                                .push<void>(
-                                                  MaterialPageRoute(
-                                                    builder: (_) =>
-                                                        _LibraryFolderScreen(
-                                                          path: folder.path,
-                                                          onOpen: _open,
-                                                        ),
+                                    for (final family in _libraryFamilies)
+                                      _LibraryList(
+                                        family: family,
+                                        onOpen: _open,
+                                        onPickFile: widget.onPickFile,
+                                      ),
+                                    // Grouped by storage; folders open inside
+                                    // Library.
+                                    StorageGroupedFolders(
+                                      storageKey: 'documents-library-folders',
+                                      volumes:
+                                          library.device?.volumeLocations ??
+                                          const {},
+                                      loaded: !library.loading,
+                                      emptyText:
+                                          'No document folders found yet.',
+                                      entries: [
+                                        for (final root in library.folders)
+                                          for (final folder in root.withItems)
+                                            (
+                                              name: folderNameOf(
+                                                folder.path,
+                                                fallback: folder.name,
+                                              ),
+                                              path: folder.path,
+                                              volume: folder.volume,
+                                              detail: folder.items.length == 1
+                                                  ? '1 document'
+                                                  : '${folder.items.length} documents',
+                                              open: () => Navigator.of(context)
+                                                  .push<void>(
+                                                    MaterialPageRoute(
+                                                      builder: (_) =>
+                                                          _LibraryFolderScreen(
+                                                            path: folder.path,
+                                                            onOpen: _open,
+                                                          ),
+                                                    ),
                                                   ),
-                                                ),
-                                          ),
-                                    ],
-                                  ),
-                                ],
+                                            ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
                               ),
                       ),
                     ),

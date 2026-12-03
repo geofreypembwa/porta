@@ -1,10 +1,13 @@
 import 'dart:async';
 
+import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../shared/bottom_chrome.dart';
 import '../../shared/brisk_artwork.dart';
 import '../../shared/brisk_library.dart';
+import '../../shared/collapsing_header.dart';
 import '../../shared/storage_folders.dart';
 import '../device_library/device_library.dart';
 import '../library/library_view.dart';
@@ -44,8 +47,11 @@ class ImagesWorkspace extends StatefulWidget {
 }
 
 class _ImagesWorkspaceState extends State<ImagesWorkspace>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   late final TabController _tabs = TabController(length: 2, vsync: this);
+  // Library hides its banner, tabs and chips with the scroll, top first,
+  // as Audio does.
+  late final _header = CollapsingHeaderController(this);
   final _indexed = <Uri, DeviceFile>{};
   final _selected = <Uri>{};
   final _search = TextEditingController();
@@ -115,6 +121,7 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
     _search.dispose();
     _focus.dispose();
     _tabs.dispose();
+    _header.dispose();
     super.dispose();
   }
 
@@ -242,6 +249,16 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
     if (!_selected.remove(file.reference)) _selected.add(file.reference);
   });
 
+  /// A partly hidden header settles on the nearer end when the drag ends.
+  bool _settleHeader(ScrollNotification notification) {
+    if (notification is UserScrollNotification &&
+        notification.metrics.axis == Axis.vertical &&
+        notification.direction == ScrollDirection.idle) {
+      _header.settle();
+    }
+    return false;
+  }
+
   @override
   Widget build(BuildContext context) => BriskLibrarySearchShortcut(
     onSearch: () => _showSearch(),
@@ -254,6 +271,8 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
         if (_selecting) {
           _endSelection();
         } else if (_folder != null || _favorites) {
+          // Library's lists start again from the top, so does its header.
+          _header.show(animate: false);
           setState(() {
             _folder = null;
             _favorites = false;
@@ -272,6 +291,7 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
           exploring: _exploring,
           onSearch: () => _showSearch(),
           onSwitch: () => setState(() {
+            _header.show(animate: false);
             _folder = null;
             _favorites = false;
             _searching = false;
@@ -295,6 +315,7 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
               _localImages,
             ]),
             builder: (context, _) {
+              final behavior = ScrollConfiguration.of(context);
               final images = _images.toList();
               final count = _search.text.trim().isEmpty
                   ? (widget.device.counts['images'] ?? 0).clamp(
@@ -305,22 +326,28 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  // Scrolling down hides, in order: the title banner, the
+                  // tabs, then the Favorites chip. The lists below only
+                  // scroll once the header is gone.
                   if (!_exploring &&
                       !_favorites &&
                       !_searching &&
                       _folder == null)
-                    BriskLibraryHeader(
-                      title: 'Images',
-                      detail: "$count ${count == 1 ? 'image' : 'images'}",
-                      artwork: BriskArtwork.photos,
-                      controller: _tabs,
-                      tabs: const ['All images', 'Folders'],
-                      collections: [
-                        ActionChip(
-                          label: const Text('Favorites'),
-                          onPressed: () => setState(() => _favorites = true),
-                        ),
-                      ],
+                    CollapsingHeader(
+                      controller: _header,
+                      child: BriskLibraryHeader(
+                        title: 'Images',
+                        detail: "$count ${count == 1 ? 'image' : 'images'}",
+                        artwork: BriskArtwork.photos,
+                        controller: _tabs,
+                        tabs: const ['All images', 'Folders'],
+                        collections: [
+                          ActionChip(
+                            label: const Text('Favorites'),
+                            onPressed: () => setState(() => _favorites = true),
+                          ),
+                        ],
+                      ),
                     ),
                   if (_searching)
                     Padding(
@@ -389,9 +416,23 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
                         ? _exploring && _folder == null
                               ? _folders(images)
                               : _files(images)
-                        : TabBarView(
-                            controller: _tabs,
-                            children: [_files(images), _folders(images)],
+                        : NotificationListener<ScrollNotification>(
+                            onNotification: _settleHeader,
+                            child: ScrollConfiguration(
+                              behavior: behavior.copyWith(
+                                physics: CollapsingHeaderPhysics(
+                                  header: _header,
+                                  chrome: BottomChromeHost.hosted(context)
+                                      ? BottomChromeScope.maybeOf(context)
+                                      : null,
+                                  parent: behavior.getScrollPhysics(context),
+                                ),
+                              ),
+                              child: TabBarView(
+                                controller: _tabs,
+                                children: [_files(images), _folders(images)],
+                              ),
+                            ),
                           ),
                   ),
                 ],
