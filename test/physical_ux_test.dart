@@ -441,12 +441,12 @@ void main() {
       await tester.tap(find.text('Remove from Recent'));
       await tester.pumpAndSettle();
       expect(library.recent.single.details.name, 'Second.txt');
-      await tester.tap(find.text('Clear history'));
+      await tester.tap(find.byTooltip('Clear history'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
       expect(library.recent, hasLength(1));
-      await tester.tap(find.text('Clear history'));
+      await tester.tap(find.byTooltip('Clear history'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Clear'));
       await tester.pumpAndSettle();
@@ -454,4 +454,32 @@ void main() {
       expect(library.favorites.single.reference, first.reference);
     },
   );
+
+  testWidgets('Recent rows show their file type until selecting', (
+    tester,
+  ) async {
+    final library = LocalLibrary();
+    addTearDown(library.dispose);
+    await library.record(file('First.txt'));
+    await library.record(file('Second.txt'));
+    await tester.pumpWidget(PortaApp(library: library));
+    await tester.tap(find.text('Recent'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('First.txt'));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.check_box_outline_blank), findsNothing);
+    expect(find.byTooltip('Select file'), findsNWidgets(2));
+
+    await tester.longPress(find.text('Second.txt'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 selected'), findsOneWidget);
+    expect(find.byIcon(Icons.check_box), findsOneWidget);
+    expect(find.byIcon(Icons.check_box_outline_blank), findsOneWidget);
+
+    // Back ends the selection and the file types return.
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.check_box), findsNothing);
+    expect(find.byIcon(Icons.check_box_outline_blank), findsNothing);
+  });
 }

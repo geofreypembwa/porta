@@ -63,9 +63,11 @@ class RecentPage extends StatelessWidget {
         desktop: desktop,
         onSearch: onSearch,
         onSettings: onSettings,
-        trailing: TextButton(
+        // An icon keeps the heading on one line on phones.
+        trailing: IconButton(
+          tooltip: 'Clear history',
           onPressed: onClearHistory,
-          child: const Text('Clear history'),
+          icon: const Icon(Icons.delete_sweep_outlined),
         ),
       ),
       const SizedBox(height: 16),

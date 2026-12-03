@@ -221,6 +221,7 @@ class _LibraryViewState extends State<LibraryView> {
     onMenu: () => widget.onMenu(file),
     onSelect: widget.onBatch == null ? null : () => _toggle(file),
     selected: _selected.containsKey(file.reference),
+    selecting: _selected.isNotEmpty,
   );
 }
 
@@ -232,6 +233,7 @@ class LibraryRow extends StatelessWidget {
     required this.onMenu,
     this.onSelect,
     this.selected = false,
+    this.selecting = false,
     this.location,
   });
   final LibraryFile file;
@@ -239,22 +241,31 @@ class LibraryRow extends StatelessWidget {
   final VoidCallback onMenu;
   final VoidCallback? onSelect;
   final bool selected;
+
+  /// Whether any row in the list is selected. Rows show their file type
+  /// until then, and checkboxes while selecting.
+  final bool selecting;
   final String? location;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final type = Icon(LibraryCategory.of(file).icon, color: colors.primary);
     return ListTile(
       contentPadding: const EdgeInsets.only(left: 10, right: 2),
       selected: selected,
       leading: onSelect == null
-          ? Icon(LibraryCategory.of(file).icon, color: colors.primary)
+          ? type
           : IconButton(
               tooltip: selected ? 'Deselect file' : 'Select file',
               onPressed: onSelect,
-              icon: Icon(
-                selected ? Icons.check_box : Icons.check_box_outline_blank,
-              ),
+              icon: selecting || selected
+                  ? Icon(
+                      selected
+                          ? Icons.check_box
+                          : Icons.check_box_outline_blank,
+                    )
+                  : type,
             ),
       title: Text(
         file.details.name,
