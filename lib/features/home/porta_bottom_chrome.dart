@@ -32,9 +32,31 @@ class PortaBottomChrome extends StatelessWidget {
     if (dock == null) return layer;
     return Hero(
       tag: heroTag,
-      // The layer never changes size or content between the two routes, so
-      // the destination's own widget is used during the short flight.
+      flightShuttleBuilder: _shuttle,
       child: BottomChromeSlide(child: layer),
+    );
+  }
+
+  /// The layer usually has the same size on both routes, but not always
+  /// (for example after a rotation, or while a mini-player grows in). The
+  /// flight forces the shuttle to every size in between, so the layer keeps
+  /// its natural height, sits on the bottom edge and is clipped, instead of
+  /// being squeezed into an overflow.
+  static Widget _shuttle(
+    BuildContext flightContext,
+    Animation<double> animation,
+    HeroFlightDirection direction,
+    BuildContext fromHeroContext,
+    BuildContext toHeroContext,
+  ) {
+    final hero = toHeroContext.widget as Hero;
+    return ClipRect(
+      child: OverflowBox(
+        alignment: Alignment.bottomCenter,
+        minHeight: 0,
+        maxHeight: double.infinity,
+        child: hero.child,
+      ),
     );
   }
 }

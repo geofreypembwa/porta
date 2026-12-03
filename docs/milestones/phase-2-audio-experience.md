@@ -112,8 +112,8 @@ Scrolling the Browse tab down 60 px: the `NotificationListener` in `HomeScreen.b
 | Check | Result |
 | --- | --- |
 | `flutter pub get` | **Failed** on this Windows machine: the project requires Dart `^3.14.0` / Flutter `>=3.50.0` (`pubspec.yaml`, `pubspec.lock`, from commit `4231695`); installed is Flutter 3.47.9 / Dart 3.13.7. Upgrade was declined for now. |
-| Static analysis | **Not run** (blocked by `pub get`). Stages A–D were reviewed by reading only. Expect formatting fixes from `dart format` (one block in `audio_workspace.dart` was re-nested by hand). |
-| Automated tests | **Not run.** Updated tests depend on Browse at 320×680 and 390×500 scrolling at least 96 px, and on the default 800×600 test view being a phone layout; not confirmed. |
+| Static analysis | **Passed with a workaround** (2026-12-03): `flutter analyze --no-pub lib test` reported no issues in a scratch copy outside the repository, with `sdk: ^3.13.0`, `pdfrx` removed and `PdfScreen` stubbed so Flutter 3.47.9 can resolve packages. PDF code was not analyzed. |
+| Automated tests | **Partial, scratch copy only.** Before this change set: +317 ~16 -3 (full suite, PDF tests removed). The three failures were fixed (Hero shuttle overflow in the bottom chrome, a stress test tapping tabs while the header was hidden, and a Windows path in the M3U test). Re-run of the affected files after the Library/Explore and Now Playing theme changes was **in progress at commit time and not confirmed**. Running tests on Windows also needs the Visual Studio C++ tools (the `pdfium_dart` native-assets hook). |
 | Build / launch / interactive | **Not run.** |
 
 ### Remaining work
@@ -126,3 +126,9 @@ Scrolling the Browse tab down 60 px: the `NotificationListener` in `HomeScreen.b
   - Every More entry; sleep and speed chips; long titles; TalkBack labels.
   - Queue: open, scroll, reorder by handle, swipe and ✕ remove, header drag to close, Clear queue.
   - Existing playback, background playback, notification controls and library features unchanged.
+
+## Follow-up (2026-12-03)
+
+- Audio opens on Library from Home; Back in Explore goes up a folder, then to Library, and only Back in Library leaves Audio. A hidden Explore no longer catches Back.
+- Now Playing takes its colours from the artwork, or a random cool colour without one (`now_playing_theme.dart`).
+- Needs on the test machine: full `flutter analyze`, `flutter test`, and a device check of artwork colours and contrast.

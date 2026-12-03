@@ -9,8 +9,10 @@ import 'package:porta/features/audio/audio_services.dart';
 import 'package:porta/features/audio/data/audio_store.dart';
 import 'package:porta/features/audio/domain/audio_track.dart';
 import 'package:porta/features/audio/playback/audio_controller.dart';
+import 'package:porta/features/audio/presentation/audio_workspace.dart';
 import 'package:porta/features/audio/presentation/mini_player.dart';
 import 'package:porta/features/audio/presentation/now_playing_screen.dart';
+import 'package:porta/features/audio/presentation/now_playing_theme.dart';
 import 'package:porta/features/files/file_access.dart';
 import 'package:porta/features/files/file_details.dart';
 
@@ -60,7 +62,7 @@ Future<void> openAudio(WidgetTester tester) async {
 }
 
 void main() {
-  testWidgets('Audio opens on Player and remembers Explore in a session', (
+  testWidgets('Audio opens on Library, and Back from Explore returns there', (
     tester,
   ) async {
     final audio = AudioServices.inMemory();
@@ -72,23 +74,87 @@ void main() {
     await tester.tap(find.text('Explore'));
     await tester.pumpAndSettle();
     expect(find.text('All audio files'), findsOneWidget);
-
-    // Leaving Audio and coming back keeps Explore during this session.
-    await tester.pageBack();
-    await tester.pumpAndSettle();
-    await openAudio(tester);
-    expect(find.text('All audio files'), findsOneWidget);
     expect(audio.workspace, AudioWorkspace.explore);
 
-    // A new application session starts on Player again.
-    await tester.pumpWidget(const SizedBox());
-    await tester.pumpWidget(
-      PortaApp(pickFile: () async => null, audio: AudioServices.inMemory()),
-    );
+    // Back at the top of Explore goes to Library, not Home.
+    await tester.pageBack();
     await tester.pumpAndSettle();
+    expect(find.byType(AudioWorkspaceScreen), findsOneWidget);
+    expect(audio.workspace, AudioWorkspace.player);
+    expect(find.widgetWithText(Tab, 'Tracks'), findsOneWidget);
+
+    // Back in Library leaves Audio. Explore, though mounted, does not
+    // catch it.
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.byType(AudioWorkspaceScreen), findsNothing);
+
+    // Home always opens Audio on Library, whatever was last shown.
+    audio.workspace = AudioWorkspace.explore;
     await openAudio(tester);
+    expect(audio.workspace, AudioWorkspace.player);
     expect(find.widgetWithText(Tab, 'Tracks'), findsOneWidget);
     expect(find.text('All audio files'), findsNothing);
+  });
+
+  testWidgets('Back in an Explore view moves up before returning to Library', (
+    tester,
+  ) async {
+    final audio = AudioServices.inMemory();
+    await tester.pumpWidget(PortaApp(pickFile: () async => null, audio: audio));
+    await openAudio(tester);
+    await tester.tap(find.text('Explore'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('All audio files'));
+    await tester.pumpAndSettle();
+    expect(audio.exploreFolder, isNotNull);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(audio.workspace, AudioWorkspace.explore);
+    expect(audio.exploreFolder, isNull);
+    expect(find.text('All audio files'), findsOneWidget);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(audio.workspace, AudioWorkspace.player);
+    expect(find.byType(AudioWorkspaceScreen), findsOneWidget);
+  });
+
+  testWidgets('Now Playing without artwork takes a cool colour for the track', (
+    tester,
+  ) async {
+    final players = <FakePlayer>[];
+    final audio = fakeAudio(players);
+    await tester.pumpWidget(PortaApp(pickFile: () async => null, audio: audio));
+    unawaited(audio.controller.playTracks([song]));
+    await pumpPlayback(tester);
+
+    Future<Color> nowPlayingPrimary() async {
+      // The route's future ends when it closes, so it is not awaited.
+      unawaited(openNowPlaying(tester.element(find.byType(MiniPlayer))));
+      await tester.pumpAndSettle();
+      final primary = Theme.of(tester.element(find.text('Now Playing')))
+          .colorScheme
+          .primary;
+      await tester.tap(find.byTooltip('Collapse'));
+      await tester.pumpAndSettle();
+      return primary;
+    }
+
+    final first = await nowPlayingPrimary();
+    final seed = NowPlayingTheme.coolSeedFor(song.reference);
+    expect(NowPlayingTheme.coolSeeds, contains(seed));
+    final brightness = Theme.of(tester.element(find.byType(MiniPlayer)))
+        .brightness;
+    expect(
+      first,
+      ColorScheme.fromSeed(seedColor: seed, brightness: brightness).primary,
+    );
+    // The same track keeps its colour for the session.
+    expect(await nowPlayingPrimary(), first);
+    await audio.controller.stop();
+    await tester.pumpAndSettle();
   });
 
   testWidgets('the mini-player opens Now Playing without a new session', (

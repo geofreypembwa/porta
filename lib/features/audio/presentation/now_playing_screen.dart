@@ -16,6 +16,7 @@ import '../../media/play_queue.dart';
 import '../playback/audio_controller.dart';
 import 'audio_common.dart';
 import 'equalizer_screen.dart';
+import 'now_playing_theme.dart';
 import 'queue_screen.dart';
 
 /// Opens Now Playing for the current session. Never starts a new session.
@@ -299,26 +300,37 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
                   child: Text('Nothing is playing. Choose a track in Audio.'),
                 ),
               )
-            : _content(context, audio, track);
+            : Builder(
+                // Built below NowPlayingTheme, so it reads the track's colours.
+                builder: (context) => _content(context, audio, track),
+              );
         if (widget.embedded) {
           // The wide-screen pane has no app bar, so it carries the same Queue
           // and overflow actions in a row of its own.
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  IconButton(
-                    tooltip: 'Queue',
-                    icon: const Icon(Icons.queue_music),
-                    onPressed: () => openQueue(context),
-                  ),
-                  if (track != null) _moreMenu(context, audio, track),
-                ],
-              ),
-              Expanded(child: body),
-            ],
+          return NowPlayingTheme(
+            track: track,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    Builder(
+                      builder: (context) => IconButton(
+                        tooltip: 'Queue',
+                        icon: const Icon(Icons.queue_music),
+                        onPressed: () => openQueue(context),
+                      ),
+                    ),
+                    if (track != null)
+                      Builder(
+                        builder: (context) => _moreMenu(context, audio, track),
+                      ),
+                  ],
+                ),
+                Expanded(child: body),
+              ],
+            ),
           );
         }
         return CallbackShortcuts(
@@ -332,27 +344,38 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
           },
           child: Focus(
             autofocus: true,
-            child: Scaffold(
-              appBar: AppBar(
-                leading: IconButton(
-                  tooltip: 'Collapse',
-                  icon: const Icon(Icons.keyboard_arrow_down),
-                  onPressed: () => Navigator.maybePop(context),
-                ),
-                title: const Text('Now Playing'),
-                centerTitle: true,
-                actions: [
-                  IconButton(
-                    tooltip: 'Queue',
-                    icon: const Icon(Icons.queue_music),
-                    onPressed: () => openQueue(context),
+            // Colours from the artwork, or a random cool colour without one.
+            child: NowPlayingTheme(
+              track: track,
+              child: Scaffold(
+                appBar: AppBar(
+                  leading: IconButton(
+                    tooltip: 'Collapse',
+                    icon: const Icon(Icons.keyboard_arrow_down),
+                    onPressed: () => Navigator.maybePop(context),
                   ),
-                  if (track != null) _moreMenu(context, audio, track),
-                ],
+                  title: const Text('Now Playing'),
+                  centerTitle: true,
+                  // Sheets and menus open from a context below NowPlayingTheme,
+                  // so they take the track's colours too.
+                  actions: [
+                    Builder(
+                      builder: (context) => IconButton(
+                        tooltip: 'Queue',
+                        icon: const Icon(Icons.queue_music),
+                        onPressed: () => openQueue(context),
+                      ),
+                    ),
+                    if (track != null)
+                      Builder(
+                        builder: (context) => _moreMenu(context, audio, track),
+                      ),
+                  ],
+                ),
+                // Collapse with the chevron, system Back, or a drag down
+                // anywhere on the page (see _CollapseDrag).
+                body: SafeArea(top: false, child: body),
               ),
-              // Collapse with the chevron, system Back, or a drag down
-              // anywhere on the page (see _CollapseDrag).
-              body: SafeArea(top: false, child: body),
             ),
           ),
         );
@@ -709,7 +732,12 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
           case 'lyrics':
             unawaited(
               Navigator.of(context).push<void>(
-                MaterialPageRoute(builder: (_) => LyricsScreen(track: track)),
+                MaterialPageRoute(
+                  builder: (_) => NowPlayingTheme(
+                    track: track,
+                    child: LyricsScreen(track: track),
+                  ),
+                ),
               ),
             );
           case 'info':

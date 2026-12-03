@@ -427,7 +427,8 @@ file:///storage/emulated/0/Music/Other.mp3
       ]);
       expect(skipped, 1);
       expect(text, contains('#EXTINF:95,local'));
-      expect(text, contains('/videos/local.mkv'));
+      // Written as a native path: backslashes on Windows.
+      expect(text, contains(Uri.file('/videos/local.mkv').toFilePath()));
     });
 
     test('DesktopThumbnails caches atomically, invalidates, trims LRU, and clears', () async {

@@ -235,6 +235,10 @@ void main() {
       expect(find.byTooltip('Playlist options'), findsOneWidget);
       await tester.pageBack();
       await settle(tester);
+      // Scrolling the playlists hid the header, tabs included; scrolling up
+      // brings it back, as a person would before choosing a tab.
+      await tester.drag(find.byType(TabBarView), const Offset(0, 400));
+      await settle(tester);
       final tracks = find.widgetWithText(Tab, 'Tracks');
       await tester.ensureVisible(tracks);
       await settle(tester);

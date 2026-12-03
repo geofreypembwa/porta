@@ -28,19 +28,26 @@ import 'track_list_view.dart';
 /// storage settings, where Android shared-storage access is managed.
 const audioWorkspaceRoute = '/audio';
 
+///
+/// [workspace], when given, is the view Audio opens on. Home passes
+/// [AudioWorkspace.player], so Audio always starts in the Library view.
 Future<void> openAudioWorkspace(
   BuildContext context, {
   VoidCallback? onDeviceSettings,
   Widget Function(Widget)? wrap,
-}) => Navigator.of(context).push<void>(
-  MaterialPageRoute(
-    settings: const RouteSettings(name: audioWorkspaceRoute),
-    builder: (_) {
-      final screen = AudioWorkspaceScreen(onDeviceSettings: onDeviceSettings);
-      return wrap?.call(screen) ?? screen;
-    },
-  ),
-);
+  AudioWorkspace? workspace,
+}) {
+  if (workspace != null) AudioScope.of(context).workspace = workspace;
+  return Navigator.of(context).push<void>(
+    MaterialPageRoute(
+      settings: const RouteSettings(name: audioWorkspaceRoute),
+      builder: (_) {
+        final screen = AudioWorkspaceScreen(onDeviceSettings: onDeviceSettings);
+        return wrap?.call(screen) ?? screen;
+      },
+    ),
+  );
+}
 
 /// Shows [track]'s folder in Explore, returning to the open Audio workspace
 /// or opening one.
@@ -200,7 +207,11 @@ class _AudioWorkspaceScreenState extends State<AudioWorkspaceScreen>
                             _select(audio, AudioWorkspace.explore);
                           },
                         ),
-                        const _ExploreView(),
+                        _ExploreView(
+                          active: audio.workspace == AudioWorkspace.explore,
+                          // Back from the top of Explore returns to Library.
+                          onExit: () => _select(audio, AudioWorkspace.player),
+                        ),
                       ],
                     ),
                   ),
@@ -619,7 +630,14 @@ class _Empty extends StatelessWidget {
 const _allAudio = '\u0000all';
 
 class _ExploreView extends StatefulWidget {
-  const _ExploreView();
+  const _ExploreView({required this.active, required this.onExit});
+
+  /// Whether Explore is the visible view. A hidden Explore stays mounted in
+  /// the IndexedStack, so it must not catch Back for Library.
+  final bool active;
+
+  /// Called by Back at the top of Explore.
+  final VoidCallback onExit;
 
   @override
   State<_ExploreView> createState() => _ExploreViewState();
@@ -651,14 +669,20 @@ class _ExploreViewState extends State<_ExploreView> {
         // A folder that disappeared, for example on a removed SD card,
         // returns Explore to its start.
         final missing = path != null && path != _allAudio && chain.isEmpty;
+        // Back moves up one folder at a time, then from the top of Explore
+        // to Library. Only Back in Library leaves Audio.
         return PopScope(
-          canPop: path == null || missing,
+          canPop: !widget.active,
           onPopInvokedWithResult: (popped, _) {
             if (popped) return;
-            _open(
-              audio,
-              chain.length > 1 ? chain[chain.length - 2].path : null,
-            );
+            if (path == null || missing) {
+              widget.onExit();
+            } else {
+              _open(
+                audio,
+                chain.length > 1 ? chain[chain.length - 2].path : null,
+              );
+            }
           },
           child: path == null || missing
               ? _home(context, audio, library, roots)

@@ -517,6 +517,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     context,
     wrap: (child) => _libraryShell(LibraryCategory.audio, child),
     onDeviceSettings: Platform.isAndroid ? _deviceSettings : null,
+    workspace: AudioWorkspace.player,
   );
 
   void _showDeviceFiles({LibraryCategory? category, bool search = false}) {
