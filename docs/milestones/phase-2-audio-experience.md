@@ -132,3 +132,6 @@ Scrolling the Browse tab down 60 px: the `NotificationListener` in `HomeScreen.b
 - Audio opens on Library from Home; Back in Explore goes up a folder, then to Library, and only Back in Library leaves Audio. A hidden Explore no longer catches Back.
 - Now Playing takes its colours from the artwork, or a random cool colour without one (`now_playing_theme.dart`).
 - Needs on the test machine: full `flutter analyze`, `flutter test`, and a device check of artwork colours and contrast.
+- Now Playing redesigned after the flagship prototype (`now_playing_backdrop.dart`, bottom row with Equalizer, lyric line and Queue). Scrolling now hides only the dock; mini-players stay at the bottom.
+- Library Folders grouped by storage (Internal storage, SD card, Other locations); folders open inside Library instead of Explore.
+- Verification for these three changes (2026-12-03, scratch copy, PDF stubbed): `flutter analyze --no-pub lib test` clean; `audio_workspace`, `audio_stress`, `audio_domain`, `widget`, `brisk_libraries`, `audio_remediation`, `collapsing_header` and `phase2_features` tests pass. Full suite, build and phone checks not run.

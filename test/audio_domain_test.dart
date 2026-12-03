@@ -6,6 +6,8 @@ import 'package:porta/features/audio/domain/audio_groups.dart';
 import 'package:porta/features/audio/domain/audio_track.dart';
 import 'package:porta/features/audio/domain/lyrics.dart';
 import 'package:porta/features/audio/domain/m3u.dart';
+import 'package:porta/features/audio/presentation/library_folders_view.dart';
+import 'package:porta/features/device_library/device_library.dart';
 import 'package:porta/features/media/play_queue.dart';
 import 'package:porta/features/files/file_details.dart';
 
@@ -287,6 +289,39 @@ void main() {
       expect(internal.folders.map((folder) => folder.name), ['A', 'B']);
       expect(internal.folders.last.folders.single.name, 'Live');
       expect(internal.totalTracks, 3);
+    });
+
+    test('Library folders are flat and grouped by storage', () {
+      final roots = buildFolderTree([
+        track('a.mp3', folder: '/storage/emulated/0/Music/A', volume: 'Phone'),
+        track('b.mp3', folder: '/storage/emulated/0/Music/B/Live'),
+        track('c.mp3', folder: '/storage/emulated/0/Music', volume: 'Phone'),
+        track('d.mp3', folder: '/storage/1234-ABCD/Audio'),
+        track('e.mp3', folder: '/home/me/Music', volume: 'USB drive'),
+      ]);
+      // Only folders that hold audio directly, so B is left out but Live,
+      // inside it, is listed.
+      expect(
+        audioFoldersIn(roots).map(folderLabel),
+        containsAll(['Music', 'A', 'Live', 'Audio']),
+      );
+      expect(audioFoldersIn(roots).map(folderLabel), isNot(contains('B')));
+
+      const mounted = [
+        DeviceVolume(id: 'p', name: 'Phone', primary: true),
+        DeviceVolume(id: 's', name: 'SanDisk', removable: true),
+        DeviceVolume(id: 'u', name: 'USB drive', removable: true),
+      ];
+      AudioStorage of(String? volume, String path) =>
+          storageOf(volume: volume, path: path, mounted: mounted);
+      expect(of('Phone', '/x'), AudioStorage.internal);
+      expect(of('SanDisk', '/x'), AudioStorage.sdCard);
+      expect(of('USB drive', '/x'), AudioStorage.other);
+      // Without a known volume, Android's mount paths decide.
+      expect(of(null, '/storage/emulated/0/Music'), AudioStorage.internal);
+      expect(of(null, '/storage/1234-ABCD/Audio'), AudioStorage.sdCard);
+      expect(of('SD card', '/mnt/x'), AudioStorage.sdCard);
+      expect(of(null, r'C:\Music'), AudioStorage.other);
     });
 
     test('splitPath handles Android and Windows paths', () {

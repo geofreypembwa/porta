@@ -4,7 +4,8 @@ import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:material_ui/material_ui.dart';
 
 /// Shared state of PORTA's phone bottom chrome: the video mini-player, the
-/// audio mini-player and the navigation dock, which move as one layer.
+/// audio mini-player and the navigation dock. Scrolling hides the dock
+/// only; the mini-players stay and take its place.
 ///
 /// [hidden] runs from 0 (fully shown) to 1 (fully hidden). While the user
 /// scrolls, it follows the finger; when scrolling stops it settles on the

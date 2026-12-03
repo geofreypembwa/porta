@@ -19,7 +19,11 @@ class AudioServices {
     required this.store,
     required this.controller,
     this.mediaSession,
-  });
+    // A ready library, for tests; normally created on first use.
+    @visibleForTesting AudioLibrary? library,
+    // Named parameters cannot be private, so no initializing formal.
+    // ignore: prefer_initializing_formals
+  }) : _library = library;
 
   /// Loads saved audio data and starts the Android media service.
   static Future<AudioServices> start({MediaCoordinator? coordinator}) async {

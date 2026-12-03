@@ -11,8 +11,12 @@ import 'premium_dock.dart';
 /// Home and every library workspace build this same widget in the same place.
 /// On phones it carries one shared [Hero] tag, so while a workspace opens or
 /// closes the layer flies from its old position to the identical new one:
-/// it stays still instead of sliding or zooming with the page. Hiding while
-/// scrolling comes from the shared [BottomChromeController].
+/// it stays still instead of sliding or zooming with the page.
+///
+/// Scrolling hides only the dock ([BottomChromeController]). The
+/// mini-players stay and move down into the dock's place, so playback
+/// controls are always one tap away; once the dock is gone they keep clear
+/// of the system navigation area.
 class PortaBottomChrome extends StatelessWidget {
   const PortaBottomChrome({super.key, this.dock});
 
@@ -24,16 +28,27 @@ class PortaBottomChrome extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final layer = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [const VideoMiniPlayer(), const MiniPlayer(), ?dock],
-    );
-    if (dock == null) return layer;
+    final dock = this.dock;
+    if (dock == null) {
+      return const Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [VideoMiniPlayer(), MiniPlayer()],
+      );
+    }
     return Hero(
       tag: heroTag,
       flightShuttleBuilder: _shuttle,
-      child: BottomChromeSlide(child: layer),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const VideoMiniPlayer(),
+          const MiniPlayer(),
+          BottomChromeSlide(child: dock),
+          const _SystemInset(),
+        ],
+      ),
     );
   }
 
@@ -57,6 +72,24 @@ class PortaBottomChrome extends StatelessWidget {
         maxHeight: double.infinity,
         child: hero.child,
       ),
+    );
+  }
+}
+
+/// The dock keeps the layer clear of the system navigation area. As it
+/// hides, this space grows by the same inset, so the mini-players that take
+/// its place never sit under the gesture bar.
+class _SystemInset extends StatelessWidget {
+  const _SystemInset();
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = BottomChromeScope.maybeOf(context);
+    final inset = MediaQuery.viewPaddingOf(context).bottom;
+    if (controller == null || inset == 0) return const SizedBox.shrink();
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) => SizedBox(height: inset * controller.hidden),
     );
   }
 }

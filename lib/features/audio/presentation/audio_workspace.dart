@@ -17,6 +17,7 @@ import '../domain/audio_groups.dart';
 import '../domain/audio_track.dart';
 import 'audio_common.dart';
 import 'equalizer_screen.dart';
+import 'library_folders_view.dart';
 import 'audio_search_screen.dart';
 import 'audio_settings_screen.dart';
 import 'collection_screens.dart';
@@ -202,10 +203,6 @@ class _AudioWorkspaceScreenState extends State<AudioWorkspaceScreen>
                             library: library,
                             onDeviceSettings: widget.onDeviceSettings,
                           ),
-                          onFolder: (path) {
-                            audio.exploreFolder = path;
-                            _select(audio, AudioWorkspace.explore);
-                          },
                         ),
                         _ExploreView(
                           active: audio.workspace == AudioWorkspace.explore,
@@ -423,7 +420,6 @@ class _PlayerView extends StatefulWidget {
     required this.header,
     required this.chrome,
     required this.status,
-    required this.onFolder,
   });
 
   final CollapsingHeaderController header;
@@ -431,7 +427,6 @@ class _PlayerView extends StatefulWidget {
   /// The shared bottom chrome when PORTA's phone shell shows it.
   final BottomChromeController? chrome;
   final Widget status;
-  final ValueChanged<String> onFolder;
 
   @override
   State<_PlayerView> createState() => _PlayerViewState();
@@ -545,16 +540,8 @@ class _PlayerViewState extends State<_PlayerView>
                           'Genres appear when your audio has genre tags.',
                         )
                       : GenreList(genres: library.genres),
-                  BriskLibraryFolders(
-                    folders: [
-                      for (final folder in library.folders)
-                        (
-                          name: folder.name,
-                          count: folder.totalTracks,
-                          open: () => widget.onFolder(folder.path),
-                        ),
-                    ],
-                  ),
+                  // Grouped by storage; folders open inside Library.
+                  LibraryFoldersView(library: library),
                 ],
               ),
             ),

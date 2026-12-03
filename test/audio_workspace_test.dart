@@ -6,8 +6,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:porta/app/porta_app.dart';
 import 'package:porta/features/audio/audio_services.dart';
+import 'package:porta/features/audio/data/audio_library.dart';
 import 'package:porta/features/audio/data/audio_store.dart';
 import 'package:porta/features/audio/domain/audio_track.dart';
+import 'package:porta/features/audio/domain/tag_reader.dart';
 import 'package:porta/features/audio/playback/audio_controller.dart';
 import 'package:porta/features/audio/presentation/audio_workspace.dart';
 import 'package:porta/features/audio/presentation/mini_player.dart';
@@ -15,6 +17,9 @@ import 'package:porta/features/audio/presentation/now_playing_screen.dart';
 import 'package:porta/features/audio/presentation/now_playing_theme.dart';
 import 'package:porta/features/files/file_access.dart';
 import 'package:porta/features/files/file_details.dart';
+import 'package:porta/features/home/premium_dock.dart';
+import 'package:porta/features/library/local_library.dart';
+import 'package:porta/shared/bottom_chrome.dart';
 
 import 'support/fake_audio.dart';
 import 'support/test_file_access.dart';
@@ -202,6 +207,107 @@ void main() {
     expect(find.text('Morning Song'), findsNothing);
   });
 
+  testWidgets('scrolling hides the dock but the mini-player stays', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 680);
+    addTearDown(tester.view.reset);
+    final players = <FakePlayer>[];
+    final audio = fakeAudio(players);
+    await tester.pumpWidget(PortaApp(pickFile: () async => null, audio: audio));
+    unawaited(audio.controller.playTracks([song]));
+    await pumpPlayback(tester);
+
+    await tester.tap(find.text('Browse'));
+    await tester.pumpAndSettle();
+    await tester.fling(
+      find.byType(SingleChildScrollView).first,
+      const Offset(0, -420),
+      1200,
+    );
+    await tester.pumpAndSettle();
+    final dock = find.byType(PremiumDock, skipOffstage: false).first;
+    expect(BottomChromeScope.maybeOf(tester.element(dock))!.hidden, 1);
+    expect(find.byType(PremiumDock).hitTestable(), findsNothing);
+
+    // The mini-player now sits where the dock was and still opens Now
+    // Playing.
+    final title = find.descendant(
+      of: find.byType(MiniPlayer),
+      matching: find.text('Morning Song'),
+    );
+    expect(title.hitTestable(), findsOneWidget);
+    final bottom = tester.getBottomLeft(find.byType(MiniPlayer)).dy;
+    expect(bottom, closeTo(680, 1));
+    await tester.tap(title);
+    await tester.pumpAndSettle();
+    expect(find.byType(NowPlayingScreen), findsOneWidget);
+    await tester.tap(find.byTooltip('Collapse'));
+    await tester.pumpAndSettle();
+    await audio.controller.stop();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('Library Folders groups by storage and stays in Library', (
+    tester,
+  ) async {
+    final players = <FakePlayer>[];
+    final base = fakeAudio(players);
+    final store = base.store;
+    await store.addMusicFolder('/storage');
+    final local = LocalLibrary();
+    AudioTrack file(String name, String folder) => AudioTrack(
+      reference: Uri.file('$folder/$name'),
+      details: FileDetails(name: name),
+      folder: folder,
+      tags: AudioTags(title: name.split('.').first),
+    );
+    final library = AudioLibrary(
+      store: store,
+      library: local,
+      source: AudioLibrarySource.musicFolders,
+      listFolder: (_) => Stream.fromIterable([
+        file('One.mp3', '/storage/emulated/0/Music'),
+        file('Two.mp3', '/storage/1234-ABCD/Songs'),
+      ]),
+      readTags: (path, {artwork = false}) async => ParsedAudio.empty,
+    );
+    final audio = AudioServices(
+      store: store,
+      controller: base.controller,
+      library: library,
+    );
+    await tester.pumpWidget(
+      PortaApp(pickFile: () async => null, audio: audio, library: local),
+    );
+    await openAudio(tester);
+    await library.reload();
+    await tester.pumpAndSettle();
+
+    final folders = find.widgetWithText(Tab, 'Folders');
+    await tester.ensureVisible(folders);
+    await tester.pumpAndSettle();
+    await tester.tap(folders);
+    await tester.pumpAndSettle();
+    expect(find.text('Internal storage'), findsOneWidget);
+    expect(find.text('SD card'), findsOneWidget);
+    expect(find.text('Other locations'), findsNothing, reason: 'none here');
+
+    await tester.tap(find.widgetWithText(ListTile, 'Music'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Internal storage · /storage/emulated/0/Music'),
+      findsOneWidget,
+    );
+    expect(audio.workspace, AudioWorkspace.player, reason: 'not Explore');
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('SD card'), findsOneWidget);
+    expect(audio.workspace, AudioWorkspace.player);
+  });
+
   testWidgets('an audio file opened from the picker keeps playing after Back', (
     tester,
   ) async {
@@ -301,6 +407,10 @@ void main() {
       expect(find.byTooltip(tooltip), findsOneWidget, reason: tooltip);
     }
     expect(find.text('Bookmarks'), findsNothing, reason: 'no control grid');
+    // The bottom row: equalizer, the lyric line and the queue.
+    expect(find.byTooltip('Equalizer off'), findsOneWidget);
+    expect(find.text('Tap for lyrics'), findsOneWidget);
+    expect(find.byTooltip('Queue'), findsOneWidget);
 
     await tester.tap(find.byTooltip('More options'));
     await tester.pumpAndSettle();

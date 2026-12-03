@@ -16,6 +16,7 @@ import '../../media/play_queue.dart';
 import '../playback/audio_controller.dart';
 import 'audio_common.dart';
 import 'equalizer_screen.dart';
+import 'now_playing_backdrop.dart';
 import 'now_playing_theme.dart';
 import 'queue_screen.dart';
 
@@ -281,6 +282,28 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
   double? _scrub;
   bool _remaining = false;
 
+  // Lyrics for the line shown in the bottom pill, loaded once per track.
+  Uri? _lyricsFor;
+  Lyrics? _lyrics;
+
+  void _loadLyrics(AudioServices audio, AudioTrack track) {
+    final reference = track.reference;
+    if (_lyricsFor == reference) return;
+    _lyricsFor = reference;
+    _lyrics = null;
+    final library = audio.loadedLibrary;
+    if (library == null) return;
+    library.lyrics(library.resolve(track)).then(
+      (lyrics) {
+        if (mounted && _lyricsFor == reference) {
+          setState(() => _lyrics = lyrics);
+        }
+      },
+      // No lyrics is an ordinary state; the pill offers to open Lyrics.
+      onError: (Object _) {},
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final audio = AudioScope.of(context);
@@ -302,33 +325,45 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
               )
             : Builder(
                 // Built below NowPlayingTheme, so it reads the track's colours.
-                builder: (context) => _content(context, audio, track),
+                builder: (context) => _content(
+                  context,
+                  audio,
+                  track,
+                  // On the full page the bottom row is the Scaffold's bottom
+                  // bar, so messages appear above it instead of covering it.
+                  footer: widget.embedded,
+                ),
               );
+        if (track != null) _loadLyrics(audio, track);
+        final backdrop = NowPlayingBackdrop(
+          position: controller.state.position,
+          playing: controller.playing,
+        );
         if (widget.embedded) {
-          // The wide-screen pane has no app bar, so it carries the same Queue
-          // and overflow actions in a row of its own.
+          // The wide-screen pane has no app bar, so it carries the overflow
+          // menu in a row of its own. Queue is in the bottom row.
           return NowPlayingTheme(
             track: track,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+            child: Stack(
+              fit: StackFit.expand,
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
+                if (track != null) backdrop,
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Builder(
-                      builder: (context) => IconButton(
-                        tooltip: 'Queue',
-                        icon: const Icon(Icons.queue_music),
-                        onPressed: () => openQueue(context),
-                      ),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        if (track != null)
+                          Builder(
+                            builder: (context) =>
+                                _moreMenu(context, audio, track),
+                          ),
+                      ],
                     ),
-                    if (track != null)
-                      Builder(
-                        builder: (context) => _moreMenu(context, audio, track),
-                      ),
+                    Expanded(child: body),
                   ],
                 ),
-                Expanded(child: body),
               ],
             ),
           );
@@ -347,34 +382,60 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
             // Colours from the artwork, or a random cool colour without one.
             child: NowPlayingTheme(
               track: track,
-              child: Scaffold(
-                appBar: AppBar(
-                  leading: IconButton(
-                    tooltip: 'Collapse',
-                    icon: const Icon(Icons.keyboard_arrow_down),
-                    onPressed: () => Navigator.maybePop(context),
-                  ),
-                  title: const Text('Now Playing'),
-                  centerTitle: true,
-                  // Sheets and menus open from a context below NowPlayingTheme,
-                  // so they take the track's colours too.
-                  actions: [
-                    Builder(
-                      builder: (context) => IconButton(
-                        tooltip: 'Queue',
-                        icon: const Icon(Icons.queue_music),
-                        onPressed: () => openQueue(context),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  if (track != null) backdrop,
+                  Scaffold(
+                    appBar: AppBar(
+                      leading: IconButton(
+                        tooltip: 'Collapse',
+                        icon: const Icon(Icons.keyboard_arrow_down),
+                        onPressed: () => Navigator.maybePop(context),
                       ),
+                      title: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (track != null) ...[
+                              NowPlayingLevels(
+                                position: controller.state.position,
+                                playing: controller.playing,
+                              ),
+                              const SizedBox(width: 8),
+                            ],
+                            const Text('Now Playing'),
+                          ],
+                        ),
+                      ),
+                      centerTitle: true,
+                      // Sheets and menus open from a context below
+                      // NowPlayingTheme, so they take the track's colours.
+                      actions: [
+                        if (track != null)
+                          Builder(
+                            builder: (context) =>
+                                _moreMenu(context, audio, track),
+                          ),
+                      ],
                     ),
-                    if (track != null)
-                      Builder(
-                        builder: (context) => _moreMenu(context, audio, track),
-                      ),
-                  ],
-                ),
-                // Collapse with the chevron, system Back, or a drag down
-                // anywhere on the page (see _CollapseDrag).
-                body: SafeArea(top: false, child: body),
+                    // Collapse with the chevron, system Back, or a drag down
+                    // anywhere on the page (see _CollapseDrag).
+                    body: SafeArea(top: false, child: body),
+                    bottomNavigationBar: track == null
+                        ? null
+                        : Builder(
+                            builder: (context) => SafeArea(
+                              top: false,
+                              child: _footerFrame(
+                                _footer(context, audio, track),
+                                wide: MediaQuery.sizeOf(context).width >= 720,
+                              ),
+                            ),
+                          ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -383,7 +444,12 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
     );
   }
 
-  Widget _content(BuildContext context, AudioServices audio, AudioTrack track) {
+  Widget _content(
+    BuildContext context,
+    AudioServices audio,
+    AudioTrack track, {
+    required bool footer,
+  }) {
     final controller = audio.controller;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
@@ -391,15 +457,18 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
     final status = controller.status;
     final longForm = (track.duration ?? state.duration) >= longFormDuration;
     final favorite = isFavorite(audio, track);
+    final motion = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 550);
     return LayoutBuilder(
       builder: (context, bounds) {
         final wide = bounds.maxWidth >= 720 && bounds.maxHeight < 700;
+        // The bottom row (equalizer, lyrics, queue) takes about this much.
+        final height = bounds.maxHeight - (footer ? _footerHeight : 0);
         // Sized from both dimensions so the controls stay on screen on short
         // phones and the cover does not float in empty space on tall ones.
         final artSize =
-            (wide
-                    ? bounds.maxHeight - 80
-                    : math.min(bounds.maxWidth - 48, bounds.maxHeight * 0.44))
+            (wide ? height - 80 : math.min(bounds.maxWidth - 48, height * 0.44))
                 .clamp(120.0, 380.0);
         final artwork = GestureDetector(
           onTap: () => _enlarge(context, track),
@@ -411,7 +480,31 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
           },
           child: Semantics(
             label: 'Album artwork. Tap to enlarge, swipe to change track.',
-            child: AudioArtwork(track: track, size: artSize, radius: 24),
+            // The cover rests slightly smaller while paused and settles back
+            // with a soft spring when playback resumes.
+            child: AnimatedScale(
+              scale: controller.playing ? 1 : .93,
+              duration: motion,
+              curve: _spring,
+              child: AnimatedContainer(
+                duration: motion,
+                curve: _spring,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(24),
+                  boxShadow: [
+                    BoxShadow(
+                      color: colors.primary.withValues(
+                        alpha: controller.playing ? .42 : .24,
+                      ),
+                      blurRadius: controller.playing ? 54 : 28,
+                      spreadRadius: -14,
+                      offset: Offset(0, controller.playing ? 28 : 14),
+                    ),
+                  ],
+                ),
+                child: AudioArtwork(track: track, size: artSize, radius: 24),
+              ),
+            ),
           ),
         );
         final details = Column(
@@ -490,18 +583,185 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
                 mainAxisSize: MainAxisSize.min,
                 children: [artwork, const SizedBox(height: 24), details],
               );
-        return Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: wide ? 900 : 480),
-              child: content,
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(24, 8, 24, 8),
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: wide ? 900 : 480),
+                    child: content,
+                  ),
+                ),
+              ),
             ),
-          ),
+            if (footer)
+              _footerFrame(_footer(context, audio, track), wide: wide),
+          ],
         );
       },
     );
   }
+
+  Widget _footerFrame(Widget footer, {required bool wide}) => Center(
+    heightFactor: 1,
+    child: ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: wide ? 900 : 480),
+      child: footer,
+    ),
+  );
+
+  static const _footerHeight = 64.0;
+
+  /// The design's spring: quick to move, slow to settle.
+  static const _spring = Cubic(0.22, 1, 0.36, 1);
+
+  /// Equalizer on the left, the current lyric line in the middle and the
+  /// queue on the right.
+  Widget _footer(BuildContext context, AudioServices audio, AudioTrack track) {
+    final colors = Theme.of(context).colorScheme;
+    final equalizerOn = audio.store.effects.enabled;
+    ButtonStyle style({required bool active}) => IconButton.styleFrom(
+      fixedSize: const Size.square(42),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(
+          color: active
+              ? colors.primary.withValues(alpha: .2)
+              : Colors.transparent,
+        ),
+      ),
+      backgroundColor: active ? colors.primary.withValues(alpha: .12) : null,
+      foregroundColor: active ? colors.primary : colors.onSurfaceVariant,
+    );
+    return SizedBox(
+      height: _footerHeight,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+        child: Row(
+          children: [
+            IconButton(
+              tooltip: equalizerOn ? 'Equalizer on' : 'Equalizer off',
+              style: style(active: equalizerOn),
+              icon: const Icon(Icons.equalizer_rounded),
+              onPressed: () => openEqualizer(context),
+            ),
+            const SizedBox(width: 10),
+            Expanded(child: _lyricsPill(context, audio, track)),
+            const SizedBox(width: 10),
+            IconButton(
+              tooltip: 'Queue',
+              style: style(active: false),
+              icon: const Icon(Icons.queue_music_rounded),
+              onPressed: () => openQueue(context),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// The line being sung, or the first line of unsynchronised lyrics. Tap,
+  /// or drag up, to open Lyrics.
+  Widget _lyricsPill(
+    BuildContext context,
+    AudioServices audio,
+    AudioTrack track,
+  ) {
+    final colors = Theme.of(context).colorScheme;
+    final lyrics = _lyrics;
+    String? line;
+    if (lyrics != null && !lyrics.isEmpty) {
+      final index = lyrics.lineAt(audio.controller.state.position);
+      final chosen = index >= 0
+          ? lyrics.lines[index].text.trim()
+          : lyrics.lines
+                .map((line) => line.text.trim())
+                .firstWhere((text) => text.isNotEmpty, orElse: () => '');
+      line = chosen.isEmpty ? '♪' : chosen;
+    }
+    final text = line ?? 'Tap for lyrics';
+    return Semantics(
+      button: true,
+      label: line == null ? 'Open lyrics' : 'Lyrics: $line. Tap to open.',
+      excludeSemantics: true,
+      child: Material(
+        color: colors.surfaceContainerHigh.withValues(alpha: .68),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: colors.outlineVariant.withValues(alpha: .5)),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => _openLyrics(context, track),
+          child: GestureDetector(
+            onVerticalDragEnd: (details) {
+              if ((details.primaryVelocity ?? 0) < -300) {
+                _openLyrics(context, track);
+              }
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.lyrics_outlined,
+                    size: 16,
+                    color: colors.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: AnimatedSwitcher(
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 260),
+                      transitionBuilder: (child, animation) => FadeTransition(
+                        opacity: animation,
+                        child: SlideTransition(
+                          position: Tween(
+                            begin: const Offset(0, .3),
+                            end: Offset.zero,
+                          ).animate(animation),
+                          child: child,
+                        ),
+                      ),
+                      child: Text(
+                        text,
+                        key: ValueKey(text),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: line == null
+                              ? colors.onSurfaceVariant
+                              : colors.onSurface,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _openLyrics(BuildContext context, AudioTrack track) => unawaited(
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => NowPlayingTheme(
+          track: track,
+          child: LyricsScreen(track: track),
+        ),
+      ),
+    ),
+  );
 
   Widget _progress(AudioController controller, PlaybackStatus? status) {
     final state = controller.state;
@@ -520,26 +780,34 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
         else
           Semantics(
             label: 'Playback position',
-            child: Slider(
-              value: position,
-              max: duration > 0 ? duration : 1,
-              secondaryTrackValue: duration > 0
-                  ? state.buffer.inMilliseconds.toDouble().clamp(0.0, duration)
-                  : null,
-              onChanged: seekable
-                  ? (value) => setState(() => _scrub = value)
-                  : null,
-              // One seek when the drag ends, so the engine is not flooded.
-              onChangeEnd: seekable
-                  ? (value) {
-                      setState(() => _scrub = null);
-                      unawaited(
-                        controller.seek(Duration(milliseconds: value.round())),
-                      );
-                    }
-                  : null,
-              semanticFormatterCallback: (value) =>
-                  durationLabel(Duration(milliseconds: value.round())),
+            child: _ScrubberStyle(
+              dragging: _scrub != null,
+              child: Slider(
+                value: position,
+                max: duration > 0 ? duration : 1,
+                secondaryTrackValue: duration > 0
+                    ? state.buffer.inMilliseconds.toDouble().clamp(
+                        0.0,
+                        duration,
+                      )
+                    : null,
+                onChanged: seekable
+                    ? (value) => setState(() => _scrub = value)
+                    : null,
+                // One seek when the drag ends, so the engine is not flooded.
+                onChangeEnd: seekable
+                    ? (value) {
+                        setState(() => _scrub = null);
+                        unawaited(
+                          controller.seek(
+                            Duration(milliseconds: value.round()),
+                          ),
+                        );
+                      }
+                    : null,
+                semanticFormatterCallback: (value) =>
+                    durationLabel(Duration(milliseconds: value.round())),
+              ),
             ),
           ),
         Padding(
@@ -598,12 +866,15 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
           icon: const Icon(Icons.skip_previous_rounded),
           onPressed: controller.hasPrevious ? controller.previous : null,
         ),
-        SizedBox.square(
-          dimension: 72,
+        _PlayButton(
           child: FilledButton(
             style: FilledButton.styleFrom(
               shape: const CircleBorder(),
               padding: EdgeInsets.zero,
+              // The gradient behind shows through.
+              backgroundColor: Colors.transparent,
+              shadowColor: Colors.transparent,
+              foregroundColor: Theme.of(context).colorScheme.onPrimary,
             ),
             onPressed: controller.togglePlay,
             child: Icon(
@@ -730,16 +1001,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
           case 'bookmarks':
             unawaited(showBookmarksSheet(context, track));
           case 'lyrics':
-            unawaited(
-              Navigator.of(context).push<void>(
-                MaterialPageRoute(
-                  builder: (_) => NowPlayingTheme(
-                    track: track,
-                    child: LyricsScreen(track: track),
-                  ),
-                ),
-              ),
-            );
+            _openLyrics(context, track);
           case 'info':
             unawaited(showTrackInfo(context, track));
           case 'playlist':
@@ -809,6 +1071,79 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
       ],
     ),
   );
+}
+
+/// The seek bar's track grows from 4 to 8 pixels, and its thumb from 7 to
+/// 9, while it is dragged.
+class _ScrubberStyle extends StatelessWidget {
+  const _ScrubberStyle({required this.dragging, required this.child});
+
+  final bool dragging;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(end: dragging ? 1 : 0),
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 220),
+      curve: _NowPlayingScreenState._spring,
+      child: child,
+      builder: (context, t, child) => SliderTheme(
+        data: SliderTheme.of(context).copyWith(
+          trackHeight: 4 + 4 * t,
+          thumbShape: RoundSliderThumbShape(enabledThumbRadius: 7 + 2 * t),
+          overlayColor: colors.primary.withValues(alpha: .14),
+          activeTrackColor: colors.primary,
+          thumbColor: colors.primary,
+          inactiveTrackColor: colors.onSurface.withValues(alpha: .16),
+        ),
+        child: child!,
+      ),
+    );
+  }
+}
+
+/// A round play button filled with a gradient of the track's colour and a
+/// soft glow beneath it.
+class _PlayButton extends StatelessWidget {
+  const _PlayButton({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final primary = Theme.of(context).colorScheme.primary;
+    return SizedBox.square(
+      dimension: 68,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: LinearGradient(
+            begin: const Alignment(-.6, -1),
+            end: const Alignment(.6, 1),
+            colors: [
+              Color.lerp(primary, Colors.white, .12)!,
+              primary,
+              Color.lerp(primary, Colors.black, .25)!,
+            ],
+            stops: const [0, .48, 1],
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: primary.withValues(alpha: .34),
+              blurRadius: 30,
+              spreadRadius: -6,
+              offset: const Offset(0, 14),
+            ),
+          ],
+        ),
+        child: child,
+      ),
+    );
+  }
 }
 
 /// Shuffle with a visible On label, so the state never depends on colour.
