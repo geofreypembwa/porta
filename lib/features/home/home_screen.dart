@@ -568,6 +568,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         onDeviceSettings: Platform.isAndroid ? _deviceSettings : null,
         onPickFile: _openFile,
         pickFolder: Platform.isAndroid || Platform.isIOS ? null : _chooseFolder,
+        workspace: DocumentWorkspace.library,
       );
       return;
     }

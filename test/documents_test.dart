@@ -12,6 +12,7 @@ import 'package:porta/features/documents/document_services.dart';
 import 'package:porta/features/documents/domain/document_format.dart';
 import 'package:porta/features/documents/domain/document_item.dart';
 import 'package:porta/features/documents/presentation/document_list_view.dart';
+import 'package:porta/features/documents/presentation/documents_workspace.dart';
 import 'package:porta/features/documents/reading_tracker.dart';
 import 'package:porta/features/documents/spreadsheet/delimited_reader.dart';
 import 'package:porta/features/documents/spreadsheet/number_format.dart';
@@ -692,7 +693,7 @@ void main() {
     }
 
     testWidgets(
-      'opens on Library, sorts by family and remembers Explore in a session',
+      'opens on Library, sorts by family, and Back from Explore returns there',
       (tester) async {
         final (documents, _) = await openWorkspace(tester, [
           'notes.txt',
@@ -728,16 +729,35 @@ void main() {
           findsOneWidget,
           reason: 'Back goes to the parent first',
         );
+        // Back at the top of Explore returns to Library, not Home.
         await tester.pageBack();
         await tester.pumpAndSettle();
+        expect(documents.workspace, DocumentWorkspace.library);
+        expect(find.byType(DocumentsWorkspaceScreen), findsOneWidget);
+
+        // Folders are grouped by storage and open inside Library.
+        final folders = find.widgetWithText(Tab, 'Folders');
+        await tester.ensureVisible(folders);
+        await tester.pumpAndSettle();
+        await tester.tap(folders);
+        await tester.pumpAndSettle();
+        expect(find.text('Other locations'), findsOneWidget);
+        await tester.tap(find.widgetWithText(ListTile, 'docs'));
+        await tester.pumpAndSettle();
+        expect(find.text('Budget.xlsx'), findsOneWidget);
+        expect(documents.workspace, DocumentWorkspace.library);
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+
+        // Back in Library leaves; Home always opens Library.
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        expect(find.byType(DocumentsWorkspaceScreen), findsNothing);
+        documents.workspace = DocumentWorkspace.explore;
         await tester.ensureVisible(find.text('Documents').first);
         await tester.tap(find.text('Documents').first);
         await tester.pumpAndSettle();
-        expect(
-          documents.workspace,
-          DocumentWorkspace.explore,
-          reason: 'kept for this session',
-        );
+        expect(documents.workspace, DocumentWorkspace.library);
       },
     );
 

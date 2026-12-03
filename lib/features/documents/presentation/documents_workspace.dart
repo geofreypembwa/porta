@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../shared/brisk_artwork.dart';
 import '../../../shared/brisk_library.dart';
+import '../../../shared/storage_folders.dart';
 import '../../library/local_library.dart';
 import '../../media/folder_tree.dart';
 import '../data/document_library.dart';
@@ -16,6 +17,9 @@ import 'document_list_view.dart';
 /// Opens Documents. [onOpen] is PORTA's shared opening pipeline, so a
 /// document opened here is routed, recorded and cleaned up exactly as from
 /// Home, Recent or the picker.
+///
+/// [workspace], when given, is the view Documents opens on. Home passes
+/// [DocumentWorkspace.library], so Documents always starts in Library.
 Future<void> openDocumentsWorkspace(
   BuildContext context, {
   required ValueChanged<LibraryFile> onOpen,
@@ -23,20 +27,26 @@ Future<void> openDocumentsWorkspace(
   Widget Function(Widget)? wrap,
   VoidCallback? onPickFile,
   Future<String?> Function()? pickFolder,
-}) => Navigator.of(context).push(
-  MaterialPageRoute<void>(
-    settings: const RouteSettings(name: documentsWorkspaceRoute),
-    builder: (_) {
-      final screen = DocumentsWorkspaceScreen(
-        onOpen: onOpen,
-        onDeviceSettings: onDeviceSettings,
-        onPickFile: onPickFile,
-        pickFolder: pickFolder,
-      );
-      return wrap?.call(screen) ?? screen;
-    },
-  ),
-);
+  DocumentWorkspace? workspace,
+}) {
+  if (workspace != null) {
+    DocumentScope.read(context)?.workspace = workspace;
+  }
+  return Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      settings: const RouteSettings(name: documentsWorkspaceRoute),
+      builder: (_) {
+        final screen = DocumentsWorkspaceScreen(
+          onOpen: onOpen,
+          onDeviceSettings: onDeviceSettings,
+          onPickFile: onPickFile,
+          pickFolder: pickFolder,
+        );
+        return wrap?.call(screen) ?? screen;
+      },
+    ),
+  );
+}
 
 /// The Library tabs, in order. "All" comes first.
 const _libraryFamilies = [
@@ -201,7 +211,13 @@ class _DocumentsWorkspaceScreenState extends State<DocumentsWorkspaceScreen>
                       child: NotificationListener<ScrollNotification>(
                         onNotification: _onScroll,
                         child: explore
-                            ? _ExploreView(onOpen: _open)
+                            ? _ExploreView(
+                                onOpen: _open,
+                                // Back at the top of Explore returns to
+                                // Library; only Back in Library leaves.
+                                onExit: () =>
+                                    _setWorkspace(DocumentWorkspace.library),
+                              )
                             : TabBarView(
                                 controller: _tabs,
                                 children: [
@@ -216,20 +232,39 @@ class _DocumentsWorkspaceScreenState extends State<DocumentsWorkspaceScreen>
                                       onOpen: _open,
                                       onPickFile: widget.onPickFile,
                                     ),
-                                  BriskLibraryFolders(
-                                    folders: [
-                                      for (final folder in library.folders)
-                                        (
-                                          name: folder.name,
-                                          count: folder.totalItems,
-                                          open: () {
-                                            _services.exploreFolder =
-                                                folder.path;
-                                            _setWorkspace(
-                                              DocumentWorkspace.explore,
-                                            );
-                                          },
-                                        ),
+                                  // Grouped by storage; folders open inside
+                                  // Library.
+                                  StorageGroupedFolders(
+                                    storageKey: 'documents-library-folders',
+                                    volumes:
+                                        library.device?.volumeLocations ??
+                                        const {},
+                                    loaded: !library.loading,
+                                    emptyText: 'No document folders found yet.',
+                                    entries: [
+                                      for (final root in library.folders)
+                                        for (final folder in root.withItems)
+                                          (
+                                            name: folderNameOf(
+                                              folder.path,
+                                              fallback: folder.name,
+                                            ),
+                                            path: folder.path,
+                                            volume: folder.volume,
+                                            detail: folder.items.length == 1
+                                                ? '1 document'
+                                                : '${folder.items.length} documents',
+                                            open: () => Navigator.of(context)
+                                                .push<void>(
+                                                  MaterialPageRoute(
+                                                    builder: (_) =>
+                                                        _LibraryFolderScreen(
+                                                          path: folder.path,
+                                                          onOpen: _open,
+                                                        ),
+                                                  ),
+                                                ),
+                                          ),
                                     ],
                                   ),
                                 ],
@@ -537,11 +572,70 @@ class DocumentCollectionScreen extends StatelessWidget {
   }
 }
 
+/// A folder from Library's Folders tab, listed inside Library. Back returns
+/// to the Folders tab.
+class _LibraryFolderScreen extends StatelessWidget {
+  const _LibraryFolderScreen({required this.path, required this.onOpen});
+
+  final String path;
+  final ValueChanged<DocumentItem> onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final services = DocumentScope.of(context);
+    final library = services.loadedLibrary!;
+    return ListenableBuilder(
+      listenable: Listenable.merge([library, library.library, services.store]),
+      builder: (context, _) {
+        MediaFolder<DocumentItem>? folder;
+        for (final root in library.folders) {
+          folder = root.find(path)?.last;
+          if (folder != null) break;
+        }
+        return Scaffold(
+          appBar: AppBar(
+            title: Text(
+              folder == null
+                  ? 'Folder'
+                  : folderNameOf(path, fallback: folder.name),
+            ),
+          ),
+          body: folder == null
+              ? const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Text('This folder is no longer available.'),
+                  ),
+                )
+              : DocumentListView(
+                  key: PageStorageKey('library-folder:$path'),
+                  items: folder.items,
+                  onOpen: onOpen,
+                  sortKey: 'library-folder',
+                  emptyMessage: 'No documents in this folder.',
+                  header: StorageFolderCaption(
+                    path: path,
+                    location: storageOf(
+                      volume: folder.volume,
+                      path: path,
+                      volumes: library.device?.volumeLocations ?? const {},
+                    ),
+                  ),
+                ),
+        );
+      },
+    );
+  }
+}
+
 /// Storage volumes, then folders that contain documents or lead to them.
 class _ExploreView extends StatelessWidget {
-  const _ExploreView({required this.onOpen});
+  const _ExploreView({required this.onOpen, required this.onExit});
 
   final ValueChanged<DocumentItem> onOpen;
+
+  /// Called by Back at the top of Explore.
+  final VoidCallback onExit;
 
   @override
   Widget build(BuildContext context) {
@@ -559,10 +653,16 @@ class _ExploreView extends StatelessWidget {
     if (chain == null) {
       // The folder is gone (for example, a removed SD card): show volumes.
       if (path != null) services.exploreFolder = null;
-      return _ExploreHome(
-        roots: roots,
-        loading: library.loading,
-        open: (folder) => _go(context, folder.path),
+      return PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) onExit();
+        },
+        child: _ExploreHome(
+          roots: roots,
+          loading: library.loading,
+          open: (folder) => _go(context, folder.path),
+        ),
       );
     }
     final folder = chain.last;
