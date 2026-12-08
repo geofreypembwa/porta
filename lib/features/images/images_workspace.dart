@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../shared/brisk_artwork.dart';
 import '../../shared/brisk_library.dart';
+import '../../shared/dock_insets.dart';
 import '../device_library/device_library.dart';
 import '../library/library_view.dart';
 import '../library/local_library.dart';
@@ -209,13 +211,13 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
 
   Future<void> _saveSelected() async {
     try {
-      for (final file in _images.where(
-        (file) => _selected.contains(file.reference),
-      )) {
-        if (!widget.library.isFavorite(file)) {
-          await widget.library.toggleFavorite(file);
-        }
-      }
+      await widget.library.setMembership(
+        [
+          for (final file in _images)
+            if (_selected.contains(file.reference)) file,
+        ],
+        include: true,
+      );
       if (mounted) _endSelection();
     } on Exception {
       if (!mounted) return;
@@ -574,9 +576,17 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
           SliverPadding(
             padding: const EdgeInsets.symmetric(horizontal: 12),
             sliver: SliverGrid.builder(
-              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+              gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
                 maxCrossAxisExtent: 230,
-                mainAxisExtent: 164,
+                mainAxisExtent: math.max(
+                  164.0,
+                  108.0 +
+                      56.0 *
+                          math.max(
+                            1.0,
+                            MediaQuery.textScalerOf(context).scale(1.0),
+                          ),
+                ),
                 mainAxisSpacing: 8,
                 crossAxisSpacing: 8,
               ),
@@ -711,6 +721,9 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
               ),
             ),
           ),
+        SliverToBoxAdapter(
+          child: SizedBox(height: bottomOverlayClearance(context)),
+        ),
       ],
     );
   }

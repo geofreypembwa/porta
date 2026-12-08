@@ -1,5 +1,7 @@
 import 'package:xml/xml.dart';
 
+import '../engine/limits.dart';
+import '../engine/xml_guard.dart';
 import 'docx_xml.dart';
 
 enum DocNumFmt {
@@ -65,14 +67,21 @@ class DocxNumbering {
 
   static final empty = DocxNumbering(abstractNums: const {}, nums: const {});
 
-  static DocxNumbering parse(String? xmlText) {
+  static DocxNumbering parse(
+    String? xmlText, {
+    ResourceLimits limits = ResourceLimits.defaults,
+  }) {
     if (xmlText == null) return DocxNumbering.empty;
     final warnings = <String>[];
     final abstractNums = <int, DocAbstractNum>{};
     final nums = <int, DocNumInstance>{};
 
     try {
-      final doc = XmlDocument.parse(xmlText);
+      final doc = parseXmlGuarded(
+        xmlText,
+        limits,
+        part: 'word/numbering.xml',
+      );
       for (final el in doc.descendants.whereType<XmlElement>()) {
         if (el.name.local == 'abstractNum') {
           final id = docxIntAttr(el, 'abstractNumId');

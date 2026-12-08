@@ -1,5 +1,8 @@
 import 'package:xml/xml.dart';
 
+import '../engine/limits.dart';
+import '../engine/xml_guard.dart';
+
 /// One OPC relationship from a `.rels` part.
 class Relationship {
   const Relationship({
@@ -30,10 +33,13 @@ class Relationships {
   List<Relationship> byType(String typeUri) =>
       items.where((r) => r.type == typeUri).toList();
 
-  static Relationships parse(String xmlText) {
+  static Relationships parse(
+    String xmlText, {
+    ResourceLimits limits = ResourceLimits.defaults,
+  }) {
     final out = <Relationship>[];
     try {
-      final doc = XmlDocument.parse(xmlText);
+      final doc = parseXmlGuarded(xmlText, limits, part: 'relationships');
       for (final el in doc.rootElement.childElements) {
         if (el.name.local != 'Relationship') continue;
         final id = el.getAttribute('Id');

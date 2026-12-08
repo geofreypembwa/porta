@@ -1,10 +1,15 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:office_viewer/office_viewer.dart' show OfficeDocumentView;
 import 'package:porta/app/porta_app.dart';
+import 'package:porta/features/documents/document_services.dart';
+import 'package:porta/features/documents/domain/document_item.dart';
 import 'package:porta/features/documents/spreadsheet/spreadsheet_grid.dart';
+import 'package:porta/features/files/file_access.dart';
+import 'package:porta/features/files/file_details.dart';
 
 import 'support/test_file_access.dart';
 
@@ -110,4 +115,40 @@ void main() {
       expect(find.text('Open a file'), findsOneWidget);
     },
   );
+
+  testWidgets('tracks slide reading position and bookmarks for referenced Office files', (
+    tester,
+  ) async {
+    final documents = DocumentServices.inMemory();
+    final bytes = File('test/fixtures/office/complex.pptx').readAsBytesSync();
+    final ref = Uri.file('/docs/slides.pptx');
+    await tester.pumpWidget(
+      PortaApp(
+        documents: documents,
+        pickFile: () async => SelectedFile(
+          details: FileDetails(name: 'slides.pptx', byteLength: bytes.length),
+          access: TestFileAccess(Uint8List.fromList(bytes)),
+          reference: ref,
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open a file'));
+    await _waitFor(tester, find.byType(OfficeDocumentView));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Next slide'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Bookmark this slide'));
+    await tester.pumpAndSettle();
+    expect(documents.store.bookmarks(ref).single.index, 1);
+    expect(documents.store.bookmarks(ref).single.unit, PositionUnit.slide);
+
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    final saved = documents.store.position(ref);
+    expect(saved, isNotNull);
+    expect(saved!.unit, PositionUnit.slide);
+    expect(saved.index, 1);
+    expect(saved.total, 2);
+  });
 }

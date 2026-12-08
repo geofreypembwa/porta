@@ -2,6 +2,8 @@ import 'dart:ui';
 
 import 'package:xml/xml.dart';
 
+import '../engine/limits.dart';
+import '../engine/xml_guard.dart';
 import '../model/style.dart';
 import '../theme/color.dart';
 import '../theme/theme.dart';
@@ -81,11 +83,12 @@ class PptxMasterStyles {
   static PptxMasterStyles parse(
     String? masterXml,
     ThemeColorResolver colors,
-    ThemeFontScheme fonts,
-  ) {
+    ThemeFontScheme fonts, {
+    ResourceLimits limits = ResourceLimits.defaults,
+  }) {
     if (masterXml == null || masterXml.isEmpty) return defaults;
     try {
-      final doc = XmlDocument.parse(masterXml);
+      final doc = parseXmlGuarded(masterXml, limits, part: 'slide master');
       ComputedRunStyle? title;
       TextAlign? titleAlign;
       List<PptxLevelStyle>? bodyLevels;

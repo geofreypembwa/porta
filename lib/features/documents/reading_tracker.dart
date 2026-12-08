@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../files/file_access.dart';
+import '../files/file_details.dart';
 import 'data/document_store.dart';
 import 'document_services.dart';
 import 'domain/document_item.dart';
@@ -19,15 +20,23 @@ class ReadingTracker {
 
   /// A tracker for [file], or null when Documents is unavailable or the file
   /// has no stable reference.
-  static ReadingTracker? of(BuildContext context, SelectedFile file) {
-    final reference = file.reference;
+  static ReadingTracker? of(BuildContext context, SelectedFile file) =>
+      ofReference(context, file.reference, file.details);
+
+  /// A tracker for [reference] and [details], used when the caller no longer
+  /// holds the [SelectedFile] handle (such as in-memory Office packages).
+  static ReadingTracker? ofReference(
+    BuildContext context,
+    Uri? reference,
+    FileDetails details,
+  ) {
     final services = DocumentScope.read(context);
     if (reference == null || services == null) return null;
     return ReadingTracker._(
       services.store,
       reference,
-      file.details.name,
-      file.details.byteLength,
+      details.name,
+      details.byteLength,
     );
   }
 

@@ -1,3 +1,4 @@
+import 'dart:collection';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -8,10 +9,21 @@ import '../model/display_list.dart';
 import 'display_list_painter.dart';
 
 class TileRenderer {
-  TileRenderer({Map<int, ui.Image>? imageCache})
-      : _imageCache = imageCache ?? {};
+  TileRenderer({this.maxCachedImages = 48});
 
-  final Map<int, ui.Image> _imageCache;
+  final int maxCachedImages;
+  final LinkedHashMap<_ImageCacheKey, ui.Image> _imageCache =
+      LinkedHashMap<_ImageCacheKey, ui.Image>();
+  bool _disposed = false;
+
+  void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    for (final image in _imageCache.values) {
+      image.dispose();
+    }
+    _imageCache.clear();
+  }
 
   Future<RenderedTile> render(
     DisplayList list,
@@ -33,7 +45,7 @@ class TileRenderer {
     DisplayListPainter.paint(canvas, resolved);
 
     final picture = recorder.endRecording();
-  ui.Image? image;
+    ui.Image? image;
     try {
       image = await picture.toImage(w, h);
       final byteData =
@@ -78,20 +90,31 @@ class TileRenderer {
   Future<DisplayList> _resolveImageBytes(DisplayList list) async {
     var changed = false;
     final ops = <DisplayOp>[];
+    final activeKeys = <_ImageCacheKey>{};
     for (final op in list.ops) {
       if (op is DrawImageBytesOp) {
         changed = true;
-        final key = Object.hash(op.bytes.length, op.bytes.isEmpty ? 0 : op.bytes[0],
-            op.bytes.length > 1 ? op.bytes[1] : 0, op.rect);
-        var image = _imageCache[key];
-        if (image == null) {
+        final key = _ImageCacheKey.fromBytes(op.bytes);
+        activeKeys.add(key);
+        var image = _imageCache.remove(key);
+        if (image != null) {
+          _imageCache[key] = image;
+        } else {
+          ui.Codec? codec;
           try {
-            final codec = await ui.instantiateImageCodec(op.bytes);
+            codec = await ui.instantiateImageCodec(op.bytes);
             final frame = await codec.getNextFrame();
             image = frame.image;
-            _imageCache[key] = image;
+            if (_disposed) {
+              image.dispose();
+              image = null;
+            } else {
+              _putCachedImage(key, image, protected: activeKeys);
+            }
           } catch (_) {
             image = null;
+          } finally {
+            codec?.dispose();
           }
         }
         if (image != null) {
@@ -107,5 +130,45 @@ class TileRenderer {
     return DisplayList(ops: ops, size: list.size);
   }
 
+  void _putCachedImage(
+    _ImageCacheKey key,
+    ui.Image image, {
+    required Set<_ImageCacheKey> protected,
+  }) {
+    while (_imageCache.length >= maxCachedImages && _imageCache.isNotEmpty) {
+      final candidate = _imageCache.keys.firstWhere(
+        (existing) => !protected.contains(existing),
+        orElse: () => _imageCache.keys.first,
+      );
+      if (protected.contains(candidate)) break;
+      _imageCache.remove(candidate)?.dispose();
+    }
+    _imageCache[key] = image;
+  }
+
   static final Uint8List _emptyRgba = Uint8List.fromList([255, 255, 255, 255]);
+}
+
+class _ImageCacheKey {
+  const _ImageCacheKey(this.length, this.hash);
+
+  final int length;
+  final int hash;
+
+  factory _ImageCacheKey.fromBytes(Uint8List bytes) {
+    // 64-bit FNV-1a over all bytes so distinct images of equal length do not collide.
+    var h = 0xcbf29ce484222325;
+    for (var i = 0; i < bytes.length; i++) {
+      h ^= bytes[i];
+      h = (h * 0x100000001b3) & 0x7fffffffffffffff;
+    }
+    return _ImageCacheKey(bytes.length, h);
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is _ImageCacheKey && other.length == length && other.hash == hash;
+
+  @override
+  int get hashCode => Object.hash(length, hash);
 }

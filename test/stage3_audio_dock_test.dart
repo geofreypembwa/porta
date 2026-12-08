@@ -16,6 +16,7 @@ import 'package:porta/features/audio/domain/audio_track.dart';
 import 'package:porta/features/audio/playback/audio_controller.dart';
 import 'package:porta/features/audio/presentation/audio_workspace.dart';
 import 'package:porta/features/audio/presentation/collection_screens.dart';
+import 'package:porta/features/audio/presentation/mini_player.dart';
 import 'package:porta/features/audio/presentation/now_playing_screen.dart';
 import 'package:porta/features/device_library/device_library.dart';
 import 'package:porta/features/files/file_access.dart';
@@ -57,66 +58,68 @@ AudioTrack _track(
 }
 
 void main() {
-  test('groupFoldersByStorage places Internal first and SD card when available', () {
-    final volumes = [
-      const DeviceVolume(
-        id: '/storage/1234-5678',
-        name: 'SanDisk SD card',
-        removable: true,
-        primary: false,
-      ),
-      const DeviceVolume(
-        id: '/storage/emulated/0',
-        name: 'Internal shared storage',
-        removable: false,
-        primary: true,
-      ),
-      const DeviceVolume(
-        id: '/storage/ABCD-EF01',
-        name: 'USB OTG Drive',
-        removable: true,
-        primary: false,
-      ),
-    ];
+  test(
+    'groupFoldersByStorage places Internal first and SD card when available',
+    () {
+      final volumes = [
+        const DeviceVolume(
+          id: '/storage/1234-5678',
+          name: 'SanDisk SD card',
+          removable: true,
+          primary: false,
+        ),
+        const DeviceVolume(
+          id: '/storage/emulated/0',
+          name: 'Internal shared storage',
+          removable: false,
+          primary: true,
+        ),
+        const DeviceVolume(
+          id: '/storage/ABCD-EF01',
+          name: 'USB OTG Drive',
+          removable: true,
+          primary: false,
+        ),
+      ];
 
-    final withSd = groupFoldersByStorage([
-      _track('/storage/ABCD-EF01/Podcasts/ep1.mp3', volume: 'USB OTG Drive'),
-      _track(
-        '/storage/1234-5678/Music/Roadtrip/track1.mp3',
-        volume: 'SanDisk SD card',
-      ),
-      _track(
-        '/storage/emulated/0/Download/demo.mp3',
-        volume: 'Internal shared storage',
-      ),
-      _track(
-        '/storage/emulated/0/Music/Jazz/blue.mp3',
-        volume: 'Internal shared storage',
-      ),
-    ], volumes: volumes);
+      final withSd = groupFoldersByStorage([
+        _track('/storage/ABCD-EF01/Podcasts/ep1.mp3', volume: 'USB OTG Drive'),
+        _track(
+          '/storage/1234-5678/Music/Roadtrip/track1.mp3',
+          volume: 'SanDisk SD card',
+        ),
+        _track(
+          '/storage/emulated/0/Download/demo.mp3',
+          volume: 'Internal shared storage',
+        ),
+        _track(
+          '/storage/emulated/0/Music/Jazz/blue.mp3',
+          volume: 'Internal shared storage',
+        ),
+      ], volumes: volumes);
 
-    expect(withSd.map((s) => s.label).toList(), [
-      'Internal storage',
-      'SanDisk SD card',
-      'USB OTG Drive',
-    ]);
-    expect(
-      withSd.first.folders.map((f) => (f.name, f.relativePath)).toList(),
-      [('Download', 'Download'), ('Jazz', 'Music/Jazz')],
-    );
-    expect(
-      withSd[1].folders.map((f) => (f.name, f.relativePath)).toList(),
-      [('Roadtrip', 'Music/Roadtrip')],
-    );
+      expect(withSd.map((s) => s.label).toList(), [
+        'Internal storage',
+        'SanDisk SD card',
+        'USB OTG Drive',
+      ]);
+      expect(
+        withSd.first.folders.map((f) => (f.name, f.relativePath)).toList(),
+        [('Download', 'Download'), ('Jazz', 'Music/Jazz')],
+      );
+      expect(withSd[1].folders.map((f) => (f.name, f.relativePath)).toList(), [
+        ('Roadtrip', 'Music/Roadtrip'),
+      ]);
 
-    final withoutSd = groupFoldersByStorage([
-      _track(
-        '/storage/emulated/0/Music/Pop/song.mp3',
-        volume: 'Internal shared storage',
-      ),
-    ], volumes: volumes);
-    expect(withoutSd.map((s) => s.label).toList(), ['Internal storage']);
-  });
+      final withoutSd = groupFoldersByStorage([
+        _track(
+          '/storage/emulated/0/Music/Pop/song.mp3',
+          volume: 'Internal shared storage',
+        ),
+      ], volumes: volumes);
+      expect(withoutSd.map((s) => s.label).toList(), ['Internal storage']);
+    },
+  );
 
   test('AudioStore persists added offline lyrics across reloads', () async {
     final temp = await Directory.systemTemp.createTemp('porta-added-lyrics-');
@@ -144,10 +147,7 @@ void main() {
     await reloaded.load();
     expect(reloaded.hasAddedLyrics(trackUri), isTrue);
     expect(reloaded.addedLyricsFor(trackUri)?.sourceName, 'ballad.lrc');
-    expect(
-      reloaded.addedLyricsFor(trackUri)?.text,
-      contains('Line two'),
-    );
+    expect(reloaded.addedLyricsFor(trackUri)?.text, contains('Line two'));
 
     await reloaded.clearAddedLyrics(trackUri);
     await reloaded.flush();
@@ -157,35 +157,37 @@ void main() {
     expect(cleared.hasAddedLyrics(trackUri), isFalse);
   });
 
-  testWidgets('PremiumDock uses BackdropFilter blur matching active theme', (
+  testWidgets('PremiumDock keeps a transparent backdrop blur without chrome', (
     tester,
   ) async {
-    Future<Color?> dockFillFor(ThemeMode mode) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: portaTheme(Brightness.light),
-          darkTheme: portaTheme(Brightness.dark),
-          themeMode: mode,
-          home: Scaffold(
-            body: Stack(
-              fit: StackFit.expand,
-              children: [
-                const SizedBox.expand(),
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  child: PremiumDock(
-                    selectedIndex: 0,
-                    visible: true,
-                    onSelected: (_) {},
-                  ),
+    Future<void> pumpDock(ThemeMode mode) => tester.pumpWidget(
+      MaterialApp(
+        theme: portaTheme(Brightness.light),
+        darkTheme: portaTheme(Brightness.dark),
+        themeMode: mode,
+        home: Scaffold(
+          body: Stack(
+            fit: StackFit.expand,
+            children: [
+              const SizedBox.expand(),
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: PremiumDock(
+                  selectedIndex: 0,
+                  visible: true,
+                  onSelected: (_) {},
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
-      );
+      ),
+    );
+
+    for (final mode in [ThemeMode.light, ThemeMode.dark]) {
+      await pumpDock(mode);
       await tester.pumpAndSettle();
 
       final blur = tester.widget<BackdropFilter>(
@@ -195,30 +197,26 @@ void main() {
         ),
       );
       expect(blur.filter, isA<ImageFilter>());
-
-      final pill = tester.widget<DecoratedBox>(
-        find
-            .descendant(
-              of: find.descendant(
-                of: find.byType(PremiumDock),
-                matching: find.byType(BackdropFilter),
-              ),
+      final decorations = tester
+          .widgetList<DecoratedBox>(
+            find.descendant(
+              of: find.byType(PremiumDock),
               matching: find.byType(DecoratedBox),
-            )
-            .first,
+            ),
+          )
+          .map((box) => box.decoration)
+          .whereType<BoxDecoration>();
+      expect(
+        decorations.every(
+          (decoration) =>
+              decoration.border == null &&
+              decoration.boxShadow == null &&
+              (decoration.color == null || decoration.color!.a <= 0.2),
+        ),
+        isTrue,
+        reason: 'The dock floats over content without a solid fill, border or shadow.',
       );
-      final decoration = pill.decoration as BoxDecoration;
-      return decoration.color;
     }
-
-    final lightFill = (await dockFillFor(ThemeMode.light))!;
-    final darkFill = (await dockFillFor(ThemeMode.dark))!;
-
-    expect(lightFill.a, lessThan(0.9));
-    expect(darkFill.a, lessThan(0.9));
-    expect(lightFill.r, closeTo(PortaPalette.light.surface.r, 0.01));
-    expect(darkFill.r, closeTo(PortaPalette.dark.surface.r, 0.01));
-    expect(lightFill, isNot(darkFill));
   });
 
   testWidgets('Explore Back steps up folders and returns to Library mode', (
@@ -569,16 +567,15 @@ void main() {
 
       // Open LyricsScreen with mock picker by directly invoking saved picker:
       unawaited(
-        Navigator.of(
-          tester.element(find.byType(LyricsScreen)),
-        ).pushReplacement<void, void>(
-          MaterialPageRoute(
-            builder: (_) => LyricsScreen(
-              track: audio.loadedLibrary!.tracks.single,
-              pickFile: () async => selectedLyrics,
+        Navigator.of(tester.element(find.byType(LyricsScreen)))
+            .pushReplacement<void, void>(
+              MaterialPageRoute(
+                builder: (_) => LyricsScreen(
+                  track: audio.loadedLibrary!.tracks.single,
+                  pickFile: () async => selectedLyrics,
+                ),
+              ),
             ),
-          ),
-        ),
       );
       await pumpLyricsIo();
       await tester.tap(find.text('Add offline lyrics'));
@@ -647,7 +644,10 @@ void main() {
         reason:
             'outer pixels=${nsv.outerController.position.pixels} max=${nsv.outerController.position.maxScrollExtent}',
       );
-      await tester.drag(find.textContaining('Song').at(3), const Offset(0, 140));
+      await tester.drag(
+        find.textContaining('Song').at(3),
+        const Offset(0, 140),
+      );
       await tester.pumpAndSettle();
       expect(dock().visible, isTrue);
       expect(find.text('Play all'), findsOneWidget);
@@ -662,20 +662,139 @@ void main() {
         find.text('40 tracks · 1 artist on this device').hitTestable(),
         findsOneWidget,
       );
-      expect(
-        tester.widgetList(find.byType(Tab)).isNotEmpty,
-        isTrue,
-      );
+      expect(tester.widgetList(find.byType(Tab)).isNotEmpty, isTrue);
       // Hero banner only comes back when returning all the way to offset 0.
       expect(
         find.text('Audio').hitTestable(),
         findsOneWidget, // Only the AppBar title, not the scrolled-off hero card.
       );
 
-      await tester.drag(find.textContaining('Song').at(3), const Offset(0, 1200));
+      await tester.drag(
+        find.textContaining('Song').at(3),
+        const Offset(0, 1200),
+      );
       await tester.pumpAndSettle();
       expect(dock().visible, isTrue);
       expect(find.text('Audio').hitTestable(), findsNWidgets(2));
+    },
+  );
+
+  testWidgets(
+    'Audio detail hero stays hidden while scrolling up mid-list and returns at top',
+    (tester) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+
+      final store = AudioStore();
+      final audio = _fakeAudioWithPicker(store);
+      final library = LocalLibrary();
+      for (var i = 0; i < 40; i++) {
+        await library.toggleFavorite(
+          LibraryFile(
+            Uri.file('/music/s$i.mp3'),
+            FileDetails(name: 'Song ${i.toString().padLeft(2, '0')}.mp3'),
+          ),
+        );
+      }
+
+      await tester.pumpWidget(
+        PortaApp(pickFile: () async => null, audio: audio, library: library),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Audio').first);
+      await tester.tap(find.text('Audio').first);
+      await tester.pumpAndSettle();
+      await audio.loadedLibrary!.reload();
+      await tester.pumpAndSettle();
+
+      final album = audio.loadedLibrary!.albums.reduce(
+        (a, b) => a.tracks.length >= b.tracks.length ? a : b,
+      );
+      await tester.pumpWidget(
+        AudioScope(
+          services: audio,
+          child: MaterialApp(
+            theme: portaTheme(Brightness.light),
+            home: AlbumScreen(albumKey: album.key),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text(album.title).hitTestable(), findsNWidgets(2));
+
+      await tester.drag(find.text('Song 03'), const Offset(0, -520));
+      await tester.pumpAndSettle();
+      expect(find.text(album.title).hitTestable(), findsOneWidget);
+
+      final nsv = tester.state<NestedScrollViewState>(
+        find.byType(NestedScrollView),
+      );
+      expect(nsv.outerController.position.pixels, greaterThan(0));
+
+      await tester.drag(
+        find.textContaining('Song').at(3),
+        const Offset(0, 140),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        nsv.outerController.position.pixels,
+        closeTo(nsv.outerController.position.maxScrollExtent, 1.0),
+      );
+      expect(
+        find.text(album.title).hitTestable(),
+        findsOneWidget,
+        reason: 'Only the AppBar title; the hero stays off-screen mid-list.',
+      );
+
+      await tester.drag(
+        find.textContaining('Song').at(3),
+        const Offset(0, 1200),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(album.title).hitTestable(), findsNWidgets(2));
+    },
+  );
+
+  testWidgets(
+    'PremiumDock stays anchored at bottom below MiniPlayer under extendBody',
+    (tester) async {
+      tester.view.physicalSize = const Size(1260, 2730);
+      tester.view.devicePixelRatio = 3;
+      tester.view.padding = const FakeViewPadding(bottom: 72);
+      tester.view.viewPadding = const FakeViewPadding(bottom: 72);
+      addTearDown(tester.view.reset);
+
+      final store = AudioStore();
+      final audio = _fakeAudioWithPicker(store);
+      await tester.pumpWidget(PortaApp(pickFile: () async => null, audio: audio));
+      await tester.pumpAndSettle();
+
+      final track = _track('/qa/song.mp3');
+      unawaited(audio.controller.playTracks([track]));
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 1));
+      }
+      await tester.pumpAndSettle();
+
+      final dockRect = tester.getRect(find.byType(PremiumDock));
+      final miniMaterial = tester.getRect(
+        find
+            .descendant(
+              of: find.byType(MiniPlayer),
+              matching: find.byType(Material),
+            )
+            .first,
+      );
+
+      expect(
+        miniMaterial.bottom,
+        lessThanOrEqualTo(dockRect.top + 0.5),
+        reason:
+            'MiniPlayer ($miniMaterial) must sit above PremiumDock ($dockRect), not be overtaken by extendBody padding.',
+      );
+      expect(dockRect.bottom, closeTo(910, 1.0));
     },
   );
 }

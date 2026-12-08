@@ -51,6 +51,21 @@ void main() {
     },
   );
 
+  test('enabling recent history keeps entries already recorded', () async {
+    final folder = await Directory.systemTemp.createTemp('porta-library-test');
+    addTearDown(() => folder.delete(recursive: true));
+    final file = File.fromUri(folder.uri.resolve('library.json'));
+    final library = LocalLibrary(locate: () async => file);
+    addTearDown(library.dispose);
+    await library.load();
+    await library.record(fixture);
+    expect(library.recent.single.reference, fixture.reference);
+
+    await library.clearRecent(remember: true);
+    expect(library.rememberRecent, isTrue);
+    expect(library.recent.single.reference, fixture.reference);
+  });
+
   test(
     'reports damaged persistence without deleting the original on load',
     () async {

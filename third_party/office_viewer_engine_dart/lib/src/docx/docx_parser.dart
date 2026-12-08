@@ -3,6 +3,7 @@ import 'dart:ui';
 
 import 'package:xml/xml.dart';
 
+import '../engine/xml_guard.dart';
 import '../model/style.dart';
 import '../opc/package_reader.dart';
 import '../pptx/pptx_part_paths.dart';
@@ -34,17 +35,24 @@ class DocxParser {
     final themeText = package.readPartUtf8('word/theme/theme1.xml');
     if (themeText != null) {
       theme = OfficeTheme(
-        colorScheme: ThemeColorScheme.parse(themeText),
-        fontScheme: ThemeFontScheme.parse(themeText),
+        colorScheme: ThemeColorScheme.parse(themeText, limits: package.limits),
+        fontScheme: ThemeFontScheme.parse(themeText, limits: package.limits),
       );
     }
 
     final stylesText = package.readPartUtf8('word/styles.xml');
-    final styleSheet = DocxStyleSheet.parse(stylesText, theme);
+    final styleSheet = DocxStyleSheet.parse(
+      stylesText,
+      theme,
+      limits: package.limits,
+    );
     warnings.addAll(styleSheet.warnings);
 
     final numberingText = package.readPartUtf8('word/numbering.xml');
-    final numbering = DocxNumbering.parse(numberingText);
+    final numbering = DocxNumbering.parse(
+      numberingText,
+      limits: package.limits,
+    );
     warnings.addAll(numbering.warnings);
 
     final mainPart = _findMainDocumentPart(package);
@@ -119,7 +127,11 @@ class DocxParser {
 
     XmlDocument docXml;
     try {
-      docXml = XmlDocument.parse(documentText);
+      docXml = parseXmlGuarded(
+        documentText,
+        package.limits,
+        part: mainPart,
+      );
     } catch (e) {
       warnings.add('document.xml invalid: $e');
       return DocxDocument(
@@ -308,7 +320,7 @@ class DocxParser {
     String partPath,
   ) {
     try {
-      final doc = XmlDocument.parse(xml);
+      final doc = parseXmlGuarded(xml, package.limits, part: partPath);
       final blocks = <DocBodyBlock>[];
       for (final el in doc.descendants.whereType<XmlElement>()) {
         if (el.name.local == 'body') {
@@ -360,7 +372,7 @@ class DocxParser {
     if (text == null) return const [];
     final out = <DocFootnote>[];
     try {
-      final doc = XmlDocument.parse(text);
+      final doc = parseXmlGuarded(text, package.limits, part: path);
       for (final fn in doc.descendants.whereType<XmlElement>()) {
         if (fn.name.local != 'footnote') continue;
         final id = docxAttr(fn, 'id');

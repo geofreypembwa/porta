@@ -2,6 +2,8 @@ import 'dart:ui';
 
 import 'package:xml/xml.dart';
 
+import '../engine/limits.dart';
+import '../engine/xml_guard.dart';
 import '../theme/color.dart';
 import '../theme/theme.dart';
 import '../xml/units.dart';
@@ -144,6 +146,7 @@ class XlsxStylesheet {
     String? xmlText, {
     ThemeColorScheme? theme,
     List<String> warnings = const [],
+    ResourceLimits limits = ResourceLimits.defaults,
   }) {
     theme ??= ThemeColorScheme.defaults;
     final w = List<String>.from(warnings);
@@ -152,7 +155,7 @@ class XlsxStylesheet {
       return XlsxStylesheet.empty.copyWith(warnings: w);
     }
     try {
-      final doc = XmlDocument.parse(xmlText);
+      final doc = parseXmlGuarded(xmlText, limits, part: 'xl/styles.xml');
       XmlElement? root;
       for (final el in doc.descendants.whereType<XmlElement>()) {
         if (el.name.local == 'styleSheet') {

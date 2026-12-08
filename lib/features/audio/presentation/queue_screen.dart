@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../shared/porta_page_route.dart';
 import '../audio_services.dart';
 import '../data/audio_library.dart';
 import '../domain/audio_track.dart';
@@ -9,28 +10,8 @@ import '../playback/audio_controller.dart';
 import 'audio_common.dart';
 
 Future<void> openQueue(BuildContext context) =>
-    Navigator.of(context).push<void>(
-      PageRouteBuilder(
-        pageBuilder: (_, _, _) => const QueueScreen(),
-        transitionDuration: const Duration(milliseconds: 280),
-        reverseTransitionDuration: const Duration(milliseconds: 220),
-        transitionsBuilder: (context, animation, _, child) {
-          if (MediaQuery.disableAnimationsOf(context)) return child;
-          final curve = CurvedAnimation(
-            parent: animation,
-            curve: Curves.easeOutCubic,
-            reverseCurve: Curves.easeInCubic,
-          );
-          return SlideTransition(
-            position: Tween(
-              begin: const Offset(0, 0.12),
-              end: Offset.zero,
-            ).animate(curve),
-            child: FadeTransition(opacity: curve, child: child),
-          );
-        },
-      ),
-    );
+    Navigator.of(context)
+        .push<void>(PortaPageRoute(builder: (_) => const QueueScreen()));
 
 /// The single playing queue, shared with the mini-player, Now Playing and
 /// the Android media session.

@@ -37,12 +37,17 @@ class MediaCoordinator extends ChangeNotifier {
   }
 
   void unregister(MediaKind kind) {
+    var changed = false;
     _sessions.remove(kind);
-    _pausedBy.remove(kind);
+    if (_pausedBy.remove(kind) != null) changed = true;
+    final pausedByKind = _pausedBy.length;
+    _pausedBy.removeWhere((_, by) => by == kind);
+    if (_pausedBy.length != pausedByKind) changed = true;
     if (_activeKind == kind) {
       _activeKind = null;
-      notifyListeners();
+      changed = true;
     }
+    if (changed) notifyListeners();
   }
 
   /// Pauses every other session that is playing, before [kind] plays.

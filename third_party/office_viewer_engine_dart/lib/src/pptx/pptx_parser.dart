@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:xml/xml.dart';
 
 import '../drawing/shapes.dart';
+import '../engine/limits.dart';
+import '../engine/xml_guard.dart';
 import '../opc/package_reader.dart';
 import '../opc/relationships.dart';
 import '../theme/color.dart';
@@ -20,12 +22,35 @@ const _relMaster =
     'http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster';
 const _relTheme =
     'http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme';
+/// Counts parsed slide shapes against [ResourceLimits.maxSlideShapes] so a
+/// crafted deck cannot force unbounded shape trees.
+class _ShapeBudget {
+  _ShapeBudget(this.max);
+
+  final int max;
+  int used = 0;
+  bool warned = false;
+
+  bool admit(List<String> warnings) {
+    if (used < max) {
+      used++;
+      return true;
+    }
+    if (!warned) {
+      warned = true;
+      warnings.add('Slide shape limit reached ($max)');
+    }
+    return false;
+  }
+}
+
 /// Parses PPTX package parts into [PptxDocument] IR.
 class PptxParser {
   const PptxParser();
 
   Future<PptxDocument> parse(PackageReader pkg) async {
     final warnings = List<String>.from(pkg.warnings);
+    final limits = pkg.limits;
 
     final presPath = _findPresentationPart(pkg);
     if (presPath == null) {
@@ -53,11 +78,11 @@ class PptxParser {
   final themeParts = _loadTheme(pkg, presRels, warnings);
     final colorResolver = ThemeColorResolver(
       themeParts.themeXml != null
-          ? ThemeColorScheme.parse(themeParts.themeXml!)
+          ? ThemeColorScheme.parse(themeParts.themeXml!, limits: limits)
           : ThemeColorScheme.defaults,
     );
 
-    final presDoc = XmlDocument.parse(presText);
+    final presDoc = parseXmlGuarded(presText, limits, part: presPath);
     final slideSize = _readSlideSize(presDoc) ?? const Size(960, 540);
     final slideEntries = _readSlideList(presDoc, presRels, presPath, warnings);
 
@@ -79,12 +104,30 @@ class PptxParser {
           ? _firstRelTarget(layoutRels, _relMaster, layoutPath!)
           : null;
 
-      final themeFonts = ThemeFontScheme.parse(themeParts.themeXml ?? '');
+      final themeFonts = ThemeFontScheme.parse(
+        themeParts.themeXml ?? '',
+        limits: limits,
+      );
+      final budget = _ShapeBudget(limits.maxSlideShapes);
       final layoutShapes = layoutPath != null
-          ? _parseSpTreeFromPart(pkg, layoutPath, colorResolver, warnings)
+          ? _parseSpTreeFromPart(
+              pkg,
+              layoutPath,
+              colorResolver,
+              warnings,
+              limits: limits,
+              budget: budget,
+            )
           : <PptxShapeNode>[];
       final masterShapes = masterPath != null
-          ? _parseSpTreeFromPart(pkg, masterPath, colorResolver, warnings)
+          ? _parseSpTreeFromPart(
+              pkg,
+              masterPath,
+              colorResolver,
+              warnings,
+              limits: limits,
+              budget: budget,
+            )
           : <PptxShapeNode>[];
       final masterXml =
           masterPath != null ? pkg.readPartUtf8(masterPath) : null;
@@ -92,9 +135,10 @@ class PptxParser {
         masterXml,
         colorResolver,
         themeFonts,
+        limits: limits,
       );
 
-      final slideDoc = XmlDocument.parse(slideText);
+      final slideDoc = parseXmlGuarded(slideText, limits, part: slidePath);
       final bg = _parseSlideBackground(slideDoc, colorResolver);
       final shapes = _parseSpTree(
         slideDoc,
@@ -105,6 +149,8 @@ class PptxParser {
         warnings,
         defaultTextSize: 18,
         themeFonts: themeFonts,
+        limits: limits,
+        budget: budget,
       );
 
       slides.add(PptxSlide(
@@ -231,12 +277,14 @@ class PptxParser {
     PackageReader pkg,
     String partPath,
     ThemeColorResolver colors,
-    List<String> warnings,
-  ) {
+    List<String> warnings, {
+    required ResourceLimits limits,
+    required _ShapeBudget budget,
+  }) {
     final text = pkg.readPartUtf8(partPath);
     if (text == null) return const [];
     try {
-      final doc = XmlDocument.parse(text);
+      final doc = parseXmlGuarded(text, limits, part: partPath);
       final rels = pkg.relationshipsForPart(partPath);
       return _parseSpTree(
         doc,
@@ -247,6 +295,8 @@ class PptxParser {
         warnings,
         defaultTextSize: 18,
         themeFonts: ThemeFontScheme.defaults,
+        limits: limits,
+        budget: budget,
       );
     } catch (e) {
       warnings.add('Failed parsing $partPath: $e');
@@ -290,6 +340,8 @@ class PptxParser {
     List<String> warnings, {
     required double defaultTextSize,
     required ThemeFontScheme themeFonts,
+    required ResourceLimits limits,
+    required _ShapeBudget budget,
   }) {
     XmlElement? spTree;
     for (final el in doc.descendants.whereType<XmlElement>()) {
@@ -304,6 +356,7 @@ class PptxParser {
     for (final child in spTree.childElements) {
       final local = child.name.local;
       if (local == 'sp') {
+        if (!budget.admit(warnings)) break;
         final shape = _parseShape(
           child,
           colors,
@@ -312,9 +365,11 @@ class PptxParser {
         );
         if (shape != null) nodes.add(shape);
       } else if (local == 'pic') {
+        if (!budget.admit(warnings)) break;
         final pic = _parsePicture(child, colors, pkg, partRels, partPath, warnings);
         if (pic != null) nodes.add(pic);
       } else if (local == 'grpSp') {
+        if (!budget.admit(warnings)) break;
         final group = _parseGroup(
           child,
           colors,
@@ -324,9 +379,12 @@ class PptxParser {
           warnings,
           defaultTextSize: defaultTextSize,
           themeFonts: themeFonts,
+          limits: limits,
+          budget: budget,
         );
         if (group != null) nodes.add(group);
       } else if (local == 'graphicFrame') {
+        if (!budget.admit(warnings)) break;
         final frame = _parseGraphicFrame(
           child,
           colors,
@@ -440,6 +498,9 @@ class PptxParser {
     List<String> warnings, {
     required double defaultTextSize,
     required ThemeFontScheme themeFonts,
+    required ResourceLimits limits,
+    required _ShapeBudget budget,
+    int depth = 0,
   }) {
     final ph = _parsePlaceholder(grpSp);
     XmlElement? grpSpPr;
@@ -450,10 +511,24 @@ class PptxParser {
         ? parseXfrm(grpSpPr) ?? const ShapeTransform()
         : const ShapeTransform();
 
+    if (depth >= limits.maxGroupNesting) {
+      if (!budget.warned) {
+        budget.warned = true;
+        warnings.add('Group nesting limit reached (${limits.maxGroupNesting})');
+      }
+      return PptxGroup(
+        transform: xfrm,
+        children: const [],
+        placeholderType: ph?.type,
+        placeholderIdx: ph?.idx,
+      );
+    }
+
     final children = <PptxShapeNode>[];
     for (final child in grpSp.childElements) {
       final local = child.name.local;
       if (local == 'sp') {
+        if (!budget.admit(warnings)) break;
         final s = _parseShape(
           child,
           colors,
@@ -462,9 +537,11 @@ class PptxParser {
         );
         if (s != null) children.add(s);
       } else if (local == 'pic') {
+        if (!budget.admit(warnings)) break;
         final p = _parsePicture(child, colors, pkg, partRels, partPath, warnings);
         if (p != null) children.add(p);
       } else if (local == 'grpSp') {
+        if (!budget.admit(warnings)) break;
         final g = _parseGroup(
           child,
           colors,
@@ -474,9 +551,13 @@ class PptxParser {
           warnings,
           defaultTextSize: defaultTextSize,
           themeFonts: themeFonts,
+          limits: limits,
+          budget: budget,
+          depth: depth + 1,
         );
         if (g != null) children.add(g);
       } else if (local == 'graphicFrame') {
+        if (!budget.admit(warnings)) break;
         final frame = _parseGraphicFrame(
           child,
           colors,

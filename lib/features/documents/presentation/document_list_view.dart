@@ -374,6 +374,10 @@ class _DocumentListViewState extends State<DocumentListView> {
         if (_selected.contains(item.reference)) item,
     ];
     final all = selected.length == items.length;
+    final allFavorited =
+        library != null &&
+        selected.isNotEmpty &&
+        selected.every((item) => library.isFavorite(item.file));
     return Material(
       color: Theme.of(context).colorScheme.secondaryContainer,
       child: Padding(
@@ -403,18 +407,25 @@ class _DocumentListViewState extends State<DocumentListView> {
             ),
             if (library != null)
               IconButton(
-                tooltip: 'Add to Favorites',
+                tooltip: allFavorited
+                    ? 'Remove from Favorites'
+                    : 'Add to Favorites',
                 onPressed: selected.isEmpty
                     ? null
                     : () async {
+                        final include = !allFavorited;
                         try {
-                          for (final item in selected) {
-                            if (!library.isFavorite(item.file)) {
-                              await library.toggleFavorite(item.file);
-                            }
-                          }
+                          await library.setMembership(
+                            [for (final item in selected) item.file],
+                            include: include,
+                          );
                           if (context.mounted) {
-                            showDocumentMessage(context, 'Added to Favorites.');
+                            showDocumentMessage(
+                              context,
+                              include
+                                  ? 'Added to Favorites.'
+                                  : 'Removed from Favorites.',
+                            );
                           }
                         } on Object {
                           if (context.mounted) {
@@ -426,7 +437,9 @@ class _DocumentListViewState extends State<DocumentListView> {
                         }
                         _cancelSelection();
                       },
-                icon: const Icon(Icons.star_outline),
+                icon: Icon(
+                  allFavorited ? Icons.star : Icons.star_outline,
+                ),
               ),
           ],
         ),

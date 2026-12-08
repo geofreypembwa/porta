@@ -11,7 +11,9 @@ import 'package:porta/features/audio/domain/audio_track.dart';
 import 'package:porta/features/audio/playback/audio_controller.dart';
 import 'package:porta/features/files/file_access.dart';
 import 'package:porta/features/files/file_details.dart';
+import 'package:porta/features/audio/presentation/mini_player.dart';
 import 'package:porta/features/media/media_coordinator.dart';
+import 'package:porta/features/video/data/video_platform.dart';
 import 'package:porta/features/video/presentation/video_mini_player.dart';
 import 'package:porta/features/video/presentation/video_player_screen.dart';
 import 'package:porta/features/video/video_services.dart';
@@ -188,5 +190,52 @@ void main() {
     expect(coordinator.pausedBy(MediaKind.audio, MediaKind.video), isTrue);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('stacked video and audio mini-players leave no dock gap between them', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+
+    final coordinator = MediaCoordinator();
+    final audio = fakeAudio(coordinator);
+    final video = fakeVideo(coordinator: coordinator);
+    await tester.pumpWidget(
+      PortaApp(pickFile: () async => null, audio: audio, video: video),
+    );
+    await tester.pumpAndSettle();
+
+    unawaited(
+      audio.controller.playTracks([
+        AudioTrack(
+          reference: Uri.file('/music/song.mp3'),
+          details: const FileDetails(name: 'song.mp3'),
+        ),
+      ]),
+    );
+    await pumpPlayback(tester);
+    unawaited(
+      video.playback.playSelection(memorySelection('Clip.mp4', const [])),
+    );
+    await pumpPlayback(tester);
+
+    final videoRect = tester.getRect(find.byType(VideoMiniPlayer));
+    final audioRect = tester.getRect(find.byType(MiniPlayer));
+    expect(
+      (audioRect.top - videoRect.bottom).abs(),
+      lessThan(2.0),
+      reason: 'VideoMiniPlayer sits flush directly above MiniPlayer.',
+    );
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  test('VideoPlatform supports thumbnails on desktop when not iOS', () {
+    final desktop = VideoPlatform(android: false);
+    addTearDown(desktop.dispose);
+    expect(desktop.thumbnailsSupported, !Platform.isIOS);
   });
 }

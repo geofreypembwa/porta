@@ -1,8 +1,11 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+
+import '../../../shared/dock_insets.dart';
 
 import '../../audio/domain/m3u.dart' show formatVideoM3u, parseM3u;
 import '../../files/file_details.dart';
@@ -275,7 +278,9 @@ class ContinueWatchingStrip extends StatelessWidget {
           ),
         ),
         SizedBox(
-          height: 160,
+          height:
+              100.0 +
+              60.0 * math.max(1.0, MediaQuery.textScalerOf(context).scale(1.0)),
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -335,7 +340,7 @@ class VideoCollectionsView extends StatelessWidget {
     final library = video.loadedLibrary!;
     return ListView(
       key: const PageStorageKey('video-collections'),
-      padding: const EdgeInsets.only(bottom: 24),
+      padding: EdgeInsets.only(bottom: 24 + bottomOverlayClearance(context)),
       children: [
         for (final collection in VideoCollection.values)
           ListTile(
@@ -365,7 +370,7 @@ class VideoPlaylistsView extends StatelessWidget {
     final store = VideoScope.of(context).store;
     return ListView(
       key: const PageStorageKey('video-playlists'),
-      padding: const EdgeInsets.only(bottom: 24),
+      padding: EdgeInsets.only(bottom: 24 + bottomOverlayClearance(context)),
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 8, 8, 4),

@@ -56,6 +56,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
 
   // Gestures.
   _Drag? _drag;
+  bool _initializingBrightness = false;
   Offset _dragStart = Offset.zero;
   double _zoomStart = 1;
   Offset _panStart = Offset.zero;
@@ -223,6 +224,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
 
   void _scaleStart(ScaleStartDetails details, VideoPlayback playback) {
     _drag = null;
+    _initializingBrightness = false;
     _dragStart = details.localFocalPoint;
     _zoomStart = _zoom;
     _panStart = _pan;
@@ -237,6 +239,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     final settings = video.store.settings;
     final playback = video.playback;
     if (details.pointerCount >= 2) {
+      _initializingBrightness = false;
       if (!settings.pinchZoom) return;
       _drag = _Drag.pan;
       setState(() {
@@ -245,6 +248,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       });
       return;
     }
+    if (_initializingBrightness) return;
     final delta = details.localFocalPoint - _dragStart;
     if (_drag == null) {
       if (delta.distance < 18) return;
@@ -257,15 +261,24 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
         _drag = _Drag.seek;
       } else if (_dragStart.dx < size.width / 2) {
         if (!settings.brightnessGesture || !video.platform.android) return;
-        _drag = _Drag.brightness;
-        _valueBase = await video.platform.brightness() ?? 0.5;
+        _initializingBrightness = true;
+        try {
+          final current = await video.platform.brightness() ?? 0.5;
+          if (!mounted || !_initializingBrightness || _drag != null) return;
+          _valueBase = current;
+          _drag = _Drag.brightness;
+        } finally {
+          _initializingBrightness = false;
+        }
       } else {
         if (!settings.volumeGesture) return;
         _drag = _Drag.volume;
         _valueBase = playback.volume;
       }
     }
-    switch (_drag!) {
+    final activeDrag = _drag;
+    if (activeDrag == null) return;
+    switch (activeDrag) {
       case _Drag.pan:
         setState(() => _pan = _panStart + delta);
       case _Drag.seek:
@@ -299,6 +312,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   }
 
   void _scaleEnd(VideoPlayback playback) {
+    _initializingBrightness = false;
     if (_drag == _Drag.seek && _seekTarget != null) {
       unawaited(playback.seek(_seekTarget!));
     }

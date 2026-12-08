@@ -10,6 +10,7 @@ import '../../media/playback_session.dart';
 import '../../media/video_surface.dart';
 import '../../files/file_access.dart';
 import '../../files/system_file_picker.dart';
+import '../../../shared/porta_page_route.dart';
 import '../audio_services.dart';
 import '../data/audio_store.dart';
 import '../domain/audio_track.dart';
@@ -22,28 +23,8 @@ import 'queue_screen.dart';
 
 /// Opens Now Playing for the current session. Never starts a new session.
 Future<void> openNowPlaying(BuildContext context) =>
-    Navigator.of(context).push<void>(
-      PageRouteBuilder(
-        pageBuilder: (_, _, _) => const NowPlayingScreen(),
-        transitionDuration: const Duration(milliseconds: 260),
-        reverseTransitionDuration: const Duration(milliseconds: 200),
-        transitionsBuilder: (context, animation, _, child) {
-          if (MediaQuery.disableAnimationsOf(context)) return child;
-          final curve = CurvedAnimation(
-            parent: animation,
-            curve: Curves.easeOutCubic,
-            reverseCurve: Curves.easeInCubic,
-          );
-          return SlideTransition(
-            position: Tween(
-              begin: const Offset(0, 0.08),
-              end: Offset.zero,
-            ).animate(curve),
-            child: FadeTransition(opacity: curve, child: child),
-          );
-        },
-      ),
-    );
+    Navigator.of(context)
+        .push<void>(PortaPageRoute(builder: (_) => const NowPlayingScreen()));
 
 class NowPlayingScreen extends StatefulWidget {
   const NowPlayingScreen({super.key, this.embedded = false});

@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.provider.OpenableColumns
 import android.util.Rational
 import android.view.WindowManager
 import io.flutter.plugin.common.BinaryMessenger
@@ -22,9 +23,10 @@ import java.util.concurrent.Executors
  * Video helpers for PORTA's player: technical details and thumbnails read with
  * Android's MediaMetadataRetriever, picture-in-picture, and window brightness.
  *
- * Files are opened only through [SharedStorage.openReadOnly], so the same
- * volume, symlink and permission checks as browsing apply. Nothing is written
- * outside the app's cache directory and original videos are never modified.
+ * `file://` URIs are opened through [SharedStorage.openReadOnly], so the same
+ * volume, symlink and permission checks as browsing apply; SAF `content://`
+ * URIs open read-only through `contentResolver`. Nothing is written outside
+ * the app's cache directory and original videos are never modified.
  */
 internal class VideoSupport(
     private val activity: Activity,
@@ -96,10 +98,15 @@ internal class VideoSupport(
 
     private fun <T> withRetriever(raw: String?, block: (MediaMetadataRetriever) -> T): T {
         val uri = Uri.parse(raw ?: throw SecurityException())
-        return storage.openReadOnly(uri).use { descriptor ->
+        val descriptor = when (uri.scheme) {
+            "file" -> storage.openReadOnly(uri)
+            "content" -> activity.contentResolver.openFileDescriptor(uri, "r") ?: throw SecurityException()
+            else -> throw SecurityException()
+        }
+        return descriptor.use { pfd ->
             val retriever = MediaMetadataRetriever()
             try {
-                retriever.setDataSource(descriptor.fileDescriptor)
+                retriever.setDataSource(pfd.fileDescriptor)
                 block(retriever)
             } finally {
                 retriever.release()
@@ -139,9 +146,19 @@ internal class VideoSupport(
      */
     private fun thumbnail(raw: String?, requestedWidth: Int): String? {
         val uri = Uri.parse(raw ?: throw SecurityException())
-        val source = File(uri.path ?: throw SecurityException())
         val width = requestedWidth.coerceIn(64, 640)
-        val key = digest("${source.path}|${source.length()}|${source.lastModified()}|$width")
+        val cacheIdentity = when (uri.scheme) {
+            "file" -> {
+                val source = File(uri.path ?: throw SecurityException())
+                "${source.path}|${source.length()}|${source.lastModified()}|$width"
+            }
+            "content" -> {
+                val size = queryContentSize(uri)
+                "content|$uri|${size ?: -1L}|$width"
+            }
+            else -> throw SecurityException()
+        }
+        val key = digest(cacheIdentity)
         val target = File(thumbnails, "$key.jpg")
         if (target.isFile && target.length() > 0) {
             target.setLastModified(System.currentTimeMillis())
@@ -158,6 +175,17 @@ internal class VideoSupport(
         }
         trimCache()
         return target.path
+    }
+
+    private fun queryContentSize(uri: Uri): Long? = try {
+        activity.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val col = cursor.getColumnIndex(OpenableColumns.SIZE)
+                if (col >= 0 && !cursor.isNull(col)) cursor.getLong(col).takeIf { it >= 0 } else null
+            } else null
+        }
+    } catch (_: Exception) {
+        null
     }
 
     /** Avoids a black opening frame by trying later positions. */

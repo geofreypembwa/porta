@@ -185,6 +185,19 @@ void main() {
       expect(op.runs![1].color, const ui.Color(0xFFC00000));
     });
 
+    test('Calibri and Cambria map to bundled Carlito and Caladea metrics', () {
+      final op = texts(
+        docxPages(
+          '<w:p>'
+          '<w:r><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/></w:rPr><w:t xml:space="preserve">Sans </w:t></w:r>'
+          '<w:r><w:rPr><w:rFonts w:ascii="Cambria" w:hAnsi="Cambria"/></w:rPr><w:t>Serif</w:t></w:r>'
+          '</w:p>',
+        ).first,
+      ).single;
+      expect(op.runs![0].fontFamily, 'Carlito');
+      expect(op.runs![1].fontFamily, 'Caladea');
+    });
+
     test('line spacing follows Word: single is the font’s own line', () {
       final pages = docxPages(
         [

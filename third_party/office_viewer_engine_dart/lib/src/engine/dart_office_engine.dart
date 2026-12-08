@@ -31,7 +31,6 @@ class DartOfficeEngine implements OfficeEngine {
 
   final ResourceLimits limits;
   final FontRegistry fonts;
-  final OfficeImageDecoder _images = OfficeImageDecoder();
 
   @override
   String get id => 'dart';
@@ -76,13 +75,14 @@ class DartOfficeEngine implements OfficeEngine {
         );
       }
 
-      final (parts, lists) = await _buildParts(package, format);
+      final (parts, lists, ownedImages) = await _buildParts(package, format);
 
       return DartDocumentHandle(
         format: format,
         parts: parts,
         package: package,
         displayLists: lists,
+        ownedImages: ownedImages,
       );
     } on OfficeError {
       rethrow;
@@ -139,19 +139,21 @@ class DartOfficeEngine implements OfficeEngine {
     return null;
   }
 
-  Future<(List<PartInfo>, List<DisplayList>)> _buildParts(
+  Future<(List<PartInfo>, List<DisplayList>, List<ui.Image>)> _buildParts(
     PackageReader package,
     OfficeFormat format,
   ) async {
     switch (format) {
       case OfficeFormat.xlsx:
-        return _buildXlsx(package);
+        final (parts, lists) = _buildXlsx(package);
+        return (parts, lists, const <ui.Image>[]);
       case OfficeFormat.docx:
-        return _buildDocx(package);
+        final (parts, lists) = _buildDocx(package);
+        return (parts, lists, const <ui.Image>[]);
       case OfficeFormat.pptx:
         return _buildPptx(package);
       default:
-        return (<PartInfo>[], <DisplayList>[]);
+        return (<PartInfo>[], <DisplayList>[], const <ui.Image>[]);
     }
   }
 
@@ -216,7 +218,7 @@ class DartOfficeEngine implements OfficeEngine {
     return (parts, pages);
   }
 
-  Future<(List<PartInfo>, List<DisplayList>)> _buildPptx(
+  Future<(List<PartInfo>, List<DisplayList>, List<ui.Image>)> _buildPptx(
     PackageReader package,
   ) async {
     final doc = await const PptxParser().parse(package);
@@ -232,22 +234,26 @@ class DartOfficeEngine implements OfficeEngine {
           ),
         ],
         [DisplayList.blankWhite(size)],
+        const <ui.Image>[],
       );
     }
 
     final themeXml = doc.theme.themeXml;
     final theme = OfficeTheme(
       colorScheme: themeXml != null
-          ? ThemeColorScheme.parse(themeXml)
+          ? ThemeColorScheme.parse(themeXml, limits: package.limits)
           : ThemeColorScheme.defaults,
       fontScheme: themeXml != null
-          ? ThemeFontScheme.parse(themeXml)
+          ? ThemeFontScheme.parse(themeXml, limits: package.limits)
           : ThemeFontScheme.defaults,
     );
 
+    // PORTA: decode PPTX images per document handle so separate presentations
+    // never collide on shared part paths like `ppt/media/image1.png`.
+    final decoder = OfficeImageDecoder();
     final decoded = <String, ui.Image>{};
     for (final slide in doc.slides) {
-      await _decodeSlideImages(slide.shapes, decoded);
+      await _decodeSlideImages(decoder, slide.shapes, decoded);
     }
 
     const inheritance = PptxInheritance();
@@ -272,10 +278,11 @@ class DartOfficeEngine implements OfficeEngine {
         ),
       );
     }
-    return (parts, lists);
+    return (parts, lists, decoded.values.toList());
   }
 
   Future<void> _decodeSlideImages(
+    OfficeImageDecoder decoder,
     List<PptxShapeNode> nodes,
     Map<String, ui.Image> out,
   ) async {
@@ -285,10 +292,10 @@ class DartOfficeEngine implements OfficeEngine {
           if (imageBytes == null || imageBytes.isEmpty) continue;
           final key = imagePartPath;
           if (out.containsKey(key)) continue;
-          final img = await _images.decode(key, imageBytes);
+          final img = await decoder.decode(key, imageBytes);
           if (img != null) out[key] = img;
         case PptxGroup(:final children):
-          await _decodeSlideImages(children, out);
+          await _decodeSlideImages(decoder, children, out);
         case PptxShape():
         case PptxTable():
         case PptxChart():

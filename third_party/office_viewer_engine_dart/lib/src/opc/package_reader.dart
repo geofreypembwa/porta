@@ -47,13 +47,13 @@ class PackageReader {
     final relsPath = Relationships.relsPathForPart(partPath);
     final text = readPartUtf8(relsPath);
     if (text == null) return Relationships(const []);
-    return Relationships.parse(text);
+    return Relationships.parse(text, limits: limits);
   }
 
   Relationships rootRelationships() {
     final text = readPartUtf8('_rels/.rels');
     if (text == null) return Relationships(const []);
-    return Relationships.parse(text);
+    return Relationships.parse(text, limits: limits);
   }
 
   static PackageReader open(
@@ -73,6 +73,52 @@ class PackageReader {
     }
 
     final warnings = <String>[];
+    // PORTA: inspect ZIP directory headers before Archive decoding inflates any
+    // entry payloads so compression bombs and oversized packages fail upfront.
+    try {
+      final directory = ZipDirectory();
+      var headerCount = 0;
+      var headerUncompressed = 0;
+      for (final header in directory.headers(
+        InputMemoryStream(compressedBytes),
+        verify: true,
+      )) {
+        if (++headerCount > limits.maxEntries) {
+          throw ResourceLimitError(
+            'Too many zip entries ($headerCount > ${limits.maxEntries})',
+          );
+        }
+        final local = header.file;
+        if (local != null &&
+            (local.uncompressedSize != header.uncompressedSize ||
+                local.compressedSize != header.compressedSize)) {
+          throw CorruptDocumentError(
+            'Inconsistent ZIP header sizes for ${header.filename}',
+          );
+        }
+        final declared = header.uncompressedSize;
+        headerUncompressed += declared;
+        if (headerUncompressed > limits.maxUncompressedBytes) {
+          throw ResourceLimitError(
+            'Uncompressed total exceeds limit '
+            '($headerUncompressed > ${limits.maxUncompressedBytes})',
+          );
+        }
+        if (compressedBytes.isNotEmpty &&
+            headerUncompressed / compressedBytes.length >
+                limits.maxCompressionRatio) {
+          throw ResourceLimitError(
+            'Package compression ratio exceeds limit '
+            '($headerUncompressed / ${compressedBytes.length})',
+          );
+        }
+      }
+    } on OfficeError {
+      rethrow;
+    } catch (e) {
+      throw CorruptDocumentError('Invalid ZIP package: $e');
+    }
+
     Archive archive;
     try {
       archive = ZipDecoder().decodeBytes(compressedBytes, verify: true);
@@ -102,6 +148,15 @@ class PackageReader {
           '($uncompressedTotal > ${limits.maxUncompressedBytes})',
         );
       }
+      // Reject a bomb from the declared sizes before any entry is inflated.
+      if (compressedBytes.isNotEmpty &&
+          uncompressedTotal / compressedBytes.length >
+              limits.maxCompressionRatio) {
+        throw ResourceLimitError(
+          'Package compression ratio exceeds limit '
+          '($uncompressedTotal / ${compressedBytes.length})',
+        );
+      }
 
       final Uint8List data;
       try {
@@ -117,15 +172,6 @@ class PackageReader {
       entries[name] = data;
     }
 
-    if (compressedBytes.isNotEmpty &&
-        uncompressedTotal / compressedBytes.length >
-            limits.maxCompressionRatio) {
-      throw ResourceLimitError(
-        'Package compression ratio exceeds limit '
-        '($uncompressedTotal / ${compressedBytes.length})',
-      );
-    }
-
     final ctText = entries.containsKey('[content_types].xml')
         ? utf8.decode(entries['[content_types].xml']!, allowMalformed: true)
         : entries.containsKey('[Content_Types].xml')
@@ -137,7 +183,7 @@ class PackageReader {
       warnings.add('Missing [Content_Types].xml');
       types = ContentTypes(defaults: const {}, overrides: const {});
     } else {
-      types = ContentTypes.parse(ctText);
+      types = ContentTypes.parse(ctText, limits: limits);
     }
 
     // Case-insensitive lookup alias for content types part.

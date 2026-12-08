@@ -338,6 +338,7 @@ class AudioController extends ChangeNotifier {
     _unavailable.clear();
     _handedOver.clear();
     message = null;
+    await coordinator?.release(MediaKind.audio);
     _notify();
   }
 
@@ -357,6 +358,7 @@ class AudioController extends ChangeNotifier {
       _token++;
       _opening = false;
       await _release();
+      await coordinator?.release(MediaKind.audio);
       _notify();
     } else {
       await _load(autoplay: playing);
@@ -894,15 +896,46 @@ class AudioController extends ChangeNotifier {
     _token++;
     _sleepTimer?.cancel();
     _fadeTimer?.cancel();
+    _savePosition(force: true);
     final outgoing = _outgoingPlayer;
-    _outgoingPlayer = null;
-    outgoing?.removeListener(_onPlayer);
-    outgoing?.dispose();
+    final outgoingSelection = _ownsOutgoingSelection
+        ? _outgoingSelection
+        : null;
     final player = _player;
+    final selection = _ownsSelection ? _selection : null;
+    _outgoingPlayer = null;
+    _outgoingSelection = null;
+    _ownsOutgoingSelection = false;
     _player = null;
-    player?.removeListener(_onPlayer);
-    player?.dispose();
+    _selection = null;
+    _ownsSelection = false;
+    _playWhenReady = false;
+    if (outgoing != null) {
+      outgoing.removeListener(_onPlayer);
+      outgoing.dispose();
+    }
+    if (player != null) {
+      player.removeListener(_onPlayer);
+      player.dispose();
+    }
+    unawaited(_releaseAfterClose(outgoing, outgoingSelection));
+    unawaited(_releaseAfterClose(player, selection));
+    coordinator?.unregister(MediaKind.audio);
     super.dispose();
+  }
+
+  Future<void> _releaseAfterClose(
+    TrackPlayer? player,
+    SelectedFile? selection,
+  ) async {
+    if (player != null) {
+      try {
+        await player.closed;
+      } on Exception {
+        // The platform may already have closed it.
+      }
+    }
+    await _releaseSelection(selection);
   }
 }
 

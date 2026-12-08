@@ -51,6 +51,8 @@ class _TextDocumentViewState extends State<TextDocumentView> {
 
   TextPainter? _layout;
   double _layoutWidth = -1;
+  TextScaler? _layoutScaler;
+  DocumentContent? _layoutContent;
 
   @override
   void initState() {
@@ -58,17 +60,25 @@ class _TextDocumentViewState extends State<TextDocumentView> {
     widget.controller?._state = this;
   }
 
-  /// A layout of the whole text, kept until the width or style changes, to
-  /// map between lines and scroll offsets.
+  /// A layout of the whole text, kept until the width, text scale, content or
+  /// style changes, to map between lines, match offsets, and scroll offsets.
   TextPainter _measure() {
     final width = widget.wrap ? _viewportWidth : double.infinity;
+    final scaler = MediaQuery.textScalerOf(context);
     final cached = _layout;
-    if (cached != null && _layoutWidth == width) return cached;
+    if (cached != null &&
+        _layoutWidth == width &&
+        _layoutScaler == scaler &&
+        identical(_layoutContent, widget.content)) {
+      return cached;
+    }
     cached?.dispose();
     final painter = _painter(TextSpan(text: widget.content.text, style: _style))
       ..layout(maxWidth: width);
     _layout = painter;
     _layoutWidth = width;
+    _layoutScaler = scaler;
+    _layoutContent = widget.content;
     return painter;
   }
 
@@ -174,13 +184,10 @@ class _TextDocumentViewState extends State<TextDocumentView> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || _matches.isEmpty || !_vertical.hasClients) return;
       final match = _matches[_active];
-      final painter = _painter(_styledText())
-        ..layout(maxWidth: widget.wrap ? _viewportWidth : double.infinity);
-      final offset = painter.getOffsetForCaret(
+      final offset = _measure().getOffsetForCaret(
         TextPosition(offset: match.start),
         Rect.zero,
       );
-      painter.dispose();
       _vertical.jumpTo(
         (offset.dy - _padding).clamp(0.0, _vertical.position.maxScrollExtent),
       );
@@ -255,12 +262,10 @@ class _TextDocumentViewState extends State<TextDocumentView> {
               _viewportWidth = math.max(1, constraints.maxWidth - _padding * 2);
               Widget text = SelectableText.rich(span);
               if (!widget.wrap) {
-                final painter = _painter(span)..layout();
                 final width = math.max(
                   _viewportWidth,
-                  painter.width.ceilToDouble() + 1,
+                  _measure().width.ceilToDouble() + 1,
                 );
-                painter.dispose();
                 text = SingleChildScrollView(
                   controller: _horizontal,
                   scrollDirection: Axis.horizontal,

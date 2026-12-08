@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../shared/dock_insets.dart';
+import '../../../shared/sticky_hero_scroll_view.dart';
 import '../../files/file_details.dart';
 import '../../files/system_file_picker.dart';
 import '../../library/local_library.dart';
@@ -262,21 +263,8 @@ class AlbumScreen extends StatelessWidget {
           onPressed: () => addToPlaylist(context, album.tracks),
         ),
       ],
-      body: TrackListView(
-        storageKey: 'album:$albumKey',
-        sortKey: 'album-detail',
-        tracks: album.tracks,
-        initialSort: TrackSort.trackNumber,
-        sorts: const [
-          TrackSort.trackNumber,
-          TrackSort.title,
-          TrackSort.duration,
-        ],
-        numbered: true,
-        showAlbum: false,
-        sectionOf: multiDisc ? (track) => 'Disc ${track.tags.disc ?? 1}' : null,
-        onOpenArtist: (track) => openArtistOf(context, track),
-        header: Padding(
+      body: StickyHeroScrollView(
+        hero: Padding(
           padding: const EdgeInsets.all(20),
           child: Wrap(
             spacing: 20,
@@ -319,6 +307,24 @@ class AlbumScreen extends StatelessWidget {
             ],
           ),
         ),
+        body: TrackListView(
+          storageKey: 'album:$albumKey',
+          sortKey: 'album-detail',
+          tracks: album.tracks,
+          initialSort: TrackSort.trackNumber,
+          sorts: const [
+            TrackSort.trackNumber,
+            TrackSort.title,
+            TrackSort.duration,
+          ],
+          numbered: true,
+          showAlbum: false,
+          sectionOf: multiDisc
+              ? (track) => 'Disc ${track.tags.disc ?? 1}'
+              : null,
+          onOpenArtist: (track) => openArtistOf(context, track),
+          usePrimaryScroll: true,
+        ),
       ),
     );
   });
@@ -351,12 +357,8 @@ class ArtistScreen extends StatelessWidget {
         .toList();
     return AudioPage(
       title: artist.name,
-      body: TrackListView(
-        storageKey: 'artist:$folded',
-        sortKey: 'artist-detail',
-        tracks: artist.tracks,
-        onOpenAlbum: (track) => openAlbumOf(context, track),
-        header: Column(
+      body: StickyHeroScrollView(
+        hero: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
@@ -428,6 +430,13 @@ class ArtistScreen extends StatelessWidget {
               ),
             ),
           ],
+        ),
+        body: TrackListView(
+          storageKey: 'artist:$folded',
+          sortKey: 'artist-detail',
+          tracks: artist.tracks,
+          onOpenAlbum: (track) => openAlbumOf(context, track),
+          usePrimaryScroll: true,
         ),
       ),
     );
@@ -586,10 +595,7 @@ class ArtistList extends StatelessWidget {
     },
   );
 
-  Widget _artistList(
-    BuildContext context,
-    List<ArtistGroup> artists,
-  ) {
+  Widget _artistList(BuildContext context, List<ArtistGroup> artists) {
     final animate = !MediaQuery.disableAnimationsOf(context);
     final dockInset = bottomOverlayClearance(context);
     return CustomScrollView(
@@ -619,9 +625,9 @@ class ArtistList extends StatelessWidget {
               final artist = artists[index];
               return ListTile(
                 leading: CircleAvatar(
-                  backgroundColor: Theme.of(
-                    context,
-                  ).colorScheme.primaryContainer,
+                  backgroundColor: Theme.of(context)
+                      .colorScheme
+                      .primaryContainer,
                   child: Text(
                     artist.unknown
                         ? '?'
@@ -874,35 +880,8 @@ class CollectionScreen extends StatelessWidget {
               child: const Text('Clear'),
             ),
         ],
-        body: TrackListView(
-          storageKey: 'collection:${collection.name}',
-          sortKey: 'collection:${collection.name}',
-          detailOf: collection == ListeningCollection.mostPlayed
-              ? (track) {
-                  final plays = store.entry(track.reference)?.plays ?? 0;
-                  return '#${ranks[track.reference]} · ${countLabel(plays, 'play')}';
-                }
-              : null,
-          tracks: tracks,
-          initialSort: defaultSort,
-          initialDescending: defaultDescending,
-          sorts: [
-            if (collection == ListeningCollection.recent) TrackSort.original,
-            ...TrackSort.values.skip(1),
-          ],
-          emptyMessage: switch (collection) {
-            ListeningCollection.favorites =>
-              'No audio favorites yet. Use a track’s menu to add one.',
-            ListeningCollection.recent =>
-              store.rememberHistory
-                  ? 'Nothing played yet.'
-                  : 'Listening history is off. Turn it on in Audio settings.',
-            ListeningCollection.mostPlayed =>
-              'Play counts appear after you listen to a few tracks.',
-            ListeningCollection.added => 'No audio found yet.',
-            ListeningCollection.withLyrics => 'No tracks with lyrics found.',
-          },
-          header: Padding(
+        body: StickyHeroScrollView(
+          hero: Padding(
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
             child: Text(
               collection.description,
@@ -911,20 +890,50 @@ class CollectionScreen extends StatelessWidget {
               ),
             ),
           ),
-          trackActions: collection == ListeningCollection.recent
-              ? (track, _) => [
-                  TrackAction(
-                    Icons.history_toggle_off,
-                    'Remove from history',
-                    () => runAudioAction(
-                      context,
-                      () => store.removeHistory(track.reference),
+          body: TrackListView(
+            storageKey: 'collection:${collection.name}',
+            sortKey: 'collection:${collection.name}',
+            detailOf: collection == ListeningCollection.mostPlayed
+                ? (track) {
+                    final plays = store.entry(track.reference)?.plays ?? 0;
+                    return '#${ranks[track.reference]} · ${countLabel(plays, 'play')}';
+                  }
+                : null,
+            tracks: tracks,
+            initialSort: defaultSort,
+            initialDescending: defaultDescending,
+            sorts: [
+              if (collection == ListeningCollection.recent) TrackSort.original,
+              ...TrackSort.values.skip(1),
+            ],
+            emptyMessage: switch (collection) {
+              ListeningCollection.favorites =>
+                'No audio favorites yet. Use a track’s menu to add one.',
+              ListeningCollection.recent =>
+                store.rememberHistory
+                    ? 'Nothing played yet.'
+                    : 'Listening history is off. Turn it on in Audio settings.',
+              ListeningCollection.mostPlayed =>
+                'Play counts appear after you listen to a few tracks.',
+              ListeningCollection.added => 'No audio found yet.',
+              ListeningCollection.withLyrics => 'No tracks with lyrics found.',
+            },
+            trackActions: collection == ListeningCollection.recent
+                ? (track, _) => [
+                    TrackAction(
+                      Icons.history_toggle_off,
+                      'Remove from history',
+                      () => runAudioAction(
+                        context,
+                        () => store.removeHistory(track.reference),
+                      ),
                     ),
-                  ),
-                ]
-              : null,
-          onOpenAlbum: (track) => openAlbumOf(context, track),
-          onOpenArtist: (track) => openArtistOf(context, track),
+                  ]
+                : null,
+            onOpenAlbum: (track) => openAlbumOf(context, track),
+            onOpenArtist: (track) => openArtistOf(context, track),
+            usePrimaryScroll: true,
+          ),
         ),
       );
     });
@@ -1029,13 +1038,8 @@ class _WithLyricsScreenState extends State<WithLyricsScreen> {
               ),
             );
           }
-          return TrackListView(
-            storageKey: 'collection:withLyrics',
-            sortKey: 'collection:withLyrics',
-            tracks: tracks ?? const [],
-            emptyMessage:
-                'No tracks with offline lyrics yet. Add a .lrc file from any track menu or Lyrics view.',
-            header: Padding(
+          return StickyHeroScrollView(
+            hero: Padding(
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
               child: Text(
                 ListeningCollection.withLyrics.description,
@@ -1044,8 +1048,15 @@ class _WithLyricsScreenState extends State<WithLyricsScreen> {
                 ),
               ),
             ),
-            onOpenAlbum: (track) => openAlbumOf(context, track),
-            onOpenArtist: (track) => openArtistOf(context, track),
+            body: TrackListView(
+              storageKey: 'collection:withLyrics',
+              sortKey: 'collection:withLyrics',
+              tracks: tracks ?? const [],
+              emptyMessage: 'No tracks with offline lyrics yet. Add a .lrc file from any track menu or Lyrics view.',
+              onOpenAlbum: (track) => openAlbumOf(context, track),
+              onOpenArtist: (track) => openArtistOf(context, track),
+              usePrimaryScroll: true,
+            ),
           );
         },
       ),
@@ -1085,62 +1096,62 @@ class AudioFolderScreen extends StatelessWidget {
   final String relativePath;
 
   @override
-  Widget build(BuildContext context) => libraryBuilder(context, (
-    context,
-    library,
-  ) {
-    AudioMusicFolder? match;
-    String sectionName = storageLabel;
-    for (final section in library.storageFolders) {
-      for (final folder in section.folders) {
-        if (folder.path == folderPath) {
-          match = folder;
-          sectionName = section.label;
-          break;
+  Widget build(BuildContext context) =>
+      libraryBuilder(context, (context, library) {
+        AudioMusicFolder? match;
+        String sectionName = storageLabel;
+        for (final section in library.storageFolders) {
+          for (final folder in section.folders) {
+            if (folder.path == folderPath) {
+              match = folder;
+              sectionName = section.label;
+              break;
+            }
+          }
+          if (match != null) break;
         }
-      }
-      if (match != null) break;
-    }
-    final tracks = match?.tracks ?? const <AudioTrack>[];
-    final colors = Theme.of(context).colorScheme;
-    return AudioPage(
-      title: match?.name ?? title,
-      actions: [
-        IconButton(
-          tooltip: 'Add folder to queue',
-          icon: const Icon(Icons.queue_music),
-          onPressed: tracks.isEmpty
-              ? null
-              : () {
-                  unawaited(AudioScope.of(context).controller.addToQueue(tracks));
-                  showAudioMessage(context, 'Added to queue.');
-                },
-        ),
-        IconButton(
-          tooltip: 'Add folder to playlist',
-          icon: const Icon(Icons.playlist_add),
-          onPressed: tracks.isEmpty
-              ? null
-              : () => addToPlaylist(context, tracks),
-        ),
-      ],
-      body: TrackListView(
-        storageKey: 'folder:$folderPath',
-        sortKey: 'folder-detail',
-        tracks: tracks,
-        emptyMessage: 'No music files remain in this folder.',
-        header: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-          child: Text(
-            '$sectionName · ${match?.relativePath ?? relativePath}',
-            style: TextStyle(color: colors.onSurfaceVariant),
+        final tracks = match?.tracks ?? const <AudioTrack>[];
+        final colors = Theme.of(context).colorScheme;
+        return AudioPage(
+          title: match?.name ?? title,
+          actions: [
+            IconButton(
+              tooltip: 'Add folder to queue',
+              icon: const Icon(Icons.queue_music),
+              onPressed: tracks.isEmpty
+                  ? null
+                  : () {
+                      unawaited(
+                        AudioScope.of(context).controller.addToQueue(tracks),
+                      );
+                      showAudioMessage(context, 'Added to queue.');
+                    },
+            ),
+            IconButton(
+              tooltip: 'Add folder to playlist',
+              icon: const Icon(Icons.playlist_add),
+              onPressed: tracks.isEmpty
+                  ? null
+                  : () => addToPlaylist(context, tracks),
+            ),
+          ],
+          body: TrackListView(
+            storageKey: 'folder:$folderPath',
+            sortKey: 'folder-detail',
+            tracks: tracks,
+            emptyMessage: 'No music files remain in this folder.',
+            header: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+              child: Text(
+                '$sectionName · ${match?.relativePath ?? relativePath}',
+                style: TextStyle(color: colors.onSurfaceVariant),
+              ),
+            ),
+            onOpenAlbum: (track) => openAlbumOf(context, track),
+            onOpenArtist: (track) => openArtistOf(context, track),
           ),
-        ),
-        onOpenAlbum: (track) => openAlbumOf(context, track),
-        onOpenArtist: (track) => openArtistOf(context, track),
-      ),
-    );
-  });
+        );
+      });
 }
 
 // Playlists ------------------------------------------------------------------
@@ -1162,110 +1173,110 @@ class PlaylistsView extends StatelessWidget {
           padding: EdgeInsets.only(bottom: 24 + dockInset),
           sliver: SliverList.list(
             children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
-          child: Text(
-            'Listening collections',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-        ),
-        for (final collection in ListeningCollection.values)
-          ListTile(
-            leading: Icon(collection.icon),
-            title: Text(collection.label),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => openCollection(context, collection),
-          ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 8, 4),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Your playlists',
-                style: Theme.of(context).textTheme.titleMedium,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
+                child: Text(
+                  'Listening collections',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
               ),
-              Wrap(
-                spacing: 4,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  if (!Platform.isIOS)
-                    TextButton.icon(
-                      icon: const Icon(Icons.file_open_outlined),
-                      label: const Text('Import'),
-                      onPressed: () => importPlaylist(context),
+              for (final collection in ListeningCollection.values)
+                ListTile(
+                  leading: Icon(collection.icon),
+                  title: Text(collection.label),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => openCollection(context, collection),
+                ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 16, 8, 4),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Your playlists',
+                      style: Theme.of(context).textTheme.titleMedium,
                     ),
-                  const GroupSortButton(
-                    storeKey: 'playlists',
-                    options: [
-                      GroupSort.created,
-                      GroupSort.name,
-                      GroupSort.tracks,
-                    ],
-                    fallback: GroupSort.created,
-                  ),
-                  TextButton.icon(
-                    icon: const Icon(Icons.add),
-                    label: const Text('New playlist'),
-                    onPressed: () async {
-                      final name = await askForText(
-                        context,
-                        title: 'New playlist',
-                        label: 'Playlist name',
-                        action: 'Create',
-                      );
-                      if (name != null && context.mounted) {
-                        await runAudioAction(
-                          context,
-                          () => store.createPlaylist(name),
-                        );
-                      }
-                    },
-                  ),
-                ],
+                    Wrap(
+                      spacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        if (!Platform.isIOS)
+                          TextButton.icon(
+                            icon: const Icon(Icons.file_open_outlined),
+                            label: const Text('Import'),
+                            onPressed: () => importPlaylist(context),
+                          ),
+                        const GroupSortButton(
+                          storeKey: 'playlists',
+                          options: [
+                            GroupSort.created,
+                            GroupSort.name,
+                            GroupSort.tracks,
+                          ],
+                          fallback: GroupSort.created,
+                        ),
+                        TextButton.icon(
+                          icon: const Icon(Icons.add),
+                          label: const Text('New playlist'),
+                          onPressed: () async {
+                            final name = await askForText(
+                              context,
+                              title: 'New playlist',
+                              label: 'Playlist name',
+                              action: 'Create',
+                            );
+                            if (name != null && context.mounted) {
+                              await runAudioAction(
+                                context,
+                                () => store.createPlaylist(name),
+                              );
+                            }
+                          },
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
-            ],
-          ),
-        ),
-        if (store.playlists.isEmpty)
-          const Padding(
-            padding: EdgeInsets.all(24),
-            child: Text(
-              'Create a playlist, then add tracks from their menu or by selecting several.',
-              textAlign: TextAlign.center,
-            ),
-          ),
-        for (final playlist in (() {
-          final (sort, descending) = groupSortFor(
-            store,
-            'playlists',
-            GroupSort.created,
-          );
-          return sortGroups(
-            store.playlists,
-            sort,
-            descending,
-            name: (playlist) => playlist.name,
-            count: (playlist) => playlist.entries.length,
-          );
-        })())
-          ListTile(
-            leading: const Icon(Icons.queue_music_outlined),
-            title: Text(playlist.name),
-            subtitle: Text(
-              playlist.description.isEmpty
-                  ? countLabel(playlist.entries.length, 'track')
-                  : '${countLabel(playlist.entries.length, 'track')} · ${playlist.description}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.of(context).push<void>(
-              MaterialPageRoute(
-                builder: (_) => PlaylistScreen(playlistId: playlist.id),
-              ),
-            ),
-          ),
+              if (store.playlists.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Text(
+                    'Create a playlist, then add tracks from their menu or by selecting several.',
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              for (final playlist in (() {
+                final (sort, descending) = groupSortFor(
+                  store,
+                  'playlists',
+                  GroupSort.created,
+                );
+                return sortGroups(
+                  store.playlists,
+                  sort,
+                  descending,
+                  name: (playlist) => playlist.name,
+                  count: (playlist) => playlist.entries.length,
+                );
+              })())
+                ListTile(
+                  leading: const Icon(Icons.queue_music_outlined),
+                  title: Text(playlist.name),
+                  subtitle: Text(
+                    playlist.description.isEmpty
+                        ? countLabel(playlist.entries.length, 'track')
+                        : '${countLabel(playlist.entries.length, 'track')} · ${playlist.description}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) => PlaylistScreen(playlistId: playlist.id),
+                    ),
+                  ),
+                ),
             ],
           ),
         ),
@@ -1390,161 +1401,176 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
     return AudioPage(
       title: playlist.name,
       actions: [_menu(context, audio, playlist, tracks)],
-      body: CustomScrollView(
-        slivers: [
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (playlist.description.isNotEmpty)
-                    Text(playlist.description),
-                  Text(
-                    [
-                      countLabel(playlist.entries.length, 'track'),
-                      if (knownDuration(tracks) case final total?)
-                        totalLabel(total),
-                    ].join(' · '),
-                    style: TextStyle(color: colors.onSurfaceVariant),
-                  ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
+      body: StickyHeroScrollView(
+        hero: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (playlist.description.isNotEmpty) Text(playlist.description),
+              Text(
+                [
+                  countLabel(playlist.entries.length, 'track'),
+                  if (knownDuration(tracks) case final total?)
+                    totalLabel(total),
+                ].join(' · '),
+                style: TextStyle(color: colors.onSurfaceVariant),
+              ),
+            ],
+          ),
+        ),
+        body: CustomScrollView(
+          primary: true,
+          slivers: [
+            SliverFloatingHeader(
+              child: Material(
+                color: colors.surface,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      FilledButton.icon(
-                        style: FilledButton.styleFrom(),
-                        onPressed: playable.isEmpty
-                            ? null
-                            : () => audio.controller.playTracks(playable),
-                        icon: const Icon(Icons.play_arrow_rounded),
-                        label: const Text('Play'),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          FilledButton.icon(
+                            style: FilledButton.styleFrom(),
+                            onPressed: playable.isEmpty
+                                ? null
+                                : () => audio.controller.playTracks(playable),
+                            icon: const Icon(Icons.play_arrow_rounded),
+                            label: const Text('Play'),
+                          ),
+                          OutlinedButton.icon(
+                            onPressed: playable.isEmpty
+                                ? null
+                                : () => audio.controller.playTracks(
+                                    playable,
+                                    shuffle: true,
+                                  ),
+                            icon: const Icon(Icons.shuffle),
+                            label: const Text('Shuffle'),
+                          ),
+                          OutlinedButton.icon(
+                            onPressed: playable.isEmpty
+                                ? null
+                                : () {
+                                    unawaited(
+                                      audio.controller.addToQueue(playable),
+                                    );
+                                    showAudioMessage(
+                                      context,
+                                      'Added to queue.',
+                                    );
+                                  },
+                            icon: const Icon(Icons.queue_music),
+                            label: const Text('Add to queue'),
+                          ),
+                        ],
                       ),
-                      OutlinedButton.icon(
-                        onPressed: playable.isEmpty
-                            ? null
-                            : () => audio.controller.playTracks(
-                                playable,
-                                shuffle: true,
-                              ),
-                        icon: const Icon(Icons.shuffle),
-                        label: const Text('Shuffle'),
+                      const SizedBox(height: 12),
+                      TextField(
+                        decoration: const InputDecoration(
+                          prefixIcon: Icon(Icons.search),
+                          hintText: 'Search in this playlist',
+                        ),
+                        onChanged: (value) => setState(() => _query = value),
                       ),
-                      OutlinedButton.icon(
-                        onPressed: playable.isEmpty
-                            ? null
-                            : () {
-                                unawaited(
-                                  audio.controller.addToQueue(playable),
-                                );
-                                showAudioMessage(context, 'Added to queue.');
-                              },
-                        icon: const Icon(Icons.queue_music),
-                        label: const Text('Add to queue'),
-                      ),
+                      if (filtering)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Text(
+                            'Reordering is available when the search is empty.',
+                            style: TextStyle(color: colors.onSurfaceVariant),
+                          ),
+                        ),
                     ],
                   ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    decoration: const InputDecoration(
-                      prefixIcon: Icon(Icons.search),
-                      hintText: 'Search in this playlist',
-                    ),
-                    onChanged: (value) => setState(() => _query = value),
-                  ),
-                  if (filtering)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Text(
-                        'Reordering is available when the search is empty.',
-                        style: TextStyle(color: colors.onSurfaceVariant),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-          if (tracks.isEmpty)
-            const SliverToBoxAdapter(
-              child: Padding(
-                padding: EdgeInsets.all(32),
-                child: Text(
-                  'This playlist is empty. Add tracks from their menu in Audio.',
-                  textAlign: TextAlign.center,
                 ),
               ),
-            )
-          else if (filtering)
-            SliverList.builder(
-              itemCount: shown.length,
-              itemBuilder: (context, index) => TrackTile(
-                track: shown[index],
-                unavailable: unavailable(shown[index]),
-                onTap: () => audio.controller.playTracks(shown, start: index),
-              ),
-            )
-          else
-            SliverReorderableList(
-              itemCount: tracks.length,
-              onReorderItem: (from, to) => runAudioAction(
-                context,
-                () => store.movePlaylistEntry(playlist.id, from, to),
-              ),
-              itemBuilder: (context, index) {
-                final track = tracks[index];
-                final missing = unavailable(track);
-                return Material(
-                  key: ValueKey('${playlist.id}:$index:${track.reference}'),
-                  type: MaterialType.transparency,
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: TrackTile(
-                          track: track,
-                          unavailable: missing,
-                          onTap: missing
-                              ? () => _missing(context, playlist, index)
-                              : () => audio.controller.playTracks(
-                                  playable,
-                                  start: playable.indexOf(track),
-                                ),
-                          onMenu: () => showTrackActions(
-                            context,
-                            track,
-                            extra: [
-                              TrackAction(
-                                Icons.playlist_remove,
-                                'Remove from playlist',
-                                () => runAudioAction(
-                                  context,
-                                  () => store.removeFromPlaylist(
-                                    playlist.id,
-                                    index,
+            ),
+            if (tracks.isEmpty)
+              const SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.all(32),
+                  child: Text(
+                    'This playlist is empty. Add tracks from their menu in Audio.',
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              )
+            else if (filtering)
+              SliverList.builder(
+                itemCount: shown.length,
+                itemBuilder: (context, index) => TrackTile(
+                  track: shown[index],
+                  unavailable: unavailable(shown[index]),
+                  onTap: () => audio.controller.playTracks(shown, start: index),
+                ),
+              )
+            else
+              SliverReorderableList(
+                itemCount: tracks.length,
+                onReorderItem: (from, to) => runAudioAction(
+                  context,
+                  () => store.movePlaylistEntry(playlist.id, from, to),
+                ),
+                itemBuilder: (context, index) {
+                  final track = tracks[index];
+                  final missing = unavailable(track);
+                  return Material(
+                    key: ValueKey('${playlist.id}:$index:${track.reference}'),
+                    type: MaterialType.transparency,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: TrackTile(
+                            track: track,
+                            unavailable: missing,
+                            onTap: missing
+                                ? () => _missing(context, playlist, index)
+                                : () => audio.controller.playTracks(
+                                    playable,
+                                    start: playable.indexOf(track),
+                                  ),
+                            onMenu: () => showTrackActions(
+                              context,
+                              track,
+                              extra: [
+                                TrackAction(
+                                  Icons.playlist_remove,
+                                  'Remove from playlist',
+                                  () => runAudioAction(
+                                    context,
+                                    () => store.removeFromPlaylist(
+                                      playlist.id,
+                                      index,
+                                    ),
                                   ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
-                      ),
-                      ReorderableDragStartListener(
-                        index: index,
-                        child: Semantics(
-                          label: 'Reorder ${track.title}',
-                          child: const Padding(
-                            padding: EdgeInsets.all(12),
-                            child: Icon(Icons.drag_handle),
+                        ReorderableDragStartListener(
+                          index: index,
+                          child: Semantics(
+                            label: 'Reorder ${track.title}',
+                            child: const Padding(
+                              padding: EdgeInsets.all(12),
+                              child: Icon(Icons.drag_handle),
+                            ),
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-                );
-              },
-            ),
-          const SliverToBoxAdapter(child: SizedBox(height: 24)),
-        ],
+                      ],
+                    ),
+                  );
+                },
+              ),
+            const SliverToBoxAdapter(child: SizedBox(height: 24)),
+          ],
+        ),
       ),
     );
   });

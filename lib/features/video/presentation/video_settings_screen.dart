@@ -233,7 +233,7 @@ class VideoSettingsScreen extends StatelessWidget {
                   ),
                   onTap: library.refreshMetadata,
                 ),
-              if (video.platform.android) ...[
+              if (video.platform.thumbnailsSupported) ...[
                 toggle('thumbnails', 'Show thumbnails', settings.thumbnails),
                 ListTile(
                   leading: const Icon(Icons.image_not_supported_outlined),
@@ -298,7 +298,7 @@ class VideoSettingsScreen extends StatelessWidget {
               const Padding(
                 padding: EdgeInsets.fromLTRB(20, 0, 20, 0),
                 child: Text(
-                  'PORTA plays video with the libmpv engine. What plays depends on the codec and your device, not just the file extension. Subtitles: SRT and WebVTT files, and text subtitle tracks inside videos. Styled ASS/SSA tracks show as plain text; image-based subtitles (PGS, VobSub) are not shown. Thumbnails and video details are read on Android only.',
+                  'PORTA plays video with the libmpv engine. What plays depends on the codec and your device, not just the file extension. Subtitles: SRT and WebVTT files, and text subtitle tracks inside videos. Styled ASS/SSA tracks show as plain text; image-based subtitles (PGS, VobSub) are not shown. Full container metadata is read on Android (MP4 and MOV duration is also read on desktop); offline thumbnails work on Android and desktop.',
                 ),
               ),
             ],

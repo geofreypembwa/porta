@@ -391,9 +391,15 @@ class _PortaDesktopTransition extends PageTransitionsBuilder {
     Widget child,
   ) {
     if (MediaQuery.disableAnimationsOf(context)) return child;
+    final curve = animation.drive(CurveTween(curve: Curves.easeOutCubic));
     return FadeTransition(
       opacity: animation.drive(CurveTween(curve: Curves.easeOut)),
-      child: child,
+      child: SlideTransition(
+        position: curve.drive(
+          Tween(begin: const Offset(0, 0.015), end: Offset.zero),
+        ),
+        child: child,
+      ),
     );
   }
 }

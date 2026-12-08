@@ -392,7 +392,7 @@ class _EqualizerScreenState extends State<EqualizerScreen> {
             const Padding(
               padding: EdgeInsets.fromLTRB(16, 16, 16, 0),
               child: Text(
-                'Crossfade, gapless playback, ReplayGain, volume normalisation and spatial effects are not available in this version.',
+                'Gapless playback, dynamic volume normalisation and spatial effects are not available in this version. Crossfade and ReplayGain settings are in Audio settings.',
               ),
             ),
           ],

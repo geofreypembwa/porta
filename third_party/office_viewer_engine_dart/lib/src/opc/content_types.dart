@@ -1,5 +1,8 @@
 import 'package:xml/xml.dart';
 
+import '../engine/limits.dart';
+import '../engine/xml_guard.dart';
+
 /// Parsed `[Content_Types].xml` defaults and overrides.
 class ContentTypes {
   ContentTypes({
@@ -32,11 +35,14 @@ class ContentTypes {
     return false;
   }
 
-  static ContentTypes parse(String xmlText) {
+  static ContentTypes parse(
+    String xmlText, {
+    ResourceLimits limits = ResourceLimits.defaults,
+  }) {
     final defaults = <String, String>{};
     final overrides = <String, String>{};
     try {
-      final doc = XmlDocument.parse(xmlText);
+      final doc = parseXmlGuarded(xmlText, limits, part: 'content types');
       final root = doc.rootElement;
       for (final el in root.childElements) {
         final local = el.name.local;

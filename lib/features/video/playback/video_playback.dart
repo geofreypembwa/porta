@@ -376,6 +376,7 @@ class VideoPlayback extends ChangeNotifier {
     } else if (wasLast && queue.repeat != QueueRepeat.all) {
       _token++;
       await _release();
+      await coordinator?.release(MediaKind.video);
       _notify();
     } else {
       await _load(autoplay: playing);
@@ -1093,10 +1094,7 @@ class VideoPlayback extends ChangeNotifier {
     _sleepTimer?.cancel();
     _backgroundPause?.cancel();
     unawaited(_pipChanges?.cancel());
-    final session = _session;
-    _session = null;
-    session?.removeListener(_onSession);
-    session?.dispose();
+    unawaited(_release());
     coordinator?.unregister(MediaKind.video);
     super.dispose();
   }

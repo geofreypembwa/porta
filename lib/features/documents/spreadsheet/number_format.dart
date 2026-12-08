@@ -317,7 +317,11 @@ String _formatFraction(double value, String pattern) {
     bestDenominator = fixed;
     bestNumerator = (fraction * fixed).round();
   } else {
-    final limit = math.pow(10, denominatorDigits).toInt() - 1;
+    // The format code is untrusted. Excel fraction placeholders use at most
+    // three digits; capping avoids an enormous 10^digits search from a crafted
+    // code such as `0/????????...`.
+    final digits = denominatorDigits.clamp(1, 3);
+    final limit = math.pow(10, digits).toInt() - 1;
     var bestError = double.infinity;
     for (var denominator = 1; denominator <= limit; denominator++) {
       final numerator = (fraction * denominator).round();

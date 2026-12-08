@@ -222,7 +222,8 @@ class LocalLibrary extends ChangeNotifier {
 
   Future<void> clearRecent({bool? remember}) => _update((next) {
     if (remember != null) next.rememberRecent = remember;
-    next.recent.clear();
+    // Enabling history must not erase the entries that are already kept.
+    if (remember != true) next.recent.clear();
   });
 
   Future<void> createCollection(String name) => _update((next) {

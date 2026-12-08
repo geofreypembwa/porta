@@ -12,6 +12,10 @@ import '../../model/display_list.dart';
 class ChartPainter {
   const ChartPainter();
 
+  /// `c:pt/@idx` is untrusted; a huge gap would otherwise allocate a dense
+  /// list of that size. Cached series longer than this are truncated.
+  static const _maxCachePoints = 10000;
+
   static const _axis = Color(0xFF595959);
   static const _grid = Color(0xFFD0D0D0);
   static const _label = Color(0xFF333333);
@@ -253,7 +257,8 @@ class ChartPainter {
     }
     if (byIdx.isEmpty) return const [];
     final maxIdx = byIdx.keys.reduce(math.max);
-    return [for (var i = 0; i <= maxIdx; i++) byIdx[i] ?? ''];
+    final limit = math.min(maxIdx, _maxCachePoints - 1);
+    return [for (var i = 0; i <= limit; i++) byIdx[i] ?? ''];
   }
 
   /// Dense numeric list; missing/`idx` gaps are [double.nan].
@@ -272,8 +277,9 @@ class ChartPainter {
     }
     if (byIdx.isEmpty) return const [];
     final maxIdx = byIdx.keys.reduce(math.max);
+    final limit = math.min(maxIdx, _maxCachePoints - 1);
     return [
-      for (var i = 0; i <= maxIdx; i++) byIdx[i] ?? double.nan,
+      for (var i = 0; i <= limit; i++) byIdx[i] ?? double.nan,
     ];
   }
 

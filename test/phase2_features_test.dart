@@ -319,6 +319,7 @@ void main() {
         () => video.playing && session.mediaItem.value?.artUri != null,
       );
       expect(session.mediaItem.value?.title, 'movie');
+      expect(session.mediaItem.value?.artist, 'PORTA Video');
       expect(session.mediaItem.value?.album, 'Video');
       expect(session.mediaItem.value?.artUri, thumb.uri);
       expect(video.playing, isTrue);

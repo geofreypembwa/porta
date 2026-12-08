@@ -2,6 +2,9 @@ import 'dart:ui';
 
 import 'package:xml/xml.dart';
 
+import '../engine/limits.dart';
+import '../engine/xml_guard.dart';
+
 /// Theme color slots from `theme/theme1.xml`.
 class ThemeColorScheme {
   ThemeColorScheme({
@@ -86,9 +89,12 @@ class ThemeColorScheme {
     folHlink: const Color(0xFF954F72),
   );
 
-  static ThemeColorScheme parse(String xmlText) {
+  static ThemeColorScheme parse(
+    String xmlText, {
+    ResourceLimits limits = ResourceLimits.defaults,
+  }) {
     try {
-      final doc = XmlDocument.parse(xmlText);
+      final doc = parseXmlGuarded(xmlText, limits, part: 'theme');
       XmlElement? clrScheme;
       for (final el in doc.descendants.whereType<XmlElement>()) {
         if (el.name.local == 'clrScheme') {
@@ -152,9 +158,12 @@ class ThemeFontScheme {
     minorLatin: 'Calibri',
   );
 
-  static ThemeFontScheme parse(String xmlText) {
+  static ThemeFontScheme parse(
+    String xmlText, {
+    ResourceLimits limits = ResourceLimits.defaults,
+  }) {
     try {
-      final doc = XmlDocument.parse(xmlText);
+      final doc = parseXmlGuarded(xmlText, limits, part: 'theme');
       String? major;
       String? minor;
       for (final el in doc.descendants.whereType<XmlElement>()) {

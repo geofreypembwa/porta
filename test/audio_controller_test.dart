@@ -7,12 +7,14 @@ import 'package:porta/features/audio/data/audio_store.dart';
 import 'package:porta/features/audio/data/json_file.dart';
 import 'package:porta/features/audio/domain/audio_track.dart';
 import 'package:porta/features/media/play_queue.dart';
+import 'package:porta/features/media/media_coordinator.dart';
 import 'package:porta/features/audio/playback/audio_controller.dart';
 import 'package:porta/features/files/file_access.dart';
 import 'package:porta/features/files/file_details.dart';
 import 'package:porta/features/library/local_library.dart';
 
 import 'support/fake_audio.dart';
+import 'support/spy_coordinator.dart';
 import 'support/test_file_access.dart';
 
 AudioTrack song(String name, {String scheme = 'file'}) => AudioTrack(
@@ -27,9 +29,11 @@ class Harness {
     Set<String> missing = const {},
     Set<String> damaged = const {},
     Duration? duration,
+    MediaCoordinator? coordinator,
   }) {
     controller = AudioController(
       store: store,
+      coordinator: coordinator,
       open: (track) async {
         opened.add(track.filename);
         if (missing.contains(track.filename)) return null;
@@ -328,6 +332,44 @@ void main() {
       'c.mp3',
     ]);
   });
+
+  test(
+    'stop and removing the last playing track release audio focus',
+    () async {
+      final coordinator = SpyMediaCoordinator();
+      final h = Harness(coordinator: coordinator);
+      await h.controller.playTracks([tracks[0], tracks[1]], start: 1);
+      await settle();
+      expect(coordinator.activeKind, MediaKind.audio);
+
+      await h.controller.removeAt(1);
+      expect(coordinator.released, MediaKind.audio);
+      expect(coordinator.activeKind, isNull);
+
+      coordinator.released = null;
+      await h.controller.playTracks([tracks[0]]);
+      await settle();
+      await h.controller.stop();
+      expect(coordinator.released, MediaKind.audio);
+      expect(coordinator.activeKind, isNull);
+    },
+  );
+
+  test(
+    'dispose releases the opened file and unregisters the session',
+    () async {
+      final coordinator = SpyMediaCoordinator();
+      final h = Harness(coordinator: coordinator);
+      await h.controller.playTracks([tracks[0]]);
+      await settle();
+      expect(h.released, isEmpty);
+      h.controller.dispose();
+      await settle();
+      expect(h.player.disposed, isTrue);
+      expect(h.released, ['a.mp3']);
+      expect(coordinator.unregistered, MediaKind.audio);
+    },
+  );
 
   group('AudioStore persistence', () {
     late Directory directory;

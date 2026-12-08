@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:office_viewer/office_viewer.dart';
 
 import '../model/display_list.dart';
@@ -10,12 +12,15 @@ class DartDocumentHandle implements OfficeDocumentHandle {
     required this.parts,
     required this.package,
     required List<DisplayList> displayLists,
+    List<ui.Image> ownedImages = const [],
     TileRenderer? tileRenderer,
   })  : _displayLists = displayLists, // ignore: prefer_initializing_formals
+        _ownedImages = List<ui.Image>.from(ownedImages),
         _tileRenderer = tileRenderer ?? TileRenderer();
 
   final PackageReader package;
   final List<DisplayList> _displayLists;
+  final List<ui.Image> _ownedImages;
   final TileRenderer _tileRenderer;
   bool _closed = false;
 
@@ -50,5 +55,10 @@ class DartDocumentHandle implements OfficeDocumentHandle {
     if (_closed) return;
     _closed = true;
     _displayLists.clear();
+    _tileRenderer.dispose();
+    for (final image in _ownedImages) {
+      image.dispose();
+    }
+    _ownedImages.clear();
   }
 }

@@ -1,5 +1,3 @@
-library office_viewer_engine_dart;
-
 export 'src/docx/docx_layout.dart' show DocxLayout;
 export 'src/docx/docx_model.dart' show DocxDocument;
 export 'src/docx/docx_parser.dart' show DocxParser;

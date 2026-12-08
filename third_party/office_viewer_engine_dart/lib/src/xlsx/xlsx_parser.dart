@@ -1,6 +1,7 @@
 import 'package:xml/xml.dart';
 
 import '../engine/limits.dart';
+import '../engine/xml_guard.dart';
 import '../opc/package_reader.dart';
 import '../opc/relationships.dart';
 import '../theme/theme.dart';
@@ -64,7 +65,11 @@ class XlsxParser {
     final sheetEntries = <_SheetEntry>[];
 
     try {
-      final doc = XmlDocument.parse(workbookXml);
+      final doc = parseXmlGuarded(
+        workbookXml,
+        package.limits,
+        part: workbookPath,
+      );
       XmlElement? workbook;
       for (final el in doc.descendants.whereType<XmlElement>()) {
         if (el.name.local == 'workbook') {
@@ -114,8 +119,8 @@ class XlsxParser {
         final themePath = _resolveTarget(workbookPath, rel.target);
         themeXml = package.readPartUtf8(themePath);
         if (themeXml != null) {
-          theme = ThemeColorScheme.parse(themeXml);
-          fonts = ThemeFontScheme.parse(themeXml);
+          theme = ThemeColorScheme.parse(themeXml, limits: package.limits);
+          fonts = ThemeFontScheme.parse(themeXml, limits: package.limits);
         }
         break;
       }
@@ -129,6 +134,7 @@ class XlsxParser {
           package.readPartUtf8(path),
           theme: theme,
           warnings: warnings,
+          limits: package.limits,
         );
         break;
       }
@@ -139,7 +145,11 @@ class XlsxParser {
     for (final rel in wbRels.items) {
       if (rel.type == _sharedStringsRel) {
         final path = _resolveTarget(workbookPath, rel.target);
-        sharedStrings = _parseSharedStrings(package.readPartUtf8(path), warnings);
+        sharedStrings = _parseSharedStrings(
+          package.readPartUtf8(path),
+          warnings,
+          package.limits,
+        );
         break;
       }
     }
@@ -189,11 +199,15 @@ class XlsxParser {
     return styles.copyWith(fonts: updated);
   }
 
-  static List<String> _parseSharedStrings(String? xml, List<String> warnings) {
+  static List<String> _parseSharedStrings(
+    String? xml,
+    List<String> warnings,
+    ResourceLimits limits,
+  ) {
     if (xml == null || xml.isEmpty) return const [];
     final out = <String>[];
     try {
-      final doc = XmlDocument.parse(xml);
+      final doc = parseXmlGuarded(xml, limits, part: 'sharedStrings');
       for (final si in doc.descendants.whereType<XmlElement>()) {
         if (si.name.local != 'si') continue;
         final buf = StringBuffer();
@@ -232,7 +246,7 @@ class XlsxParser {
     String? drawingRid;
 
     try {
-      final doc = XmlDocument.parse(xml);
+      final doc = parseXmlGuarded(xml, limits, part: entry.partPath);
       XmlElement? sheetData;
       XmlElement? dimensionEl;
       XmlElement? mergeCellsEl;
@@ -253,9 +267,17 @@ class XlsxParser {
         }
       }
 
+      // `<dimension ref>` is untrusted. Accept it only when it stays inside the
+      // Excel grid and a reasonable cell budget; otherwise fall back to the
+      // actual cells so a single bogus corner cannot allocate a huge layout.
       final dimRef = dimensionEl?.getAttribute('ref');
       final dim = CellRange.parseRef(dimRef);
-      if (dim != null) usedRange = dim;
+      if (dim != null &&
+          dim.colCount <= 16384 &&
+          dim.rowCount <= 1048576 &&
+          dim.colCount * dim.rowCount <= limits.maxTableCells * 10) {
+        usedRange = dim;
+      }
 
       if (colsEl != null) {
         for (final col in colsEl.childElements) {
@@ -424,7 +446,11 @@ class XlsxParser {
     final drawingRels = package.relationshipsForPart(drawingPath);
     final out = <XlsxFloatingChart>[];
     try {
-      final doc = XmlDocument.parse(drawingXml);
+      final doc = parseXmlGuarded(
+        drawingXml,
+        package.limits,
+        part: drawingPath,
+      );
       for (final el in doc.descendants.whereType<XmlElement>()) {
         final local = el.name.local;
         if (local != 'oneCellAnchor' && local != 'twoCellAnchor') continue;

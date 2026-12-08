@@ -11,7 +11,9 @@ import 'video_player_screen.dart';
 /// at a small size while the viewer moves around PORTA. It never creates a
 /// second decoder or a second session.
 class VideoMiniPlayer extends StatelessWidget {
-  const VideoMiniPlayer({super.key});
+  const VideoMiniPlayer({super.key, this.reserveDockSpace = true});
+
+  final bool reserveDockSpace;
 
   @override
   Widget build(BuildContext context) {
@@ -24,7 +26,9 @@ class VideoMiniPlayer extends StatelessWidget {
         final item = playback.item;
         final colors = Theme.of(context).colorScheme;
         final animate = !MediaQuery.disableAnimationsOf(context);
-        final dockInset = DockOverlayScope.visibleInsetOf(context);
+        final dockInset = reserveDockSpace
+            ? DockOverlayScope.visibleInsetOf(context)
+            : 0.0;
         final surface = playback.session?.surface;
         final child = item == null
             ? const SizedBox(width: double.infinity)
@@ -38,7 +42,7 @@ class VideoMiniPlayer extends StatelessWidget {
                   color: colors.surfaceContainerHigh,
                   child: SafeArea(
                     top: false,
-                    bottom: dockInset == 0,
+                    bottom: reserveDockSpace && dockInset == 0,
                     child: SizedBox(
                     height: 68,
                     child: Row(

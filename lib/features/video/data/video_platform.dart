@@ -25,6 +25,8 @@ class VideoPlatform {
   DesktopThumbnails? _ownedThumbnails;
   final _pip = StreamController<bool>.broadcast();
 
+  bool get thumbnailsSupported => android || !Platform.isIOS;
+
   /// True while PORTA is shown in a picture-in-picture window.
   bool inPip = false;
 
@@ -39,9 +41,12 @@ class VideoPlatform {
     return null;
   }
 
-  /// Container metadata for a file in shared storage, or null.
+  /// Container metadata for a file in shared storage or SAF, or null.
   Future<VideoInfo?> details(Uri reference) async {
-    if (!android || reference.scheme != 'file') return null;
+    if (!android ||
+        (reference.scheme != 'file' && reference.scheme != 'content')) {
+      return null;
+    }
     try {
       final map = await _channel.invokeMapMethod<Object?, Object?>('details', {
         'uri': reference.toString(),
@@ -59,10 +64,12 @@ class VideoPlatform {
 
   /// The path of a cached thumbnail image, or null when none can be made.
   Future<String?> thumbnail(Uri reference, {int width = 320}) async {
-    if (reference.scheme != 'file') return null;
     if (!android) {
-      if (Platform.isIOS) return null;
+      if (Platform.isIOS || reference.scheme != 'file') return null;
       return _thumbnails.thumbnail(reference, width: width);
+    }
+    if (reference.scheme != 'file' && reference.scheme != 'content') {
+      return null;
     }
     try {
       return await _channel.invokeMethod<String>('thumbnail', {

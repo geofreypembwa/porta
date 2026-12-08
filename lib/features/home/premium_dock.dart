@@ -1,30 +1,78 @@
+import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
-import 'package:flutter/rendering.dart' show ScrollDirection;
+import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/porta_theme.dart';
 export '../../shared/dock_insets.dart'
     show DockOverlayScope, dockReservedHeight;
 
-/// Returns whether a vertical scroll event should show (`true`) or hide
-/// (`false`) the phone dock, or `null` when visibility should stay unchanged.
-bool? dockVisibilityForScroll(ScrollNotification notification) {
-  if (notification.metrics.axis != Axis.vertical) return null;
-  if (notification is ScrollUpdateNotification &&
-      notification.dragDetails != null &&
-      notification.scrollDelta != null &&
-      notification.scrollDelta != 0) {
-    return notification.scrollDelta! < 0;
+/// Tracks scroll travel so the phone dock hides on a deliberate downward
+/// gesture and returns on a short upward one, without flickering.
+class DockScrollVisibility extends ChangeNotifier {
+  DockScrollVisibility({this.hideTravel = 24, this.showTravel = 14});
+
+  final double hideTravel;
+  final double showTravel;
+
+  bool _visible = true;
+  bool _disposed = false;
+  double _travel = 0;
+
+  bool get visible => _visible;
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
   }
-  if (notification is UserScrollNotification) {
-    return switch (notification.direction) {
-      ScrollDirection.reverse => false,
-      ScrollDirection.forward => true,
-      ScrollDirection.idle => null,
-    };
+
+  /// Feeds a scroll event. Returns `true` when visibility changed.
+  bool handle(ScrollNotification notification) {
+    if (notification.metrics.axis != Axis.vertical) return false;
+    final metrics = notification.metrics;
+    if (metrics.pixels <= 0 || metrics.maxScrollExtent <= 0) {
+      _travel = 0;
+      return _set(true);
+    }
+    if (notification is ScrollStartNotification) {
+      _travel = 0;
+      return false;
+    }
+    if (notification is! ScrollUpdateNotification) return false;
+    final delta = notification.scrollDelta ?? 0;
+    if (delta == 0) return false;
+    if (delta.sign != _travel.sign) _travel = 0;
+    _travel += delta;
+    if (_travel > hideTravel && metrics.pixels > 0) {
+      return _set(false);
+    }
+    if (_travel < -showTravel) return _set(true);
+    return false;
   }
-  return null;
+
+  /// Shows the dock and clears gesture travel, such as after a tab change.
+  void show() {
+    _travel = 0;
+    _set(true);
+  }
+
+  bool _set(bool value) {
+    if (_visible == value) return false;
+    _visible = value;
+    final phase = SchedulerBinding.instance.schedulerPhase;
+    if (phase == SchedulerPhase.persistentCallbacks ||
+        phase == SchedulerPhase.midFrameMicrotasks) {
+      // Scroll notifications can arrive while lists are being laid out.
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        if (!_disposed) notifyListeners();
+      });
+    } else {
+      notifyListeners();
+    }
+    return true;
+  }
 }
 
 /// The phone-first primary navigation surface.
@@ -57,8 +105,8 @@ class PremiumDock extends StatelessWidget {
     final text = theme.textTheme;
     final dark = theme.brightness == Brightness.dark;
     final animate = !MediaQuery.disableAnimationsOf(context);
-    final fillColor = palette.surface.withValues(alpha: dark ? .70 : .74);
-    final borderColor = palette.border.withValues(alpha: dark ? .78 : .86);
+    final padding = MediaQuery.paddingOf(context);
+    final viewPadding = MediaQuery.viewPaddingOf(context);
     const radius = BorderRadius.all(Radius.circular(28));
 
     return Semantics(
@@ -68,36 +116,38 @@ class PremiumDock extends StatelessWidget {
         child: IgnorePointer(
           ignoring: !visible,
           child: AnimatedSlide(
-            duration: animate ? const Duration(milliseconds: 220) : Duration.zero,
+            duration: animate
+                ? const Duration(milliseconds: 220)
+                : Duration.zero,
             curve: Curves.easeOutCubic,
             offset: visible ? Offset.zero : const Offset(0, 1.35),
             child: AnimatedOpacity(
-              duration: animate ? const Duration(milliseconds: 160) : Duration.zero,
+              duration: animate
+                  ? const Duration(milliseconds: 160)
+                  : Duration.zero,
               opacity: visible ? 1 : 0,
-              child: SafeArea(
-                top: false,
-                minimum: const EdgeInsets.fromLTRB(16, 8, 16, 10),
-                child: SizedBox(
-                  height: 76,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      borderRadius: radius,
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: dark ? .30 : .12),
-                          blurRadius: 20,
-                          offset: const Offset(0, 6),
-                        ),
-                      ],
-                    ),
+              child: MediaQuery.removePadding(
+                context: context,
+                removeTop: true,
+                removeBottom: true,
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    math.max(16.0, padding.left),
+                    8.0,
+                    math.max(16.0, padding.right),
+                    math.max(10.0, viewPadding.bottom),
+                  ),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 76),
                     child: ClipRRect(
                       borderRadius: radius,
                       child: BackdropFilter(
                         filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
                         child: DecoratedBox(
                           decoration: BoxDecoration(
-                            color: fillColor,
-                            border: Border.all(color: borderColor),
+                            color: palette.surface.withValues(
+                              alpha: dark ? .14 : .18,
+                            ),
                             borderRadius: radius,
                           ),
                           child: Material(
@@ -115,6 +165,7 @@ class PremiumDock extends StatelessWidget {
                                       icon: destinations[index].$2,
                                       selectedIcon: destinations[index].$3,
                                       selected: selectedIndex == index,
+                                      animate: animate,
                                       text: text,
                                       palette: palette,
                                       onTap: () => onSelected(index),
@@ -143,6 +194,7 @@ class _DockDestination extends StatelessWidget {
     required this.icon,
     required this.selectedIcon,
     required this.selected,
+    required this.animate,
     required this.text,
     required this.palette,
     required this.onTap,
@@ -152,6 +204,7 @@ class _DockDestination extends StatelessWidget {
   final IconData icon;
   final IconData selectedIcon;
   final bool selected;
+  final bool animate;
   final TextTheme text;
   final PortaPalette palette;
   final VoidCallback onTap;
@@ -166,10 +219,13 @@ class _DockDestination extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 8),
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             AnimatedContainer(
-              duration: const Duration(milliseconds: 160),
+              duration: animate
+                  ? const Duration(milliseconds: 160)
+                  : Duration.zero,
               curve: Curves.easeOutCubic,
               padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 5),
               decoration: BoxDecoration(

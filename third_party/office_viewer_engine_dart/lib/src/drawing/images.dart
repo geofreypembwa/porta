@@ -16,14 +16,17 @@ class OfficeImageDecoder {
     final cached = _cache.get(cacheKey);
     if (cached != null) return cached;
 
+    ui.Codec? codec;
     try {
-      final codec = await ui.instantiateImageCodec(bytes);
+      codec = await ui.instantiateImageCodec(bytes);
       final frame = await codec.getNextFrame();
       final image = frame.image;
       _cache.put(cacheKey, image);
       return image;
     } catch (_) {
       return null;
+    } finally {
+      codec?.dispose();
     }
   }
 

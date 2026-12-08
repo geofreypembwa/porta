@@ -206,9 +206,7 @@ class PortaMediaSession extends BaseAudioHandler with SeekHandler {
     final item = MediaItem(
       id: 'video:${entry.id}',
       title: video.title,
-      artist: (entry.track.folder?.isNotEmpty ?? false)
-          ? entry.track.folder!
-          : 'PORTA Video',
+      artist: 'PORTA Video',
       album: 'Video',
       duration: state.duration > Duration.zero ? state.duration : null,
       artUri: _artUri,

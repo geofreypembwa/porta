@@ -39,19 +39,16 @@ Opening the same file from Video remains Video-owned: it uses Video's controller
 
 ## Android media controls
 
-The notification, lock screen, headset and Bluetooth controls are published by Audio's `PortaMediaSession` and always target the **Audio** controller. Video does not publish to the media session. So:
+The notification, lock screen, headset and Bluetooth controls are published by `PortaMediaSession` ([android_media_session.dart](../../lib/features/media/android_media_session.dart)) and follow whichever controller holds the active claim in `MediaCoordinator` (`Audio` or `Video`):
 
-- While a video plays, the notification still shows the paused Audio track, if there is one. Its Play button resumes Audio, which then pauses Video through the coordinator.
-- There is no notification for a video, and no audio-only video playback with the screen off.
-
-For a music video, the media session still belongs to Audio. Its artwork uses embedded artwork first and then the Video thumbnail cache through `AudioServices.artworkFor`, so the notification stays local and does not fetch anything.
-
-This is deliberate until the media session is generalized to follow whichever controller holds the claim. That is a shared change to an Audio file and needs agreement first. See "Blocked" in the [Video capabilities](VIDEO-DESIGN.md#capabilities).
+- When Video takes focus, the notification updates to the active video (title, `'PORTA Video'` label, cached thumbnail artwork when available, duration and transport actions: play, pause, next, previous, seek, stop).
+- Stopping Video or letting Audio reclaim focus returns controls cleanly to the Audio queue if still active.
+- For a music video opened from Audio, the session belongs to Audio and falls back from embedded artwork to the Video thumbnail cache through `AudioServices.artworkFor`, staying completely offline.
 
 ## Background behavior
 
-- Audio continues in the background through the foreground service, as before. A music video opened from Audio follows the same rule: its audio keeps playing and the inline surface is simply not visible while PORTA is in the background.
-- Video pauses about 0.6 s after PORTA leaves the screen. The delay lets Android report picture-in-picture first. In picture-in-picture Video keeps playing; closing the picture-in-picture window while PORTA is in the background pauses it.
+- Audio continues in the background through the foreground service. A music video opened from Audio follows the same rule: its audio keeps playing while PORTA is in the background.
+- Video pauses about 0.6 s after PORTA leaves the screen unless **Continue video audio in background** (`backgroundPlay`) or Android picture-in-picture is active. Closing picture-in-picture while in the background pauses when `backgroundPlay` is off.
 
 ## Data compatibility
 

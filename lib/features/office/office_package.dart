@@ -353,6 +353,9 @@ OfficePackage? inspectOfficePackage(Uint8List bytes) {
     }
     for (final part in replacements) {
       if (part.size > _maxXmlBytes) _fail(OfficeIssue.tooLarge);
+      // Replace the original part instead of appending a duplicate entry.
+      final existing = archive.findFile(part.name);
+      if (existing != null) archive.removeFile(existing);
       archive.addFile(part);
     }
     final preview = skippedParts.isEmpty && replacements.isEmpty
@@ -386,7 +389,8 @@ bool _isXml(String path) => path.endsWith('.xml') || path.endsWith('.rels');
 XmlDocument _readXml(ArchiveFile part) {
   final bytes = part.readBytes();
   if (bytes == null) _fail(OfficeIssue.corrupt);
-  final source = utf8.decode(bytes);
+  var source = utf8.decode(bytes);
+  if (source.startsWith('\uFEFF')) source = source.substring(1);
   if (source.contains(RegExp(r'<!\s*(DOCTYPE|ENTITY)', caseSensitive: false))) {
     _fail(OfficeIssue.unsafe);
   }

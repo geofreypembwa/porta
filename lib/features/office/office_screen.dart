@@ -1,7 +1,10 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../documents/domain/document_item.dart';
+import '../documents/reading_tracker.dart';
 import '../viewers/viewer_chrome.dart';
 
 import 'package:office_viewer/office_viewer.dart' as office;
@@ -11,10 +14,16 @@ import '../files/file_details.dart';
 import 'office_package.dart';
 
 class OfficeScreen extends StatefulWidget {
-  const OfficeScreen({super.key, required this.file, required this.document});
+  const OfficeScreen({
+    super.key,
+    required this.file,
+    required this.document,
+    this.reference,
+  });
 
   final FileDetails file;
   final OfficePackage document;
+  final Uri? reference;
 
   @override
   State<OfficeScreen> createState() => _OfficeScreenState();
@@ -41,10 +50,23 @@ class _OfficeScreenState extends State<OfficeScreen> {
   );
   bool _fitSlide = true;
   int? _lastSizedSheet;
+  ReadingTracker? _tracker;
+  bool _resumeOffered = false;
+  int? _lastTrackedPart;
+
+  PositionUnit get _unit => widget.document.kind == OfficeKind.presentation
+      ? PositionUnit.slide
+      : PositionUnit.page;
 
   @override
   void initState() {
     super.initState();
+    _tracker = ReadingTracker.ofReference(
+      context,
+      widget.reference,
+      widget.file,
+    );
+    _controller.addListener(_onControllerChanged);
     // Use a neutral synthetic filename. The engine logs its source name.
     final extension = widget.document.kind.label.toLowerCase();
     _controller.load(
@@ -58,8 +80,82 @@ class _OfficeScreenState extends State<OfficeScreen> {
 
   @override
   void dispose() {
+    _controller.removeListener(_onControllerChanged);
+    _tracker?.close();
     _controller.dispose();
     super.dispose();
+  }
+
+  void _onControllerChanged() {
+    if (_controller.state != office.OfficeLoadState.ready ||
+        widget.document.kind == OfficeKind.workbook ||
+        _controller.parts.isEmpty) {
+      return;
+    }
+    if (!_resumeOffered) {
+      _resumeOffered = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _tracker?.offerResume(context, (position) {
+          if ((position.unit == PositionUnit.page ||
+                  position.unit == PositionUnit.slide) &&
+              position.index >= 0 &&
+              position.index < _controller.parts.length) {
+            _lastTrackedPart = position.index;
+            _controller.goToPart(position.index);
+          }
+        });
+      });
+    }
+    final part = _controller.currentPart;
+    if (part != _lastTrackedPart) {
+      _lastTrackedPart = part;
+      _tracker?.update(_unit, part, total: _controller.parts.length);
+    }
+  }
+
+  bool get _bookmarked {
+    final tracker = _tracker;
+    if (tracker == null) return false;
+    final unit = _unit;
+    final index = _controller.currentPart;
+    return tracker.store
+        .bookmarks(tracker.reference)
+        .any((b) => b.unit == unit && b.index == index);
+  }
+
+  Future<void> _toggleBookmark() async {
+    final tracker = _tracker;
+    if (tracker == null) return;
+    final unit = _unit;
+    final index = _controller.currentPart;
+    final labelPrefix = unit == PositionUnit.slide ? 'Slide' : 'Page';
+    final existing = tracker.store
+        .bookmarks(tracker.reference)
+        .where((b) => b.unit == unit && b.index == index)
+        .firstOrNull;
+    try {
+      if (existing != null) {
+        await tracker.store.removeBookmark(tracker.reference, existing);
+      } else {
+        await tracker.store.addBookmark(
+          tracker.reference,
+          DocumentBookmark(
+            unit: unit,
+            index: index,
+            label: '$labelPrefix ${index + 1}',
+            created: DateTime.now(),
+          ),
+        );
+      }
+      if (mounted) setState(() {});
+    } on Object {
+      if (mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          const SnackBar(content: Text('The bookmark could not be saved.')),
+        );
+      }
+    }
   }
 
   void _showFormulas(List<OfficeFormula> formulas) {
@@ -232,6 +328,16 @@ class _OfficeScreenState extends State<OfficeScreen> {
                           _controller.setZoom(1);
                         },
                       ),
+                    if (!workbook && _tracker != null)
+                      IconButton(
+                        tooltip: _bookmarked
+                            ? 'Remove bookmark'
+                            : 'Bookmark this $pageLabel',
+                        icon: Icon(
+                          _bookmarked ? Icons.bookmark : Icons.bookmark_border,
+                        ),
+                        onPressed: _toggleBookmark,
+                      ),
                   ],
                 ),
                 if (widget.document.omittedImages > 0)
@@ -333,11 +439,36 @@ class _OfficeScreenState extends State<OfficeScreen> {
 
   Future<void> _choosePart({required bool workbook}) async {
     final parts = _controller.parts;
+    final tracker = _tracker;
+    final bookmarks = (!workbook && tracker != null)
+        ? tracker.store.bookmarks(tracker.reference)
+        : const <DocumentBookmark>[];
     final index = await showDialog<int>(
       context: context,
       builder: (context) => SimpleDialog(
         title: Text(workbook ? 'Choose worksheet' : 'Go to page or slide'),
         children: [
+          if (bookmarks.isNotEmpty) ...[
+            const Padding(
+              padding: EdgeInsets.fromLTRB(24, 4, 24, 4),
+              child: Text(
+                'Bookmarks',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+            ),
+            for (final bookmark in bookmarks)
+              SimpleDialogOption(
+                onPressed: () => Navigator.of(context).pop(bookmark.index),
+                child: Row(
+                  children: [
+                    const Icon(Icons.bookmark, size: 18),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text(bookmark.label)),
+                  ],
+                ),
+              ),
+            const Divider(),
+          ],
           for (final part in parts)
             SimpleDialogOption(
               onPressed: () => Navigator.of(context).pop(part.index),
@@ -346,6 +477,8 @@ class _OfficeScreenState extends State<OfficeScreen> {
         ],
       ),
     );
-    if (mounted && index != null) _controller.goToPart(index);
+    if (mounted && index != null && index >= 0 && index < parts.length) {
+      _controller.goToPart(index);
+    }
   }
 }

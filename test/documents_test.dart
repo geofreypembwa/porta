@@ -873,4 +873,29 @@ void main() {
     expect(find.text('A2'), findsOneWidget);
     expect(find.text('Ada'), findsOneWidget);
   });
+
+  testWidgets('XLSM workbook shows XLSM format label in file info dialog', (
+    tester,
+  ) async {
+    final bytes = workbook({'Overview': '<row r="1"><c r="A1"><v>7</v></c></row>'});
+    await tester.pumpWidget(
+      PortaApp(pickFile: () async => memorySelection('macros.xlsm', bytes)),
+    );
+    await tester.tap(find.text('Open a file'));
+    for (
+      var i = 0;
+      i < 60 && find.byType(SpreadsheetGrid).evaluate().isEmpty;
+      i++
+    ) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 25)),
+      );
+      await tester.pump(const Duration(milliseconds: 30));
+    }
+    await tester.pumpAndSettle();
+    expect(find.byType(SpreadsheetGrid), findsOneWidget);
+    await tester.tap(find.byTooltip('File information'));
+    await tester.pumpAndSettle();
+    expect(find.text('Detected format: XLSM'), findsOneWidget);
+  });
 }

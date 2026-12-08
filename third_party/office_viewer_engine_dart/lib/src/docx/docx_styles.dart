@@ -2,6 +2,8 @@ import 'dart:ui';
 
 import 'package:xml/xml.dart';
 
+import '../engine/limits.dart';
+import '../engine/xml_guard.dart';
 import '../model/style.dart';
 import '../theme/color.dart';
 import '../theme/theme.dart';
@@ -148,7 +150,11 @@ class DocxStyleSheet {
         fontScheme: theme.fontScheme,
       );
 
-  static DocxStyleSheet parse(String? xmlText, OfficeTheme theme) {
+  static DocxStyleSheet parse(
+    String? xmlText,
+    OfficeTheme theme, {
+    ResourceLimits limits = ResourceLimits.defaults,
+  }) {
     if (xmlText == null) return DocxStyleSheet.empty(theme);
     final warnings = <String>[];
     final resolver = ThemeColorResolver(theme.colorScheme);
@@ -156,7 +162,7 @@ class DocxStyleSheet {
     final tableBorders = <String, DocTableBorders>{};
 
     try {
-      final doc = XmlDocument.parse(xmlText);
+      final doc = parseXmlGuarded(xmlText, limits, part: 'word/styles.xml');
       DocxCharStyleProps docChar = const DocxCharStyleProps(fontSizeHalfPt: 22);
       DocxParaStyleProps docPara = const DocxParaStyleProps();
 
@@ -412,6 +418,8 @@ class DocxStyleSheet {
   }
 }
 
+// PORTA: route Office faces through the same bundled metrics as FontRegistry
+// (Calibri/Aptos → Carlito, Cambria → Caladea) before Liberation fallbacks.
 String _mapFontFamily(String name) {
   final lower = name.toLowerCase();
   if (lower.contains('courier') ||
@@ -419,20 +427,20 @@ String _mapFontFamily(String name) {
       lower.contains('mono')) {
     return 'Liberation Mono';
   }
-  if (lower.contains('cambria') ||
-      lower.contains('georgia') ||
+  if (lower.contains('cambria') || lower.contains('caladea')) {
+    return 'Caladea';
+  }
+  if (lower.contains('calibri') ||
+      lower.contains('carlito') ||
+      lower.contains('aptos')) {
+    return 'Carlito';
+  }
+  if (lower.contains('georgia') ||
       lower.contains('garamond') ||
       lower.contains('times') ||
       lower.contains('serif') ||
       lower.contains('roman')) {
     return 'Liberation Serif';
-  }
-  if (lower.contains('calibri') ||
-      lower.contains('carlito') ||
-      lower.contains('arial') ||
-      lower.contains('helvetica') ||
-      lower.contains('sans')) {
-    return 'Liberation Sans';
   }
   return 'Liberation Sans';
 }

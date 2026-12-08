@@ -18,6 +18,7 @@ import 'package:porta/features/video/playback/video_playback.dart';
 import 'package:porta/features/video/presentation/video_list_view.dart';
 
 import 'support/fake_video.dart';
+import 'support/spy_coordinator.dart';
 import 'support/test_file_access.dart';
 
 VideoItem clip(
@@ -47,6 +48,7 @@ class Harness {
         details: item.details,
         access: TestFileAccess(Uint8List(0)),
         reference: item.reference,
+        releaseSelection: () async => released.add(item.details.name),
       ),
       createSession: (file, decoder) {
         final session = FakeVideoSession(
@@ -74,6 +76,7 @@ class Harness {
   final store = VideoStore();
   late final VideoPlayback playback;
   final sessions = <FakeVideoSession>[];
+  final released = <String>[];
 
   FakeVideoSession get session => sessions.last;
   String? get current => playback.item?.filename;
@@ -676,6 +679,59 @@ void main() {
         h.store.position(clip('a.mp4').reference)!.position,
         const Duration(seconds: 40),
       );
+    });
+
+    test('unregister forgets sessions the removed kind paused', () async {
+      final coordinator = MediaCoordinator();
+      var audioPlaying = true;
+      coordinator.register(
+        MediaKind.audio,
+        isPlaying: () => audioPlaying,
+        pause: () async => audioPlaying = false,
+        resume: () async => audioPlaying = true,
+      );
+      coordinator.register(
+        MediaKind.video,
+        isPlaying: () => false,
+        pause: () async {},
+        resume: () async {},
+      );
+      await coordinator.claim(MediaKind.video);
+      expect(coordinator.pausedBy(MediaKind.audio, MediaKind.video), isTrue);
+      coordinator.unregister(MediaKind.video);
+      expect(coordinator.pausedBy(MediaKind.audio, MediaKind.video), isFalse);
+      expect(coordinator.activeKind, isNull);
+    });
+
+    test('removing the last playing video releases audio focus', () async {
+      final coordinator = MediaCoordinator();
+      var audioPlaying = true;
+      coordinator.register(
+        MediaKind.audio,
+        isPlaying: () => audioPlaying,
+        pause: () async => audioPlaying = false,
+        resume: () async => audioPlaying = true,
+      );
+      final h = Harness(coordinator: coordinator);
+      await h.playback.playItems([clip('a.mp4'), clip('b.mp4')], start: 1);
+      await settle();
+      expect(audioPlaying, isFalse);
+      expect(coordinator.activeKind, MediaKind.video);
+      await h.playback.removeAt(1);
+      expect(coordinator.activeKind, isNull);
+    });
+
+    test('dispose releases the opened file and unregisters', () async {
+      final coordinator = SpyMediaCoordinator();
+      final h = Harness(coordinator: coordinator);
+      await h.playback.playItems([clip('a.mp4')], start: 0);
+      await settle();
+      expect(h.released, isEmpty);
+      h.playback.dispose();
+      await settle();
+      expect(h.session.disposed, isTrue);
+      expect(h.released, ['a.mp4']);
+      expect(coordinator.unregistered, MediaKind.video);
     });
   });
 

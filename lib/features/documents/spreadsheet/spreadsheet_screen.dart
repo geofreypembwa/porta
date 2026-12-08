@@ -58,9 +58,14 @@ class _SpreadsheetScreenState extends State<SpreadsheetScreen> {
   List<int> _matches = const [];
   int _match = 0;
 
-  String get _format => widget.delimited
-      ? (extensionOf(widget.file.details.name) ?? 'CSV').toUpperCase()
-      : 'XLSX';
+  String get _format {
+    final ext = extensionOf(widget.file.details.name);
+    if (widget.delimited) return (ext ?? 'CSV').toUpperCase();
+    if (const {'xlsx', 'xlsm', 'xltx', 'xltm'}.contains(ext)) {
+      return ext!.toUpperCase();
+    }
+    return 'XLSX';
+  }
 
   @override
   void initState() {

@@ -183,6 +183,14 @@ _Package _openPackage(Uint8List bytes, XlsxLimits limits) {
           (header.compressionMethod != 0 && header.compressionMethod != 8)) {
         throw XlsxException(XlsxProblem.unsafe, path);
       }
+      final local = header.file;
+      if (local == null ||
+          local.uncompressedSize != header.uncompressedSize ||
+          local.compressedSize != header.compressedSize ||
+          local.flags & 1 != 0 ||
+          local.unsupportedMethod != null) {
+        throw const XlsxException(XlsxProblem.damaged);
+      }
       final size = header.uncompressedSize;
       expanded += size;
       if (size < 0 ||

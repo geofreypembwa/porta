@@ -68,6 +68,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   bool _sharedWaiting = false;
   bool _choosingBatch = false;
   bool _dockVisible = true;
+  final _dockScroll = DockScrollVisibility();
   final _tabHistory = [0];
   final _searchHistory = SearchHistory();
   int get _tab => _tabHistory.last;
@@ -251,6 +252,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    _dockScroll.addListener(_onDockScrollChanged);
     listenForSharedFiles(_openShared);
     if (Platform.isAndroid) {
       WidgetsBinding.instance.addObserver(this);
@@ -277,8 +279,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     unawaited(_volumeChanges?.cancel());
     _deviceLibrary.removeListener(_deviceChanged);
     _deviceLibrary.dispose();
+    _dockScroll.dispose();
     listenForSharedFiles(null);
     super.dispose();
+  }
+
+  void _onDockScrollChanged() {
+    if (mounted && _dockVisible != _dockScroll.visible) {
+      setState(() => _dockVisible = _dockScroll.visible);
+    }
   }
 
   void _openShared() {
@@ -303,6 +312,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (_tab == index) return;
     setState(() {
       _dockVisible = true;
+      _dockScroll.show();
       if (index == 0) {
         _tabHistory.removeRange(1, _tabHistory.length);
       } else {
@@ -314,10 +324,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   bool _handleDockScroll(ScrollNotification notification, int tab) {
     if (tab == 0) return false;
-    final show = dockVisibilityForScroll(notification);
-    if (show != null && show != _dockVisible) {
-      setState(() => _dockVisible = show);
-    }
+    _dockScroll.handle(notification);
     return false;
   }
 
@@ -805,6 +812,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         if (!didPop && _tabHistory.length > 1) {
           setState(() {
             _dockVisible = true;
+            _dockScroll.show();
             _tabHistory.removeLast();
           });
         }
@@ -900,10 +908,31 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                             ),
                           ],
                         ),
-                  // The shared mini-player lifts smoothly above PORTA's dock.
-                  bottomNavigationBar: const Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [VideoMiniPlayer(), MiniPlayer()],
+                  // The shared mini-player lifts smoothly above PORTA's dock;
+                  // when Audio is also visible beneath Video, only the lower
+                  // bar reserves dock space so there is no gap between them.
+                  bottomNavigationBar: Builder(
+                    builder: (context) {
+                      final controller = AudioScope.maybeOf(context)?.controller;
+                      if (controller == null) {
+                        return const Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [VideoMiniPlayer(), MiniPlayer()],
+                        );
+                      }
+                      return ListenableBuilder(
+                        listenable: controller,
+                        builder: (context, _) => Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            VideoMiniPlayer(
+                              reserveDockSpace: controller.track == null,
+                            ),
+                            const MiniPlayer(),
+                          ],
+                        ),
+                      );
+                    },
                   ),
                 ),
               );
@@ -1120,9 +1149,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       : 'Open or enable access in Settings',
                 ),
                 trailing: const Icon(Icons.chevron_right),
-                onTap: () => internal != null
-                    ? _openVolume(internal)
-                    : _browseStorage(),
+                onTap: () =>
+                    internal != null ? _openVolume(internal) : _browseStorage(),
               ),
               if (sdCard != null)
                 ListTile(
@@ -1173,9 +1201,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     ] else ...[
       ListTile(
         leading: const Icon(Icons.folder_open_outlined),
-        title: Text(
-          Platform.isIOS ? 'Choose a file' : 'Choose a local folder',
-        ),
+        title: Text(Platform.isIOS ? 'Choose a file' : 'Choose a local folder'),
         subtitle: Text(
           Platform.isIOS
               ? 'Browse with the system file picker'
@@ -1295,6 +1321,25 @@ class _LibraryDockShell extends StatefulWidget {
 class _LibraryDockShellState extends State<_LibraryDockShell> {
   bool _dockVisible = true;
   bool _wasCurrent = true;
+  final _dockScroll = DockScrollVisibility();
+
+  @override
+  void initState() {
+    super.initState();
+    _dockScroll.addListener(_onDockScrollChanged);
+  }
+
+  @override
+  void dispose() {
+    _dockScroll.dispose();
+    super.dispose();
+  }
+
+  void _onDockScrollChanged() {
+    if (mounted && _dockVisible != _dockScroll.visible) {
+      setState(() => _dockVisible = _dockScroll.visible);
+    }
+  }
 
   @override
   void didChangeDependencies() {
@@ -1302,15 +1347,13 @@ class _LibraryDockShellState extends State<_LibraryDockShell> {
     final isCurrent = ModalRoute.of(context)?.isCurrent ?? true;
     if (!_wasCurrent && isCurrent) {
       _dockVisible = true;
+      _dockScroll.show();
     }
     _wasCurrent = isCurrent;
   }
 
   bool _onScroll(ScrollNotification notification) {
-    final show = dockVisibilityForScroll(notification);
-    if (show != null && show != _dockVisible) {
-      setState(() => _dockVisible = show);
-    }
+    _dockScroll.handle(notification);
     return false;
   }
 

@@ -39,6 +39,7 @@ Widget? viewerFor(
   OfficeRoute(:final document?) => OfficeScreen(
     file: selected.details,
     document: document,
+    reference: selected.reference,
   ),
   OfficeRoute() || OfficeProblemRoute() || MetadataRoute() => null,
 };
