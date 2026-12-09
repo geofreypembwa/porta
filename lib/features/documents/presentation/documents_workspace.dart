@@ -641,6 +641,9 @@ class _ExploreHome extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListView(
+      padding: EdgeInsets.only(
+        bottom: 24 + MediaQuery.paddingOf(context).bottom,
+      ),
       children: [
         const BriskExploreHeading(title: 'documents'),
         if (roots.isEmpty)
@@ -844,7 +847,9 @@ class DocumentSettingsScreen extends StatelessWidget {
       body: ListenableBuilder(
         listenable: Listenable.merge([store, ?library]),
         builder: (context, _) => ListView(
-          padding: const EdgeInsets.only(bottom: 32),
+          padding: EdgeInsets.only(
+            bottom: 32 + MediaQuery.paddingOf(context).bottom,
+          ),
           children: [
             _heading(context, 'Reading'),
             ListTile(

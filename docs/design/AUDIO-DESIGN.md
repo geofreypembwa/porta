@@ -29,7 +29,8 @@ Supporting phrase: *Your sound, in one place.* This document covers the decision
 | Gapless playback, normalisation, spatial effects, a virtualizer and in-file tag editing are not shown. | Engineering recommendation | They are not implemented, so showing them would be a control that does nothing. The Equalizer screen names them as unavailable. |
 | Recently played and play counts have separate switches. The old single switch carries over to both. | Brief (Milestone 16, second pass) | Separate privacy choices, without losing an earlier opt-out. |
 | Track details can be edited in PORTA only, never written to the file. Only values that differ from the file are stored, so later file changes still show for untouched fields. | Engineering decision (Milestone 16) | Writing tags safely needs a format-aware writer and independent verification, which PORTA does not have yet. |
-| Repeat and shuffle show their state with an icon and a text badge (ALL, ONE, ON), a tooltip and an announcement, not colour alone. | User feedback (Milestone 16) | The repeat state was reported as unclear. |
+| Repeat and shuffle show their state with the glyph inside a tonal field, a tooltip and a spoken announcement, not colour alone. | Now Playing redesign (2026-12-08), superseding the text badges of Milestone 16 | The tonal field is a shape cue that survives monochrome; repeat-one still has its own glyph. The tooltip and the announcement carry the words. |
+| A track with no embedded cover is coloured from a curated palette picked by a stable hash of the track's reference, not from a live random number. | No-cover-art theming request (2026-12-09) | Hashing keeps the colours still through rebuilds, seeks and pauses without storing any state, while a library still looks varied. The six palettes stay inside the charcoal and parchment surfaces, so only the hue moves and text contrast holds. |
 
 ## Data flow
 
@@ -68,6 +69,8 @@ Example: tapping track 3 of an album calls `controller.playTracks(album.tracks, 
 - **Selection:** long-press or the checklist button. "Select all N" always names its scope, which is every track the list currently shows after its filters.
 - **Keyboard (desktop):** Space toggles play in Now Playing and the arrow keys seek. In Audio, Ctrl+F searches, Ctrl+Space plays or pauses, and Ctrl+←/→ change track. Escape closes viewers as before.
 - **Motion:** Now Playing slides and fades in over 260 ms and the mini-player grows over 200 ms. Both are skipped when the system asks to reduce motion.
+- **Now Playing backdrop:** the screen sits on the current track's own cover, out of focus and stretched behind everything, warmed with the accent and darkened top and bottom. It derives from embedded artwork only, so it never reaches the network. A file with no cover gets a curated palette instead — one of six deep-wash-and-accent pairs in `now_playing_palette.dart`, applied to the wash, the bloom, the play button, the seek bar, the favourite chip and the artwork placeholder — chosen by a hash of the track's reference so the same file always looks the same. Both paths keep the title above 7:1 and the secondary metadata above 4.5:1.
+- **Now Playing bottom section:** Equalizer, Lyrics and Queue are three independent destinations on the screen's own background, with no tray or shared surface. Each opens its panel by tap or by an upward drag (`maxHeight` `0.76` of viewport height, drag down or tap scrim to dismiss).
 - **Wide screens:** from 1100 logical pixels wide, Audio shows Now Playing as a right-hand pane instead of the mini-player.
 
 ## Capability matrix

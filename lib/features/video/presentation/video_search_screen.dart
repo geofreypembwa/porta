@@ -109,6 +109,9 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
       );
     }
     return ListView(
+      padding: EdgeInsets.only(
+        bottom: 24 + MediaQuery.paddingOf(context).bottom,
+      ),
       children: [
         ListTile(
           title: const Text('Recent searches'),

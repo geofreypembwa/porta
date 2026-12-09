@@ -127,9 +127,10 @@ void main() {
       expect(find.byType(NowPlayingScreen), findsOneWidget);
       tick();
 
-      // Lyrics, with track changes while it is open. Lyrics looks for an
-      // .lrc file with real file access, which needs real time to finish.
+      // Lyrics pull-up sheet and full-screen Lyrics, with track changes while open.
       await tester.tap(find.text('Lyrics'));
+      await finishFileChecks(tester);
+      await tester.tap(find.byTooltip('Full screen lyrics'));
       await finishFileChecks(tester);
       unawaited(audio.controller.next());
       tick();
@@ -140,9 +141,13 @@ void main() {
       await settle(tester);
 
       // Sheets in succession.
+      await tester.tap(find.byTooltip('Equalizer'));
+      await settle(tester);
       await tester.tap(find.byTooltip('Sleep timer'));
       await settle(tester);
       await tester.tapAt(const Offset(10, 10));
+      await settle(tester);
+      await tester.tap(find.text('Done'));
       await settle(tester);
       await tester.tap(find.byTooltip('More options').last);
       await settle(tester);
@@ -182,7 +187,7 @@ void main() {
       tick();
       await settle(tester);
 
-      // Queue: open, drag to reorder, remove, back.
+      // Queue pull-up sheet: open, drag to reorder, remove, close.
       await tester.tap(find.textContaining(audio.controller.title).last);
       await settle(tester);
       await tester.tap(find.byTooltip('Queue'));
@@ -195,7 +200,7 @@ void main() {
       }
       await tester.tap(find.byTooltip(RegExp('Remove .* from queue')).last);
       await settle(tester);
-      await tester.tap(find.byTooltip('Back to Now Playing'));
+      await tester.tap(find.text('Done'));
       await settle(tester);
       await tester.tap(find.byTooltip('Collapse'));
       await settle(tester);

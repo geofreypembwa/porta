@@ -205,7 +205,9 @@ class _EqualizerScreenState extends State<EqualizerScreen> {
       body: ListenableBuilder(
         listenable: audio.controller,
         builder: (context, _) => ListView(
-          padding: const EdgeInsets.only(bottom: 32),
+          padding: EdgeInsets.only(
+            bottom: 32 + MediaQuery.paddingOf(context).bottom,
+          ),
           children: [
             SwitchListTile(
               title: const Text('Equalizer and effects'),

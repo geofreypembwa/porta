@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The ember accent used for the dark theme.
@@ -84,6 +85,28 @@ class PortaPalette extends ThemeExtension<PortaPalette> {
       border: mix(border, other.border),
     );
   }
+}
+
+/// System bars that let PORTA's own surfaces reach the edges of the display.
+///
+/// Both bars are transparent, so whatever a screen is painting — charcoal, a
+/// cover wash, a palette — runs to the bottom of the window instead of stopping
+/// at an opaque band the operating system drew. Icon brightness follows the
+/// theme so the gesture handle and status icons stay visible either way, and
+/// the contrast scrim is off because PORTA supplies the background itself.
+SystemUiOverlayStyle portaSystemBars(Brightness brightness) {
+  final icons = brightness == Brightness.dark
+      ? Brightness.light
+      : Brightness.dark;
+  return SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: icons,
+    statusBarBrightness: brightness,
+    systemNavigationBarColor: Colors.transparent,
+    systemNavigationBarDividerColor: Colors.transparent,
+    systemNavigationBarIconBrightness: icons,
+    systemNavigationBarContrastEnforced: false,
+  );
 }
 
 const _bodyFont = 'Inter';
@@ -185,6 +208,7 @@ ThemeData portaTheme(Brightness brightness) {
       surfaceTintColor: Colors.transparent,
       scrolledUnderElevation: 0,
       elevation: 0,
+      systemOverlayStyle: portaSystemBars(brightness),
     ),
     cardTheme: CardThemeData(
       color: palette.surface,

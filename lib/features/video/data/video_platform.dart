@@ -133,11 +133,51 @@ class VideoPlatform {
   Future<void> setBrightness(double? value) =>
       _call('setBrightness', {'value': value ?? -1.0});
 
-  /// The window's brightness override, or null when it follows the system.
+  /// The brightness the viewer sees (0 to 1): this window's override, or the
+  /// system level while the window follows it. Null when unknown.
   Future<double?> brightness() async {
     final value = await _call<double>('getBrightness');
     return value == null || value < 0 ? null : value;
   }
+
+  /// Android's media volume in its own steps, as (value, max). Null where the
+  /// system volume is not available to PORTA.
+  Future<(int, int)?> mediaVolume() async {
+    final value = await _call<Map<Object?, Object?>>('getVolume');
+    if (value case {'value': final int level, 'max': final int max}
+        when max > 0) {
+      return (level, max);
+    }
+    return null;
+  }
+
+  /// Sets Android's media volume without showing the system volume panel.
+  Future<void> setMediaVolume(int value) =>
+      _call('setVolume', {'value': value});
+
+  /// Saves a PNG picture to Pictures/PORTA on Android. False where that is
+  /// not possible.
+  Future<bool> saveImage(Uint8List bytes, String name) async =>
+      await _call<bool>('saveImage', {'bytes': bytes, 'name': name}) ?? false;
+
+  /// A small JPEG of the frame near [at], for the seek swipe's preview.
+  /// Android only; null elsewhere or when the frame cannot be read. Call
+  /// [releasePreview] when the swipe ends.
+  Future<Uint8List?> previewFrame(
+    Uri reference,
+    Duration at, {
+    int width = 240,
+  }) async {
+    if (reference.scheme != 'file' && reference.scheme != 'content') return null;
+    return _call<Uint8List>('previewFrame', {
+      'uri': reference.toString(),
+      'ms': at.inMilliseconds,
+      'width': width,
+    });
+  }
+
+  /// Closes the video file held open for [previewFrame].
+  Future<void> releasePreview() => _call('releasePreview');
 
   Future<T?> _call<T>(String method, [Map<String, Object?>? arguments]) async {
     if (!android) return null;

@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../features/audio/audio_services.dart';
@@ -110,6 +111,12 @@ class _PortaAppState extends State<PortaApp> with WidgetsBindingObserver {
       theme: portaTheme(Brightness.light),
       darkTheme: portaTheme(Brightness.dark),
       themeMode: _library.mode,
+      // Restated below the theme so the system bars stay transparent, with
+      // icons that suit the theme actually in use, on every screen.
+      builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+        value: portaSystemBars(Theme.of(context).brightness),
+        child: child ?? const SizedBox.shrink(),
+      ),
       home: _library.onboarded
           ? HomeScreen(
               library: _library,

@@ -66,7 +66,9 @@ class SupportedFormatsScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Supported formats')),
       body: ListView(
-        padding: const EdgeInsets.only(bottom: 24),
+        padding: EdgeInsets.only(
+          bottom: 24 + MediaQuery.paddingOf(context).bottom,
+        ),
         children: [
           block(
             'Images',

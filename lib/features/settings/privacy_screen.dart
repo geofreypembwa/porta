@@ -42,7 +42,9 @@ class PrivacyScreen extends StatelessWidget {
         builder: (context, _) {
           final searches = count();
           return ListView(
-            padding: const EdgeInsets.only(bottom: 24),
+            padding: EdgeInsets.only(
+              bottom: 24 + MediaQuery.paddingOf(context).bottom,
+            ),
             children: [
               const ListTile(
                 leading: Icon(Icons.shield_outlined),

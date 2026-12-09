@@ -15,6 +15,10 @@ import 'features/video/video_services.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // PORTA paints its own backgrounds from edge to edge. Without this the
+  // operating system keeps the app out of the system bar insets and draws its
+  // own opaque band under them, which shows as a strip below every screen.
+  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   for (final (name, file) in [
     ('Inter', 'Inter-OFL.txt'),
     ('Plus Jakarta Sans', 'PlusJakartaSans-OFL.txt'),

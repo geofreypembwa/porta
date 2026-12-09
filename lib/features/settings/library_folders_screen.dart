@@ -72,7 +72,9 @@ class LibraryFoldersScreen extends StatelessWidget {
                 ),
               ];
           return ListView(
-            padding: const EdgeInsets.only(bottom: 24),
+            padding: EdgeInsets.only(
+              bottom: 24 + MediaQuery.paddingOf(context).bottom,
+            ),
             children: [
               const ListTile(
                 leading: Icon(Icons.info_outline),

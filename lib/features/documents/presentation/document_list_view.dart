@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../shared/brisk_library.dart';
+import '../../../shared/dock_insets.dart';
 import '../data/document_store.dart';
 import '../document_services.dart';
 import '../domain/document_item.dart';
@@ -279,7 +280,9 @@ class _DocumentListViewState extends State<DocumentListView> {
                     );
                   },
                 ),
-              const SliverToBoxAdapter(child: SizedBox(height: 24)),
+              SliverToBoxAdapter(
+                child: SizedBox(height: 24 + bottomOverlayClearance(context)),
+              ),
             ],
           ),
         );

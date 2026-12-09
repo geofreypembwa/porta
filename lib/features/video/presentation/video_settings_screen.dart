@@ -57,7 +57,9 @@ class VideoSettingsScreen extends StatelessWidget {
             ),
           );
           return ListView(
-            padding: const EdgeInsets.only(bottom: 32),
+            padding: EdgeInsets.only(
+              bottom: 32 + MediaQuery.paddingOf(context).bottom,
+            ),
             children: [
               _heading(context, 'Playback'),
               choice<ResumeMode>(

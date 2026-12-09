@@ -25,7 +25,9 @@ class AudioSettingsScreen extends StatelessWidget {
       body: ListenableBuilder(
         listenable: Listenable.merge([store, ?library]),
         builder: (context, _) => ListView(
-          padding: const EdgeInsets.only(bottom: 32),
+          padding: EdgeInsets.only(
+            bottom: 32 + MediaQuery.paddingOf(context).bottom,
+          ),
           children: [
             _heading(context, 'Playback'),
             ListTile(

@@ -3,12 +3,14 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../shared/brisk_library.dart';
+import '../../../shared/dock_insets.dart';
 import '../data/video_store.dart';
 import '../domain/video_item.dart';
 import '../video_services.dart';
 import 'video_common.dart';
 import 'video_player_screen.dart';
 import 'video_sheets.dart' show showVideoInfo;
+import 'video_tint.dart';
 
 enum VideoSort {
   original('Default order'),
@@ -485,7 +487,9 @@ class _VideoListViewState extends State<VideoListView> {
                   _row(context, video, visible, index),
             ),
           ?widget.trailing,
-          const SliverToBoxAdapter(child: SizedBox(height: 24)),
+          SliverToBoxAdapter(
+            child: SizedBox(height: 24 + bottomOverlayClearance(context)),
+          ),
         ],
       ),
     );
@@ -557,53 +561,58 @@ class _VideoListViewState extends State<VideoListView> {
         video.store.watchState(item.reference) == WatchState.watched;
     final favorite = isVideoFavorite(video, item);
     final selected = _selected.contains(item.reference);
-    return ListTile(
-      selected: selected,
-      contentPadding: const EdgeInsetsDirectional.only(start: 12, end: 4),
-      leading: _selecting
-          ? Checkbox(
-              value: selected,
-              onChanged: (_) => _activate(context, visible, index),
-            )
-          : VideoThumbnail(
-              item: item,
-              width: 112,
-              progress: saved?.progress,
-              watched: watched,
-            ),
-      title: Text(
-        widget.filenames ? item.filename : item.title,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
+    // Each row takes its colour from its own thumbnail.
+    return VideoTintedTile(
+      item: item,
+      builder: (context, onTint) => ListTile(
+        selected: selected,
+        contentPadding: const EdgeInsetsDirectional.only(start: 8, end: 0),
+        leading: _selecting
+            ? Checkbox(
+                value: selected,
+                onChanged: (_) => _activate(context, visible, index),
+              )
+            : VideoThumbnail(
+                item: item,
+                width: 112,
+                progress: saved?.progress,
+                watched: watched,
+                onTint: onTint,
+              ),
+        title: Text(
+          widget.filenames ? item.filename : item.title,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
+        subtitle: Text(
+          [
+            if (watched) 'Watched',
+            _subtitle(video, item),
+          ].where((part) => part.isNotEmpty).join(' · '),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (favorite)
+              Icon(
+                Icons.star_rounded,
+                size: 18,
+                color: Theme.of(context).colorScheme.primary,
+                semanticLabel: 'Favorite',
+              ),
+            if (!_selecting)
+              IconButton(
+                tooltip: 'More options for ${item.title}',
+                icon: const Icon(Icons.more_vert),
+                onPressed: () => _menu(context, item, index),
+              ),
+          ],
+        ),
+        onTap: () => _activate(context, visible, index),
+        onLongPress: () => _select(item),
       ),
-      subtitle: Text(
-        [
-          if (watched) 'Watched',
-          _subtitle(video, item),
-        ].where((part) => part.isNotEmpty).join(' · '),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      ),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (favorite)
-            Icon(
-              Icons.star_rounded,
-              size: 18,
-              color: Theme.of(context).colorScheme.primary,
-              semanticLabel: 'Favorite',
-            ),
-          if (!_selecting)
-            IconButton(
-              tooltip: 'More options for ${item.title}',
-              icon: const Icon(Icons.more_vert),
-              onPressed: () => _menu(context, item, index),
-            ),
-        ],
-      ),
-      onTap: () => _activate(context, visible, index),
-      onLongPress: () => _select(item),
     );
   }
 
@@ -619,76 +628,81 @@ class _VideoListViewState extends State<VideoListView> {
         video.store.watchState(item.reference) == WatchState.watched;
     final selected = _selected.contains(item.reference);
     final colors = Theme.of(context).colorScheme;
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: '${item.title}${watched ? ', watched' : ''}',
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: () => _activate(context, visible, index),
-        onLongPress: () => _select(item),
-        child: Padding(
-          padding: const EdgeInsets.all(4),
-          child: LayoutBuilder(
-            builder: (context, bounds) => Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Stack(
-                  children: [
-                    VideoThumbnail(
-                      item: item,
-                      width: bounds.maxWidth,
-                      progress: saved?.progress,
-                      watched: watched,
-                    ),
-                    if (_selecting)
-                      Positioned(
-                        top: 4,
-                        right: 4,
-                        child: Icon(
-                          selected
-                              ? Icons.check_circle
-                              : Icons.radio_button_unchecked,
-                          color: selected ? colors.primary : Colors.white,
+    return VideoTintedTile(
+      item: item,
+      margin: const EdgeInsets.all(2),
+      builder: (context, onTint) => Semantics(
+        button: true,
+        selected: selected,
+        label: '${item.title}${watched ? ', watched' : ''}',
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: () => _activate(context, visible, index),
+          onLongPress: () => _select(item),
+          child: Padding(
+            padding: const EdgeInsets.all(4),
+            child: LayoutBuilder(
+              builder: (context, bounds) => Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Stack(
+                    children: [
+                      VideoThumbnail(
+                        item: item,
+                        width: bounds.maxWidth,
+                        progress: saved?.progress,
+                        watched: watched,
+                        onTint: onTint,
+                      ),
+                      if (_selecting)
+                        Positioned(
+                          top: 4,
+                          right: 4,
+                          child: Icon(
+                            selected
+                                ? Icons.check_circle
+                                : Icons.radio_button_unchecked,
+                            color: selected ? colors.primary : Colors.white,
+                          ),
                         ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        widget.filenames ? item.filename : item.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                    ),
-                    if (!_selecting)
-                      SizedBox.square(
-                        dimension: 32,
-                        child: IconButton(
-                          padding: EdgeInsets.zero,
-                          iconSize: 20,
-                          tooltip: 'More options for ${item.title}',
-                          icon: const Icon(Icons.more_vert),
-                          onPressed: () => _menu(context, item, index),
-                        ),
-                      ),
-                  ],
-                ),
-                Text(
-                  _subtitle(video, item),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: colors.onSurfaceVariant,
-                    fontSize: 12,
+                    ],
                   ),
-                ),
-              ],
+                  const SizedBox(height: 6),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          widget.filenames ? item.filename : item.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                      if (!_selecting)
+                        SizedBox.square(
+                          dimension: 32,
+                          child: IconButton(
+                            padding: EdgeInsets.zero,
+                            iconSize: 20,
+                            tooltip: 'More options for ${item.title}',
+                            icon: const Icon(Icons.more_vert),
+                            onPressed: () => _menu(context, item, index),
+                          ),
+                        ),
+                    ],
+                  ),
+                  Text(
+                    _subtitle(video, item),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: colors.onSurfaceVariant,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -705,17 +719,27 @@ class _VideoListViewState extends State<VideoListView> {
     bool grid,
   ) {
     final colors = Theme.of(context).colorScheme;
+    void playAll() => playVideos(context, visible, continuous: true);
+    // Six controls only fit on one line of a phone when Play all drops its
+    // label; tap targets stay full size.
+    final narrow = MediaQuery.sizeOf(context).width < 440;
     return BriskLibraryListControls(
       title: plural(visible.length, 'video'),
       actions: [
-        FilledButton.icon(
-          onPressed: visible.isEmpty
-              ? null
-              : () => playVideos(context, visible, continuous: true),
-          icon: const Icon(Icons.play_arrow_rounded),
-          label: const Text('Play all'),
-        ),
-        const SizedBox(width: 4),
+        if (narrow)
+          IconButton.filled(
+            tooltip: 'Play all',
+            onPressed: visible.isEmpty ? null : playAll,
+            icon: const Icon(Icons.play_arrow_rounded),
+          )
+        else ...[
+          FilledButton.icon(
+            onPressed: visible.isEmpty ? null : playAll,
+            icon: const Icon(Icons.play_arrow_rounded),
+            label: const Text('Play all'),
+          ),
+          const SizedBox(width: 4),
+        ],
         IconButton(
           tooltip: 'Shuffle',
           onPressed: visible.isEmpty

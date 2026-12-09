@@ -105,6 +105,10 @@ class SubtitleStyle {
 }
 
 /// Video preferences. Every option here changes real behavior.
+/// The playback speed range the player offers.
+const minVideoSpeed = 0.25;
+const maxVideoSpeed = 8.0;
+
 class VideoSettings {
   const VideoSettings({
     this.resume = ResumeMode.ask,
@@ -130,6 +134,14 @@ class VideoSettings {
     this.thumbnails = true,
     this.resumeAudioAfterVideo = false,
     this.backgroundPlay = false,
+    this.rememberSpeed = false,
+    this.longPressSpeedUp = true,
+    this.longPressSpeed = 2,
+    this.longPressVibrate = true,
+    this.rememberPicture = false,
+    this.pictureFit = '',
+    this.pictureAspect,
+    this.screenshotButton = true,
   });
 
   final ResumeMode resume;
@@ -166,6 +178,22 @@ class VideoSettings {
   final bool resumeAudioAfterVideo;
   final bool backgroundPlay;
 
+  /// Keeps the chosen playback speed for later videos and later visits.
+  final bool rememberSpeed;
+
+  /// Holding the picture plays at [longPressSpeed] until the finger lifts.
+  final bool longPressSpeedUp;
+  final double longPressSpeed;
+  final bool longPressVibrate;
+
+  /// Keeps the chosen picture size ([pictureFit], [pictureAspect]).
+  final bool rememberPicture;
+  final String pictureFit;
+  final double? pictureAspect;
+
+  /// Shows the screenshot button at the edge of the player.
+  final bool screenshotButton;
+
   static VideoSettings decode(Object? value) {
     if (value is! Map<String, dynamic>) return const VideoSettings();
     int seconds(String key, int fallback, int min, int max) =>
@@ -181,7 +209,7 @@ class VideoSettings {
       seekBack: seconds('seekBack', 10, 1, 120),
       seekForward: seconds('seekForward', 10, 1, 120),
       defaultSpeed: switch (value['speed']) {
-        final num n => n.toDouble().clamp(0.25, 3.0),
+        final num n => n.toDouble().clamp(minVideoSpeed, maxVideoSpeed),
         _ => 1,
       },
       controlsTimeout: seconds('controlsTimeout', 3, 0, 30),
@@ -206,6 +234,22 @@ class VideoSettings {
       thumbnails: value['thumbnails'] != false,
       resumeAudioAfterVideo: value['resumeAudioAfterVideo'] == true,
       backgroundPlay: value['backgroundPlay'] == true,
+      rememberSpeed: value['rememberSpeed'] == true,
+      longPressSpeedUp: value['longPressSpeedUp'] != false,
+      longPressSpeed: switch (value['longPressSpeed']) {
+        final num n => n.toDouble().clamp(0.5, 4.0),
+        _ => 2,
+      },
+      longPressVibrate: value['longPressVibrate'] != false,
+      rememberPicture: value['rememberPicture'] == true,
+      pictureFit: value['pictureFit'] is String
+          ? value['pictureFit'] as String
+          : '',
+      pictureAspect: switch (value['pictureAspect']) {
+        final num n when n >= 0.2 && n <= 5 => n.toDouble(),
+        _ => null,
+      },
+      screenshotButton: value['screenshotButton'] != false,
     );
   }
 
@@ -233,6 +277,14 @@ class VideoSettings {
     'thumbnails': thumbnails,
     'resumeAudioAfterVideo': resumeAudioAfterVideo,
     'backgroundPlay': backgroundPlay,
+    'rememberSpeed': rememberSpeed,
+    'longPressSpeedUp': longPressSpeedUp,
+    'longPressSpeed': longPressSpeed,
+    'longPressVibrate': longPressVibrate,
+    'rememberPicture': rememberPicture,
+    'pictureFit': pictureFit,
+    'pictureAspect': pictureAspect,
+    'screenshotButton': screenshotButton,
   };
 
   /// Returns a copy with [changes] applied through the JSON form, which keeps

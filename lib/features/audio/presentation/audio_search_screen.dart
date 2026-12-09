@@ -115,6 +115,9 @@ class _AudioSearchScreenState extends State<AudioSearchScreen> {
       );
     }
     return ListView(
+      padding: EdgeInsets.only(
+        bottom: 24 + MediaQuery.paddingOf(context).bottom,
+      ),
       children: [
         ListTile(
           title: const Text('Recent searches'),
@@ -172,7 +175,9 @@ class _AudioSearchScreenState extends State<AudioSearchScreen> {
     }
 
     return ListView(
-      padding: const EdgeInsets.only(bottom: 24),
+      padding: EdgeInsets.only(
+        bottom: 24 + MediaQuery.paddingOf(context).bottom,
+      ),
       children: [
         if (incomplete)
           Padding(

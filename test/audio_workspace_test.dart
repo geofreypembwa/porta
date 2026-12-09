@@ -197,11 +197,13 @@ void main() {
     await tester.pump();
     expect(find.byTooltip('Repeat all. Tap to change.'), findsOneWidget);
     expect(
-      find.text('ALL'),
+      find.byIcon(Icons.repeat),
       findsOneWidget,
-      reason: 'state is not colour alone',
+      reason: 'the on-state is a tonal field with the repeat glyph',
     );
 
+    await tester.tap(find.byTooltip('Equalizer'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Sleep timer'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('15 minutes'));
@@ -210,5 +212,85 @@ void main() {
     expect(audio.controller.sleepTimerActive, isTrue);
     audio.controller.cancelSleepTimer();
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
   });
+
+  testWidgets(
+    'Now Playing bottom section opens EQ, Lyrics and Queue by drag or tap',
+    (tester) async {
+      final players = <FakePlayer>[];
+      final audio = fakeAudio(players);
+      final song2 = AudioTrack(
+        reference: Uri.file('/music/Evening Song.mp3'),
+        details: const FileDetails(name: 'Evening Song.mp3'),
+        tags: const AudioTags(title: 'Evening Song', artist: 'The Band'),
+      );
+      await audio.store.setAddedLyrics(
+        song.reference,
+        '[00:01.00]Ahadi Line One\n[00:05.00]Second Synced Line\n',
+        sourceName: 'song.lrc',
+      );
+      await tester.pumpWidget(
+        PortaApp(pickFile: () async => null, audio: audio),
+      );
+      unawaited(audio.controller.playTracks([song, song2]));
+      await pumpPlayback(tester);
+      players.last.advance(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.descendant(
+          of: find.byType(MiniPlayer),
+          matching: find.text('Morning Song'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // The bottom section names its destinations; the lyric itself lives in
+      // the panel, which keeps this row steady as lines change.
+      expect(find.text('Lyrics'), findsOneWidget);
+
+      // Tiny post-slop upward drag stays below threshold and snaps closed.
+      await tester.drag(find.byTooltip('Equalizer'), const Offset(0, -24));
+      await tester.pumpAndSettle();
+      expect(find.text('AUDIO ENGINE'), findsNothing);
+
+      // Deliberate upward drag opens EQ sheet and applies real preset.
+      await tester.drag(find.byTooltip('Equalizer'), const Offset(0, -80));
+      await tester.pumpAndSettle();
+      expect(find.text('AUDIO ENGINE'), findsOneWidget);
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Vocal'));
+      await tester.pumpAndSettle();
+      expect(audio.store.effects.enabled, isTrue);
+      expect(audio.store.effects.preset, 'Vocal');
+
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+      expect(find.text('AUDIO ENGINE'), findsNothing);
+      expect(audio.store.effects.preset, 'Vocal');
+
+      // Tapping live lyric opens Lyrics sheet and timed line seeks track.
+      await tester.tap(find.byTooltip('Lyrics'));
+      await tester.pumpAndSettle();
+      expect(find.text('SYNCED LYRICS'), findsOneWidget);
+      await tester.tap(find.text('Second Synced Line'));
+      await tester.pumpAndSettle();
+      expect(players.last.seeks.last, const Duration(seconds: 5));
+
+      // System Back dismisses open pull-up sheet while staying on Now Playing.
+      await Navigator.maybePop(
+        tester.element(find.byType(NowPlayingScreen)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('SYNCED LYRICS'), findsNothing);
+      expect(find.byType(NowPlayingScreen), findsOneWidget);
+
+      // Upward drag on Queue opens Queue pull-up sheet with queued tracks.
+      await tester.drag(find.byTooltip('Queue'), const Offset(0, -80));
+      await tester.pumpAndSettle();
+      expect(find.text('UP NEXT · 2 TRACKS'), findsOneWidget);
+      expect(find.text('Evening Song'), findsOneWidget);
+    },
+  );
 }

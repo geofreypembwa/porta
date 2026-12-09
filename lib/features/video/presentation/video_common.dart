@@ -11,6 +11,7 @@ import '../../media/media_format.dart' show playbackTime;
 import '../data/video_store.dart';
 import '../domain/video_item.dart';
 import '../video_services.dart';
+import 'video_tint.dart';
 
 String videoTime(Duration? value) => value == null ? '' : playbackTime(value);
 
@@ -234,6 +235,7 @@ class VideoThumbnail extends StatefulWidget {
     this.showDuration = true,
     this.progress,
     this.watched = false,
+    this.onTint,
   });
 
   final VideoItem item;
@@ -241,6 +243,9 @@ class VideoThumbnail extends StatefulWidget {
   final bool showDuration;
   final double? progress;
   final bool watched;
+
+  /// Receives the thumbnail's colour once the picture is ready.
+  final ValueChanged<VideoTint>? onTint;
 
   @override
   State<VideoThumbnail> createState() => _VideoThumbnailState();
@@ -262,6 +267,16 @@ class _VideoThumbnailState extends State<VideoThumbnail> {
                 .round()
                 .clamp(96, 640),
           );
+    final reference = widget.item.reference;
+    unawaited(
+      _path?.then((path) async {
+        if (path == null || widget.onTint == null) return;
+        final tint = await VideoTints.read(reference, path);
+        if (tint != null && mounted && _for == reference) {
+          widget.onTint?.call(tint);
+        }
+      }),
+    );
   }
 
   @override

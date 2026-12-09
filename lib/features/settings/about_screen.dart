@@ -11,7 +11,12 @@ class AboutScreen extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('About PORTA')),
     body: ListView(
-      padding: const EdgeInsets.all(24),
+      padding: EdgeInsets.fromLTRB(
+        24,
+        24,
+        24,
+        24 + MediaQuery.paddingOf(context).bottom,
+      ),
       children: [
         const Center(child: PortaBrand(stacked: true, size: 72)),
         const SizedBox(height: 14),

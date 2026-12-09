@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:porta/app/porta_app.dart';
@@ -15,6 +15,7 @@ import 'package:porta/features/audio/presentation/mini_player.dart';
 import 'package:porta/features/media/media_coordinator.dart';
 import 'package:porta/features/video/data/video_platform.dart';
 import 'package:porta/features/video/presentation/video_mini_player.dart';
+import 'package:porta/features/video/presentation/video_player_chrome.dart';
 import 'package:porta/features/video/presentation/video_player_screen.dart';
 import 'package:porta/features/video/video_services.dart';
 
@@ -237,5 +238,273 @@ void main() {
     final desktop = VideoPlatform(android: false);
     addTearDown(desktop.dispose);
     expect(desktop.thumbnailsSupported, !Platform.isIOS);
+  });
+
+  Future<VideoServices> openPlayer(WidgetTester tester) async {
+    final video = fakeVideo();
+    await tester.pumpWidget(PortaApp(pickFile: () async => null, video: video));
+    unawaited(
+      video.playback.playSelection(memorySelection('Clip.mp4', const [])),
+    );
+    await pumpPlayback(tester);
+    await tester.tap(find.text('Clip'));
+    await tester.pumpAndSettle();
+    return video;
+  }
+
+  Finder panelScroll() => find
+      .descendant(
+        of: find.byType(PlayerPanel),
+        matching: find.byType(Scrollable),
+      )
+      .first;
+
+  Future<void> closePlayer(WidgetTester tester) async {
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+  }
+
+  testWidgets('swipes: left side sets volume, sideways previews a seek', (
+    tester,
+  ) async {
+    final video = await openPlayer(tester);
+    await video.playback.pause();
+    await tester.pumpAndSettle();
+    final player = tester.getRect(find.byType(VideoPlayerScreen));
+
+    // Left half, downwards: volume falls and the level is shown.
+    final left = await tester.startGesture(
+      Offset(player.left + player.width * 0.2, player.center.dy - 150),
+    );
+    for (var i = 0; i < 6; i++) {
+      await left.moveBy(const Offset(0, 40));
+      await tester.pump();
+    }
+    expect(find.textContaining('Volume : '), findsOneWidget);
+    expect(video.playback.volume, lessThan(100));
+    await left.up();
+    await tester.pumpAndSettle();
+
+    // Right half, up and down, is brightness: it never changes the volume.
+    final before = video.playback.volume;
+    await tester.dragFrom(
+      Offset(player.left + player.width * 0.8, player.center.dy),
+      const Offset(0, -200),
+    );
+    await tester.pumpAndSettle();
+    expect(video.playback.volume, before);
+
+    // Sideways to the right moves forward, previewing time and change.
+    final start = video.playback.state.position;
+    final seek = await tester.startGesture(
+      Offset(player.left + player.width * 0.3, player.center.dy),
+    );
+    for (var i = 0; i < 5; i++) {
+      await seek.moveBy(const Offset(40, 0));
+      await tester.pump();
+    }
+    expect(find.textContaining('[+'), findsOneWidget);
+    await seek.up();
+    await tester.pumpAndSettle();
+    expect(video.playback.state.position, greaterThan(start));
+    await closePlayer(tester);
+  });
+
+  testWidgets('holding the picture plays faster until the finger lifts', (
+    tester,
+  ) async {
+    final video = await openPlayer(tester);
+    expect(video.playback.playing, isTrue);
+    final player = tester.getRect(find.byType(VideoPlayerScreen));
+    final hold = await tester.startGesture(player.center);
+    await tester.pump(const Duration(milliseconds: 700));
+    expect(video.playback.rate, 2);
+    await hold.up();
+    await tester.pump();
+    expect(video.playback.rate, 1);
+    await closePlayer(tester);
+  });
+
+  testWidgets('speed and ratio panels change the player and go back', (
+    tester,
+  ) async {
+    final video = await openPlayer(tester);
+    await video.playback.pause();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('1X'));
+    await tester.pumpAndSettle();
+    expect(find.text('1.00x'), findsOneWidget);
+    await tester.tap(find.text('4x'));
+    await tester.pumpAndSettle();
+    expect(video.playback.rate, 4);
+
+    // Advanced settings is a page of the panel; its arrow returns.
+    await tester.tap(find.text('Advanced settings'));
+    await tester.pumpAndSettle();
+    expect(find.text('Remember speed'), findsOneWidget);
+    await tester.tap(find.text('Long-press speed'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('4x'));
+    await tester.pumpAndSettle();
+    expect(video.store.settings.longPressSpeed, 4);
+    await tester.tap(find.byTooltip('Back to Advanced settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Back to Speed'));
+    await tester.pumpAndSettle();
+    expect(find.text('4.00x'), findsOneWidget);
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+    expect(find.text('4.00x'), findsNothing);
+
+    // Closing a panel leaves the controls hidden; a tap brings them back.
+    await tester.tapAt(tester.getCenter(find.byType(VideoPlayerScreen)));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+
+    // One choice of screen or ratio at a time, confirmed at the bottom.
+    await tester.tap(find.byTooltip('Ratio'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Remember ratio'),
+      200,
+      scrollable: panelScroll(),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Remember ratio'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('2.35:1'));
+    await tester.pumpAndSettle();
+    expect(video.store.settings.rememberPicture, isTrue);
+    expect(video.store.settings.pictureAspect, 2.35);
+    expect(find.text('Switched to 2.35:1 aspect ratio.'), findsOneWidget);
+
+    // System Back closes the panel before it leaves the player.
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Remember ratio'), findsNothing);
+    expect(find.byType(VideoPlayerScreen), findsOneWidget);
+    await closePlayer(tester);
+  });
+
+  testWidgets('quick actions, the More panel and the Subtitle panel', (
+    tester,
+  ) async {
+    final video = await openPlayer(tester);
+    await video.playback.pause();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Mute'));
+    await tester.pumpAndSettle();
+    expect(video.playback.muted, isTrue);
+    expect(find.byTooltip('Unmute'), findsOneWidget);
+
+    // The arrow turns the row into a labelled toolbar.
+    await tester.tap(find.byTooltip('More quick actions'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Night mode'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getSemantics(find.text('Night mode')),
+      isSemantics(isToggled: true),
+    );
+
+    await tester.tap(find.byTooltip('More options'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byTooltip('Repeat one'),
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byType(PlayerPanel),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Repeat one'));
+    await tester.pumpAndSettle();
+    expect(video.playback.queue.repeat.name, 'one');
+
+    // Subtitle opens a page of the same panel.
+    await tester.scrollUntilVisible(
+      find.text('Subtitle'),
+      -200,
+      scrollable: find
+          .descendant(
+            of: find.byType(PlayerPanel),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Subtitle'));
+    await tester.pumpAndSettle();
+    expect(find.text('Current subtitle'), findsOneWidget);
+    expect(find.text('Open file'), findsOneWidget);
+    await closePlayer(tester);
+  });
+
+  testWidgets('toolbar labels break between words, never inside one', (
+    tester,
+  ) async {
+    late double background;
+    late double mute;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) {
+            background = panelLabelWidth(context, 'Background play');
+            mute = panelLabelWidth(context, 'Mute');
+            return Center(
+              child: SizedBox(
+                width: background,
+                child: const Text(
+                  'Background play',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 12, height: 1.2),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+    // Short labels keep the usual width.
+    expect(mute, 72);
+    // "Background" fits on one line, so the label takes two lines
+    // ("Background" / "play"), not three ("Backgro" / "und" / "play").
+    expect(background, greaterThan(72));
+    expect(tester.getSize(find.text('Background play')).height, lessThan(36));
+  });
+
+  testWidgets('leaving VideoPlayerScreen restores edgeToEdge UI mode', (
+    tester,
+  ) async {
+    final modes = <String>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+          if (call.method == 'SystemChrome.setEnabledSystemUIMode') {
+            modes.add(call.arguments.toString());
+          }
+          return null;
+        });
+    addTearDown(
+      () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+
+    await openPlayer(tester);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await closePlayer(tester);
+
+    expect(
+      modes.where((call) => call.contains('SystemUiMode.manual')),
+      isEmpty,
+    );
+    if (modes.isNotEmpty) {
+      expect(modes.last, contains('SystemUiMode.edgeToEdge'));
+    }
   });
 }

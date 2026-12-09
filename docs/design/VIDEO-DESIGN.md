@@ -22,8 +22,9 @@ Supporting phrase: *Your videos, within reach.* The screen-by-screen status is i
 | A video counts as watched when playback reaches the end by itself, or when marked by hand. Marking never changes the view count. | Brief requirement | Seeking near the end does not complete a video. |
 | Hardware decoding failure retries **once** in software at the same position, with a message. | Brief requirement | No retry loops. Software decoding is never chosen silently for every video. |
 | Subtitles are drawn by Flutter from the engine's subtitle text (media_kit's default, libass off). | Platform fact | Text styling works for SRT, WebVTT and text tracks. ASS styling is not preserved and bitmap subtitles are not shown. This is stated in the app. |
-| Swipe-to-seek previews and commits **one** seek when the finger lifts. A full-width swipe covers up to 90 s. | Brief requirement | No decoder seek on every pointer event. |
-| Brightness gesture changes **this window's** brightness only, and is restored when the player closes. Volume gesture changes PORTA's player volume (0–100), never the system volume. | Brief requirement | Distinguishes screen brightness from picture brightness, and never raises volume above the system level. |
+| Swipe-to-seek previews and commits **one** seek when the finger lifts. A full-width swipe covers up to 2 minutes (90 s before 2026-12-03). | Brief requirement | No decoder seek on every pointer event. |
+| Brightness gesture changes **this window's** brightness only, and is restored when the player closes. ~~Volume gesture changes PORTA's player volume (0–100), never the system volume.~~ | Brief requirement (volume part superseded 2026-12-03) | Distinguishes screen brightness from picture brightness. |
+| **Superseded 2026-12-03:** the player follows the X Player layout the developer asked for. Swipe **left side** up/down for volume and **right side** for brightness. On Android the volume swipe changes the **system media volume** in its own steps (no system panel shown); elsewhere it changes PORTA's player volume. The picture fills the screen in portrait too, and menus are panels over the picture. | Developer request | Matches the gesture layout of common phone players. The system volume is what the phone's buttons change, so the level shown matches them. |
 | Leaving the player keeps the video playing in a floating mini player inside PORTA, with picture, Play/Pause and Close. | Brief (VID-19), adopted | It uses the same texture, so there is no second decoder. |
 
 ## Architecture
@@ -56,14 +57,27 @@ Example: tapping the third video in Explore calls `playVideos(context, folderVid
 - **Screen lock:** hides the controls and disables gestures. Tapping shows "Unlock controls". System Back while locked shows the unlock button instead of leaving.
 - **Gestures:**
   - Double-tap the left third to skip back and the right third to skip forward. Repeated taps add up. Double-tap the middle to play or pause.
-  - Swipe sideways to seek.
-  - Swipe vertically on the left for brightness (Android) and on the right for volume.
-  - Pinch to zoom from 100% to 400%, and drag to pan while zoomed. Picture size → Reset zoom undoes it.
+  - Swipe sideways to seek: right moves forward, left moves back, up to 2 minutes across the full width. The controls hide and a seek bar shows at the bottom with the elapsed and total times. Over its thumb is the target time and the change, for example "19:20 [+00:14]". On Android the frame at the target shows above the time, read one frame at a time from a file kept open only for the swipe. The engine seeks once, when the finger lifts.
+  - Swipe up or down on the **left** for volume and on the **right** for brightness (Android). The value shows in the middle ("Volume :  11", "Brightness :  80%"). Its level bar shows on the **opposite** edge so the finger never covers it: the volume bar on the right, the brightness bar on the left. The sides are the developer's choice and are swapped from the reference player's; the bar placement matches it.
+  - Touch and hold the picture to play at the hold speed (2× by default; 0.5×, 1.5×, 2×, 3× or 4×, optional vibration) until the finger lifts. A "▶ 2X speed playing" pill shows at the top.
+  - Pinch to zoom from 100% to 400%, and drag to pan while zoomed. Ratio → Reset zoom undoes it.
   - Each gesture can be turned off in Video settings. Every gesture has a visible control as an alternative.
-- **Picture size:** Fit, Crop to fill (labelled as cutting edges) and Stretch (labelled as distorting). There are aspect overrides for 16:9, 4:3, 21:9 and 1:1, and Original. These are display settings for the current player.
-- **Back order:** an open sheet closes first; then the screen lock (shows unlock); then fullscreen (exits); then the player (returns to where it was opened). In lists, Back clears the selection first. In Explore, Back goes to the parent folder.
+- **Layout (XPlayer-matched controls over full-screen picture):** the picture fills the screen in every orientation, and on phones the system bars hide with the controls (restoring `SystemUiMode.edgeToEdge` when leaving or exiting fullscreen). Over the picture:
+  - Top bar: Back, title, Subtitle, Queue, More.
+  - Quick row: Switch to portrait/landscape (phones), Mute, Background play, a speed chip ("1X"), and an arrow that opens a scrolling labelled toolbar (Night mode, A–B repeat, Pop-up play, Mirror, Landscape/Portrait, Mute, Background play, Speed). The toolbar folds back when the controls hide.
+  - A Screenshot button at the right edge (More → Custom → Screenshot turns it off). On Android it saves a PNG to `Pictures/PORTA` (Android 10 and later) and says so; desktop asks where to save.
+  - The timeline, then the bottom row: Lock | skip back (landscape), Previous, Play, Next, skip forward (landscape) | Speed (landscape), Ratio, Fullscreen (desktop).
+- **Panels:** Speed, Ratio, Queue, More and Subtitle slide in over the picture, from the right in landscape and up from the bottom in portrait. Pages inside a panel ("Advanced settings", "Long-press speed", the subtitle track list) open in place with a back arrow. Tapping the picture closes the panel and leaves the controls hidden; system Back goes up one page, then closes. Short messages ("Switched to 16:9 aspect ratio.") show as a toast near the bottom.
+  - **Speed:** the current speed, a 0.25×–8× slider, chips (0.25×, 0.5×, 1×, 1.25×, 1.5×, 2×, 4×, 8×) and Advanced settings (Remember speed, Long press to speed up, Long-press speed, Long press vibration).
+  - **Ratio:** Screen (Fit, Fill, Original, Stretch), Standard (16:9, 4:3, 18:9, 19.5:9, 20:9, 21:9, 1:1), Cinema (1.85:1, 2.21:1, 2.35:1, 2.39:1) and *Remember ratio*. Fill cuts the edges; Stretch distorts; Original is the video's own size, shrunk only to fit.
+  - **Queue:** "Queue (N)" with a play-mode button that steps through Order, Repeat one, Shuffle, Repeat all and Play once. Rows have a drag handle, a thumbnail with the duration, the name and Remove; the playing video is highlighted.
+  - **More:** Audio track, Subtitle, Background play, Pop-up play, Bookmark, Favorites, Playlist and Information; Play option (A–B repeat, Timer, Adjust picture, Chapters); Repeat mode; Brightness and Volume sliders; HW/SW decoder; Custom (Screenshot button); Previous frame, Next frame, Share (Android) and Diagnostics.
+  - **Subtitle:** an on/off switch, Current subtitle (track list), Open file, Subtitle style and Subtitle delay.
+- Night mode dims the picture only; Mirror flips it.
+- **Back order:** an open panel closes first (backing up nested pages); then the screen lock (shows unlock); then fullscreen (exits); then the player (returns to where it was opened). In lists, Back clears the selection first. In Explore, Back goes to the parent folder.
 - **Keyboard (desktop):** Space play/pause, ←/→ seek by the skip intervals, ↑/↓ volume, F fullscreen, Esc exits fullscreen or the player, M mute, N/P next/previous, S subtitles, `.`/`,` next/previous frame, Ctrl+F search in the workspace. Shortcuts only act while the player has focus, so they never fire while typing in a dialog.
-- **Motion:** the floating player and the workspace switch resize over 180–200 ms and the controls fade over 200 ms, all skipped when the system asks for reduced motion.
+- **Motion:** the floating player and the workspace switch resize over 180–200 ms and the controls fade over 220 ms. Panels slide in over 300 ms and out over 220 ms; the quick toolbar slides and fades; Mirror turns the picture over; toggles change colour over 200 ms. All of it is skipped when the system asks for reduced motion.
+- **Video list colours:** each row and grid card in the video lists is washed in its thumbnail's strongest colour (`video_tint.dart`), fading in when the 16 × 9 sample is ready.
 
 ## Capabilities
 
@@ -83,18 +97,18 @@ Example: tapping the third video in Explore calls `playVideos(context, folderVid
 | Portrait player, fullscreen (immersive on Android), rotation lock, picture size, zoom and pan | Implemented, not verified on device |
 | Auto-hiding controls, screen lock, double-tap, swipe seek, brightness and volume gestures | Implemented (lock: widget test) |
 | Timeline with chapter and A–B markers, remaining-time toggle, single seek on release | Implemented |
-| Thumbnail preview while seeking | Not implemented; no frame is shown rather than a made-up one |
+| Thumbnail preview while seeking | Implemented on Android (`VideoSupport.previewFrame` / `releasePreview` for `file://` and `content://`) |
 | Embedded audio and subtitle tracks, preferred languages | Implemented |
 | External SRT/WebVTT (UTF-8, ≤ 1 MiB), automatic matching by filename | Implemented (tests) |
 | ASS/SSA styling, bitmap subtitles (PGS, VobSub), legacy encodings, TTML, MicroDVD | Not supported by the current setup; stated in settings |
 | Subtitle and audio delay (±0.1 s / ±0.5 s, remembered per video) | Implemented (tests) |
 | Subtitle appearance (size, colour, background, outline, position, presets) | Implemented |
-| Speed 0.25× to 3× with pitch kept | Implemented |
+| Speed 0.25× to 8× with pitch kept, optional Remember speed & hold-to-speed-up | Implemented |
 | Chapters from the container | Implemented (tests) |
 | Bookmarks with name and note | Implemented (store tests) |
 | A–B repeat using the engine's native loop | Implemented (tests) |
 | Frame stepping (engine `frame-step` / `frame-back-step`) | Implemented (tests) |
-| Save current frame | Desktop only (system save dialog) |
+| Save current frame / Screenshot | Android (`Pictures/PORTA` via MediaStore) and Desktop (system save dialog) |
 | Sleep timer (minutes, custom, end of video) | Implemented; video only |
 | Picture adjustments (brightness, contrast, saturation, gamma, hue), deinterlace, rotation | Implemented for the default renderer; not applied in the diagnostic MediaCodec output |
 | Decoder choice (Automatic, Prefer hardware, Software) with one software fallback | Implemented (tests) |

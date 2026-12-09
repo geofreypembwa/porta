@@ -44,7 +44,12 @@ class PortaSettingsScreen extends StatelessWidget {
       body: ListenableBuilder(
         listenable: library,
         builder: (context, _) => ListView(
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 24),
+          padding: EdgeInsets.fromLTRB(
+            12,
+            0,
+            12,
+            24 + MediaQuery.paddingOf(context).bottom,
+          ),
           children: [
             _SettingsSection(
               title: 'Appearance',
