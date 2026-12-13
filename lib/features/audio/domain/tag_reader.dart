@@ -958,7 +958,9 @@ void _mp4Item(String type, Uint8List data, _TagBuilder builder) {
       if (size < 8 || position + size > data.length) return;
       final atom = _ascii(data, position + 4, 4);
       if (atom == 'name' && size >= 12) {
-        name = _utf8(Uint8List.sublistView(data, position + 12, position + size));
+        name = _utf8(
+          Uint8List.sublistView(data, position + 12, position + size),
+        );
       } else if (atom == 'data' && size >= 16) {
         value = Uint8List.sublistView(data, position + 16, position + size);
       }

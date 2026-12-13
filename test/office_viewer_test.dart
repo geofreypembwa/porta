@@ -116,39 +116,40 @@ void main() {
     },
   );
 
-  testWidgets('tracks slide reading position and bookmarks for referenced Office files', (
-    tester,
-  ) async {
-    final documents = DocumentServices.inMemory();
-    final bytes = File('test/fixtures/office/complex.pptx').readAsBytesSync();
-    final ref = Uri.file('/docs/slides.pptx');
-    await tester.pumpWidget(
-      PortaApp(
-        documents: documents,
-        pickFile: () async => SelectedFile(
-          details: FileDetails(name: 'slides.pptx', byteLength: bytes.length),
-          access: TestFileAccess(Uint8List.fromList(bytes)),
-          reference: ref,
+  testWidgets(
+    'tracks slide reading position and bookmarks for referenced Office files',
+    (tester) async {
+      final documents = DocumentServices.inMemory();
+      final bytes = File('test/fixtures/office/complex.pptx').readAsBytesSync();
+      final ref = Uri.file('/docs/slides.pptx');
+      await tester.pumpWidget(
+        PortaApp(
+          documents: documents,
+          pickFile: () async => SelectedFile(
+            details: FileDetails(name: 'slides.pptx', byteLength: bytes.length),
+            access: TestFileAccess(Uint8List.fromList(bytes)),
+            reference: ref,
+          ),
         ),
-      ),
-    );
-    await tester.tap(find.text('Open a file'));
-    await _waitFor(tester, find.byType(OfficeDocumentView));
-    await tester.pumpAndSettle();
+      );
+      await tester.tap(find.text('Open a file'));
+      await _waitFor(tester, find.byType(OfficeDocumentView));
+      await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip('Next slide'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Bookmark this slide'));
-    await tester.pumpAndSettle();
-    expect(documents.store.bookmarks(ref).single.index, 1);
-    expect(documents.store.bookmarks(ref).single.unit, PositionUnit.slide);
+      await tester.tap(find.byTooltip('Next slide'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Bookmark this slide'));
+      await tester.pumpAndSettle();
+      expect(documents.store.bookmarks(ref).single.index, 1);
+      expect(documents.store.bookmarks(ref).single.unit, PositionUnit.slide);
 
-    await tester.tap(find.byTooltip('Back'));
-    await tester.pumpAndSettle();
-    final saved = documents.store.position(ref);
-    expect(saved, isNotNull);
-    expect(saved!.unit, PositionUnit.slide);
-    expect(saved.index, 1);
-    expect(saved.total, 2);
-  });
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      final saved = documents.store.position(ref);
+      expect(saved, isNotNull);
+      expect(saved!.unit, PositionUnit.slide);
+      expect(saved.index, 1);
+      expect(saved.total, 2);
+    },
+  );
 }

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:media_kit_video/media_kit_video.dart';
@@ -12,7 +13,6 @@ import '../../media/video_surface.dart';
 import '../../files/file_access.dart';
 import '../../files/system_file_picker.dart';
 import '../../../app/porta_theme.dart';
-import '../../../shared/porta_page_route.dart';
 import '../audio_services.dart';
 import '../data/audio_store.dart';
 import '../domain/audio_track.dart';
@@ -25,10 +25,327 @@ import 'now_playing_backdrop.dart';
 import 'now_playing_palette.dart';
 import 'now_playing_pull_up_bar.dart';
 
+/// Route for [NowPlayingScreen] that expands from and collapses back into the
+/// mini-player card while supporting 1:1 finger-tracking drags both ways.
+class NowPlayingRoute extends PageRoute<void> {
+  NowPlayingRoute({
+    this.sourceRect,
+    this.initialProgress,
+    this.initialVelocityDy = 0,
+    this.handoffKey,
+  });
+
+  final Rect? sourceRect;
+  final double? initialProgress;
+  final double initialVelocityDy;
+  final Key? handoffKey;
+
+  bool _userGestureActive = false;
+  bool _linearTransition = false;
+
+  /// Vertical distance traversed between the mini-player card and full screen.
+  static double travelDistance(Size screenSize, Rect? sourceRect) {
+    final top = sourceRect?.top ?? (screenSize.height - 76.0);
+    return math.max(240.0, top.clamp(240.0, screenSize.height));
+  }
+
+  /// Whether a completed vertical drag should settle open rather than closing.
+  static bool shouldOpenAfterDrag({
+    required double progress,
+    required double velocityDy,
+    required bool dismissGesture,
+  }) {
+    if (velocityDy.abs() > 240) {
+      return velocityDy < 0;
+    }
+    return dismissGesture ? progress > 0.76 : progress > 0.16;
+  }
+
+  /// Velocity-scaled settle duration in milliseconds for drag release curves.
+  static int settleDurationMs({
+    required double distance,
+    required double speedAlongDirection,
+    required double minSpeed,
+    required int minMs,
+    required int maxMs,
+  }) {
+    final effectiveSpeed = math.max(
+      speedAlongDirection.clamp(0.0, 10.0),
+      minSpeed,
+    );
+    return ((distance.clamp(0.0, 1.0) / effectiveSpeed) * 1000).round().clamp(
+      minMs,
+      maxMs,
+    );
+  }
+
+  /// Builds the floating card-to-sheet transition frame shared by [NowPlayingRoute]
+  /// and interactive drag-up overlay transitions from the mini-player.
+  static Widget buildSheetFrame({
+    required BuildContext context,
+    required Animation<double> animation,
+    required Rect? sourceRect,
+    required bool linear,
+    required Widget child,
+  }) {
+    final screenSize = MediaQuery.sizeOf(context);
+    final t = linear
+        ? animation.value
+        : Curves.easeOutCubic.transform(animation.value);
+    final travel = travelDistance(screenSize, sourceRect);
+    final dy = travel * (1.0 - t);
+    final radius = ui.lerpDouble(24, 0, t)!;
+    final borderAlpha = 0.12 * (1.0 - t);
+
+    return Stack(
+      children: [
+        IgnorePointer(
+          child: ColoredBox(color: Colors.black.withValues(alpha: 0.48 * t)),
+        ),
+        Transform.translate(
+          offset: Offset(0, dy),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.vertical(top: Radius.circular(radius)),
+              border: borderAlpha > 0.005
+                  ? Border(
+                      top: BorderSide(
+                        color: Colors.white.withValues(alpha: borderAlpha),
+                      ),
+                    )
+                  : null,
+              boxShadow: t > 0.0 && t < 0.99
+                  ? [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.36),
+                        blurRadius: 24,
+                        offset: const Offset(0, -6),
+                      ),
+                    ]
+                  : const [],
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.vertical(top: Radius.circular(radius)),
+              child: RepaintBoundary(child: child),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  @override
+  bool get opaque => true;
+
+  @override
+  bool get barrierDismissible => false;
+
+  @override
+  Color? get barrierColor => null;
+
+  @override
+  String? get barrierLabel => null;
+
+  @override
+  bool get maintainState => true;
+
+  @override
+  // Measured against Lark Player: card -> Now Playing ~450 ms,
+  // Now Playing -> card ~350 ms ease-out.
+  Duration get transitionDuration => const Duration(milliseconds: 450);
+
+  @override
+  Duration get reverseTransitionDuration => const Duration(milliseconds: 350);
+
+  @override
+  Widget buildPage(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+  ) => NowPlayingScreen(key: handoffKey);
+
+  void _handleLinearReleaseStatus(AnimationStatus status) {
+    if (status == AnimationStatus.completed ||
+        status == AnimationStatus.dismissed) {
+      _linearTransition = false;
+      controller?.removeStatusListener(_handleLinearReleaseStatus);
+    }
+  }
+
+  @override
+  TickerFuture didPush() {
+    final start = initialProgress;
+    if (start == null) return super.didPush();
+    final ctrl = controller;
+    if (ctrl == null) return super.didPush();
+
+    final startValue = start.clamp(0.001, 1.0);
+    ctrl.value = startValue;
+    _linearTransition = true;
+    ctrl.addStatusListener(_handleLinearReleaseStatus);
+
+    final nav = navigator;
+    final travel = nav == null
+        ? 700.0
+        : travelDistance(MediaQuery.sizeOf(nav.context), sourceRect);
+    final durationMs = settleDurationMs(
+      distance: 1.0 - startValue,
+      speedAlongDirection: -initialVelocityDy / travel,
+      minSpeed: 2.4,
+      minMs: 160,
+      maxMs: transitionDuration.inMilliseconds,
+    );
+
+    final ticker = super.didPush();
+    if (startValue >= 1.0) {
+      _linearTransition = false;
+      ctrl.removeStatusListener(_handleLinearReleaseStatus);
+      return ticker;
+    }
+    return ctrl.animateTo(
+      1.0,
+      duration: Duration(milliseconds: durationMs),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  @override
+  void dispose() {
+    controller?.removeStatusListener(_handleLinearReleaseStatus);
+    _endUserGesture();
+    super.dispose();
+  }
+
+  void _beginUserGesture() {
+    if (_userGestureActive) return;
+    _userGestureActive = true;
+    navigator?.didStartUserGesture();
+  }
+
+  void _endUserGesture() {
+    if (!_userGestureActive) return;
+    _userGestureActive = false;
+    navigator?.didStopUserGesture();
+  }
+
+  /// Starts tracking a downward swipe-to-hide gesture from [NowPlayingScreen].
+  void startDismissDrag() {
+    if (!isActive || !isCurrent) return;
+    controller?.stop();
+    _beginUserGesture();
+  }
+
+  /// Updates the expand/collapse progress 1:1 with the finger's vertical [deltaDy].
+  void updateDragByDelta(double deltaDy) {
+    final ctrl = controller;
+    final nav = navigator;
+    if (ctrl == null || nav == null || !isActive) return;
+    final travel = travelDistance(MediaQuery.sizeOf(nav.context), sourceRect);
+    ctrl.value = (ctrl.value - (deltaDy / travel)).clamp(0.0, 1.0);
+  }
+
+  /// Settles the expand or collapse transition using release [velocityDy].
+  void endDrag({required double velocityDy, required bool dismissGesture}) {
+    final ctrl = controller;
+    final nav = navigator;
+    if (ctrl == null || nav == null) {
+      _endUserGesture();
+      return;
+    }
+    final travel = travelDistance(MediaQuery.sizeOf(nav.context), sourceRect);
+    final progress = ctrl.value;
+
+    final openTarget =
+        isActive &&
+        shouldOpenAfterDrag(
+          progress: progress,
+          velocityDy: velocityDy,
+          dismissGesture: dismissGesture,
+        );
+
+    if (openTarget) {
+      final durationMs = settleDurationMs(
+        distance: 1.0 - progress,
+        speedAlongDirection: -velocityDy / travel,
+        minSpeed: 2.4,
+        minMs: 160,
+        maxMs: transitionDuration.inMilliseconds,
+      );
+      ctrl
+          .animateTo(
+            1.0,
+            duration: Duration(milliseconds: durationMs),
+            curve: Curves.easeOutCubic,
+          )
+          .whenCompleteOrCancel(_endUserGesture);
+      return;
+    }
+
+    final durationMs = settleDurationMs(
+      distance: progress,
+      speedAlongDirection: velocityDy / travel,
+      minSpeed: 2.6,
+      minMs: 140,
+      maxMs: reverseTransitionDuration.inMilliseconds,
+    );
+
+    if (isCurrent && nav.canPop()) {
+      nav.pop();
+    }
+    if (ctrl.isAnimating || ctrl.value > 0.0) {
+      ctrl
+          .animateBack(
+            0.0,
+            duration: Duration(milliseconds: durationMs),
+            curve: Curves.easeOutCubic,
+          )
+          .whenCompleteOrCancel(_endUserGesture);
+    } else {
+      _endUserGesture();
+    }
+  }
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    if (MediaQuery.disableAnimationsOf(context) &&
+        !_userGestureActive &&
+        !_linearTransition) {
+      return child;
+    }
+    final linear =
+        _linearTransition ||
+        _userGestureActive ||
+        (navigator?.userGestureInProgress ?? false);
+    return buildSheetFrame(
+      context: context,
+      animation: animation,
+      sourceRect: sourceRect,
+      linear: linear,
+      child: child,
+    );
+  }
+}
+
 /// Opens Now Playing for the current session. Never starts a new session.
-Future<void> openNowPlaying(BuildContext context) =>
-    Navigator.of(context)
-        .push<void>(PortaPageRoute(builder: (_) => const NowPlayingScreen()));
+Future<void> openNowPlaying(
+  BuildContext context, {
+  Rect? sourceRect,
+  double? initialProgress,
+  double initialVelocityDy = 0,
+  Key? handoffKey,
+}) => Navigator.of(context).push<void>(
+  NowPlayingRoute(
+    sourceRect: sourceRect,
+    initialProgress: initialProgress,
+    initialVelocityDy: initialVelocityDy,
+    handoffKey: handoffKey,
+  ),
+);
 
 class NowPlayingScreen extends StatefulWidget {
   const NowPlayingScreen({super.key, this.embedded = false});
@@ -55,15 +372,64 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
         ..addStatusListener(_onSheetStatus);
   NowPlayingSheetKind? _activeSheet;
   double _dragAccumulatedPx = 0;
+  bool _sheetDragging = false;
 
   Uri? _lyricsTrackUri;
   String? _lyricsRevision;
   Future<Lyrics?>? _lyricsFuture;
 
+  final ScrollController _scrollController = ScrollController();
+  NowPlayingRoute? _dismissRoute;
+  bool _draggingDismiss = false;
+
   @override
   void dispose() {
+    _scrollController.dispose();
     _sheetAnim.dispose();
     super.dispose();
+  }
+
+  bool get _canDismissByDrag =>
+      !widget.embedded &&
+      _activeSheet == null &&
+      (!_scrollController.hasClients || _scrollController.offset <= 0.5);
+
+  void _onDismissScreenDragStart(DragStartDetails details) {
+    if (!_canDismissByDrag) return;
+    final route = ModalRoute.of(context);
+    if (route is! NowPlayingRoute) return;
+    _dismissRoute = route..startDismissDrag();
+    _draggingDismiss = true;
+  }
+
+  void _onDismissScreenDragUpdate(DragUpdateDetails details) {
+    if (!_draggingDismiss) {
+      if (!_canDismissByDrag || details.delta.dy <= 0) return;
+      final route = ModalRoute.of(context);
+      if (route is! NowPlayingRoute) return;
+      _dismissRoute = route..startDismissDrag();
+      _draggingDismiss = true;
+    }
+    _dismissRoute?.updateDragByDelta(details.delta.dy);
+  }
+
+  void _onDismissScreenDragEnd(DragEndDetails details) {
+    if (!_draggingDismiss) return;
+    final route = _dismissRoute;
+    _dismissRoute = null;
+    _draggingDismiss = false;
+    route?.endDrag(
+      velocityDy: details.velocity.pixelsPerSecond.dy,
+      dismissGesture: true,
+    );
+  }
+
+  void _cancelDismissScreenDrag() {
+    if (!_draggingDismiss) return;
+    final route = _dismissRoute;
+    _dismissRoute = null;
+    _draggingDismiss = false;
+    route?.endDrag(velocityDy: 0, dismissGesture: true);
   }
 
   void _onSheetStatus(AnimationStatus status) {
@@ -106,11 +472,19 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
     return Duration(milliseconds: reverse ? 240 : 320);
   }
 
+  /// Detent a sheet opens to. Queue rests half open so the dimmed Now Playing
+  /// cover keeps peeking above its rounded top; Equalizer and Lyrics open
+  /// fully.
+  double _restingProgress(NowPlayingSheetKind kind) =>
+      kind == NowPlayingSheetKind.queue
+      ? NowPlayingPullUpSheet.halfProgressFor(context)
+      : 1.0;
+
   void _openSheet(NowPlayingSheetKind kind) {
     setState(() => _activeSheet = kind);
     unawaited(
       _sheetAnim.animateTo(
-        1.0,
+        _restingProgress(kind),
         duration: _animDuration(),
         curve: Curves.easeOutCubic,
       ),
@@ -141,20 +515,29 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
 
   void _onZoneDragStart(NowPlayingSheetKind kind, DragStartDetails details) {
     _sheetAnim.stop();
+    _sheetDragging = false;
     setState(() {
       _activeSheet = kind;
       _dragAccumulatedPx = 0;
     });
   }
 
+  double _sheetTravelDistance(NowPlayingSheetKind kind) =>
+      kind == NowPlayingSheetKind.queue
+      ? NowPlayingPullUpSheet.maxHeightFor(context, kind)
+      : math.max(
+          260.0,
+          NowPlayingPullUpSheet.maxHeightFor(context, kind) * 0.94,
+        );
+
   void _onZoneDragUpdate(DragUpdateDetails details) {
-    if (_activeSheet == null) return;
+    final kind = _activeSheet;
+    if (kind == null) return;
     _dragAccumulatedPx -= details.delta.dy;
-    final sheetHeight = math.max(
-      260.0,
-      MediaQuery.sizeOf(context).height * 0.72,
+    _sheetAnim.value = (_dragAccumulatedPx / _sheetTravelDistance(kind)).clamp(
+      0.0,
+      1.0,
     );
-    _sheetAnim.value = (_dragAccumulatedPx / sheetHeight).clamp(0.0, 1.0);
   }
 
   void _onZoneDragEnd(DragEndDetails details) {
@@ -171,29 +554,89 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
     }
   }
 
-  void _onDismissDragUpdate(DragUpdateDetails details) {
-    if (_activeSheet == null) return;
-    final sheetHeight = math.max(
-      260.0,
-      MediaQuery.sizeOf(context).height * 0.72,
-    );
-    final next = _sheetAnim.value - (details.delta.dy / sheetHeight);
-    _sheetAnim.value = next.clamp(0.0, 1.0);
+  /// Re-sizes the open sheet by raw finger travel: positive [dyPx] is
+  /// downward, so the sheet follows the finger 1:1 in both directions.
+  void _onSheetDrag(double dyPx) {
+    final kind = _activeSheet;
+    if (kind == null) return;
+    // A new grab during a snap finishes that snap and hands control back to the
+    // finger, so the sheet never keeps easing away from a touch.
+    if (!_sheetDragging) _sheetAnim.stop();
+    _sheetDragging = true;
+    _sheetAnim.value = (_sheetAnim.value - dyPx / _sheetTravelDistance(kind))
+        .clamp(0.0, 1.0);
   }
 
-  void _onDismissDragEnd(DragEndDetails details) {
-    if (_activeSheet == null) return;
-    final downwardVelocity = details.primaryVelocity ?? 0;
-    if (_sheetAnim.value < 0.85 || downwardVelocity > 220) {
+  void _onSheetDragEnd(double velocityDy) {
+    final kind = _activeSheet;
+    if (kind == null || !_sheetDragging) return;
+    _sheetDragging = false;
+    if (kind == NowPlayingSheetKind.queue) {
+      _settleQueueSheet(velocityDy);
+      return;
+    }
+    if (_sheetAnim.value < 0.85 || velocityDy > 220) {
       _closeSheet();
-    } else if (_activeSheet case final sheet?) {
-      _openSheet(sheet);
+    } else {
+      _openSheet(kind);
     }
   }
 
-  Widget _buildPullUpBar(AudioServices audio) {
+  /// Release speed (logical px/s) above which a swipe is a flick: it then steps
+  /// to the next detent in its direction instead of settling on the nearest one.
+  static const double _queueFlingVelocity = 240;
+
+  /// Settles the Queue sheet on a detent (closed, half, full). A flick moves one
+  /// detent the way it was thrown, so a short upward swipe still reaches full
+  /// and a short downward swipe closes from half; anything slower rests on the
+  /// nearest detent to where the finger let go.
+  void _settleQueueSheet(double velocityDy) {
+    if (_activeSheet != NowPlayingSheetKind.queue) return;
+    final half = NowPlayingPullUpSheet.halfProgressFor(context);
+    final detents = <double>[0.0, half, 1.0];
+    final current = _sheetAnim.value;
+    final upward = -velocityDy;
+
+    final double target;
+    if (upward >= _queueFlingVelocity) {
+      target = detents.firstWhere(
+        (detent) => detent > current + 0.01,
+        orElse: () => detents.last,
+      );
+    } else if (upward <= -_queueFlingVelocity) {
+      target = detents.lastWhere(
+        (detent) => detent < current - 0.01,
+        orElse: () => detents.first,
+      );
+    } else {
+      target = detents.reduce(
+        (a, b) => (a - current).abs() <= (b - current).abs() ? a : b,
+      );
+    }
+    if (target <= 0.0) {
+      _closeSheet();
+      return;
+    }
+    HapticFeedback.selectionClick();
+    unawaited(
+      _sheetAnim.animateTo(
+        target,
+        duration: _animDuration(),
+        curve: Curves.easeOutCubic,
+      ),
+    );
+  }
+
+  Widget _buildPullUpBar(AudioServices audio, AudioTrack? track) {
+    final offset = track == null
+        ? Duration.zero
+        : audio.store.lyricsOffset(track.reference);
     return NowPlayingPullUpBar(
       eqActive: audio.store.effects.changesSound,
+      lyricsFuture: track == null ? null : _lyricsFuture,
+      position: track == null
+          ? Duration.zero
+          : audio.controller.state.position - offset,
       onTapZone: _openSheet,
       onDragStart: _onZoneDragStart,
       onDragUpdate: _onZoneDragUpdate,
@@ -205,12 +648,12 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
     final controller = audio.controller;
     return NowPlayingPullUpSheet(
       kind: _activeSheet!,
-      progress: _sheetAnim.value,
+      progress: _sheetAnim,
       track: track,
       lyricsFuture: _lyricsFuture,
       onDismiss: _closeSheet,
-      onDismissDragUpdate: _onDismissDragUpdate,
-      onDismissDragEnd: _onDismissDragEnd,
+      onDragBy: _onSheetDrag,
+      onDragEnd: _onSheetDragEnd,
       onOpenSpeed: () => unawaited(showSpeedSheet(context)),
       onOpenSleep: () => unawaited(showSleepTimerSheet(context)),
       onOpenFullLyrics: () => unawaited(
@@ -288,7 +731,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
         return Theme(
           data: themedData,
           // Everything below reads its colours from the theme, so the palette
-          // reaches the transport, the seek bar, the favourite chip and the
+          // reaches the transport, the seek bar, the favourite star and the
           // artwork placeholder without threading it through each widget.
           child: Builder(
             builder: (themed) =>
@@ -353,22 +796,53 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                 // The backdrop sits behind the whole screen, including the
                 // header and the bottom section.
                 backgroundColor: Colors.transparent,
-                appBar: AppBar(
-                  backgroundColor: Colors.transparent,
-                  leading: IconButton(
-                    tooltip: 'Collapse',
-                    icon: const Icon(Icons.keyboard_arrow_down),
-                    onPressed: () => Navigator.maybePop(context),
+                appBar: PreferredSize(
+                  preferredSize: const Size.fromHeight(kToolbarHeight),
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.translucent,
+                    dragStartBehavior: DragStartBehavior.down,
+                    onVerticalDragStart: _activeSheet == null
+                        ? _onDismissScreenDragStart
+                        : null,
+                    onVerticalDragUpdate: _activeSheet == null
+                        ? _onDismissScreenDragUpdate
+                        : null,
+                    onVerticalDragEnd: _activeSheet == null
+                        ? _onDismissScreenDragEnd
+                        : null,
+                    onVerticalDragCancel: _cancelDismissScreenDrag,
+                    child: AppBar(
+                      backgroundColor: Colors.transparent,
+                      leading: IconButton(
+                        tooltip: 'Collapse',
+                        icon: const Icon(Icons.keyboard_arrow_down),
+                        onPressed: () => Navigator.maybePop(context),
+                      ),
+                      title: const Text('Now Playing'),
+                      centerTitle: true,
+                      titleTextStyle: Theme.of(context).textTheme.titleLarge
+                          ?.copyWith(fontSize: 16),
+                    ),
                   ),
-                  title: const Text('Now Playing'),
-                  centerTitle: true,
-                  titleTextStyle: Theme.of(context).textTheme.titleLarge
-                      ?.copyWith(fontSize: 16),
                 ),
-                body: SafeArea(top: false, child: body),
+                body: GestureDetector(
+                  behavior: HitTestBehavior.translucent,
+                  dragStartBehavior: DragStartBehavior.down,
+                  onVerticalDragStart: _activeSheet == null
+                      ? _onDismissScreenDragStart
+                      : null,
+                  onVerticalDragUpdate: _activeSheet == null
+                      ? _onDismissScreenDragUpdate
+                      : null,
+                  onVerticalDragEnd: _activeSheet == null
+                      ? _onDismissScreenDragEnd
+                      : null,
+                  onVerticalDragCancel: _cancelDismissScreenDrag,
+                  child: SafeArea(top: false, child: body),
+                ),
                 bottomNavigationBar: track == null || wideViewport
                     ? null
-                    : _buildPullUpBar(audio),
+                    : _buildPullUpBar(audio, track),
               ),
               if (track != null && _activeSheet != null && _sheetAnim.value > 0)
                 _buildSheetOverlay(audio, track),
@@ -450,32 +924,26 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
             ),
           );
         } else {
-          artwork = GestureDetector(
-            onTap: () => _enlarge(context, track),
-            onHorizontalDragEnd: (details) {
-              final velocity = details.primaryVelocity ?? 0;
-              if (velocity < -400) unawaited(controller.next());
-              if (velocity > 400) unawaited(controller.previous());
-            },
-            child: Semantics(
-              label: 'Album artwork. Tap to enlarge, swipe to change track.',
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(28),
-                  // A neutral contact shadow; the cover carries its own depth
-                  // instead of glowing in the accent colour.
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: dark ? 0.62 : 0.28),
-                      blurRadius: 30,
-                      offset: const Offset(0, 16),
-                      spreadRadius: -12,
-                    ),
-                  ],
-                ),
-                child: AudioArtwork(track: track, size: artSize, radius: 28),
-              ),
-            ),
+          final entries = controller.queue.entries;
+          final nextIdx = controller.queue.manualNext;
+          final prevIdx = controller.queue.manualPrevious;
+          final nextTrack = nextIdx != null && nextIdx < entries.length
+              ? entries[nextIdx].track
+              : null;
+          final prevTrack = prevIdx != null && prevIdx < entries.length
+              ? entries[prevIdx].track
+              : null;
+          artwork = _ArtworkCarousel(
+            track: track,
+            previousTrack: prevTrack,
+            previousIndex: prevIdx,
+            nextTrack: nextTrack,
+            size: artSize,
+            dark: dark,
+            clipToCard: wide || widget.embedded,
+            controller: controller,
+            skipBack: audio.store.skipBack,
+            skipForward: audio.store.skipForward,
           );
         }
 
@@ -532,26 +1000,29 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                     ],
                   ),
                 ),
-                if (canFavorite(track))
-                  Padding(
-                    padding: const EdgeInsets.only(left: 12, right: 8),
-                    child: _IconAction(
-                      tooltip: favorite
-                          ? 'Remove from Favorites'
-                          : 'Add to Favorites',
-                      selected: favorite,
-                      background: colors.primaryContainer,
-                      foreground: colors.onPrimaryContainer,
-                      icon: favorite
-                          ? Icons.star_rounded
-                          : Icons.star_outline_rounded,
-                      onPressed: () =>
-                          setFavorite(context, [track], favorite: !favorite),
-                    ),
-                  )
-                else
-                  const SizedBox(width: 12),
-                _moreMenu(context, audio, track),
+                const SizedBox(width: 12),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    if (canFavorite(track)) ...[
+                      _IconAction(
+                        tooltip: favorite
+                            ? 'Remove from Favorites'
+                            : 'Add to Favorites',
+                        selected: favorite,
+                        foreground: favorite ? colors.primary : null,
+                        icon: favorite
+                            ? Icons.star_rounded
+                            : Icons.star_outline_rounded,
+                        onPressed: () =>
+                            setFavorite(context, [track], favorite: !favorite),
+                      ),
+                      const SizedBox(width: 4),
+                    ],
+                    _moreMenu(context, audio, track),
+                  ],
+                ),
               ],
             ),
             if (controller.message case final message?)
@@ -590,7 +1061,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                                 const SizedBox(height: 24),
                                 transport,
                                 const SizedBox(height: 12),
-                                _buildPullUpBar(audio),
+                                _buildPullUpBar(audio, track),
                               ],
                             ),
                           ),
@@ -608,7 +1079,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                           const SizedBox(height: 24),
                           transport,
                           const SizedBox(height: 12),
-                          _buildPullUpBar(audio),
+                          _buildPullUpBar(audio, track),
                         ],
                       ),
               ),
@@ -620,11 +1091,13 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
         // grows into it and whatever is left becomes even air above and below
         // the block, instead of one empty band trapped under the transport.
         return SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 20, 24, 16),
+          controller: _scrollController,
+          clipBehavior: Clip.none,
+          padding: const EdgeInsets.fromLTRB(0, 20, 0, 16),
           child: Center(
             child: ConstrainedBox(
               constraints: BoxConstraints(
-                maxWidth: 480,
+                maxWidth: 528,
                 minHeight: math.max(0, bounds.maxHeight - 36),
               ),
               child: Column(
@@ -632,12 +1105,21 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Center(child: artwork),
-                  const SizedBox(height: 26),
-                  metadataBlock,
-                  const SizedBox(height: 30),
-                  progressBlock,
-                  const SizedBox(height: 22),
-                  transport,
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const SizedBox(height: 26),
+                        metadataBlock,
+                        const SizedBox(height: 30),
+                        progressBlock,
+                        const SizedBox(height: 22),
+                        transport,
+                      ],
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -740,7 +1222,8 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
               trackHeight: 4,
               trackShape: const RoundedRectSliderTrackShape(),
               activeTrackColor: colors.primary,
-              inactiveTrackColor: NowPlayingPalette.forTrack(controller.track) == null
+              inactiveTrackColor:
+                  NowPlayingPalette.forTrack(controller.track) == null
                   ? palette.border
                   : colors.primary.withValues(alpha: 0.26),
               secondaryActiveTrackColor: palette.muted.withValues(alpha: 0.42),
@@ -873,76 +1356,197 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
     showAudioMessage(context, text);
   }
 
-  Future<void> _enlarge(BuildContext context, AudioTrack track) =>
-      showDialog<void>(
-        context: context,
-        builder: (dialog) => Dialog(
-          insetPadding: const EdgeInsets.all(16),
-          child: Stack(
-            children: [
-              InteractiveViewer(
-                maxScale: 4,
-                child: LayoutBuilder(
-                  builder: (context, bounds) => AudioArtwork(
-                    track: track,
-                    size: math.min(bounds.maxWidth, 640),
-                    radius: 16,
-                  ),
-                ),
-              ),
-              Positioned(
-                top: 4,
-                right: 4,
-                child: IconButton.filledTonal(
-                  tooltip: 'Close',
-                  icon: const Icon(Icons.close),
-                  onPressed: () => Navigator.pop(dialog),
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-
   Widget _moreMenu(
     BuildContext context,
     AudioServices audio,
     AudioTrack track,
-  ) => PopupMenuButton<String>(
-    tooltip: 'More options',
-    padding: EdgeInsets.zero,
-    iconSize: 22,
-    icon: Icon(Icons.more_vert, color: PortaPalette.of(context).muted),
-    onSelected: (value) {
-      switch (value) {
-        case 'bookmarks':
-          unawaited(showBookmarksSheet(context, track));
-        case 'speed':
-          unawaited(showSpeedSheet(context));
-        case 'sleep':
-          unawaited(showSleepTimerSheet(context));
-        case 'eq':
-          unawaited(openEqualizer(context));
-        case 'info':
-          unawaited(showTrackInfo(context, track));
-        case 'playlist':
-          unawaited(addToPlaylist(context, [track]));
-        case 'stop':
-          unawaited(audio.controller.stop());
-          Navigator.maybePop(context);
-      }
+  ) {
+    final palette = PortaPalette.of(context);
+    return IconButton(
+      tooltip: 'More options',
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+      iconSize: 23,
+      icon: Icon(Icons.more_vert, color: palette.muted),
+      onPressed: () => _showMoreSheet(context, audio, track),
+    );
+  }
+
+  void _showMoreSheet(
+    BuildContext context,
+    AudioServices audio,
+    AudioTrack track,
+  ) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.black.withValues(alpha: 0.32),
+      isScrollControlled: true,
+      builder: (sheetContext) => _MoreOptionsSheet(
+        audio: audio,
+        track: track,
+        onClose: () => Navigator.of(sheetContext).pop(),
+      ),
+    );
+  }
+}
+
+/// Frosted 3-dot options sheet (Lark-style): track header plus grouped rows.
+class _MoreOptionsSheet extends StatelessWidget {
+  const _MoreOptionsSheet({
+    required this.audio,
+    required this.track,
+    required this.onClose,
+  });
+
+  final AudioServices audio;
+  final AudioTrack track;
+  final VoidCallback onClose;
+
+  Widget _row(
+    BuildContext context,
+    IconData icon,
+    String label, {
+    VoidCallback? onTap,
+    Color? color,
+  }) => ListTile(
+    leading: Icon(icon, color: color),
+    title: Text(label, style: TextStyle(color: color)),
+    onTap: () {
+      onClose();
+      onTap?.call();
     },
-    itemBuilder: (_) => [
-      const PopupMenuItem(value: 'bookmarks', child: Text('Bookmarks')),
-      const PopupMenuItem(value: 'speed', child: Text('Playback speed')),
-      const PopupMenuItem(value: 'sleep', child: Text('Sleep timer')),
-      const PopupMenuItem(value: 'eq', child: Text('Full equalizer')),
-      const PopupMenuItem(value: 'info', child: Text('File information')),
-      if (canFavorite(track))
-        const PopupMenuItem(value: 'playlist', child: Text('Add to playlist')),
-      const PopupMenuItem(value: 'stop', child: Text('Stop and close player')),
-    ],
   );
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final palette = PortaPalette.of(context);
+    return ClipRRect(
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+      child: BackdropFilter(
+        filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+        child: Material(
+          color: colors.surface.withValues(alpha: 0.72),
+          child: Container(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: SafeArea(
+              top: false,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SizedBox(height: 8),
+                  Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: palette.muted.withValues(alpha: 0.4),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Row(
+                      children: [
+                        SizedBox(
+                          width: 44,
+                          height: 44,
+                          child: AudioArtwork(track: track, size: 44),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                track.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              Text(
+                                track.tags.artist ?? '',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: palette.muted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Edit tags',
+                          icon: const Icon(Icons.edit_outlined),
+                          onPressed: () {
+                            onClose();
+                            unawaited(showTrackInfo(context, track));
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Divider(height: 24),
+                  _row(
+                    context,
+                    Icons.bookmarks_outlined,
+                    'Bookmarks',
+                    onTap: () => unawaited(showBookmarksSheet(context, track)),
+                  ),
+                  _row(
+                    context,
+                    Icons.speed,
+                    'Playback speed',
+                    onTap: () => unawaited(showSpeedSheet(context)),
+                  ),
+                  _row(
+                    context,
+                    Icons.bedtime_outlined,
+                    'Sleep timer',
+                    onTap: () => unawaited(showSleepTimerSheet(context)),
+                  ),
+                  _row(
+                    context,
+                    Icons.equalizer,
+                    'Full equalizer',
+                    onTap: () => unawaited(openEqualizer(context)),
+                  ),
+                  _row(
+                    context,
+                    Icons.info_outline,
+                    'File information',
+                    onTap: () => unawaited(showTrackInfo(context, track)),
+                  ),
+                  if (canFavorite(track))
+                    _row(
+                      context,
+                      Icons.playlist_add,
+                      'Add to playlist',
+                      onTap: () => unawaited(addToPlaylist(context, [track])),
+                    ),
+                  const Divider(height: 24),
+                  _row(
+                    context,
+                    Icons.stop_circle_outlined,
+                    'Stop and close player',
+                    color: colors.error,
+                    onTap: () async {
+                      await audio.controller.stop();
+                      if (context.mounted) Navigator.maybePop(context);
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// A transport toggle whose on-state is a tonal field plus the accent glyph,
@@ -993,15 +1597,14 @@ class _TransportToggle extends StatelessWidget {
   }
 }
 
-/// A 44px square icon action. Toggles carry a tonal field; secondary actions
-/// stay bare so nothing competes with the primary play control.
+/// A 44px circular icon action that stays bare without a background highlight
+/// so it matches sibling toolbar icon buttons.
 class _IconAction extends StatelessWidget {
   const _IconAction({
     required this.tooltip,
     required this.icon,
     required this.onPressed,
     this.selected = false,
-    this.background,
     this.foreground,
   });
 
@@ -1009,7 +1612,6 @@ class _IconAction extends StatelessWidget {
   final IconData icon;
   final VoidCallback onPressed;
   final bool selected;
-  final Color? background;
   final Color? foreground;
 
   @override
@@ -1025,13 +1627,430 @@ class _IconAction extends StatelessWidget {
         child: SizedBox.square(
           dimension: 44,
           child: Material(
-            color: background ?? Colors.transparent,
-            borderRadius: BorderRadius.circular(14),
+            color: Colors.transparent,
+            shape: const CircleBorder(),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
               onTap: onPressed,
-              child: Icon(icon, size: 21, color: foreground ?? palette.muted),
+              child: Icon(icon, size: 22, color: foreground ?? palette.muted),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Visual overlay badge shown briefly when double-tapping cover zones.
+@immutable
+class _CoverFeedback {
+  const _CoverFeedback({
+    required this.icon,
+    required this.alignment,
+    this.label,
+  });
+
+  final IconData icon;
+  final Alignment alignment;
+  final String? label;
+}
+
+/// Interactive Now Playing album cover supporting double-tap zone seeking/play
+/// and smooth finger-following horizontal cover transitions between tracks.
+class _ArtworkCarousel extends StatefulWidget {
+  const _ArtworkCarousel({
+    required this.track,
+    required this.previousTrack,
+    required this.previousIndex,
+    required this.nextTrack,
+    required this.size,
+    required this.dark,
+    required this.clipToCard,
+    required this.controller,
+    required this.skipBack,
+    required this.skipForward,
+  });
+
+  final AudioTrack track;
+  final AudioTrack? previousTrack;
+  final int? previousIndex;
+  final AudioTrack? nextTrack;
+  final double size;
+  final bool dark;
+  final bool clipToCard;
+  final AudioController controller;
+  final Duration skipBack;
+  final Duration skipForward;
+
+  @override
+  State<_ArtworkCarousel> createState() => _ArtworkCarouselState();
+}
+
+class _ArtworkCarouselState extends State<_ArtworkCarousel>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _slideAnim = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 240),
+  )..addListener(() => setState(() {}));
+
+  double _dragPx = 0;
+  double _animStartPx = 0;
+  double _animEndPx = 0;
+  bool _animating = false;
+  AudioTrack? _outgoingTrack;
+  AudioTrack? _incomingTrack;
+  AudioTrack? _pendingTargetTrack;
+
+  late Uri _lastTrackRef;
+  late int _lastQueueIndex;
+
+  Offset? _doubleTapPos;
+  _CoverFeedback? _feedback;
+  Timer? _feedbackTimer;
+  DateTime _lastSeekTap = DateTime.fromMillisecondsSinceEpoch(0);
+  int _seekTapSeconds = 0;
+
+  double get _step => widget.size + 24;
+
+  @override
+  void initState() {
+    super.initState();
+    _lastTrackRef = widget.track.reference;
+    _lastQueueIndex = widget.controller.queue.index;
+  }
+
+  @override
+  void didUpdateWidget(covariant _ArtworkCarousel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_pendingTargetTrack != null &&
+        widget.track.reference == _pendingTargetTrack!.reference) {
+      _pendingTargetTrack = null;
+    }
+    final newIndex = widget.controller.queue.index;
+    final len = widget.controller.queue.length;
+    if (!_animating &&
+        (widget.track.reference != _lastTrackRef ||
+            newIndex != _lastQueueIndex)) {
+      _pendingTargetTrack = null;
+      final oldIndex = _lastQueueIndex;
+      _lastTrackRef = widget.track.reference;
+      _lastQueueIndex = newIndex;
+      if (oldWidget.track.reference != widget.track.reference &&
+          len > 0 &&
+          !MediaQuery.disableAnimationsOf(context)) {
+        final forwardWrap = oldIndex == len - 1 && newIndex == 0;
+        final backwardWrap = oldIndex == 0 && newIndex == len - 1;
+        final forward = forwardWrap || (!backwardWrap && newIndex > oldIndex);
+        _runSlideAnimation(
+          outgoing: oldWidget.track,
+          incoming: widget.track,
+          startPx: 0,
+          endPx: forward ? -_step : _step,
+          duration: const Duration(milliseconds: 240),
+        );
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _feedbackTimer?.cancel();
+    _slideAnim.dispose();
+    super.dispose();
+  }
+
+  void _runSlideAnimation({
+    required AudioTrack? outgoing,
+    required AudioTrack? incoming,
+    required double startPx,
+    required double endPx,
+    required Duration duration,
+  }) {
+    _slideAnim.stop();
+    setState(() {
+      _outgoingTrack = outgoing;
+      _incomingTrack = incoming;
+      _animStartPx = startPx;
+      _animEndPx = endPx;
+      _animating = true;
+    });
+    _slideAnim.value = 0;
+    _slideAnim
+        .animateTo(1.0, duration: duration, curve: Curves.easeOutCubic)
+        .whenCompleteOrCancel(() {
+          if (!mounted) return;
+          setState(() {
+            _animating = false;
+            _dragPx = 0;
+            _outgoingTrack = null;
+            _incomingTrack = null;
+          });
+        });
+  }
+
+  void _onDragStart(DragStartDetails details) {
+    _pendingTargetTrack = null;
+    if (_animating) {
+      _slideAnim.stop();
+      setState(() {
+        _animating = false;
+        _outgoingTrack = null;
+        _incomingTrack = null;
+        _dragPx = 0;
+      });
+    }
+  }
+
+  void _onDragUpdate(DragUpdateDetails details) {
+    final next = _dragPx + details.delta.dx;
+    if (next > 0 && widget.previousTrack == null) {
+      _dragPx = (_dragPx + details.delta.dx * 0.28).clamp(0.0, 52.0);
+    } else if (next < 0 && widget.nextTrack == null) {
+      _dragPx = (_dragPx + details.delta.dx * 0.28).clamp(-52.0, 0.0);
+    } else {
+      _dragPx = next.clamp(-_step, _step);
+    }
+    setState(() {});
+  }
+
+  void _onDragEnd(DragEndDetails details) {
+    final vx = details.primaryVelocity ?? 0;
+    final threshold = widget.size * 0.26;
+    final commitNext =
+        widget.nextTrack != null && (vx < -360 || _dragPx <= -threshold);
+    final commitPrev =
+        widget.previousTrack != null &&
+        widget.previousIndex != null &&
+        (vx > 360 || _dragPx >= threshold);
+
+    if (commitNext) {
+      final target = widget.nextTrack!;
+      final nextIndex = widget.controller.queue.manualNext;
+      _lastTrackRef = target.reference;
+      if (nextIndex != null) _lastQueueIndex = nextIndex;
+      _pendingTargetTrack = target;
+      unawaited(widget.controller.next());
+      final remaining = ((_step + _dragPx) / _step).clamp(0.1, 1.0);
+      _runSlideAnimation(
+        outgoing: widget.track,
+        incoming: target,
+        startPx: _dragPx,
+        endPx: -_step,
+        duration: Duration(
+          milliseconds: (remaining * 240).round().clamp(110, 240),
+        ),
+      );
+      return;
+    }
+
+    if (commitPrev) {
+      final target = widget.previousTrack!;
+      final prevIndex = widget.previousIndex!;
+      _lastTrackRef = target.reference;
+      _lastQueueIndex = prevIndex;
+      _pendingTargetTrack = target;
+      unawaited(widget.controller.jumpTo(prevIndex));
+      final remaining = ((_step - _dragPx) / _step).clamp(0.1, 1.0);
+      _runSlideAnimation(
+        outgoing: widget.track,
+        incoming: target,
+        startPx: _dragPx,
+        endPx: _step,
+        duration: Duration(
+          milliseconds: (remaining * 240).round().clamp(110, 240),
+        ),
+      );
+      return;
+    }
+
+    if (_dragPx != 0) {
+      _runSlideAnimation(
+        outgoing: widget.track,
+        incoming: null,
+        startPx: _dragPx,
+        endPx: 0,
+        duration: const Duration(milliseconds: 200),
+      );
+    }
+  }
+
+  void _onDragCancel() => _onDragEnd(DragEndDetails());
+
+  void _onDoubleTap() {
+    final x = _doubleTapPos?.dx ?? widget.size / 2;
+    if (x < widget.size / 3) {
+      _triggerSeek(forward: false);
+      return;
+    }
+    if (x >= widget.size * 2 / 3) {
+      _triggerSeek(forward: true);
+      return;
+    }
+    final willPlay = !widget.controller.playing;
+    unawaited(widget.controller.togglePlay());
+    _showFeedback(
+      _CoverFeedback(
+        icon: willPlay ? Icons.play_arrow_rounded : Icons.pause_rounded,
+        alignment: Alignment.center,
+      ),
+    );
+  }
+
+  void _triggerSeek({required bool forward}) {
+    final step = forward
+        ? widget.skipForward.inSeconds
+        : -widget.skipBack.inSeconds;
+    final now = DateTime.now();
+    final continuing =
+        now.difference(_lastSeekTap) < const Duration(milliseconds: 1200) &&
+        _seekTapSeconds.sign == step.sign;
+    _seekTapSeconds = continuing ? _seekTapSeconds + step : step;
+    _lastSeekTap = now;
+    unawaited(widget.controller.seekBy(Duration(seconds: step)));
+    _showFeedback(
+      _CoverFeedback(
+        icon: forward ? Icons.fast_forward_rounded : Icons.fast_rewind_rounded,
+        alignment: forward ? Alignment.centerRight : Alignment.centerLeft,
+        label: '${_seekTapSeconds > 0 ? '+' : '−'}${_seekTapSeconds.abs()} s',
+      ),
+    );
+  }
+
+  void _showFeedback(_CoverFeedback feedback) {
+    _feedbackTimer?.cancel();
+    setState(() => _feedback = feedback);
+    _feedbackTimer = Timer(const Duration(milliseconds: 650), () {
+      if (mounted) setState(() => _feedback = null);
+    });
+  }
+
+  Widget _coverCard(AudioTrack cardTrack, double offsetPx) {
+    final scale = 1.0 - (offsetPx.abs() / _step * 0.05).clamp(0.0, 0.05);
+    return KeyedSubtree(
+      key: ValueKey(cardTrack.reference),
+      child: Transform.translate(
+        offset: Offset(offsetPx, 0),
+        child: Transform.scale(
+          scale: scale,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(28),
+              // A neutral contact shadow; the cover carries its own depth
+              // instead of glowing in the accent colour.
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(
+                    alpha: widget.dark ? 0.62 : 0.28,
+                  ),
+                  blurRadius: 30,
+                  offset: const Offset(0, 16),
+                  spreadRadius: -12,
+                ),
+              ],
+            ),
+            child: AudioArtwork(
+              key: ValueKey(cardTrack.reference),
+              track: cardTrack,
+              size: widget.size,
+              radius: 28,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final offsetPx = _animating
+        ? ui.lerpDouble(
+            _animStartPx,
+            _animEndPx,
+            Curves.easeOutCubic.transform(_slideAnim.value),
+          )!
+        : _dragPx;
+
+    final activeTrack = _pendingTargetTrack ?? widget.track;
+    final cards = <Widget>[];
+    if (_animating && _incomingTrack != null && _outgoingTrack != null) {
+      final incomingOffset = _animEndPx < 0
+          ? offsetPx + _step
+          : offsetPx - _step;
+      cards.add(_coverCard(_outgoingTrack!, offsetPx));
+      cards.add(_coverCard(_incomingTrack!, incomingOffset));
+    } else {
+      final primary = _outgoingTrack ?? activeTrack;
+      if (offsetPx > 0 && widget.previousTrack != null) {
+        cards.add(_coverCard(widget.previousTrack!, offsetPx - _step));
+      } else if (offsetPx < 0 && widget.nextTrack != null) {
+        cards.add(_coverCard(widget.nextTrack!, offsetPx + _step));
+      }
+      cards.add(_coverCard(primary, offsetPx));
+    }
+
+    return Semantics(
+      label: 'Album artwork. Double-tap left or right to seek, center to play or pause, swipe left or right to change track.',
+      child: SizedBox.square(
+        dimension: widget.size,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onDoubleTapDown: (details) => _doubleTapPos = details.localPosition,
+          onDoubleTap: _onDoubleTap,
+          onHorizontalDragStart: _onDragStart,
+          onHorizontalDragUpdate: _onDragUpdate,
+          onHorizontalDragEnd: _onDragEnd,
+          onHorizontalDragCancel: _onDragCancel,
+          child: Stack(
+            alignment: Alignment.center,
+            clipBehavior: widget.clipToCard ? Clip.hardEdge : Clip.none,
+            children: [
+              ...cards,
+              if (_feedback case final fb?)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(28),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 22),
+                        child: Align(
+                          alignment: fb.alignment,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 10,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.56),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: fb.label == null
+                                ? Icon(fb.icon, color: Colors.white, size: 32)
+                                : Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        fb.icon,
+                                        color: Colors.white,
+                                        size: 20,
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        fb.label!,
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 13,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
           ),
         ),
       ),
@@ -1591,7 +2610,7 @@ class _LyricsScreenState extends State<LyricsScreen> {
       unawaited(
         Scrollable.ensureVisible(
           target,
-          alignment: 0.4,
+          alignment: 0.25,
           duration: MediaQuery.disableAnimationsOf(context)
               ? Duration.zero
               : const Duration(milliseconds: 250),
@@ -1766,50 +2785,76 @@ class _LyricsScreenState extends State<LyricsScreen> {
                         itemBuilder: (context, index) {
                           final entry = lyrics.lines[index];
                           final current = index == line;
-                          final text = Text(
-                            entry.text,
-                            textAlign: centered
-                                ? TextAlign.center
-                                : TextAlign.start,
-                            style: base.copyWith(
-                              fontSize: (base.fontSize ?? 16) * scale,
-                              height: 1.4,
-                              fontWeight: current
-                                  ? FontWeight.w700
-                                  : FontWeight.w400,
-                              color: !lyrics.synced || current
-                                  ? colors.onSurface
-                                  : colors.onSurfaceVariant,
+                          final instrumental = entry.text.trim().isEmpty;
+                          final displayText = instrumental ? '•••' : entry.text;
+                          // Distance-based opacity ramp (Obsidian-style): the
+                          // active line is full strength, neighbours fade to
+                          // ~55%, and lines further away step down to ~20%.
+                          final distance = lyrics.synced && line >= 0
+                              ? (index - line).abs()
+                              : 0;
+                          final opacity = lyrics.synced && line >= 0
+                              ? (distance == 0
+                                    ? 1.0
+                                    : distance == 1
+                                    ? 0.55
+                                    : distance == 2
+                                    ? 0.35
+                                    : 0.2)
+                              : 1.0;
+                          final text = Semantics(
+                            label: instrumental ? 'Instrumental Break' : null,
+                            child: Text(
+                              displayText,
+                              textAlign: centered
+                                  ? TextAlign.center
+                                  : TextAlign.start,
+                              style: base.copyWith(
+                                fontSize: (base.fontSize ?? 16) * scale,
+                                height: 1.4,
+                                fontWeight: current
+                                    ? FontWeight.w700
+                                    : FontWeight.w400,
+                                color: (!lyrics.synced || current)
+                                    ? colors.onSurface
+                                    : colors.onSurfaceVariant,
+                              ),
                             ),
                           );
-                          return Padding(
-                            key: _keys.putIfAbsent(index, GlobalKey.new),
-                            padding: EdgeInsets.symmetric(
-                              vertical: entry.text.isEmpty ? 10 : 6,
-                            ),
-                            // Synchronized lines can be tapped to play from
-                            // their real timestamp. Plain lyrics have no
-                            // timestamps, so they never seek.
-                            child: lyrics.synced && playingThis
-                                ? InkWell(
-                                    borderRadius: BorderRadius.circular(8),
-                                    onTap: () {
-                                      setState(() => _follow = true);
-                                      unawaited(
-                                        audio.controller.seek(
-                                          entry.time! +
-                                              store.lyricsOffset(
-                                                _track.reference,
-                                              ),
-                                        ),
-                                      );
-                                    },
-                                    child: SizedBox(
+                          return Opacity(
+                            opacity: opacity,
+                            child: Padding(
+                              key: _keys.putIfAbsent(index, GlobalKey.new),
+                              padding: EdgeInsets.symmetric(
+                                vertical: instrumental ? 10 : 6,
+                              ),
+                              // Synchronized lines can be tapped to play from
+                              // their real timestamp. Plain lyrics have no
+                              // timestamps, so they never seek.
+                              child: lyrics.synced && playingThis
+                                  ? InkWell(
+                                      borderRadius: BorderRadius.circular(8),
+                                      onTap: () {
+                                        setState(() => _follow = true);
+                                        unawaited(
+                                          audio.controller.seek(
+                                            entry.time! +
+                                                store.lyricsOffset(
+                                                  _track.reference,
+                                                ),
+                                          ),
+                                        );
+                                      },
+                                      child: SizedBox(
+                                        width: double.infinity,
+                                        child: text,
+                                      ),
+                                    )
+                                  : SizedBox(
                                       width: double.infinity,
                                       child: text,
                                     ),
-                                  )
-                                : SizedBox(width: double.infinity, child: text),
+                            ),
                           );
                         },
                       ),

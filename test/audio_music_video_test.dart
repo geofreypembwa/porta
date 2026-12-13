@@ -158,10 +158,10 @@ void main() {
 
     expect(find.text('Queue'), findsOneWidget);
     expect(find.text('song'), findsWidgets);
-    expect(find.textContaining('Now playing'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Now playing: song')), findsOneWidget);
     expect(find.byType(LyricsBadge), findsOneWidget);
     expect(find.byType(MusicVideoBadge), findsOneWidget);
-    expect(find.byTooltip('Jump to current track'), findsOneWidget);
-    expect(find.byTooltip('Clear queue'), findsOneWidget);
+    expect(find.byTooltip('Shuffle queue'), findsOneWidget);
+    expect(find.byTooltip('Queue options'), findsOneWidget);
   });
 }

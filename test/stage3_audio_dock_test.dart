@@ -768,7 +768,9 @@ void main() {
 
       final store = AudioStore();
       final audio = _fakeAudioWithPicker(store);
-      await tester.pumpWidget(PortaApp(pickFile: () async => null, audio: audio));
+      await tester.pumpWidget(
+        PortaApp(pickFile: () async => null, audio: audio),
+      );
       await tester.pumpAndSettle();
 
       final track = _track('/qa/song.mp3');

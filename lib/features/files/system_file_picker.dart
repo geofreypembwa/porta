@@ -18,7 +18,16 @@ Stream<void> get storageVolumeChanges {
     _defaultHandlerRegistered[0] = true;
     listenForSharedFiles(null);
   }
+
   return _volumeEvents.stream;
+}
+
+Future<bool> requestNotificationPermission() async {
+  if (!Platform.isAndroid) return true;
+  return await _androidPicker.invokeMethod<bool>(
+        'requestNotificationPermission',
+      ) ??
+      false;
 }
 
 Future<SelectedFile?> pickSystemFile() async {
@@ -129,9 +138,8 @@ void listenForSharedFiles(VoidCallback? onFile) {
 /// Picks a playlist or plain UTF-8 text document up to [maxBytes] on any
 /// platform. Returns its filename, decoded text, and local filesystem path
 /// when available (`file://` or desktop), or null when canceled.
-Future<({String name, String text, String? playlistPath})?> pickPlaylistTextFile({
-  int maxBytes = 4 * 1024 * 1024,
-}) async {
+Future<({String name, String text, String? playlistPath})?>
+pickPlaylistTextFile({int maxBytes = 4 * 1024 * 1024}) async {
   if (Platform.isAndroid) {
     final selection = await pickSystemFile();
     if (selection == null) return null;

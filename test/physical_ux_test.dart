@@ -128,8 +128,12 @@ void main() {
       expect(find.text('Granted docs'), findsOneWidget);
 
       Future<void> resume() async {
-        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
         await tester.pumpAndSettle();
       }
 
@@ -185,7 +189,10 @@ void main() {
       expect(pickFileDownloadsCalls, 0);
       expect(navigatedPaths.length, 2);
       expect(navigatedPaths[0].single.file.reference.path, '/storage/test');
-      expect(navigatedPaths[1].single.file.reference.path, '/storage/test/Download');
+      expect(
+        navigatedPaths[1].single.file.reference.path,
+        '/storage/test/Download',
+      );
       expect(navigatedPaths[1].single.file.details.name, 'Downloads');
 
       permission = 'limited';

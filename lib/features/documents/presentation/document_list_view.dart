@@ -418,10 +418,9 @@ class _DocumentListViewState extends State<DocumentListView> {
                     : () async {
                         final include = !allFavorited;
                         try {
-                          await library.setMembership(
-                            [for (final item in selected) item.file],
-                            include: include,
-                          );
+                          await library.setMembership([
+                            for (final item in selected) item.file,
+                          ], include: include);
                           if (context.mounted) {
                             showDocumentMessage(
                               context,
@@ -440,9 +439,7 @@ class _DocumentListViewState extends State<DocumentListView> {
                         }
                         _cancelSelection();
                       },
-                icon: Icon(
-                  allFavorited ? Icons.star : Icons.star_outline,
-                ),
+                icon: Icon(allFavorited ? Icons.star : Icons.star_outline),
               ),
           ],
         ),

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -58,6 +59,18 @@ class _PortaAppState extends State<PortaApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!Platform.isAndroid) return;
+      unawaited(
+        requestNotificationPermission().onError((error, stackTrace) {
+          debugPrint(
+            'PORTA notification permission request failed: '
+            '${error.runtimeType}',
+          );
+          return false;
+        }),
+      );
+    });
     _audio.videoThumbnail ??= (track) => _video.store.settings.thumbnails
         ? _video.platform.thumbnail(track.reference, width: 320)
         : Future.value(null);

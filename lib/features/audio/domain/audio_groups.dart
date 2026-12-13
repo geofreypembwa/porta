@@ -364,7 +364,11 @@ List<AudioStorageFolderSection> groupFoldersByStorage(
     return StorageVolumeKind.connected;
   }
 
-  String sectionLabel(DeviceVolume? volume, StorageVolumeKind? kind, String? raw) {
+  String sectionLabel(
+    DeviceVolume? volume,
+    StorageVolumeKind? kind,
+    String? raw,
+  ) {
     if (kind == StorageVolumeKind.internal) return 'Internal storage';
     if (kind == StorageVolumeKind.sdCard) {
       final name = volume?.name.trim() ?? raw?.trim() ?? '';
@@ -386,7 +390,8 @@ List<AudioStorageFolderSection> groupFoldersByStorage(
           StorageVolumeKind? kind,
           int order,
           String? volumeRoot,
-          List<(String path, String? volume, List<AudioTrack> tracks)> rawFolders,
+          List<(String path, String? volume, List<AudioTrack> tracks)>
+          rawFolders,
         })
       >{};
 

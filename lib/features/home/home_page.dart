@@ -147,7 +147,9 @@ class HomePage extends StatelessWidget {
         _DirectoryRow(
           icon: Icons.sd_storage_outlined,
           title: 'SD storage',
-          subtitle: sdCard.readOnly ? '${sdCard.name} · Read-only' : sdCard.name,
+          subtitle: sdCard.readOnly
+              ? '${sdCard.name} · Read-only'
+              : sdCard.name,
           onTap: actions.openVolume != null
               ? () => actions.openVolume!(sdCard)
               : actions.browseStorage,

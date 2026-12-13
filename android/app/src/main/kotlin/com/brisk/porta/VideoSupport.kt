@@ -18,6 +18,7 @@ import android.provider.OpenableColumns
 import android.provider.Settings
 import android.util.Rational
 import android.view.WindowManager
+import androidx.annotation.RequiresApi
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -406,6 +407,7 @@ internal class VideoSupport(
         }
     }
 
+    @RequiresApi(Build.VERSION_CODES.O)
     private fun params(): PictureInPictureParams {
         val builder = PictureInPictureParams.Builder().setAspectRatio(aspect)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) builder.setAutoEnterEnabled(autoEnter && playing)
@@ -413,7 +415,7 @@ internal class VideoSupport(
     }
 
     private fun enterPip(): Boolean {
-        if (!pipSupported()) return false
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || !pipSupported()) return false
         return try {
             activity.enterPictureInPictureMode(params())
         } catch (_: IllegalStateException) {

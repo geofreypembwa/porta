@@ -351,8 +351,9 @@ class AudioStore extends ChangeNotifier {
     _addedLyrics.clear();
     if (data['addedLyrics'] case final Map<String, dynamic> addedLyrics) {
       var totalChars = 0;
-      for (final MapEntry(:key, :value)
-          in addedLyrics.entries.take(maxAddedLyrics)) {
+      for (final MapEntry(:key, :value) in addedLyrics.entries.take(
+        maxAddedLyrics,
+      )) {
         final decoded = SavedLyrics.decode(value);
         if (decoded == null) continue;
         if (totalChars + decoded.text.length > maxAddedLyricsTotalChars) break;

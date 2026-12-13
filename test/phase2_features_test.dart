@@ -261,81 +261,86 @@ void main() {
       );
     });
 
-    test('PortaMediaSession controls active Video and updates Video artwork', () async {
-      final coordinator = MediaCoordinator();
-      final audioStore = AudioStore();
-      final audio = AudioController(
-        store: audioStore,
-        open: (track) async => SelectedFile(
-          details: track.details,
-          access: TestFileAccess(Uint8List(0)),
-          reference: track.reference,
-        ),
-        createPlayer: FakePlayer.new,
-        coordinator: coordinator,
-      );
-      final videoStore = VideoStore();
-      final platform = VideoPlatform(android: false);
-      final video = VideoPlayback(
-        store: videoStore,
-        platform: platform,
-        open: (item) async => SelectedFile(
-          details: item.details,
-          access: TestFileAccess(Uint8List(0)),
-          reference: item.reference,
-        ),
-        createSession: _FakeVideoSession.new,
-        coordinator: coordinator,
-        listSiblings: (_) async => const [],
-      );
-      final thumb = File(
-        '${Directory.systemTemp.path}/porta-test-video-thumb.jpg',
-      )..writeAsBytesSync(const [1, 2, 3]);
-      addTearDown(() {
-        if (thumb.existsSync()) thumb.deleteSync();
-      });
+    test(
+      'PortaMediaSession controls active Video and updates Video artwork',
+      () async {
+        final coordinator = MediaCoordinator();
+        final audioStore = AudioStore();
+        final audio = AudioController(
+          store: audioStore,
+          open: (track) async => SelectedFile(
+            details: track.details,
+            access: TestFileAccess(Uint8List(0)),
+            reference: track.reference,
+          ),
+          createPlayer: FakePlayer.new,
+          coordinator: coordinator,
+        );
+        final videoStore = VideoStore();
+        final platform = VideoPlatform(android: false);
+        final video = VideoPlayback(
+          store: videoStore,
+          platform: platform,
+          open: (item) async => SelectedFile(
+            details: item.details,
+            access: TestFileAccess(Uint8List(0)),
+            reference: item.reference,
+          ),
+          createSession: _FakeVideoSession.new,
+          coordinator: coordinator,
+          listSiblings: (_) async => const [],
+        );
+        final thumb = File(
+          '${Directory.systemTemp.path}/porta-test-video-thumb.jpg',
+        )..writeAsBytesSync(const [1, 2, 3]);
+        addTearDown(() {
+          if (thumb.existsSync()) thumb.deleteSync();
+        });
 
-      final session = PortaMediaSession(
-        audio,
-        video: video,
-        onVideoArtwork: (_) async => thumb.path,
-        coordinator: coordinator,
-      );
-      addTearDown(() {
-        session.detach();
-        audio.dispose();
-        video.dispose();
-        platform.dispose();
-        audioStore.dispose();
-        videoStore.dispose();
-      });
+        final session = PortaMediaSession(
+          audio,
+          video: video,
+          onVideoArtwork: (_) async => thumb.path,
+          coordinator: coordinator,
+        );
+        addTearDown(() {
+          session.detach();
+          audio.dispose();
+          video.dispose();
+          platform.dispose();
+          audioStore.dispose();
+          videoStore.dispose();
+        });
 
-      await audio.playTracks([_track('song.mp3')]);
-      await _waitFor(() => audio.playing && session.mediaItem.value?.title == 'song');
-      expect(session.mediaItem.value?.title, 'song');
+        await audio.playTracks([_track('song.mp3')]);
+        await _waitFor(
+          () => audio.playing && session.mediaItem.value?.title == 'song',
+        );
+        expect(session.mediaItem.value?.title, 'song');
 
-      await video.playItems([_video('movie.mp4'), _video('clip2.mp4')]);
-      await _waitFor(
-        () => video.playing && session.mediaItem.value?.artUri != null,
-      );
-      expect(session.mediaItem.value?.title, 'movie');
-      expect(session.mediaItem.value?.artist, 'PORTA Video');
-      expect(session.mediaItem.value?.album, 'Video');
-      expect(session.mediaItem.value?.artUri, thumb.uri);
-      expect(video.playing, isTrue);
+        await video.playItems([_video('movie.mp4'), _video('clip2.mp4')]);
+        await _waitFor(
+          () => video.playing && session.mediaItem.value?.artUri != null,
+        );
+        expect(session.mediaItem.value?.title, 'movie');
+        expect(session.mediaItem.value?.artist, 'PORTA Video');
+        expect(session.mediaItem.value?.album, 'Video');
+        expect(session.mediaItem.value?.artUri, thumb.uri);
+        expect(video.playing, isTrue);
 
-      await session.pause();
-      expect(video.playing, isFalse);
-      await session.play();
-      expect(video.playing, isTrue);
-      await session.skipToNext();
-      await _waitFor(() => video.title == 'clip2');
-      expect(video.title, 'clip2');
+        await session.pause();
+        expect(video.playing, isFalse);
+        await session.play();
+        expect(video.playing, isTrue);
+        await session.skipToNext();
+        await _waitFor(() => video.title == 'clip2');
+        expect(video.title, 'clip2');
 
-      await session.stop();
-      expect(video.active, isFalse);
-      expect(session.mediaItem.value?.title, 'song');
-    });
+        await session.stop();
+        expect(video.active, isFalse);
+        expect(session.mediaItem.value?.title, 'song');
+      },
+    );
 
     testWidgets(
       'VideoSettings backgroundPlay toggles cleanly and keeps video running on background',
@@ -431,96 +436,108 @@ file:///storage/emulated/0/Music/Other.mp3
       expect(text, contains('/videos/local.mkv'));
     });
 
-    test('DesktopThumbnails caches atomically, invalidates, trims LRU, and clears', () async {
-      final workDir = Directory.systemTemp.createTempSync('porta-thumb-test-');
-      addTearDown(() => workDir.deleteSync(recursive: true));
-      final cacheDir = Directory('${workDir.path}/cache')..createSync();
-      final videoA = File('${workDir.path}/a.mp4')..writeAsBytesSync([1, 2, 3]);
-      final videoB = File('${workDir.path}/b.mp4')..writeAsBytesSync([4, 5, 6]);
+    test(
+      'DesktopThumbnails caches atomically, invalidates, trims LRU, and clears',
+      () async {
+        final workDir = Directory.systemTemp.createTempSync(
+          'porta-thumb-test-',
+        );
+        addTearDown(() => workDir.deleteSync(recursive: true));
+        final cacheDir = Directory('${workDir.path}/cache')..createSync();
+        final videoA = File('${workDir.path}/a.mp4')
+          ..writeAsBytesSync([1, 2, 3]);
+        final videoB = File('${workDir.path}/b.mp4')
+          ..writeAsBytesSync([4, 5, 6]);
 
-      var captures = 0;
-      final thumbs = DesktopThumbnails(
-        cacheDirectory: () async => cacheDir,
-        maxCacheBytes: 120,
-        capture: (file, width) async {
-          captures++;
-          return Uint8List(90);
-        },
-      );
-      addTearDown(thumbs.dispose);
+        var captures = 0;
+        final thumbs = DesktopThumbnails(
+          cacheDirectory: () async => cacheDir,
+          maxCacheBytes: 120,
+          capture: (file, width) async {
+            captures++;
+            return Uint8List(90);
+          },
+        );
+        addTearDown(thumbs.dispose);
 
-      final path1 = await thumbs.thumbnail(videoA.uri, width: 320);
-      expect(path1, isNotNull);
-      expect(File(path1!).existsSync(), isTrue);
-      expect(captures, 1);
+        final path1 = await thumbs.thumbnail(videoA.uri, width: 320);
+        expect(path1, isNotNull);
+        expect(File(path1!).existsSync(), isTrue);
+        expect(captures, 1);
 
-      // Repeated lookup serves cached JPEG without invoking capture again.
-      final path1Again = await thumbs.thumbnail(videoA.uri, width: 320);
-      expect(path1Again, path1);
-      expect(captures, 1);
+        // Repeated lookup serves cached JPEG without invoking capture again.
+        final path1Again = await thumbs.thumbnail(videoA.uri, width: 320);
+        expect(path1Again, path1);
+        expect(captures, 1);
 
-      // Adding another thumbnail exceeding maxCacheBytes trims the older one.
-      final path2 = await thumbs.thumbnail(videoB.uri, width: 320);
-      expect(path2, isNotNull);
-      expect(captures, 2);
-      expect(File(path2!).existsSync(), isTrue);
-      expect(File(path1).existsSync(), isFalse);
+        // Adding another thumbnail exceeding maxCacheBytes trims the older one.
+        final path2 = await thumbs.thumbnail(videoB.uri, width: 320);
+        expect(path2, isNotNull);
+        expect(captures, 2);
+        expect(File(path2!).existsSync(), isTrue);
+        expect(File(path1).existsSync(), isFalse);
 
-      await thumbs.clear();
-      expect(cacheDir.listSync().whereType<File>(), isEmpty);
-    });
+        await thumbs.clear();
+        expect(cacheDir.listSync().whereType<File>(), isEmpty);
+      },
+    );
   });
 
   group('Stage 2: Audio ReplayGain & Crossfade', () {
-    test('parses ReplayGain tags across ID3v2 TXXX, Vorbis/FLAC, and MP4', () async {
-      // Vorbis comment inside FLAC block type 4
-      final vendor = utf8.encode('test');
-      final comment1 = utf8.encode('REPLAYGAIN_TRACK_GAIN=-5.25 dB');
-      final comment2 = utf8.encode('REPLAYGAIN_ALBUM_GAIN=-7.10 dB');
-      Uint8List le32(int v) => Uint8List(4)..buffer.asByteData().setUint32(0, v, Endian.little);
-      final vorbis = BytesBuilder()
-        ..add(le32(vendor.length))
-        ..add(vendor)
-        ..add(le32(2))
-        ..add(le32(comment1.length))
-        ..add(comment1)
-        ..add(le32(comment2.length))
-        ..add(comment2);
-      final vorbisBytes = vorbis.takeBytes();
-      final flac = BytesBuilder()
-        ..add(ascii.encode('fLaC'))
-        ..add([
-          0x84,
-          (vorbisBytes.length >> 16) & 0xff,
-          (vorbisBytes.length >> 8) & 0xff,
-          vorbisBytes.length & 0xff,
-        ])
-        ..add(vorbisBytes);
+    test(
+      'parses ReplayGain tags across ID3v2 TXXX, Vorbis/FLAC, and MP4',
+      () async {
+        // Vorbis comment inside FLAC block type 4
+        final vendor = utf8.encode('test');
+        final comment1 = utf8.encode('REPLAYGAIN_TRACK_GAIN=-5.25 dB');
+        final comment2 = utf8.encode('REPLAYGAIN_ALBUM_GAIN=-7.10 dB');
+        Uint8List le32(int v) =>
+            Uint8List(4)..buffer.asByteData().setUint32(0, v, Endian.little);
+        final vorbis = BytesBuilder()
+          ..add(le32(vendor.length))
+          ..add(vendor)
+          ..add(le32(2))
+          ..add(le32(comment1.length))
+          ..add(comment1)
+          ..add(le32(comment2.length))
+          ..add(comment2);
+        final vorbisBytes = vorbis.takeBytes();
+        final flac = BytesBuilder()
+          ..add(ascii.encode('fLaC'))
+          ..add([
+            0x84,
+            (vorbisBytes.length >> 16) & 0xff,
+            (vorbisBytes.length >> 8) & 0xff,
+            vorbisBytes.length & 0xff,
+          ])
+          ..add(vorbisBytes);
 
-      final parsed = await readAudioTags(MemoryTagSource(flac.takeBytes()));
-      expect(parsed.tags.replayGainTrackDb, -5.25);
-      expect(parsed.tags.replayGainAlbumDb, -7.10);
+        final parsed = await readAudioTags(MemoryTagSource(flac.takeBytes()));
+        expect(parsed.tags.replayGainTrackDb, -5.25);
+        expect(parsed.tags.replayGainAlbumDb, -7.10);
 
-      // ID3v2.3 TXXX frame
-      final txxxBody = BytesBuilder()
-        ..add([0x00]) // Latin-1
-        ..add(latin1.encode('REPLAYGAIN_TRACK_GAIN'))
-        ..add([0x00])
-        ..add(latin1.encode('-3.5 dB'));
-      final frameBytes = txxxBody.takeBytes();
-      Uint8List be32(int v) => Uint8List(4)..buffer.asByteData().setUint32(0, v);
-      final id3 = BytesBuilder()
-        ..add(ascii.encode('ID3'))
-        ..add([3, 0, 0])
-        ..add([0, 0, 0, 10 + frameBytes.length])
-        ..add(ascii.encode('TXXX'))
-        ..add(be32(frameBytes.length))
-        ..add([0, 0])
-        ..add(frameBytes);
+        // ID3v2.3 TXXX frame
+        final txxxBody = BytesBuilder()
+          ..add([0x00]) // Latin-1
+          ..add(latin1.encode('REPLAYGAIN_TRACK_GAIN'))
+          ..add([0x00])
+          ..add(latin1.encode('-3.5 dB'));
+        final frameBytes = txxxBody.takeBytes();
+        Uint8List be32(int v) =>
+            Uint8List(4)..buffer.asByteData().setUint32(0, v);
+        final id3 = BytesBuilder()
+          ..add(ascii.encode('ID3'))
+          ..add([3, 0, 0])
+          ..add([0, 0, 0, 10 + frameBytes.length])
+          ..add(ascii.encode('TXXX'))
+          ..add(be32(frameBytes.length))
+          ..add([0, 0])
+          ..add(frameBytes);
 
-      final id3Parsed = await readAudioTags(MemoryTagSource(id3.takeBytes()));
-      expect(id3Parsed.tags.replayGainTrackDb, -3.5);
-    });
+        final id3Parsed = await readAudioTags(MemoryTagSource(id3.takeBytes()));
+        expect(id3Parsed.tags.replayGainTrackDb, -3.5);
+      },
+    );
 
     testWidgets(
       'AudioSettingsScreen edits crossfade & ReplayGain and AudioController overlaps tracks',
@@ -564,7 +581,9 @@ file:///storage/emulated/0/Music/Other.mp3
         expect(find.text('Track'), findsOneWidget);
         expect(find.text('4 s'), findsOneWidget);
 
-        unawaited(controller.playTracks([_track('one.mp3'), _track('two.mp3')]));
+        unawaited(
+          controller.playTracks([_track('one.mp3'), _track('two.mp3')]),
+        );
         for (var i = 0; i < 8; i++) {
           await tester.pump(const Duration(milliseconds: 10));
         }

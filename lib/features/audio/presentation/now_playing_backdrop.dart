@@ -80,108 +80,115 @@ class _NowPlayingBackdropState extends State<NowPlayingBackdrop> {
         : const [1.0, .95, .72, .46, .34, .30, .46, .62, .68, .74, .80, .84];
 
     return RepaintBoundary(
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          ColoredBox(color: themeColors?.deep ?? palette.background),
-          if (cover != null && themeColors == null)
-            FutureBuilder<Uint8List?>(
-              future: cover,
-              builder: (context, snapshot) {
-                final bytes = snapshot.data;
-                if (bytes == null) return const SizedBox.shrink();
-                return ClipRect(
-                  child: ImageFiltered(
-                    imageFilter: ui.ImageFilter.blur(
-                      sigmaX: 34,
-                      sigmaY: 34,
-                      tileMode: ui.TileMode.decal,
-                    ),
-                    child: Transform.scale(
-                      scale: 1.4,
-                      child: Image.memory(
-                        bytes,
-                        fit: BoxFit.cover,
-                        cacheWidth: 48,
-                        gaplessPlayback: true,
-                        excludeFromSemantics: true,
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 300),
+        switchInCurve: Curves.easeInOut,
+        switchOutCurve: Curves.easeInOut,
+        child: Stack(
+          key: ValueKey(widget.track?.reference),
+          fit: StackFit.expand,
+          children: [
+            ColoredBox(color: themeColors?.deep ?? palette.background),
+            if (cover != null && themeColors == null)
+              FutureBuilder<Uint8List?>(
+                key: ValueKey(widget.track?.reference),
+                future: cover,
+                builder: (context, snapshot) {
+                  final bytes = snapshot.data;
+                  if (bytes == null) return const SizedBox.shrink();
+                  return ClipRect(
+                    child: ImageFiltered(
+                      imageFilter: ui.ImageFilter.blur(
+                        sigmaX: 34,
+                        sigmaY: 34,
+                        tileMode: ui.TileMode.decal,
+                      ),
+                      child: Transform.scale(
+                        scale: 1.4,
+                        child: Image.memory(
+                          bytes,
+                          fit: BoxFit.cover,
+                          cacheWidth: 48,
+                          gaplessPlayback: true,
+                          excludeFromSemantics: true,
+                        ),
                       ),
                     ),
+                  );
+                },
+              ),
+            // Nothing to colour the screen from, so the wash comes from the
+            // track's palette: one deep tint that falls away towards the bottom,
+            // leaving the screen's own surface behind the controls.
+            if (themeColors != null)
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      themeColors.wash,
+                      themeColors.wash,
+                      themeColors.deep,
+                    ],
+                    stops: const [0, .58, 1],
                   ),
-                );
-              },
-            ),
-          // Nothing to colour the screen from, so the wash comes from the
-          // track's palette: one deep tint that falls away towards the bottom,
-          // leaving the screen's own surface behind the controls.
-          if (themeColors != null)
+                ),
+              ),
+            // Bloom behind the artwork, from the cover or from the palette.
             DecoratedBox(
               decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
+                gradient: RadialGradient(
+                  center: const Alignment(0, -0.1),
+                  radius: 1.15,
                   colors: [
-                    themeColors.wash,
-                    themeColors.wash,
-                    themeColors.deep,
+                    (themeColors?.glow ?? palette.accent).withValues(
+                      alpha: themeColors == null
+                          ? (dark ? .16 : .10)
+                          : (dark ? .30 : .18),
+                    ),
+                    (themeColors?.glow ?? palette.accent).withValues(
+                      alpha: themeColors == null
+                          ? (dark ? .06 : .04)
+                          : (dark ? .12 : .07),
+                    ),
+                    (themeColors?.glow ?? palette.accent).withValues(alpha: 0),
                   ],
-                  stops: const [0, .58, 1],
+                  stops: const [0, .45, 1],
                 ),
               ),
             ),
-          // Bloom behind the artwork, from the cover or from the palette.
-          DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: RadialGradient(
-                center: const Alignment(0, -0.1),
-                radius: 1.15,
-                colors: [
-                  (themeColors?.glow ?? palette.accent).withValues(
-                    alpha: themeColors == null
-                        ? (dark ? .16 : .10)
-                        : (dark ? .30 : .18),
+            // A photograph has to be tamed before text can sit on it. A curated
+            // wash is already safe, and a veil over it would only dull it.
+            if (themeColors == null)
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      for (final alpha in veil)
+                        palette.background.withValues(alpha: alpha),
+                    ],
+                    stops: const [
+                      0,
+                      .07,
+                      .14,
+                      .22,
+                      .31,
+                      .41,
+                      .5,
+                      .58,
+                      .67,
+                      .78,
+                      .88,
+                      1,
+                    ],
                   ),
-                  (themeColors?.glow ?? palette.accent).withValues(
-                    alpha: themeColors == null
-                        ? (dark ? .06 : .04)
-                        : (dark ? .12 : .07),
-                  ),
-                  (themeColors?.glow ?? palette.accent).withValues(alpha: 0),
-                ],
-                stops: const [0, .45, 1],
-              ),
-            ),
-          ),
-          // A photograph has to be tamed before text can sit on it. A curated
-          // wash is already safe, and a veil over it would only dull it.
-          if (themeColors == null)
-            DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    for (final alpha in veil)
-                      palette.background.withValues(alpha: alpha),
-                  ],
-                  stops: const [
-                    0,
-                    .07,
-                    .14,
-                    .22,
-                    .31,
-                    .41,
-                    .5,
-                    .58,
-                    .67,
-                    .78,
-                    .88,
-                    1,
-                  ],
                 ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }

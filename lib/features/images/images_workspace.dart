@@ -211,13 +211,10 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
 
   Future<void> _saveSelected() async {
     try {
-      await widget.library.setMembership(
-        [
-          for (final file in _images)
-            if (_selected.contains(file.reference)) file,
-        ],
-        include: true,
-      );
+      await widget.library.setMembership([
+        for (final file in _images)
+          if (_selected.contains(file.reference)) file,
+      ], include: true);
       if (mounted) _endSelection();
     } on Exception {
       if (!mounted) return;

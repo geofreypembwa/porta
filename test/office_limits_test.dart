@@ -8,7 +8,8 @@ import 'dart:ui' as ui;
 
 import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:office_viewer/office_viewer.dart' show DocumentSource, ResourceLimitError, TileRequest;
+import 'package:office_viewer/office_viewer.dart'
+    show DocumentSource, ResourceLimitError, TileRequest;
 import 'package:office_viewer_engine_dart/src/drawing/charts/chart_painter.dart';
 import 'package:office_viewer_engine_dart/src/engine/dart_office_engine.dart';
 import 'package:office_viewer_engine_dart/src/engine/limits.dart';
@@ -189,26 +190,38 @@ void main() {
     expect(utf8.encode('\uFEFF'), [0xEF, 0xBB, 0xBF]);
   });
 
-  test('engine handle close disposes caches and renders distinct PPTX decks', () async {
-    final engine = DartOfficeEngine();
-    final complexPptx = File('test/fixtures/office/complex.pptx').readAsBytesSync();
-    final handle1 = await engine.open(
-      DocumentSource.bytes(complexPptx, fileName: 'deck1.pptx'),
-    );
-    final part = handle1.parts.first;
-    final tile = await handle1.renderTile(
-      TileRequest(partIndex: part.index, region: ui.Offset.zero & part.size, scale: 1),
-    );
-    expect(tile.width, greaterThan(10));
-    await handle1.close();
+  test(
+    'engine handle close disposes caches and renders distinct PPTX decks',
+    () async {
+      final engine = DartOfficeEngine();
+      final complexPptx = File('test/fixtures/office/complex.pptx')
+          .readAsBytesSync();
+      final handle1 = await engine.open(
+        DocumentSource.bytes(complexPptx, fileName: 'deck1.pptx'),
+      );
+      final part = handle1.parts.first;
+      final tile = await handle1.renderTile(
+        TileRequest(
+          partIndex: part.index,
+          region: ui.Offset.zero & part.size,
+          scale: 1,
+        ),
+      );
+      expect(tile.width, greaterThan(10));
+      await handle1.close();
 
-    final handle2 = await engine.open(
-      DocumentSource.bytes(complexPptx, fileName: 'deck2.pptx'),
-    );
-    final tile2 = await handle2.renderTile(
-      TileRequest(partIndex: 0, region: ui.Offset.zero & handle2.parts.first.size, scale: 1),
-    );
-    expect(tile2.width, greaterThan(10));
-    await handle2.close();
-  });
+      final handle2 = await engine.open(
+        DocumentSource.bytes(complexPptx, fileName: 'deck2.pptx'),
+      );
+      final tile2 = await handle2.renderTile(
+        TileRequest(
+          partIndex: 0,
+          region: ui.Offset.zero & handle2.parts.first.size,
+          scale: 1,
+        ),
+      );
+      expect(tile2.width, greaterThan(10));
+      await handle2.close();
+    },
+  );
 }

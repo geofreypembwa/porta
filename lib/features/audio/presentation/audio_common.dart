@@ -290,6 +290,7 @@ class _AudioArtworkState extends State<AudioArtwork> {
         child: _bytes == null
             ? placeholder
             : FutureBuilder<Uint8List?>(
+                key: ValueKey(widget.track?.reference),
                 future: _bytes,
                 builder: (context, snapshot) {
                   final bytes = snapshot.data;

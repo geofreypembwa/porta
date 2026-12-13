@@ -43,7 +43,9 @@ void main() {
             find.byType(AnnotatedRegion<SystemUiOverlayStyle>),
           )
           .map((region) => region.value)
-          .where((value) => value.systemNavigationBarColor == Colors.transparent);
+          .where(
+            (value) => value.systemNavigationBarColor == Colors.transparent,
+          );
 
       expect(styles, isNotEmpty);
       expect(

@@ -206,10 +206,7 @@ class DesktopThumbnails {
 
       await player.pause();
       await native.command(['loadfile', file.path, 'replace']);
-      await ready.future.timeout(
-        const Duration(seconds: 4),
-        onTimeout: () {},
-      );
+      await ready.future.timeout(const Duration(seconds: 4), onTimeout: () {});
       if (failed) return null;
 
       // Wait briefly for duration before jumping past an opening black frame.
@@ -218,7 +215,9 @@ class DesktopThumbnails {
       }
       final duration = player.state.duration;
       if (duration > const Duration(milliseconds: 500)) {
-        await player.seek(Duration(milliseconds: duration.inMilliseconds ~/ 10));
+        await player.seek(
+          Duration(milliseconds: duration.inMilliseconds ~/ 10),
+        );
       }
       await player.play();
 

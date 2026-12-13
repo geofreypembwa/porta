@@ -913,7 +913,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   // bar reserves dock space so there is no gap between them.
                   bottomNavigationBar: Builder(
                     builder: (context) {
-                      final controller = AudioScope.maybeOf(context)?.controller;
+                      final controller = AudioScope.maybeOf(context)
+                          ?.controller;
                       if (controller == null) {
                         return const Column(
                           mainAxisSize: MainAxisSize.min,

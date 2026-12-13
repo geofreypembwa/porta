@@ -203,6 +203,7 @@ class TrackListView extends StatefulWidget {
     this.trailingSliver,
     this.usePrimaryScroll = false,
     this.active = true,
+    this.queueSourceLabel,
   });
 
   final List<AudioTrack> tracks;
@@ -213,6 +214,9 @@ class TrackListView extends StatefulWidget {
   /// Names this list's saved sort, which persists across restarts. Lists of
   /// the same kind share a key, so every album uses one album-track sort.
   final String? sortKey;
+
+  /// Context name shown in Queue when playback starts from this list.
+  final String? queueSourceLabel;
   final Widget? header;
 
   /// Secondary controls that hide while scrolling down and return as soon as
@@ -383,8 +387,7 @@ class _TrackListViewState extends State<TrackListView> {
       key: widget.usePrimaryScroll ? PageStorageKey(widget.storageKey) : null,
       controller: widget.usePrimaryScroll ? null : _scroll,
       slivers: [
-        if (widget.header case final header?)
-          SliverToBoxAdapter(child: header),
+        if (widget.header case final header?) SliverToBoxAdapter(child: header),
         // Selection stays reachable at every scroll position. Otherwise the
         // secondary controls float: they slide away while scrolling down,
         // free their space, and return on the first upward scroll.
@@ -452,7 +455,11 @@ class _TrackListViewState extends State<TrackListView> {
                     : null,
                 onTap: _selecting
                     ? () => _toggle(track)
-                    : () => controller.playTracks(visible, start: index),
+                    : () => controller.playTracks(
+                        visible,
+                        start: index,
+                        sourceLabel: widget.queueSourceLabel,
+                      ),
                 onLongPress: () {
                   setState(() {
                     _selecting = true;
@@ -467,8 +474,11 @@ class _TrackListViewState extends State<TrackListView> {
                   onShowInfo: (track) => showTrackInfo(context, track),
                   onOpenAlbum: widget.onOpenAlbum,
                   onOpenArtist: widget.onOpenArtist,
-                  onPlayFromHere: () =>
-                      controller.playTracks(visible, start: index),
+                  onPlayFromHere: () => controller.playTracks(
+                    visible,
+                    start: index,
+                    sourceLabel: widget.queueSourceLabel,
+                  ),
                 ),
               );
               if (section == null || section == previous) return tile;
@@ -521,7 +531,10 @@ class _TrackListViewState extends State<TrackListView> {
         FilledButton.icon(
           onPressed: visible.isEmpty
               ? null
-              : () => controller.playTracks(visible),
+              : () => controller.playTracks(
+                  visible,
+                  sourceLabel: widget.queueSourceLabel,
+                ),
           style: FilledButton.styleFrom(
             visualDensity: compact,
             padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -534,7 +547,11 @@ class _TrackListViewState extends State<TrackListView> {
           visualDensity: compact,
           onPressed: visible.isEmpty
               ? null
-              : () => controller.playTracks(visible, shuffle: true),
+              : () => controller.playTracks(
+                  visible,
+                  shuffle: true,
+                  sourceLabel: widget.queueSourceLabel,
+                ),
           icon: const Icon(Icons.shuffle),
         ),
         if (widget.sorts.isNotEmpty)
@@ -585,12 +602,17 @@ class _TrackListViewState extends State<TrackListView> {
       TrackBatchAction(
         Icons.play_arrow_rounded,
         'Play selected',
-        (tracks) => controller.playTracks(tracks),
+        (tracks) =>
+            controller.playTracks(tracks, sourceLabel: widget.queueSourceLabel),
       ),
       TrackBatchAction(
         Icons.shuffle_rounded,
         'Shuffle selected',
-        (tracks) => controller.playTracks(tracks, shuffle: true),
+        (tracks) => controller.playTracks(
+          tracks,
+          shuffle: true,
+          sourceLabel: widget.queueSourceLabel,
+        ),
       ),
       TrackBatchAction(Icons.playlist_play, 'Play next', (tracks) async {
         await controller.playNext(tracks);

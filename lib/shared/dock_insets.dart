@@ -32,8 +32,7 @@ class DockOverlayScope extends InheritedWidget {
 
   /// Reserved bottom clearance so scrollable tails can scroll completely clear
   /// of the floating dock.
-  static double insetOf(BuildContext context) =>
-      maybeOf(context)?.inset ?? 0;
+  static double insetOf(BuildContext context) => maybeOf(context)?.inset ?? 0;
 
   /// Bottom offset currently occupied by a visible dock, used to lift
   /// compact mini-players above the dock when shown.

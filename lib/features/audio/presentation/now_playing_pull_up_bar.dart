@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/porta_theme.dart';
@@ -27,6 +29,8 @@ class NowPlayingPullUpBar extends StatelessWidget {
     required this.onDragStart,
     required this.onDragUpdate,
     required this.onDragEnd,
+    this.lyricsFuture,
+    this.position = Duration.zero,
   });
 
   final bool eqActive;
@@ -35,18 +39,23 @@ class NowPlayingPullUpBar extends StatelessWidget {
   onDragStart;
   final GestureDragUpdateCallback onDragUpdate;
   final GestureDragEndCallback onDragEnd;
+  final Future<Lyrics?>? lyricsFuture;
+  final Duration position;
 
   @override
   Widget build(BuildContext context) {
     final palette = PortaPalette.of(context);
     final colors = Theme.of(context).colorScheme;
     final theme = Theme.of(context);
+    final animate = !MediaQuery.disableAnimationsOf(context);
 
-    Widget zone({
+    Widget wingZone({
       required String tooltip,
       required NowPlayingSheetKind kind,
-      required Widget child,
-      double? width,
+      required double width,
+      required AlignmentGeometry alignment,
+      required EdgeInsetsGeometry padding,
+      required Widget icon,
     }) => SizedBox(
       width: width,
       child: _PullZone(
@@ -55,60 +64,198 @@ class NowPlayingPullUpBar extends StatelessWidget {
         onDragStart: (d) => onDragStart(kind, d),
         onDragUpdate: onDragUpdate,
         onDragEnd: onDragEnd,
-        child: child,
+        alignment: alignment,
+        padding: padding,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: alignment,
+          child: SizedBox(width: 44, child: Center(child: icon)),
+        ),
       ),
     );
 
+    Widget defaultLyricsLabel() => Text(
+      'Lyrics',
+      key: const ValueKey('lyrics-label'),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: theme.textTheme.titleLarge?.copyWith(fontSize: 21),
+    );
+
+    Widget lyricsCenterContent() {
+      final future = lyricsFuture;
+      if (future == null) return defaultLyricsLabel();
+      return FutureBuilder<Lyrics?>(
+        future: future,
+        builder: (context, snapshot) {
+          final lyrics = snapshot.data;
+          if (lyrics == null || lyrics.isEmpty) return defaultLyricsLabel();
+          final (primary, secondary) = _lyricsPreviewLines(lyrics, position);
+          if (primary.isEmpty) return defaultLyricsLabel();
+          final activeIdx = lyrics.synced ? lyrics.lineAt(position) : -1;
+          final isActive =
+              !lyrics.synced ||
+              (activeIdx >= 0 &&
+                  lyrics.lines[activeIdx].text.trim().isNotEmpty);
+          final primaryStyle = TextStyle(
+            fontSize: 13,
+            height: 1.25,
+            fontWeight: isActive ? FontWeight.w600 : FontWeight.w500,
+            color: isActive
+                ? palette.text
+                : palette.text.withValues(alpha: 0.72),
+          );
+          final secondaryStyle = TextStyle(
+            fontSize: 12,
+            height: 1.2,
+            fontWeight: FontWeight.w500,
+            color: palette.text.withValues(alpha: 0.60),
+          );
+          final preview = secondary == null
+              ? Text(
+                  primary,
+                  key: ValueKey('lyric-$primary'),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: primaryStyle,
+                )
+              : Column(
+                  key: ValueKey('lyric-$primary|$secondary'),
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Text(
+                      primary,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: primaryStyle,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      secondary,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: secondaryStyle,
+                    ),
+                  ],
+                );
+          return AnimatedSwitcher(
+            duration: animate
+                ? const Duration(milliseconds: 180)
+                : Duration.zero,
+            switchInCurve: Curves.easeOut,
+            switchOutCurve: Curves.easeIn,
+            child: preview,
+          );
+        },
+      );
+    }
+
     // Three destinations, one line, no surface: the screen's own background
     // carries them, so nothing reads as a tray or a segmented control.
+    // Equalizer and Queue extend to ~96dp outer wings (~half of the full wing
+    // width) as tap/drag targets while keeping their visible icons and the
+    // centered Lyrics label/preview at fixed bar height so lines never twitch
+    // controls above.
     return SafeArea(
       top: false,
       child: SizedBox(
         height: 64,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          child: Row(
-            children: [
-              zone(
-                tooltip: 'Equalizer',
-                kind: NowPlayingSheetKind.eq,
-                width: 44,
-                child: Icon(
-                  Icons.tune_rounded,
-                  size: 23,
-                  color: eqActive ? colors.primary : palette.muted,
-                ),
-              ),
-              Expanded(
-                child: _PullZone(
-                  tooltip: 'Lyrics',
-                  onTap: () => onTapZone(NowPlayingSheetKind.lyrics),
-                  onDragStart: (d) =>
-                      onDragStart(NowPlayingSheetKind.lyrics, d),
-                  onDragUpdate: onDragUpdate,
-                  onDragEnd: onDragEnd,
-                  child: Text(
-                    'Lyrics',
-                    style: theme.textTheme.titleLarge?.copyWith(fontSize: 21),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final wingWidth = math.min(96.0, constraints.maxWidth * 0.28);
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                wingZone(
+                  tooltip: 'Equalizer',
+                  kind: NowPlayingSheetKind.eq,
+                  width: wingWidth,
+                  alignment: AlignmentDirectional.centerStart,
+                  padding: const EdgeInsetsDirectional.only(start: 14),
+                  icon: Icon(
+                    Icons.tune_rounded,
+                    size: 23,
+                    color: eqActive ? colors.primary : palette.muted,
                   ),
                 ),
-              ),
-              zone(
-                tooltip: 'Queue',
-                kind: NowPlayingSheetKind.queue,
-                width: 44,
-                child: Icon(
-                  Icons.queue_music_rounded,
-                  size: 23,
-                  color: palette.muted,
+                Expanded(
+                  child: _PullZone(
+                    tooltip: 'Lyrics',
+                    onTap: () => onTapZone(NowPlayingSheetKind.lyrics),
+                    onDragStart: (d) =>
+                        onDragStart(NowPlayingSheetKind.lyrics, d),
+                    onDragUpdate: onDragUpdate,
+                    onDragEnd: onDragEnd,
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: Center(child: lyricsCenterContent()),
+                  ),
                 ),
-              ),
-            ],
-          ),
+                wingZone(
+                  tooltip: 'Queue',
+                  kind: NowPlayingSheetKind.queue,
+                  width: wingWidth,
+                  alignment: AlignmentDirectional.centerEnd,
+                  padding: const EdgeInsetsDirectional.only(end: 14),
+                  icon: Icon(
+                    Icons.queue_music_rounded,
+                    size: 23,
+                    color: palette.muted,
+                  ),
+                ),
+              ],
+            );
+          },
         ),
       ),
     );
   }
+}
+
+/// Extracts at least one and at most two non-empty lyric preview lines for
+/// [position], preferring the active line plus the upcoming line when synced.
+(String, String?) _lyricsPreviewLines(Lyrics lyrics, Duration position) {
+  final lines = lyrics.lines;
+  if (!lyrics.synced) {
+    final nonEmpty = [
+      for (final line in lines)
+        if (line.text.trim().isNotEmpty) line.text.trim(),
+    ];
+    if (nonEmpty.isEmpty) return ('', null);
+    return (nonEmpty[0], nonEmpty.length > 1 ? nonEmpty[1] : null);
+  }
+  final activeIdx = lyrics.lineAt(position);
+  if (activeIdx >= 0 && lines[activeIdx].text.trim().isNotEmpty) {
+    final primary = lines[activeIdx].text.trim();
+    String? next;
+    for (var i = activeIdx + 1; i < lines.length; i++) {
+      final candidate = lines[i].text.trim();
+      if (candidate.isNotEmpty) {
+        next = candidate;
+        break;
+      }
+    }
+    return (primary, next);
+  }
+  final upcoming = <String>[];
+  for (var i = math.max(0, activeIdx + 1); i < lines.length; i++) {
+    final candidate = lines[i].text.trim();
+    if (candidate.isNotEmpty) {
+      upcoming.add(candidate);
+      if (upcoming.length == 2) break;
+    }
+  }
+  if (upcoming.isNotEmpty) {
+    return (upcoming[0], upcoming.length > 1 ? upcoming[1] : null);
+  }
+  for (var i = lines.length - 1; i >= 0; i--) {
+    final candidate = lines[i].text.trim();
+    if (candidate.isNotEmpty) return (candidate, null);
+  }
+  return ('', null);
 }
 
 /// One destination in the bottom section: the whole area is both a tap target
@@ -121,6 +268,8 @@ class _PullZone extends StatelessWidget {
     required this.onDragUpdate,
     required this.onDragEnd,
     required this.child,
+    this.alignment = Alignment.center,
+    this.padding = EdgeInsets.zero,
   });
 
   final String tooltip;
@@ -129,6 +278,8 @@ class _PullZone extends StatelessWidget {
   final GestureDragUpdateCallback onDragUpdate;
   final GestureDragEndCallback onDragEnd;
   final Widget child;
+  final AlignmentGeometry alignment;
+  final EdgeInsetsGeometry padding;
 
   @override
   Widget build(BuildContext context) => Tooltip(
@@ -144,12 +295,9 @@ class _PullZone extends StatelessWidget {
         child: InkWell(
           borderRadius: BorderRadius.circular(16),
           onTap: onTap,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 44),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              child: Center(heightFactor: 1, child: child),
-            ),
+          child: Padding(
+            padding: padding,
+            child: Align(alignment: alignment, child: child),
           ),
         ),
       ),
@@ -168,8 +316,8 @@ class NowPlayingPullUpSheet extends StatelessWidget {
     required this.track,
     required this.lyricsFuture,
     required this.onDismiss,
-    required this.onDismissDragUpdate,
-    required this.onDismissDragEnd,
+    required this.onDragBy,
+    required this.onDragEnd,
     required this.onOpenSpeed,
     required this.onOpenSleep,
     required this.onOpenFullLyrics,
@@ -179,12 +327,17 @@ class NowPlayingPullUpSheet extends StatelessWidget {
   });
 
   final NowPlayingSheetKind kind;
-  final double progress;
+
+  /// Revealed fraction of the sheet's full height, 0 (closed) to 1 (full).
+  /// Queue rests on its half detent instead of 1.
+  final Animation<double> progress;
   final AudioTrack track;
   final Future<Lyrics?>? lyricsFuture;
   final VoidCallback onDismiss;
-  final GestureDragUpdateCallback onDismissDragUpdate;
-  final GestureDragEndCallback onDismissDragEnd;
+
+  /// Raw vertical drag travel in logical pixels; positive is downward.
+  final ValueChanged<double> onDragBy;
+  final ValueChanged<double> onDragEnd;
   final VoidCallback onOpenSpeed;
   final VoidCallback onOpenSleep;
   final VoidCallback onOpenFullLyrics;
@@ -192,96 +345,142 @@ class NowPlayingPullUpSheet extends StatelessWidget {
   final VoidCallback onRemoveOfflineLyrics;
   final String sleepSummary;
 
+  /// Target sheet height for [kind], expanding Queue cleanly near full screen.
+  static double maxHeightFor(BuildContext context, NowPlayingSheetKind kind) {
+    final size = MediaQuery.sizeOf(context);
+    if (kind != NowPlayingSheetKind.queue) {
+      return size.height * 0.76;
+    }
+    final topInset = MediaQuery.viewPaddingOf(context).top;
+    return (size.height - topInset - 10).clamp(260.0, size.height * 0.92);
+  }
+
+  /// Height of the Queue sheet's half detent: the resting position it opens
+  /// to, leaving the dimmed Now Playing cover peeking above its rounded top.
+  static double halfHeightFor(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final full = maxHeightFor(context, NowPlayingSheetKind.queue);
+    return (size.height * 0.60).clamp(300.0, full * 0.86);
+  }
+
+  /// Revealed fraction of the full Queue height that is its half detent.
+  static double halfProgressFor(BuildContext context) =>
+      halfHeightFor(context) / maxHeightFor(context, NowPlayingSheetKind.queue);
+
   @override
   Widget build(BuildContext context) {
     final palette = PortaPalette.of(context);
     final colors = Theme.of(context).colorScheme;
-    final clamped = progress.clamp(0.0, 1.0);
-    final maxSheetHeight = MediaQuery.sizeOf(context).height * 0.76;
+    final maxSheetHeight = maxHeightFor(context, kind);
+    final fullHeightSheet = kind == NowPlayingSheetKind.queue;
 
-    return Stack(
-      children: [
-        Positioned.fill(
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onDismiss,
-            child: ColoredBox(
-              color: Colors.black.withValues(alpha: 0.42 * clamped),
-            ),
-          ),
-        ),
-        Align(
-          alignment: Alignment.bottomCenter,
-          child: FractionalTranslation(
-            translation: Offset(0, 1 - clamped),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: maxSheetHeight),
-              child: Material(
-                color: palette.surface,
-                elevation: 16,
-                shape: RoundedRectangleBorder(
-                  borderRadius: const BorderRadius.vertical(
-                    top: Radius.circular(30),
-                  ),
-                  side: BorderSide(color: palette.border),
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: SafeArea(
-                  top: false,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: onDismiss,
-                        onVerticalDragUpdate: onDismissDragUpdate,
-                        onVerticalDragEnd: onDismissDragEnd,
-                        child: Padding(
-                          padding: const EdgeInsets.only(top: 10, bottom: 6),
-                          child: Center(
-                            child: Container(
-                              width: 40,
-                              height: 4,
-                              decoration: BoxDecoration(
-                                color: colors.onSurfaceVariant.withValues(
-                                  alpha: 0.4,
-                                ),
-                                borderRadius: BorderRadius.circular(99),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      Flexible(
-                        child: switch (kind) {
-                          NowPlayingSheetKind.eq => _EqSheetBody(
-                            onDone: onDismiss,
-                            onOpenSpeed: onOpenSpeed,
-                            onOpenSleep: onOpenSleep,
-                            sleepSummary: sleepSummary,
-                          ),
-                          NowPlayingSheetKind.lyrics => _LyricsSheetBody(
-                            track: track,
-                            lyricsFuture: lyricsFuture,
-                            onDone: onDismiss,
-                            onOpenFullLyrics: onOpenFullLyrics,
-                            onAddOfflineLyrics: onAddOfflineLyrics,
-                            onRemoveOfflineLyrics: onRemoveOfflineLyrics,
-                          ),
-                          NowPlayingSheetKind.queue => _QueueSheetBody(
-                            onDone: onDismiss,
-                          ),
-                        },
-                      ),
-                    ],
+    final sheetCard = Material(
+      color: palette.surface,
+      elevation: 16,
+      shape: RoundedRectangleBorder(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
+        side: BorderSide(color: palette.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: fullHeightSheet ? MainAxisSize.max : MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onDismiss,
+              onVerticalDragUpdate: (details) => onDragBy(details.delta.dy),
+              onVerticalDragEnd: (details) =>
+                  onDragEnd(details.primaryVelocity ?? 0),
+              child: Padding(
+                padding: const EdgeInsets.only(top: 10, bottom: 6),
+                child: Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: colors.onSurfaceVariant.withValues(alpha: 0.4),
+                      borderRadius: BorderRadius.circular(99),
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
+            if (fullHeightSheet)
+              Expanded(
+                child: _QueueSheetBody(
+                  onDone: onDismiss,
+                  onDragBy: onDragBy,
+                  onDragEnd: onDragEnd,
+                  progress: progress,
+                  sheetHeight: maxSheetHeight,
+                ),
+              )
+            else
+              Flexible(
+                child: switch (kind) {
+                  NowPlayingSheetKind.eq => _EqSheetBody(
+                    onDone: onDismiss,
+                    onOpenSpeed: onOpenSpeed,
+                    onOpenSleep: onOpenSleep,
+                    sleepSummary: sleepSummary,
+                  ),
+                  NowPlayingSheetKind.lyrics => _LyricsSheetBody(
+                    track: track,
+                    lyricsFuture: lyricsFuture,
+                    onDone: onDismiss,
+                    onOpenFullLyrics: onOpenFullLyrics,
+                    onAddOfflineLyrics: onAddOfflineLyrics,
+                    onRemoveOfflineLyrics: onRemoveOfflineLyrics,
+                  ),
+                  NowPlayingSheetKind.queue => const SizedBox.shrink(),
+                },
+              ),
+          ],
         ),
-      ],
+      ),
+    );
+
+    return AnimatedBuilder(
+      animation: progress,
+      builder: (context, _) {
+        final clamped = progress.value.clamp(0.0, 1.0);
+        // The scrim reaches full strength at the Queue half detent so the
+        // cover behind it reads as dimmed, not half-faded.
+        final scrim = fullHeightSheet
+            ? (clamped / halfProgressFor(context).clamp(0.05, 1.0)).clamp(
+                0.0,
+                1.0,
+              )
+            : clamped;
+        return Stack(
+          children: [
+            Positioned.fill(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: onDismiss,
+                child: ColoredBox(
+                  color: Colors.black.withValues(alpha: 0.42 * scrim),
+                ),
+              ),
+            ),
+            Align(
+              alignment: Alignment.bottomCenter,
+              child: FractionalTranslation(
+                translation: Offset(0, 1 - clamped),
+                child: fullHeightSheet
+                    ? SizedBox(height: maxSheetHeight, child: sheetCard)
+                    : ConstrainedBox(
+                        constraints: BoxConstraints(maxHeight: maxSheetHeight),
+                        child: sheetCard,
+                      ),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }
@@ -927,10 +1126,96 @@ class _LyricsFooter extends StatelessWidget {
   }
 }
 
-class _QueueSheetBody extends StatelessWidget {
-  const _QueueSheetBody({required this.onDone});
+class _QueueSheetBody extends StatefulWidget {
+  const _QueueSheetBody({
+    required this.onDone,
+    required this.onDragBy,
+    required this.onDragEnd,
+    required this.progress,
+    required this.sheetHeight,
+  });
 
   final VoidCallback onDone;
+  final ValueChanged<double> onDragBy;
+  final ValueChanged<double> onDragEnd;
+  final Animation<double> progress;
+  final double sheetHeight;
+
+  @override
+  State<_QueueSheetBody> createState() => _QueueSheetBodyState();
+}
+
+class _QueueSheetBodyState extends State<_QueueSheetBody> {
+  final ScrollController _scroll = ScrollController();
+  VelocityTracker _velocity = VelocityTracker.withKind(PointerDeviceKind.touch);
+  bool _pointerDown = false;
+  bool _movedSheet = false;
+
+  bool get _isFull => widget.progress.value >= 0.999;
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  // The Queue sheet has two detents (half and full). Below full, raw pointer
+  // travel drives its height so one continuous swipe expands it and any
+  // remaining travel scrolls the list. Once full, the list scrolls natively
+  // and only a downward drag at the very top shrinks the sheet again.
+  void _onPointerDown(PointerDownEvent event) {
+    _pointerDown = true;
+    _movedSheet = false;
+    _velocity = VelocityTracker.withKind(event.kind)
+      ..addPosition(event.timeStamp, event.position);
+  }
+
+  void _onPointerMove(PointerMoveEvent event) {
+    if (!_pointerDown) return;
+    // Sampled so releasing a short swipe can be resolved by its speed: a quick
+    // flick advances a detent even when the finger barely travelled.
+    _velocity.addPosition(event.timeStamp, event.position);
+    final dy = event.delta.dy;
+    if (dy == 0) return;
+    if (!_isFull) {
+      final before = widget.progress.value;
+      widget.onDragBy(dy);
+      _movedSheet = true;
+      final after = widget.progress.value;
+      if (dy < 0 && after > before && after >= 0.999) {
+        // Reached the full detent mid-swipe: hand the leftover upward travel
+        // to the list so the same gesture keeps scrolling.
+        final consumed = (after - before) * widget.sheetHeight;
+        final leftover = -dy - consumed;
+        if (leftover > 0) _scrollBy(-leftover);
+      }
+      return;
+    }
+    if (dy > 0 && (!_scroll.hasClients || _scroll.offset <= 0.0)) {
+      widget.onDragBy(dy);
+      _movedSheet = true;
+    }
+  }
+
+  void _onPointerEnd(PointerEvent event) {
+    if (!_pointerDown) return;
+    _pointerDown = false;
+    if (!_movedSheet) return;
+    _movedSheet = false;
+    final velocityDy = _velocity.getVelocity().pixelsPerSecond.dy;
+    _velocity = VelocityTracker.withKind(PointerDeviceKind.touch);
+    widget.onDragEnd(velocityDy);
+  }
+
+  void _scrollBy(double delta) {
+    if (!_scroll.hasClients) return;
+    final position = _scroll.position;
+    final next = (position.pixels + delta).clamp(
+      position.minScrollExtent,
+      position.maxScrollExtent,
+    );
+    if (next != position.pixels) _scroll.jumpTo(next);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -940,28 +1225,105 @@ class _QueueSheetBody extends StatelessWidget {
       listenable: controller,
       builder: (context, _) {
         final entries = controller.queue.entries;
+        final upcomingCount = controller.queue.upcoming.length;
+        final sourceLabel = controller.queue.sourceLabel?.trim();
+        final colors = Theme.of(context).colorScheme;
+        final palette = PortaPalette.of(context);
+        final subtitle = (sourceLabel != null && sourceLabel.isNotEmpty)
+            ? 'Playing $sourceLabel'
+            : upcomingCount > 0
+            ? 'Up next · ${countLabel(upcomingCount, 'track')}'
+            : null;
         return Column(
-          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 6),
-              child: _SheetHeader(
-                eyebrow: 'Up Next · ${entries.length} Tracks',
-                title: 'Playing queue',
-                onDone: onDone,
-                extraAction: IconButton(
-                  tooltip: 'Open full queue',
-                  icon: const Icon(Icons.open_in_full_rounded, size: 18),
-                  onPressed: () {
-                    onDone();
-                    openQueue(context);
-                  },
+            GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onVerticalDragUpdate: (details) =>
+                  widget.onDragBy(details.delta.dy),
+              onVerticalDragEnd: (details) =>
+                  widget.onDragEnd(details.primaryVelocity ?? 0),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 8, 6),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'Queue',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.titleLarge
+                                ?.copyWith(
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: -0.2,
+                                ),
+                          ),
+                          if (subtitle != null) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              subtitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: palette.muted,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: controller.shuffle
+                          ? 'Restore original order'
+                          : 'Shuffle queue',
+                      isSelected: controller.shuffle,
+                      icon: const Icon(Icons.shuffle_rounded, size: 21),
+                      selectedIcon: Icon(
+                        Icons.shuffle_on_outlined,
+                        size: 21,
+                        color: colors.primary,
+                      ),
+                      onPressed: entries.isEmpty
+                          ? null
+                          : () => controller.setShuffle(!controller.shuffle),
+                    ),
+                    buildQueueOptionsMenu(
+                      context: context,
+                      audio: audio,
+                      hasUpcoming: upcomingCount > 0,
+                      enabled: entries.isNotEmpty,
+                      onCleared: widget.onDone,
+                    ),
+                    IconButton(
+                      tooltip: 'Close queue',
+                      icon: const Icon(Icons.keyboard_arrow_down_rounded),
+                      onPressed: widget.onDone,
+                    ),
+                  ],
                 ),
               ),
             ),
-            Flexible(
-              child: QueueListContent(compact: true, onCurrentTapped: onDone),
+            Expanded(
+              child: Listener(
+                onPointerDown: _onPointerDown,
+                onPointerMove: _onPointerMove,
+                onPointerUp: _onPointerEnd,
+                onPointerCancel: _onPointerEnd,
+                child: QueueListContent(
+                  compact: true,
+                  onCurrentTapped: widget.onDone,
+                  scrollController: _scroll,
+                  physics: _isFull
+                      ? const ClampingScrollPhysics()
+                      : const NeverScrollableScrollPhysics(),
+                ),
+              ),
             ),
           ],
         );

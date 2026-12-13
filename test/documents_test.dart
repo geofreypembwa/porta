@@ -781,10 +781,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Explore'), findsOneWidget);
         final list = find.byType(CustomScrollView).hitTestable().first;
-        await tester.dragFrom(
-          tester.getCenter(list),
-          const Offset(0, 1500),
-        );
+        await tester.dragFrom(tester.getCenter(list), const Offset(0, 1500));
         await tester.pumpAndSettle();
         await tester.longPress(find.text('doc 01.txt'));
         await tester.pumpAndSettle();
@@ -877,7 +874,9 @@ void main() {
   testWidgets('XLSM workbook shows XLSM format label in file info dialog', (
     tester,
   ) async {
-    final bytes = workbook({'Overview': '<row r="1"><c r="A1"><v>7</v></c></row>'});
+    final bytes = workbook({
+      'Overview': '<row r="1"><c r="A1"><v>7</v></c></row>',
+    });
     await tester.pumpWidget(
       PortaApp(pickFile: () async => memorySelection('macros.xlsm', bytes)),
     );

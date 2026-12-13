@@ -32,7 +32,10 @@ internal class SharedStorage(private val activity: Context) {
                 .requestedPermissions.orEmpty().contains(Manifest.permission.MANAGE_EXTERNAL_STORAGE)
     }
 
-    fun granted() = available && Environment.isExternalStorageManager()
+    fun granted() =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+            available &&
+            Environment.isExternalStorageManager()
 
     data class Volume(
         val id: String,
@@ -49,7 +52,11 @@ internal class SharedStorage(private val activity: Context) {
             if (state != Environment.MEDIA_MOUNTED && state != Environment.MEDIA_MOUNTED_READ_ONLY) {
                 return@mapNotNull null
             }
-            val directory = volume.directory ?: return@mapNotNull null
+            val directory = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                volume.directory
+            } else {
+                null
+            } ?: return@mapNotNull null
             try {
                 val root = directory.toPath().toRealPath()
                 if (!Files.isReadable(root)) return@mapNotNull null
@@ -180,8 +187,13 @@ internal class SharedStorage(private val activity: Context) {
         if (!granted()) throw SecurityException()
         val (path, _) = resolve(uri.toString(), mountedVolumes())
         // NONBLOCK avoids waiting on a named pipe replaced between listing and open.
+        val closeOnExec = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            OsConstants.O_CLOEXEC
+        } else {
+            0
+        }
         val fd = Os.open(path.toString(), OsConstants.O_RDONLY or OsConstants.O_NOFOLLOW or
-            OsConstants.O_NONBLOCK or OsConstants.O_CLOEXEC, 0)
+            OsConstants.O_NONBLOCK or closeOnExec, 0)
         try {
             if (!OsConstants.S_ISREG(Os.fstat(fd).st_mode)) throw IOException()
             val descriptor = ParcelFileDescriptor.dup(fd)

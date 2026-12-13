@@ -171,9 +171,15 @@ class AudioController extends ChangeNotifier {
     List<AudioTrack> tracks, {
     int? start,
     bool shuffle = false,
+    String? sourceLabel,
   }) async {
     if (tracks.isEmpty) return;
-    queue.replace(tracks, start: start, shuffle: shuffle);
+    queue.replace(
+      tracks,
+      start: start,
+      shuffle: shuffle,
+      sourceLabel: sourceLabel,
+    );
     final references = {for (final track in tracks) track.reference};
     _handedOver.removeWhere((reference, _) => !references.contains(reference));
     _unavailable.clear();
@@ -372,6 +378,12 @@ class AudioController extends ChangeNotifier {
 
   void clearUpcoming() {
     queue.clearUpcoming();
+    _notify();
+  }
+
+  /// Removes only contiguous explicitly queued "Next in queue" entries.
+  void clearNextQueued() {
+    queue.clearNextQueued();
     _notify();
   }
 

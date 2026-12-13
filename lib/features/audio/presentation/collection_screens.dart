@@ -310,6 +310,7 @@ class AlbumScreen extends StatelessWidget {
         body: TrackListView(
           storageKey: 'album:$albumKey',
           sortKey: 'album-detail',
+          queueSourceLabel: album.title,
           tracks: album.tracks,
           initialSort: TrackSort.trackNumber,
           sorts: const [
@@ -434,6 +435,7 @@ class ArtistScreen extends StatelessWidget {
         body: TrackListView(
           storageKey: 'artist:$folded',
           sortKey: 'artist-detail',
+          queueSourceLabel: artist.name,
           tracks: artist.tracks,
           onOpenAlbum: (track) => openAlbumOf(context, track),
           usePrimaryScroll: true,
@@ -747,6 +749,7 @@ class GenreScreen extends StatelessWidget {
           body: TrackListView(
             storageKey: 'genre:$name',
             sortKey: 'genre-detail',
+            queueSourceLabel: name,
             tracks: genre?.tracks ?? const [],
             emptyMessage: 'No tracks have this genre any more.',
             onOpenAlbum: (track) => openAlbumOf(context, track),
@@ -893,6 +896,7 @@ class CollectionScreen extends StatelessWidget {
           body: TrackListView(
             storageKey: 'collection:${collection.name}',
             sortKey: 'collection:${collection.name}',
+            queueSourceLabel: collection.label,
             detailOf: collection == ListeningCollection.mostPlayed
                 ? (track) {
                     final plays = store.entry(track.reference)?.plays ?? 0;
@@ -1051,6 +1055,7 @@ class _WithLyricsScreenState extends State<WithLyricsScreen> {
             body: TrackListView(
               storageKey: 'collection:withLyrics',
               sortKey: 'collection:withLyrics',
+              queueSourceLabel: ListeningCollection.withLyrics.label,
               tracks: tracks ?? const [],
               emptyMessage: 'No tracks with offline lyrics yet. Add a .lrc file from any track menu or Lyrics view.',
               onOpenAlbum: (track) => openAlbumOf(context, track),
@@ -1138,6 +1143,7 @@ class AudioFolderScreen extends StatelessWidget {
           body: TrackListView(
             storageKey: 'folder:$folderPath',
             sortKey: 'folder-detail',
+            queueSourceLabel: match?.name ?? title,
             tracks: tracks,
             emptyMessage: 'No music files remain in this folder.',
             header: Padding(
@@ -1438,7 +1444,10 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
                             style: FilledButton.styleFrom(),
                             onPressed: playable.isEmpty
                                 ? null
-                                : () => audio.controller.playTracks(playable),
+                                : () => audio.controller.playTracks(
+                                    playable,
+                                    sourceLabel: playlist.name,
+                                  ),
                             icon: const Icon(Icons.play_arrow_rounded),
                             label: const Text('Play'),
                           ),
@@ -1448,6 +1457,7 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
                                 : () => audio.controller.playTracks(
                                     playable,
                                     shuffle: true,
+                                    sourceLabel: playlist.name,
                                   ),
                             icon: const Icon(Icons.shuffle),
                             label: const Text('Shuffle'),
@@ -1506,7 +1516,11 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
                 itemBuilder: (context, index) => TrackTile(
                   track: shown[index],
                   unavailable: unavailable(shown[index]),
-                  onTap: () => audio.controller.playTracks(shown, start: index),
+                  onTap: () => audio.controller.playTracks(
+                    shown,
+                    start: index,
+                    sourceLabel: playlist.name,
+                  ),
                 ),
               )
             else
@@ -1533,6 +1547,7 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
                                 : () => audio.controller.playTracks(
                                     playable,
                                     start: playable.indexOf(track),
+                                    sourceLabel: playlist.name,
                                   ),
                             onMenu: () => showTrackActions(
                               context,

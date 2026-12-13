@@ -198,9 +198,9 @@ void main() {
         tick();
         await settle(tester);
       }
-      await tester.tap(find.byTooltip(RegExp('Remove .* from queue')).last);
+      await tester.drag(find.byType(Dismissible).last, const Offset(-400, 0));
       await settle(tester);
-      await tester.tap(find.text('Done'));
+      await tester.tap(find.byTooltip('Close queue'));
       await settle(tester);
       await tester.tap(find.byTooltip('Collapse'));
       await settle(tester);

@@ -1,5 +1,6 @@
 package com.brisk.porta
 
+import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ContentResolver
@@ -16,7 +17,9 @@ import android.os.storage.StorageManager
 import android.os.storage.StorageVolume
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
+import androidx.core.app.ActivityCompat
 import androidx.core.content.FileProvider
+import androidx.core.content.ContextCompat
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
@@ -27,6 +30,7 @@ class MainActivity : AudioServiceActivity() {
     private val sharedStorage by lazy { SharedStorage(applicationContext) }
     private var fileChannel: MethodChannel? = null
     private var pendingSelection: MethodChannel.Result? = null
+    private var pendingNotificationResult: MethodChannel.Result? = null
     private var pendingCreateContents: String? = null
     private var sharedUri: Uri? = null
     private var volumeCallback: StorageManager.StorageVolumeCallback? = null
@@ -64,6 +68,7 @@ class MainActivity : AudioServiceActivity() {
             "sharedStorageSettings" -> sharedStorage.handle(call, result)
             "pickFile" -> openDocument(result, call.argument<Boolean>("downloads") == true)
             "pickFiles" -> openDocument(result, downloads = false, multiple = true)
+            "requestNotificationPermission" -> requestNotificationPermission(result)
             "createTextFile" -> openCreateDocument(
                 result,
                 suggestedName = call.argument<String>("suggestedName") ?: "playlist.m3u8",
@@ -100,6 +105,7 @@ class MainActivity : AudioServiceActivity() {
         videoSupport?.dispose()
         videoSupport = null
         pendingSelection = null
+        pendingNotificationResult = null
         pendingCreateContents = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
@@ -183,8 +189,53 @@ class MainActivity : AudioServiceActivity() {
             @Suppress("DEPRECATION")
             listOf(Environment.getExternalStorageDirectory().canonicalFile)
         }
-        require(file.isFile && file.canRead() && roots.any { file.toPath().startsWith(it.toPath()) })
+        require(file.isFile && file.canRead() && roots.any {
+            file.canonicalPath == it.canonicalPath ||
+                file.canonicalPath.startsWith(it.canonicalPath + File.separator)
+        })
         return FileProvider.getUriForFile(this, "$packageName.shares", file)
+    }
+
+    private fun requestNotificationPermission(result: MethodChannel.Result) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            result.success(true)
+            return
+        }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            result.success(true)
+            return
+        }
+        if (pendingNotificationResult != null) {
+            result.error("permission_request_busy", "A notification permission request is already active.", null)
+            return
+        }
+        pendingNotificationResult = result
+        try {
+            ActivityCompat.requestPermissions(
+                this,
+                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                REQUEST_NOTIFICATIONS,
+            )
+        } catch (_: Exception) {
+            pendingNotificationResult = null
+            result.error("permission_request_failed", "Notification permission could not be requested.", null)
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != REQUEST_NOTIFICATIONS) return
+        val result = pendingNotificationResult ?: return
+        pendingNotificationResult = null
+        result.success(
+            grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED,
+        )
     }
 
     private fun takeSharedFile(result: MethodChannel.Result, channel: MethodChannel) {
@@ -384,6 +435,7 @@ class MainActivity : AudioServiceActivity() {
     }
 
     private companion object {
+        private const val REQUEST_NOTIFICATIONS = 9001
         private const val MAX_ACTIVE_SELECTIONS = 128
         private val mainHandler = Handler(Looper.getMainLooper())
         private val stateLock = Any()

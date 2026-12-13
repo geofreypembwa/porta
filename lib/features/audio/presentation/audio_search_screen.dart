@@ -170,7 +170,11 @@ class _AudioSearchScreenState extends State<AudioSearchScreen> {
     void play(AudioTrack track) {
       _remember(audio);
       unawaited(
-        audio.controller.playTracks(tracks, start: tracks.indexOf(track)),
+        audio.controller.playTracks(
+          tracks,
+          start: tracks.indexOf(track),
+          sourceLabel: 'Search results',
+        ),
       );
     }
 

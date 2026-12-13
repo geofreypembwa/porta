@@ -361,14 +361,12 @@ class PortaMediaSession extends BaseAudioHandler with SeekHandler {
   }
 
   @override
-  Future<void> play() =>
-      _activeKind == MediaKind.video && _video != null
+  Future<void> play() => _activeKind == MediaKind.video && _video != null
       ? _video!.play()
       : _audio.play();
 
   @override
-  Future<void> pause() =>
-      _activeKind == MediaKind.video && _video != null
+  Future<void> pause() => _activeKind == MediaKind.video && _video != null
       ? _video!.pause()
       : _audio.pause();
 
@@ -379,8 +377,7 @@ class PortaMediaSession extends BaseAudioHandler with SeekHandler {
       : _audio.seek(position);
 
   @override
-  Future<void> skipToNext() =>
-      _activeKind == MediaKind.video && _video != null
+  Future<void> skipToNext() => _activeKind == MediaKind.video && _video != null
       ? _video!.next()
       : _audio.next();
 
@@ -391,14 +388,12 @@ class PortaMediaSession extends BaseAudioHandler with SeekHandler {
       : _audio.previous();
 
   @override
-  Future<void> fastForward() =>
-      _activeKind == MediaKind.video && _video != null
+  Future<void> fastForward() => _activeKind == MediaKind.video && _video != null
       ? _video!.seekBy(Duration(seconds: _video!.store.settings.seekForward))
       : _audio.seekBy(_audio.store.skipForward);
 
   @override
-  Future<void> rewind() =>
-      _activeKind == MediaKind.video && _video != null
+  Future<void> rewind() => _activeKind == MediaKind.video && _video != null
       ? _video!.seekBy(Duration(seconds: -_video!.store.settings.seekBack))
       : _audio.seekBy(-_audio.store.skipBack);
 

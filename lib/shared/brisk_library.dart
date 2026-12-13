@@ -128,9 +128,8 @@ class BriskLibraryHeader extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 2),
             child: Text(
               '$detail on this device',
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: colors.onSurfaceVariant),
             ),
           ),
         TabBar(

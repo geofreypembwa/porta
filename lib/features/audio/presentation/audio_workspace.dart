@@ -184,10 +184,7 @@ class _AudioWorkspaceScreenState extends State<AudioWorkspaceScreen> {
                     child: IndexedStack(
                       index: audio.workspace.index,
                       children: [
-                        _PlayerView(
-                          active: !exploring,
-                          status: status,
-                        ),
+                        _PlayerView(active: !exploring, status: status),
                         _ExploreView(active: exploring),
                       ],
                     ),
@@ -211,7 +208,9 @@ class _AudioWorkspaceScreenState extends State<AudioWorkspaceScreen> {
                     onSearch: () => openAudioSearch(context),
                     onSwitch: () => _select(
                       audio,
-                      exploring ? AudioWorkspace.player : AudioWorkspace.explore,
+                      exploring
+                          ? AudioWorkspace.player
+                          : AudioWorkspace.explore,
                     ),
                     onSettings: () => _openSettings(context),
                     actions: [_moreMenu(context, audio, library)],
@@ -543,85 +542,86 @@ class _PlayerViewState extends State<_PlayerView>
       builder: (context, _) => NestedScrollView(
         key: _nestedKey,
         floatHeaderSlivers: false,
-          headerSliverBuilder: (context, _) => [
-            // Only the artwork hero sits in the outer header so scrolling back
-            // up mid-list reveals categories/filters while keeping hero
-            // off-screen until the top is reached.
-            if (tall)
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 2),
-                  child: BriskWorkspaceBanner(
-                    title: 'Audio',
-                    detail: '$detail on this device',
-                    artwork: BriskArtwork.audio,
-                    minHeight: 58,
-                    verticalPadding: 8,
-                  ),
+        headerSliverBuilder: (context, _) => [
+          // Only the artwork hero sits in the outer header so scrolling back
+          // up mid-list reveals categories/filters while keeping hero
+          // off-screen until the top is reached.
+          if (tall)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 4, 12, 2),
+                child: BriskWorkspaceBanner(
+                  title: 'Audio',
+                  detail: '$detail on this device',
+                  artwork: BriskArtwork.audio,
+                  minHeight: 58,
+                  verticalPadding: 8,
                 ),
               ),
-          ],
-          body: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              AnimatedBuilder(
-                animation: _headerController,
-                builder: (context, child) {
-                  final factor = _headerController.value;
-                  return ClipRect(
-                    child: Offstage(
-                      offstage: !_headerVisible && factor == 0,
-                      child: IgnorePointer(
-                        ignoring: !_headerVisible && factor == 0,
-                        child: Align(
-                          alignment: Alignment.bottomCenter,
-                          heightFactor: factor,
-                          child: Opacity(
-                            opacity: factor.clamp(0.0, 1.0),
-                            child: child,
-                          ),
+            ),
+        ],
+        body: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AnimatedBuilder(
+              animation: _headerController,
+              builder: (context, child) {
+                final factor = _headerController.value;
+                return ClipRect(
+                  child: Offstage(
+                    offstage: !_headerVisible && factor == 0,
+                    child: IgnorePointer(
+                      ignoring: !_headerVisible && factor == 0,
+                      child: Align(
+                        alignment: Alignment.bottomCenter,
+                        heightFactor: factor,
+                        child: Opacity(
+                          opacity: factor.clamp(0.0, 1.0),
+                          child: child,
                         ),
                       ),
                     ),
-                  );
-                },
-                child: Material(
-                  color: Theme.of(context).colorScheme.surface,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      BriskLibraryHeader(
-                        title: 'Audio',
-                        artwork: BriskArtwork.audio,
-                        detail: detail,
-                        controller: _controller,
-                        tabs: _tabs,
-                        showBanner: false,
-                        showDetailStrip: _heroHidden,
-                        collections: [
-                          for (final collection in ListeningCollection.values)
-                            ActionChip(
-                              label: Text(collection.label),
-                              onPressed: () =>
-                                  openCollection(context, collection),
-                            ),
-                        ],
-                      ),
-                      if (tall) widget.status,
-                    ],
                   ),
+                );
+              },
+              child: Material(
+                color: Theme.of(context).colorScheme.surface,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    BriskLibraryHeader(
+                      title: 'Audio',
+                      artwork: BriskArtwork.audio,
+                      detail: detail,
+                      controller: _controller,
+                      tabs: _tabs,
+                      showBanner: false,
+                      showDetailStrip: _heroHidden,
+                      collections: [
+                        for (final collection in ListeningCollection.values)
+                          ActionChip(
+                            label: Text(collection.label),
+                            onPressed: () =>
+                                openCollection(context, collection),
+                          ),
+                      ],
+                    ),
+                    if (tall) widget.status,
+                  ],
                 ),
               ),
-              Expanded(
-                child: NotificationListener<ScrollNotification>(
-                  onNotification: _onTabScroll,
-                  child: TabBarView(
+            ),
+            Expanded(
+              child: NotificationListener<ScrollNotification>(
+                onNotification: _onTabScroll,
+                child: TabBarView(
                   controller: _controller,
                   children: [
                     TrackListView(
                       storageKey: 'tracks',
                       sortKey: 'tracks',
+                      queueSourceLabel: 'All tracks',
                       tracks: library.tracks,
                       usePrimaryScroll: true,
                       active: widget.active,
@@ -651,10 +651,10 @@ class _PlayerViewState extends State<_PlayerView>
                 ),
               ),
             ),
-            ],
-          ),
+          ],
         ),
-      );
+      ),
+    );
   }
 
   Widget _albums(
@@ -682,7 +682,9 @@ class _PlayerViewState extends State<_PlayerView>
             padding: const EdgeInsets.fromLTRB(16, 4, 8, 0),
             child: Row(
               children: [
-                Expanded(child: Text(countLabel(library.albums.length, 'album'))),
+                Expanded(
+                  child: Text(countLabel(library.albums.length, 'album')),
+                ),
                 PopupMenuButton<AlbumSort>(
                   tooltip: 'Sort albums: ${albumSort.label}',
                   icon: const Icon(Icons.sort),
@@ -794,7 +796,11 @@ class _StorageFoldersTab extends StatelessWidget {
                   padding: const EdgeInsets.fromLTRB(8, 12, 8, 6),
                   child: Row(
                     children: [
-                      Icon(Icons.bookmark_outline, size: 20, color: colors.primary),
+                      Icon(
+                        Icons.bookmark_outline,
+                        size: 20,
+                        color: colors.primary,
+                      ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text('Saved in PORTA', style: text.titleMedium),
@@ -815,6 +821,7 @@ class _StorageFoldersTab extends StatelessWidget {
                           body: TrackListView(
                             storageKey: 'library-saved-tracks',
                             sortKey: 'library-saved-tracks',
+                            queueSourceLabel: 'Saved in PORTA',
                             tracks: savedTracks,
                             onOpenAlbum: (track) => openAlbumOf(context, track),
                             onOpenArtist: (track) =>
@@ -994,6 +1001,7 @@ class _ExploreViewState extends State<_ExploreView> {
                   body: TrackListView(
                     storageKey: 'explore-saved',
                     sortKey: 'explore',
+                    queueSourceLabel: 'Saved in PORTA',
                     style: TrackRowStyle.file,
                     initialSort: TrackSort.filename,
                     tracks: [
@@ -1016,6 +1024,7 @@ class _ExploreViewState extends State<_ExploreView> {
     return TrackListView(
       storageKey: 'explore-all',
       sortKey: 'explore',
+      queueSourceLabel: 'All audio files',
       style: TrackRowStyle.file,
       initialSort: TrackSort.filename,
       sorts: _fileSorts,
@@ -1059,6 +1068,7 @@ class _ExploreViewState extends State<_ExploreView> {
       key: ValueKey(folder.path),
       storageKey: 'explore:${folder.path}',
       sortKey: 'explore',
+      queueSourceLabel: folder.name,
       style: TrackRowStyle.file,
       initialSort: TrackSort.filename,
       sorts: _fileSorts,

@@ -9,8 +9,11 @@ import 'package:porta/features/audio/audio_services.dart';
 import 'package:porta/features/audio/data/audio_store.dart';
 import 'package:porta/features/audio/domain/audio_track.dart';
 import 'package:porta/features/audio/playback/audio_controller.dart';
+import 'package:porta/features/audio/presentation/audio_common.dart';
 import 'package:porta/features/audio/presentation/mini_player.dart';
+import 'package:porta/features/audio/presentation/now_playing_pull_up_bar.dart';
 import 'package:porta/features/audio/presentation/now_playing_screen.dart';
+import 'package:porta/features/audio/presentation/queue_screen.dart';
 import 'package:porta/features/files/file_access.dart';
 import 'package:porta/features/files/file_details.dart';
 
@@ -60,47 +63,50 @@ Future<void> openAudio(WidgetTester tester) async {
 }
 
 void main() {
-  testWidgets('Back in Explore returns to Library and dock navigation remembers Explore', (
-    tester,
-  ) async {
-    final audio = AudioServices.inMemory();
-    await tester.pumpWidget(PortaApp(pickFile: () async => null, audio: audio));
-    await openAudio(tester);
-    expect(find.widgetWithText(Tab, 'Tracks'), findsOneWidget);
-    expect(audio.workspace, AudioWorkspace.player);
+  testWidgets(
+    'Back in Explore returns to Library and dock navigation remembers Explore',
+    (tester) async {
+      final audio = AudioServices.inMemory();
+      await tester.pumpWidget(
+        PortaApp(pickFile: () async => null, audio: audio),
+      );
+      await openAudio(tester);
+      expect(find.widgetWithText(Tab, 'Tracks'), findsOneWidget);
+      expect(audio.workspace, AudioWorkspace.player);
 
-    await tester.tap(find.text('Explore'));
-    await tester.pumpAndSettle();
-    expect(find.text('All audio files'), findsOneWidget);
-    expect(audio.workspace, AudioWorkspace.explore);
+      await tester.tap(find.text('Explore'));
+      await tester.pumpAndSettle();
+      expect(find.text('All audio files'), findsOneWidget);
+      expect(audio.workspace, AudioWorkspace.explore);
 
-    // Back from Explore returns to Library mode instead of popping to Home.
-    await tester.pageBack();
-    await tester.pumpAndSettle();
-    expect(audio.workspace, AudioWorkspace.player);
-    expect(find.widgetWithText(Tab, 'Tracks'), findsOneWidget);
-    expect(find.text('All audio files'), findsNothing);
+      // Back from Explore returns to Library mode instead of popping to Home.
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(audio.workspace, AudioWorkspace.player);
+      expect(find.widgetWithText(Tab, 'Tracks'), findsOneWidget);
+      expect(find.text('All audio files'), findsNothing);
 
-    // Leaving Audio via the dock while in Explore keeps Explore in this session.
-    await tester.tap(find.text('Explore'));
-    await tester.pumpAndSettle();
-    expect(audio.workspace, AudioWorkspace.explore);
-    await tester.tap(find.text('Home'));
-    await tester.pumpAndSettle();
-    await openAudio(tester);
-    expect(find.text('All audio files'), findsOneWidget);
-    expect(audio.workspace, AudioWorkspace.explore);
+      // Leaving Audio via the dock while in Explore keeps Explore in this session.
+      await tester.tap(find.text('Explore'));
+      await tester.pumpAndSettle();
+      expect(audio.workspace, AudioWorkspace.explore);
+      await tester.tap(find.text('Home'));
+      await tester.pumpAndSettle();
+      await openAudio(tester);
+      expect(find.text('All audio files'), findsOneWidget);
+      expect(audio.workspace, AudioWorkspace.explore);
 
-    // A new application session starts on Player again.
-    await tester.pumpWidget(const SizedBox());
-    await tester.pumpWidget(
-      PortaApp(pickFile: () async => null, audio: AudioServices.inMemory()),
-    );
-    await tester.pumpAndSettle();
-    await openAudio(tester);
-    expect(find.widgetWithText(Tab, 'Tracks'), findsOneWidget);
-    expect(find.text('All audio files'), findsNothing);
-  });
+      // A new application session starts on Player again.
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        PortaApp(pickFile: () async => null, audio: AudioServices.inMemory()),
+      );
+      await tester.pumpAndSettle();
+      await openAudio(tester);
+      expect(find.widgetWithText(Tab, 'Tracks'), findsOneWidget);
+      expect(find.text('All audio files'), findsNothing);
+    },
+  );
 
   testWidgets('the mini-player opens Now Playing without a new session', (
     tester,
@@ -247,9 +253,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // The bottom section names its destinations; the lyric itself lives in
-      // the panel, which keeps this row steady as lines change.
-      expect(find.text('Lyrics'), findsOneWidget);
+      // When lyrics exist, the bottom zone previews 1-2 lines synced to position.
+      expect(find.text('Ahadi Line One'), findsOneWidget);
+      expect(find.text('Second Synced Line'), findsOneWidget);
+      expect(find.text('Lyrics'), findsNothing);
 
       // Tiny post-slop upward drag stays below threshold and snaps closed.
       await tester.drag(find.byTooltip('Equalizer'), const Offset(0, -24));
@@ -274,23 +281,574 @@ void main() {
       await tester.tap(find.byTooltip('Lyrics'));
       await tester.pumpAndSettle();
       expect(find.text('SYNCED LYRICS'), findsOneWidget);
-      await tester.tap(find.text('Second Synced Line'));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NowPlayingPullUpSheet),
+          matching: find.text('Second Synced Line'),
+        ),
+      );
       await tester.pumpAndSettle();
       expect(players.last.seeks.last, const Duration(seconds: 5));
 
       // System Back dismisses open pull-up sheet while staying on Now Playing.
-      await Navigator.maybePop(
-        tester.element(find.byType(NowPlayingScreen)),
-      );
+      await Navigator.maybePop(tester.element(find.byType(NowPlayingScreen)));
       await tester.pumpAndSettle();
       expect(find.text('SYNCED LYRICS'), findsNothing);
       expect(find.byType(NowPlayingScreen), findsOneWidget);
 
-      // Upward drag on Queue opens Queue pull-up sheet with queued tracks.
+      // Upward drag on Queue opens tall Queue pull-up sheet with pinned active
+      // track, upcoming rows, header shuffle/menu, and no inline remove x.
       await tester.drag(find.byTooltip('Queue'), const Offset(0, -80));
       await tester.pumpAndSettle();
-      expect(find.text('UP NEXT · 2 TRACKS'), findsOneWidget);
-      expect(find.text('Evening Song'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(NowPlayingPullUpSheet),
+          matching: find.text('Queue'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(NowPlayingPullUpSheet),
+          matching: find.text('Morning Song'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(NowPlayingPullUpSheet),
+          matching: find.text('Evening Song'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.byTooltip(RegExp('Remove .* from queue')), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'Now Playing favorite star matches bare icon actions without background highlight',
+    (tester) async {
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final audio = fakeAudio([]);
+      await tester.pumpWidget(
+        PortaApp(pickFile: () async => null, audio: audio),
+      );
+      unawaited(audio.controller.playTracks([song]));
+      await pumpPlayback(tester);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(MiniPlayer),
+          matching: find.text('Morning Song'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final addButton = find.byTooltip('Add to Favorites');
+      final moreButton = find.byTooltip('More options');
+      expect(addButton, findsOneWidget);
+      expect(moreButton, findsOneWidget);
+      expect(find.byIcon(Icons.star_outline_rounded), findsOneWidget);
+      final unselectedMaterial = tester.widget<Material>(
+        find.descendant(of: addButton, matching: find.byType(Material)),
+      );
+      expect(unselectedMaterial.color, Colors.transparent);
+      expect(unselectedMaterial.shape, const CircleBorder());
+      expect(
+        tester
+            .widget<Icon>(
+              find.descendant(of: addButton, matching: find.byType(Icon)),
+            )
+            .size,
+        22,
+      );
+      expect(tester.getSize(addButton), const Size(44, 44));
+      expect(tester.getSize(moreButton), const Size(44, 44));
+      expect(
+        tester.getCenter(addButton).dy,
+        closeTo(tester.getCenter(moreButton).dy, 0.5),
+      );
+      expect(
+        tester.getCenter(find.byIcon(Icons.star_outline_rounded)).dy,
+        closeTo(tester.getCenter(find.byIcon(Icons.more_vert)).dy, 0.5),
+      );
+
+      await tester.tap(addButton);
+      await tester.pumpAndSettle();
+
+      final removeButton = find.byTooltip('Remove from Favorites');
+      expect(removeButton, findsOneWidget);
+      expect(find.byIcon(Icons.star_rounded), findsOneWidget);
+      final selectedMaterial = tester.widget<Material>(
+        find.descendant(of: removeButton, matching: find.byType(Material)),
+      );
+      expect(selectedMaterial.color, Colors.transparent);
+      expect(selectedMaterial.shape, const CircleBorder());
+
+      // More options opens a full popup menu rather than being constrained to
+      // the 44x44 icon button box.
+      await tester.tap(moreButton);
+      await tester.pumpAndSettle();
+      expect(find.text('Bookmarks'), findsOneWidget);
+      expect(find.text('Playback speed'), findsOneWidget);
+      expect(find.text('File information'), findsOneWidget);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets(
+    'Now Playing bottom bar widens EQ and Queue touch wings while keeping visible sizes',
+    (tester) async {
+      tester.view.physicalSize = const Size(494, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final audio = fakeAudio([]);
+      final song2 = AudioTrack(
+        reference: Uri.file('/music/Evening Song.mp3'),
+        details: const FileDetails(name: 'Evening Song.mp3'),
+        tags: const AudioTags(title: 'Evening Song', artist: 'The Band'),
+      );
+      await tester.pumpWidget(
+        PortaApp(pickFile: () async => null, audio: audio),
+      );
+      // Track without lyrics keeps plain 'Lyrics' label at exact fontSize 21.
+      unawaited(audio.controller.playTracks([song2, song]));
+      await pumpPlayback(tester);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(MiniPlayer),
+          matching: find.text('Evening Song'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final eqZoneRect = tester.getRect(find.byTooltip('Equalizer'));
+      final queueZoneRect = tester.getRect(find.byTooltip('Queue'));
+      expect(eqZoneRect.width, 96);
+      expect(eqZoneRect.height, 64);
+      expect(queueZoneRect.width, 96);
+      expect(queueZoneRect.height, 64);
+
+      final eqIconRect = tester.getRect(find.byIcon(Icons.tune_rounded));
+      final queueIconRect = tester.getRect(
+        find.byIcon(Icons.queue_music_rounded),
+      );
+      final lyricsRect = tester.getRect(find.text('Lyrics'));
+      final lyricsText = tester.widget<Text>(find.text('Lyrics'));
+      expect(eqIconRect.width, 23);
+      expect(eqIconRect.center.dx, closeTo(36, 1));
+      expect(queueIconRect.width, 23);
+      expect(queueIconRect.center.dx, closeTo(494 - 36, 1));
+      expect(lyricsText.style?.fontSize, 21);
+      expect(lyricsRect.center.dx, closeTo(494 / 2, 1));
+
+      // Tapping inside the widened 96dp outer wings (beyond the 58dp icon slot)
+      // opens EQ / Queue without intruding near Lyrics.
+      await tester.tapAt(Offset(eqZoneRect.right - 12, eqZoneRect.center.dy));
+      await tester.pumpAndSettle();
+      expect(find.text('AUDIO ENGINE'), findsOneWidget);
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+
+      await audio.store.setAddedLyrics(
+        song2.reference,
+        '[00:01.00]Evening Line\n',
+        sourceName: 'evening.lrc',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Evening Line'), findsOneWidget);
+
+      await tester.tapAt(Offset(150, eqZoneRect.center.dy));
+      await tester.pumpAndSettle();
+      expect(find.text('SYNCED LYRICS'), findsOneWidget);
+      await Navigator.maybePop(tester.element(find.byType(NowPlayingScreen)));
+      await tester.pumpAndSettle();
+
+      await tester.tapAt(
+        Offset(queueZoneRect.left + 12, queueZoneRect.center.dy),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byType(NowPlayingPullUpSheet),
+          matching: find.text('Queue'),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'Now Playing cover ignores single tap and double-taps left, middle, and right zones',
+    (tester) async {
+      tester.view.physicalSize = const Size(494, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final players = <FakePlayer>[];
+      final audio = fakeAudio(players);
+      await tester.pumpWidget(
+        PortaApp(pickFile: () async => null, audio: audio),
+      );
+      unawaited(audio.controller.playTracks([song]));
+      await pumpPlayback(tester);
+      players.last.advance(const Duration(seconds: 45));
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.descendant(
+          of: find.byType(MiniPlayer),
+          matching: find.text('Morning Song'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final cover = find.byType(AudioArtwork).last;
+      final rect = tester.getRect(cover);
+
+      // Single tap does not open an enlarge preview dialog.
+      await tester.tapAt(rect.center);
+      await tester.pumpAndSettle();
+      expect(find.byType(InteractiveViewer), findsNothing);
+      expect(audio.controller.playing, isTrue);
+
+      Future<void> doubleTapAt(Offset target) async {
+        await tester.tapAt(target);
+        await tester.pump(const Duration(milliseconds: 50));
+        await tester.tapAt(target);
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+
+      // Middle double-tap toggles play/pause.
+      await doubleTapAt(rect.center);
+      expect(audio.controller.playing, isFalse);
+      await tester.pump(const Duration(milliseconds: 700));
+      await doubleTapAt(rect.center);
+      expect(audio.controller.playing, isTrue);
+      await tester.pump(const Duration(milliseconds: 700));
+
+      // Left double-tap seeks backward by skipBack (10s default).
+      await doubleTapAt(Offset(rect.left + rect.width * 0.15, rect.center.dy));
+      expect(players.last.seeks.last, const Duration(seconds: 35));
+      await tester.pump(const Duration(milliseconds: 700));
+
+      // Right double-tap seeks forward by skipForward (30s default).
+      await doubleTapAt(Offset(rect.right - rect.width * 0.15, rect.center.dy));
+      expect(players.last.seeks.last, const Duration(seconds: 65));
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets(
+    'MiniPlayer swipe up and Now Playing swipe down track finger motion',
+    (tester) async {
+      tester.view.physicalSize = const Size(494, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final audio = fakeAudio([]);
+      await tester.pumpWidget(
+        PortaApp(pickFile: () async => null, audio: audio),
+      );
+      unawaited(audio.controller.playTracks([song]));
+      await pumpPlayback(tester);
+
+      final miniCardCenter = tester.getCenter(
+        find.descendant(
+          of: find.byType(MiniPlayer),
+          matching: find.text('Morning Song'),
+        ),
+      );
+      final dragUp = await tester.startGesture(miniCardCenter);
+      await dragUp.moveBy(const Offset(0, -32));
+      await tester.pump();
+      await dragUp.moveBy(const Offset(0, -180));
+      await tester.pump();
+      await dragUp.moveBy(const Offset(0, -160));
+      await tester.pump();
+
+      expect(find.byType(NowPlayingScreen), findsOneWidget);
+      final midTop = tester.getTopLeft(find.byType(NowPlayingScreen)).dy;
+      expect(midTop, greaterThan(150));
+      expect(midTop, lessThan(650));
+      // No Opacity layer stalls or hides the rising card during upward drag.
+      expect(
+        find.ancestor(
+          of: find.byType(NowPlayingScreen),
+          matching: find.byType(Opacity),
+        ),
+        findsNothing,
+      );
+
+      await dragUp.up();
+      await tester.pumpAndSettle();
+      expect(
+        tester.getTopLeft(find.byType(NowPlayingScreen)).dy,
+        closeTo(0, 1),
+      );
+
+      // Small downward tug snaps cleanly back open.
+      final smallDown = await tester.startGesture(const Offset(247, 300));
+      await smallDown.moveBy(const Offset(0, 28));
+      await tester.pump();
+      await smallDown.moveBy(const Offset(0, 50));
+      await tester.pump();
+      expect(
+        tester.getTopLeft(find.byType(NowPlayingScreen)).dy,
+        greaterThan(30),
+      );
+      await smallDown.up();
+      await tester.pumpAndSettle();
+      expect(find.byType(NowPlayingScreen), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.byType(NowPlayingScreen)).dy,
+        closeTo(0, 1),
+      );
+
+      // Deliberate downward drag tracks finger and dismisses back to MiniPlayer.
+      final fullDown = await tester.startGesture(const Offset(247, 300));
+      await fullDown.moveBy(const Offset(0, 28));
+      await tester.pump();
+      await fullDown.moveBy(const Offset(0, 320));
+      await tester.pump();
+      expect(
+        tester.getTopLeft(find.byType(NowPlayingScreen)).dy,
+        greaterThan(250),
+      );
+      await fullDown.up();
+      await tester.pumpAndSettle();
+      expect(find.byType(NowPlayingScreen), findsNothing);
+      expect(find.byType(MiniPlayer), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Now Playing horizontal cover drag slides artwork smoothly and switches tracks',
+    (tester) async {
+      tester.view.physicalSize = const Size(494, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final audio = fakeAudio([]);
+      final song2 = AudioTrack(
+        reference: Uri.file('/music/Evening Song.mp3'),
+        details: const FileDetails(name: 'Evening Song.mp3'),
+        tags: const AudioTags(title: 'Evening Song', artist: 'The Band'),
+      );
+      await tester.pumpWidget(
+        PortaApp(pickFile: () async => null, audio: audio),
+      );
+      unawaited(audio.controller.playTracks([song, song2]));
+      await pumpPlayback(tester);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(MiniPlayer),
+          matching: find.text('Morning Song'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final initialRect = tester.getRect(find.byType(AudioArtwork).last);
+      final swipeLeft = await tester.startGesture(initialRect.center);
+      await swipeLeft.moveBy(const Offset(-28, 0));
+      await tester.pump();
+      await swipeLeft.moveBy(const Offset(-90, 0));
+      await tester.pump();
+      // While dragging left, the next cover peeks in alongside the shifted cover.
+      expect(find.byType(AudioArtwork), findsNWidgets(2));
+      expect(
+        tester.getCenter(find.byType(AudioArtwork).last).dx,
+        lessThan(initialRect.center.dx - 50),
+      );
+
+      await swipeLeft.moveBy(const Offset(-140, 0));
+      await swipeLeft.up();
+      await tester.pumpAndSettle();
+      expect(audio.controller.track, song2);
+      expect(
+        tester.widget<AudioArtwork>(find.byType(AudioArtwork).last).key,
+        ValueKey(song2.reference),
+      );
+
+      // Swiping right switches smoothly back to the previous track.
+      final nextRect = tester.getRect(find.byType(AudioArtwork).last);
+      final swipeRight = await tester.startGesture(nextRect.center);
+      await swipeRight.moveBy(const Offset(28, 0));
+      await tester.pump();
+      await swipeRight.moveBy(const Offset(220, 0));
+      await tester.pump();
+      expect(find.byType(AudioArtwork), findsNWidgets(2));
+      await swipeRight.up();
+      await tester.pumpAndSettle();
+      expect(audio.controller.track, song);
+      expect(
+        tester.widget<AudioArtwork>(find.byType(AudioArtwork).last).key,
+        ValueKey(song.reference),
+      );
+    },
+  );
+
+  testWidgets(
+    'Queue sheet shows source context, pinned current row, Next in queue, and upcoming-only list',
+    (tester) async {
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final players = <FakePlayer>[];
+      final audio = fakeAudio(players);
+      final t1 = AudioTrack(
+        reference: Uri.file('/music/First.mp3'),
+        details: const FileDetails(name: 'First.mp3'),
+        tags: const AudioTags(title: 'First Song', artist: 'Artist 1'),
+      );
+      final t2 = AudioTrack(
+        reference: Uri.file('/music/Second.mp3'),
+        details: const FileDetails(name: 'Second.mp3'),
+        tags: const AudioTags(title: 'Second Song', artist: 'Artist 2'),
+      );
+      final t3 = AudioTrack(
+        reference: Uri.file('/music/Third.mp3'),
+        details: const FileDetails(name: 'Third.mp3'),
+        tags: const AudioTags(title: 'Third Song', artist: 'Artist 3'),
+      );
+      final nextUp = AudioTrack(
+        reference: Uri.file('/music/NextUp.mp3'),
+        details: const FileDetails(name: 'NextUp.mp3'),
+        tags: const AudioTags(title: 'Queued Next Track', artist: 'Guest'),
+      );
+
+      await tester.pumpWidget(
+        PortaApp(pickFile: () async => null, audio: audio),
+      );
+      unawaited(
+        audio.controller.playTracks(
+          [t1, t2, t3],
+          start: 1,
+          sourceLabel: 'Night Mix',
+        ),
+      );
+      await pumpPlayback(tester);
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.descendant(
+          of: find.byType(MiniPlayer),
+          matching: find.text('Second Song'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Queue'));
+      await tester.pumpAndSettle();
+
+      final sheet = find.byType(NowPlayingPullUpSheet);
+      expect(
+        find.descendant(of: sheet, matching: find.text('Queue')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: sheet, matching: find.text('Playing Night Mix')),
+        findsOneWidget,
+      );
+      // Tapping Queue rests the sheet at the half detent, leaving the dimmed
+      // Now Playing cover peeking above its rounded top.
+      final sheetCard = find.descendant(
+        of: sheet,
+        matching: find.byWidgetPredicate(
+          (w) => w is Material && w.elevation == 16,
+        ),
+      );
+      expect(tester.getRect(sheetCard).top, greaterThan(260));
+
+      // One continuous upward swipe expands it from half to the full detent.
+      await tester.drag(
+        find.descendant(of: sheet, matching: find.byType(QueueListContent)),
+        const Offset(0, -300),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.getRect(sheetCard).top, lessThan(100));
+
+      // Dragging down at the top of the list settles back at half, not closed.
+      await tester.drag(
+        find.descendant(of: sheet, matching: find.byType(QueueListContent)),
+        const Offset(0, 250),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.getRect(sheetCard).top, greaterThan(260));
+
+      // Short flicks move one detent in their own direction, so a small swipe
+      // is enough: it never has to be dragged past a midpoint first.
+      final queueList = find.descendant(
+        of: sheet,
+        matching: find.byType(QueueListContent),
+      );
+      await tester.fling(queueList, const Offset(0, -90), 800);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(sheetCard).top, lessThan(100));
+
+      await tester.fling(queueList, const Offset(0, 90), 800);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(sheetCard).top, greaterThan(260));
+
+      // The same short downward flick at the half detent closes the sheet.
+      await tester.fling(queueList, const Offset(0, 90), 800);
+      await tester.pumpAndSettle();
+      expect(sheetCard, findsNothing);
+
+      // Reopen at half for the remaining queue assertions.
+      await tester.tap(find.byTooltip('Queue'));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(sheetCard).top, greaterThan(260));
+
+      // Current track is pinned; past track t1 is omitted from upcoming list.
+      expect(
+        find.descendant(of: sheet, matching: find.text('Second Song')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: sheet, matching: find.text('First Song')),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: sheet,
+          matching: find.text('Playing from: Night Mix'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: sheet, matching: find.text('Third Song')),
+        findsOneWidget,
+      );
+
+      // Play next + Shuffle keeps Next in queue cleanly separate from Shuffling from.
+      unawaited(audio.controller.playNext([nextUp]));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Shuffle queue'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.descendant(of: sheet, matching: find.text('Next in queue')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: sheet, matching: find.text('Queued Next Track')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: sheet,
+          matching: find.text('Shuffling from: Night Mix'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.byTooltip(RegExp('Remove .* from queue')), findsNothing);
+      expect(find.text('Timer'), findsNothing);
     },
   );
 }

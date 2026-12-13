@@ -106,10 +106,9 @@ Future<BrowserEntry?> grantFolderAccess({
   String? volumeId,
   MethodChannel channel = _pickerChannel,
 }) async {
-  final root = await channel.invokeMapMethod<Object?, Object?>(
-    'pickFolder',
-    {'volume': ?volumeId},
-  );
+  final root = await channel.invokeMapMethod<Object?, Object?>('pickFolder', {
+    'volume': ?volumeId,
+  });
   return root == null ? null : BrowserEntry.fromProvider(root);
 }
 
@@ -155,7 +154,11 @@ Future<void> openStorageVolume(
     );
     if (!context.mounted) return;
     if (status == 'granted') {
-      final roots = await _listProvider('sharedStorageRoots', null, activeChannel);
+      final roots = await _listProvider(
+        'sharedStorageRoots',
+        null,
+        activeChannel,
+      );
       if (!context.mounted) return;
       final match = _matchSharedRoot(roots, volume);
       if (match != null) {
@@ -182,7 +185,8 @@ Future<void> openStorageVolume(
     final safRoots = await _listRootsWithTreeIds(activeChannel);
     if (!context.mounted) return;
     final targetId =
-        volume?.volumeId ?? (volume == null || volume.primary ? 'primary' : null);
+        volume?.volumeId ??
+        (volume == null || volume.primary ? 'primary' : null);
     final safMatch = _matchSafRoot(safRoots, targetId: targetId);
     if (safMatch != null) {
       await push([safMatch]);
@@ -214,9 +218,8 @@ Future<void> openStorageVolume(
       );
       return;
     }
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('$label could not be opened.')),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text('$label could not be opened.')));
   }
 }
 
@@ -315,10 +318,7 @@ Future<void> openDownloadsFolder(
   );
 }
 
-BrowserEntry? _matchSharedRoot(
-  List<BrowserEntry> roots,
-  DeviceVolume? volume,
-) {
+BrowserEntry? _matchSharedRoot(List<BrowserEntry> roots, DeviceVolume? volume) {
   if (roots.isEmpty) return null;
   if (volume == null) {
     return roots.firstWhere((r) => !r.removable, orElse: () => roots.first);

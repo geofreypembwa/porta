@@ -10,12 +10,9 @@ import 'desktop_thumbnails.dart';
 /// thumbnails run offline through [DesktopThumbnails] while Android-only actions
 /// cleanly report unavailable.
 class VideoPlatform {
-  VideoPlatform({
-    MethodChannel? channel,
-    bool? android,
-    this.desktopThumbnails,
-  }) : _channel = channel ?? const MethodChannel('porta/video'),
-       android = android ?? Platform.isAndroid {
+  VideoPlatform({MethodChannel? channel, bool? android, this.desktopThumbnails})
+    : _channel = channel ?? const MethodChannel('porta/video'),
+      android = android ?? Platform.isAndroid {
     if (this.android) _channel.setMethodCallHandler(_handle);
   }
 
@@ -168,7 +165,9 @@ class VideoPlatform {
     Duration at, {
     int width = 240,
   }) async {
-    if (reference.scheme != 'file' && reference.scheme != 'content') return null;
+    if (reference.scheme != 'file' && reference.scheme != 'content') {
+      return null;
+    }
     return _call<Uint8List>('previewFrame', {
       'uri': reference.toString(),
       'ms': at.inMilliseconds,

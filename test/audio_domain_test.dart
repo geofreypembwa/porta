@@ -155,8 +155,45 @@ void main() {
       final queue = PlayQueue<AudioTrack>()..append([tracks[0]]);
       expect(queue.current!.track.filename, 'a.mp3');
       queue.clear();
+      expect(queue.sourceLabel, isNull);
       queue.playNext([tracks[1]]);
       expect(queue.current!.track.filename, 'b.mp3');
+    });
+
+    test('sourceLabel and explicitly queued Next in queue survive shuffle', () {
+      final queue = PlayQueue<AudioTrack>(random: Random(4))
+        ..replace(tracks, start: 0, sourceLabel: 'Road Trip');
+      expect(queue.sourceLabel, 'Road Trip');
+      expect(queue.queuedNextCount, 0);
+
+      queue.playNext([track('x.mp3'), track('y.mp3')]);
+      expect(queue.queuedNextCount, 2);
+      expect(names(queue.upcoming.take(2).toList()), ['x.mp3', 'y.mp3']);
+
+      queue.setShuffle(true);
+      expect(queue.sourceLabel, 'Road Trip');
+      expect(queue.index, 0);
+      expect(queue.current!.track.filename, 'a.mp3');
+      expect(queue.queuedNextCount, 2);
+      expect(names(queue.upcoming.take(2).toList()), ['x.mp3', 'y.mp3']);
+      expect(names(queue.entries.skip(3).toList()).toSet(), {
+        'b.mp3',
+        'c.mp3',
+        'd.mp3',
+        'e.mp3',
+      });
+
+      queue.clearNextQueued();
+      expect(queue.queuedNextCount, 0);
+      expect(names(queue.upcoming).toSet(), {
+        'b.mp3',
+        'c.mp3',
+        'd.mp3',
+        'e.mp3',
+      });
+
+      queue.clear();
+      expect(queue.sourceLabel, isNull);
     });
   });
 

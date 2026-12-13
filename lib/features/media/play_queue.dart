@@ -13,13 +13,19 @@ enum QueueRepeat {
 
 /// One position in the queue. The same item may appear more than once, so
 /// entries are identified by [id] rather than by item.
+///
+/// Entries with [queued] true were explicitly added via `playNext` or `append`
+/// so shuffle preserves explicitly queued upcoming items cleanly.
 class QueueEntry<T> {
-  const QueueEntry(this.id, this.track);
+  const QueueEntry(this.id, this.track, {this.queued = false});
 
   final int id;
 
   /// The queued item: an audio track or a video.
   final T track;
+
+  /// Whether the listener explicitly queued this entry after playback began.
+  final bool queued;
 }
 
 /// An ordered playing queue shared by Audio and Video.
@@ -29,7 +35,9 @@ class QueueEntry<T> {
 /// equality (`==`) identifies copies of the same file, for [updateTrack].
 ///
 /// Shuffle keeps the unshuffled order in [_original] so that turning shuffle
-/// off restores it. Additions made while shuffled are recorded in both orders.
+/// off restores it. Additions made while shuffled are recorded in both orders,
+/// and explicitly queued items following the current track stay intact when
+/// shuffling the remaining context tracks.
 class PlayQueue<T> {
   PlayQueue({Random? random}) : _random = random ?? Random();
 
@@ -39,6 +47,9 @@ class PlayQueue<T> {
   int _index = -1;
   int _nextId = 0;
   QueueRepeat repeat = QueueRepeat.off;
+
+  /// Optional human-readable origin (playlist, album, folder, etc.) for UI display.
+  String? sourceLabel;
 
   List<QueueEntry<T>> get entries => List.unmodifiable(_order);
   int get length => _order.length;
@@ -53,18 +64,35 @@ class PlayQueue<T> {
   List<QueueEntry<T>> get upcoming =>
       _index < 0 ? entries : List.unmodifiable(_order.skip(_index + 1));
 
-  List<QueueEntry<T>> _wrap(Iterable<T> tracks) => [
-    for (final track in tracks) QueueEntry<T>(_nextId++, track),
+  /// Number of contiguous explicitly queued entries directly after [current].
+  int get queuedNextCount {
+    if (_index < 0) return 0;
+    var count = 0;
+    for (var i = _index + 1; i < _order.length; i++) {
+      if (!_order[i].queued) break;
+      count++;
+    }
+    return count;
+  }
+
+  List<QueueEntry<T>> _wrap(Iterable<T> tracks, {bool queued = false}) => [
+    for (final track in tracks) QueueEntry<T>(_nextId++, track, queued: queued),
   ];
 
   /// Replaces the queue with [tracks] and makes [start] current.
   ///
   /// With [shuffle], the chosen track plays first and the rest follow in a
   /// random order. Without a chosen track a random one starts.
-  void replace(List<T> tracks, {int? start, bool shuffle = false}) {
+  void replace(
+    List<T> tracks, {
+    int? start,
+    bool shuffle = false,
+    String? sourceLabel,
+  }) {
     final entries = _wrap(tracks);
     _original = null;
     _order = entries;
+    this.sourceLabel = sourceLabel;
     if (entries.isEmpty) {
       _index = -1;
       return;
@@ -83,7 +111,7 @@ class PlayQueue<T> {
       replace(tracks);
       return;
     }
-    final entries = _wrap(tracks);
+    final entries = _wrap(tracks, queued: true);
     final current = this.current;
     _order.insertAll(_index + 1, entries);
     final original = _original;
@@ -100,7 +128,7 @@ class PlayQueue<T> {
       replace(tracks);
       return;
     }
-    final entries = _wrap(tracks);
+    final entries = _wrap(tracks, queued: true);
     _order.addAll(entries);
     _original?.addAll(entries);
   }
@@ -150,6 +178,18 @@ class PlayQueue<T> {
     return wasCurrent;
   }
 
+  /// Removes only contiguous explicitly queued entries directly after [current].
+  void clearNextQueued() {
+    final count = queuedNextCount;
+    if (count == 0) return;
+    final removed = _order
+        .sublist(_index + 1, _index + 1 + count)
+        .map((e) => e.id)
+        .toSet();
+    _order.removeRange(_index + 1, _index + 1 + count);
+    _original?.removeWhere((entry) => removed.contains(entry.id));
+  }
+
   /// Removes every entry after the current one.
   void clearUpcoming() {
     if (_index < 0) return;
@@ -162,6 +202,7 @@ class PlayQueue<T> {
     _order = [];
     _original = null;
     _index = -1;
+    sourceLabel = null;
   }
 
   /// Makes [position] current. Returns false for an invalid position.
@@ -185,13 +226,26 @@ class PlayQueue<T> {
         : _order.indexWhere((entry) => entry.id == current.id);
   }
 
-  /// Puts the current entry first and randomizes the others.
+  /// Puts the current entry first, keeps leading/trailing explicitly queued
+  /// entries in place, and randomizes the remaining context tracks.
   void _shuffle() {
     _original = [..._order];
     final current = _order[_index];
-    final rest = [..._order]..removeAt(_index);
-    rest.shuffle(_random);
-    _order = [current, ...rest];
+    final split = _index + 1 + queuedNextCount;
+    final leadingQueued = _order.sublist(_index + 1, split);
+    final trailingQueued = <QueueEntry<T>>[];
+    final pool = <QueueEntry<T>>[];
+    for (var i = 0; i < _order.length; i++) {
+      if (i == _index || (i > _index && i < split)) continue;
+      final entry = _order[i];
+      if (i >= split && entry.queued) {
+        trailingQueued.add(entry);
+      } else {
+        pool.add(entry);
+      }
+    }
+    pool.shuffle(_random);
+    _order = [current, ...leadingQueued, ...pool, ...trailingQueued];
     _index = 0;
   }
 
@@ -219,8 +273,9 @@ class PlayQueue<T> {
 
   /// Replaces every queued copy of a track, for example after tags load.
   void updateTrack(T track) {
-    QueueEntry<T> swap(QueueEntry<T> entry) =>
-        entry.track == track ? QueueEntry<T>(entry.id, track) : entry;
+    QueueEntry<T> swap(QueueEntry<T> entry) => entry.track == track
+        ? QueueEntry<T>(entry.id, track, queued: entry.queued)
+        : entry;
     _order = _order.map(swap).toList();
     _original = _original?.map(swap).toList();
   }
