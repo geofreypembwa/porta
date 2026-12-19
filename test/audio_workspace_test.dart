@@ -15,6 +15,7 @@ import 'package:porta/features/audio/presentation/now_playing_pull_up_bar.dart';
 import 'package:porta/features/audio/presentation/now_playing_screen.dart';
 import 'package:porta/features/audio/presentation/player_composition.dart';
 import 'package:porta/features/files/file_access.dart';
+import 'package:porta/features/home/premium_dock.dart';
 import 'package:porta/features/files/file_details.dart';
 
 import 'support/fake_audio.dart';
@@ -64,7 +65,7 @@ Future<void> openAudio(WidgetTester tester) async {
 
 void main() {
   testWidgets(
-    'Back in Explore returns to Library and dock navigation remembers Explore',
+    'Back in Explore returns to Library and leaving Audio remembers Explore',
     (tester) async {
       final audio = AudioServices.inMemory();
       await tester.pumpWidget(
@@ -86,12 +87,15 @@ void main() {
       expect(find.widgetWithText(Tab, 'Tracks'), findsOneWidget);
       expect(find.text('All audio files'), findsNothing);
 
-      // Leaving Audio via the dock while in Explore keeps Explore in this session.
+      // The focused Audio workspace has no dock; only Home's four activities
+      // do. Leaving Audio while in Explore keeps Explore in this session.
       await tester.tap(find.text('Explore'));
       await tester.pumpAndSettle();
       expect(audio.workspace, AudioWorkspace.explore);
-      await tester.tap(find.text('Home'));
+      expect(find.byType(PremiumDock), findsNothing);
+      tester.state<NavigatorState>(find.byType(Navigator).first).pop();
       await tester.pumpAndSettle();
+      expect(find.byType(PremiumDock), findsOneWidget);
       await openAudio(tester);
       expect(find.text('All audio files'), findsOneWidget);
       expect(audio.workspace, AudioWorkspace.explore);

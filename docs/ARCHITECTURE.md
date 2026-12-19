@@ -50,6 +50,7 @@ Every open path—system picker, saved reference, folder browser, or Android *Op
 ## Window and system bars
 
 - **Edge to edge:** `main.dart` asks for `SystemUiMode.edgeToEdge` and the app supplies the bar styling itself. Both system bars are transparent, icons follow the running theme, and the contrast scrim is off (`portaSystemBars` in `porta_theme.dart`, applied through `MaterialApp.builder` so it tracks light, dark and system). Without this the operating system keeps the app out of the insets and paints its own band underneath, which shows as a strip below the last surface on every screen.
+- **Where the dock lives:** the phone `PremiumDock` belongs only to `HomeScreen`'s four primary activities (Home, Browse, Recent, More). Pushed library workspaces (Audio, Video, Documents) show no dock and leave with Back; on wide windows `_LibrarySidebarShell` keeps the desktop sidebar beside them. Without a dock, `bottomOverlayClearance` falls back to the system bottom inset and the mini-players sit directly above it.
 - **What this asks of a screen:** because the window now reaches the display edges, the bottom-most surface of a screen is responsible for the area behind the gesture handle. The floating dock reserves `viewPadding.bottom` and the Now Playing section puts `SafeArea` outside its fixed height, so both absorb the inset while their own background continues underneath. Any new fixed-height bottom bar must do the same rather than relying on the window being inset for it.
 
 ## Documents & Offline Office Engine

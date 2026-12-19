@@ -15,7 +15,7 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 
 ### Application Shell & BRISK Design
 - Warm **BRISK** light (parchment) and dark (charcoal & ember) themes with bundled offline `Inter` and `Plus Jakarta Sans` typography, gateway branding, and one-time onboarding.
-- Responsive navigation: floating `PremiumDock` (**Home**, **Browse**, **Recent**, **More**) that auto-collapses while scrolling secondary views and restores on Back, plus grouped desktop `PortaSidebar` and keyboard shortcuts (`Ctrl+O`, `Ctrl+K`).
+- Responsive navigation: floating `PremiumDock` (**Home**, **Browse**, **Recent**, **More**) that auto-collapses while scrolling secondary tabs and restores on Back (pushed library workspaces show no dock), plus grouped desktop `PortaSidebar` and keyboard shortcuts (`Ctrl+O`, `Ctrl+K`).
 - Home dashboard with gateway hero, live **Continue where you left off** cards (reading, video, audio), real library counts, **Recently opened**, **Favorites**, **My collections**, and **Storage & locations**.
 - Unified **Settings** (`Appearance`, `Library & storage`, `Supported formats`, category settings, granular `Privacy & data` clearing, and `About` with package notices).
 - Application and bundle identifier standardized to `com.brisk.porta` across Android, Linux, Windows, macOS, and iOS.

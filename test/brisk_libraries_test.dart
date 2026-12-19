@@ -36,7 +36,8 @@ void main() {
       expect(header.title, title);
       expect(header.tabs.first, firstSection);
       expect(header.tabs.last, 'Folders');
-      expect(find.byType(PremiumDock), findsOneWidget);
+      // Library workspaces are focused activities: no second dock.
+      expect(find.byType(PremiumDock), findsNothing);
       expect(find.byTooltip('Search ${title.toLowerCase()}'), findsOneWidget);
 
       await tester.tap(find.widgetWithText(OutlinedButton, 'Explore'));
@@ -45,8 +46,9 @@ void main() {
       await tester.tap(find.widgetWithText(OutlinedButton, 'Library'));
       await tester.pumpAndSettle();
       expect(find.byType(BriskLibraryHeader).hitTestable(), findsOneWidget);
-      await tester.tap(find.text('Home'));
+      await tester.pageBack();
       await tester.pumpAndSettle();
+      expect(find.byType(PremiumDock), findsOneWidget);
       expect(find.text('Open a file'), findsOneWidget);
       expect(tester.takeException(), isNull);
     }

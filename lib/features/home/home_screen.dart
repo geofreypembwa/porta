@@ -1011,20 +1011,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     ],
   ];
 
-  /// A library workspace with the same navigation as Home: the sidebar on
-  /// desktop and the bottom bar on phones. Leaving pops the workspace first.
+  /// A pushed library workspace is a focused activity. Only the four primary
+  /// activities on this HomeScreen own the phone `PremiumDock`, so a workspace
+  /// never creates a second bottom navigation surface. Desktop keeps the
+  /// sidebar so a wide window still has navigation. Leaving pops the workspace
+  /// first.
   Widget _libraryShell(LibraryCategory category, Widget child) => Builder(
     builder: (routeContext) {
       final navigator = Navigator.of(routeContext);
       void leave() => navigator.pop();
-      return _LibraryDockShell(
+      return _LibrarySidebarShell(
         category: category,
         sidebarGroups: _sidebarGroups(leave: leave),
         sidebarTitles: _sidebarTitles,
-        onSelectTab: (index) {
-          leave();
-          _selectTab(index);
-        },
         child: child,
       );
     },
@@ -1298,111 +1297,43 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 }
 
-/// Hosts a pushed library workspace with its own phone dock visibility state so
-/// scrolling inside a workspace never leaves the parent tab's dock hidden.
-class _LibraryDockShell extends StatefulWidget {
-  const _LibraryDockShell({
+/// Hosts a pushed library workspace. Phones show the workspace alone, with Back
+/// as the way out; wide windows keep the sidebar beside it.
+class _LibrarySidebarShell extends StatelessWidget {
+  const _LibrarySidebarShell({
     required this.category,
     required this.sidebarGroups,
     required this.sidebarTitles,
-    required this.onSelectTab,
     required this.child,
   });
 
   final LibraryCategory category;
   final List<List<SidebarItem>> sidebarGroups;
   final List<String?> sidebarTitles;
-  final ValueChanged<int> onSelectTab;
   final Widget child;
-
-  @override
-  State<_LibraryDockShell> createState() => _LibraryDockShellState();
-}
-
-class _LibraryDockShellState extends State<_LibraryDockShell> {
-  bool _dockVisible = true;
-  bool _wasCurrent = true;
-  final _dockScroll = DockScrollVisibility();
-
-  @override
-  void initState() {
-    super.initState();
-    _dockScroll.addListener(_onDockScrollChanged);
-  }
-
-  @override
-  void dispose() {
-    _dockScroll.dispose();
-    super.dispose();
-  }
-
-  void _onDockScrollChanged() {
-    if (mounted && _dockVisible != _dockScroll.visible) {
-      setState(() => _dockVisible = _dockScroll.visible);
-    }
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final isCurrent = ModalRoute.of(context)?.isCurrent ?? true;
-    if (!_wasCurrent && isCurrent) {
-      _dockVisible = true;
-      _dockScroll.show();
-    }
-    _wasCurrent = isCurrent;
-  }
-
-  bool _onScroll(ScrollNotification notification) {
-    _dockScroll.handle(notification);
-    return false;
-  }
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, bounds) {
       final desktop = bounds.maxWidth >= 840;
       final colors = Theme.of(context).colorScheme;
-      final dockInset = desktop ? 0.0 : dockReservedHeight(context);
+      // One Row in both layouts, with the workspace last: Flutter matches
+      // children from the end, so the workspace keeps its state when a window
+      // is resized or rotated across the sidebar breakpoint.
       return Row(
         children: [
           if (desktop) ...[
             SafeArea(
               right: false,
               child: PortaSidebar(
-                groups: widget.sidebarGroups,
-                titles: widget.sidebarTitles,
-                selected: widget.category.label,
+                groups: sidebarGroups,
+                titles: sidebarTitles,
+                selected: category.label,
               ),
             ),
             VerticalDivider(width: 1, color: colors.outlineVariant),
           ],
-          Expanded(
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                NotificationListener<ScrollNotification>(
-                  onNotification: _onScroll,
-                  child: DockOverlayScope(
-                    visible: !desktop && _dockVisible,
-                    inset: dockInset,
-                    child: widget.child,
-                  ),
-                ),
-                if (!desktop)
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    child: PremiumDock(
-                      selectedIndex: 3,
-                      visible: _dockVisible,
-                      onSelected: widget.onSelectTab,
-                    ),
-                  ),
-              ],
-            ),
-          ),
+          Expanded(child: child),
         ],
       );
     },

@@ -594,7 +594,7 @@ void main() {
   );
 
   testWidgets(
-    'Audio scroll hides/shows dock, detail, tabs and filters while hero stays hidden until top',
+    'Audio scroll hides/shows detail, tabs and filters while hero stays hidden until top',
     (tester) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 3;
@@ -623,17 +623,16 @@ void main() {
       await audio.loadedLibrary!.reload();
       await tester.pumpAndSettle();
 
-      PremiumDock dock() => tester.widget(find.byType(PremiumDock));
-      expect(dock().visible, isTrue);
+      // The focused Audio workspace owns no dock; only Home's activities do.
+      expect(find.byType(PremiumDock), findsNothing);
       expect(find.text('40 tracks · 1 artist on this device'), findsOneWidget);
 
       await tester.drag(find.text('Song 03'), const Offset(0, -520));
       await tester.pumpAndSettle();
-      expect(dock().visible, isFalse);
       expect(find.text('Play all'), findsNothing);
       expect(find.widgetWithText(Tab, 'Tracks').hitTestable(), findsNothing);
 
-      // Scroll slightly back up mid-list: dock, top detail, tabs & filters return
+      // Scroll slightly back up mid-list: top detail, tabs & filters return
       // smoothly, while the Audio hero image remains off-screen.
       final nsv = tester.state<NestedScrollViewState>(
         find.byType(NestedScrollView),
@@ -649,7 +648,6 @@ void main() {
         const Offset(0, 140),
       );
       await tester.pumpAndSettle();
-      expect(dock().visible, isTrue);
       expect(find.text('Play all'), findsOneWidget);
       expect(find.widgetWithText(Tab, 'Tracks').hitTestable(), findsOneWidget);
       expect(
@@ -674,7 +672,6 @@ void main() {
         const Offset(0, 1200),
       );
       await tester.pumpAndSettle();
-      expect(dock().visible, isTrue);
       expect(find.text('Audio').hitTestable(), findsNWidgets(2));
     },
   );
