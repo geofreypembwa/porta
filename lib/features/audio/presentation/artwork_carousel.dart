@@ -36,7 +36,26 @@ class ArtworkCarousel extends StatefulWidget {
     required this.controller,
     required this.skipBack,
     required this.skipForward,
+    this.radius = 28,
+    this.visibleFraction = 1,
+    this.decodeScale = 1,
+    this.onTap,
   });
+
+  /// Corner radius of the cover; goes to 0 as the cover fills the screen.
+  final double radius;
+
+  /// How much of the square's width is on screen (1 for the whole cover; less
+  /// when it is scaled past the screen's edges), so the double-tap zones are
+  /// the thirds of what the listener can see.
+  final double visibleFraction;
+
+  /// See [AudioArtwork.decodeScale].
+  final double decodeScale;
+
+  /// A plain tap on the cover, reported the moment the finger lifts rather
+  /// than after the double-tap window.
+  final VoidCallback? onTap;
 
   final AudioTrack track;
   final AudioTrack? previousTrack;
@@ -72,6 +91,8 @@ class ArtworkCarouselState extends State<ArtworkCarousel>
   late int _lastQueueIndex;
 
   Offset? _doubleTapPos;
+  Offset? _tapDown;
+  Duration? _tapDownAt;
   _CoverFeedback? _feedback;
   Timer? _feedbackTimer;
   DateTime _lastSeekTap = DateTime.fromMillisecondsSinceEpoch(0);
@@ -244,12 +265,16 @@ class ArtworkCarouselState extends State<ArtworkCarousel>
   void _onDragCancel() => _onDragEnd(DragEndDetails());
 
   void _onDoubleTap() {
-    final x = _doubleTapPos?.dx ?? widget.size / 2;
-    if (x < widget.size / 3) {
+    // Zones are the thirds of the visible part of the cover.
+    final visible = widget.size * widget.visibleFraction;
+    final x =
+        ((_doubleTapPos?.dx ?? widget.size / 2) - (widget.size - visible) / 2) /
+        visible;
+    if (x < 1 / 3) {
       _triggerSeek(forward: false);
       return;
     }
-    if (x >= widget.size * 2 / 3) {
+    if (x >= 2 / 3) {
       _triggerSeek(forward: true);
       return;
     }
@@ -301,7 +326,7 @@ class ArtworkCarouselState extends State<ArtworkCarousel>
           scale: scale,
           child: DecoratedBox(
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(28),
+              borderRadius: BorderRadius.circular(widget.radius),
               // A neutral contact shadow; the cover carries its own depth
               // instead of glowing in the accent colour.
               boxShadow: [
@@ -319,7 +344,8 @@ class ArtworkCarouselState extends State<ArtworkCarousel>
               key: ValueKey(cardTrack.reference),
               track: cardTrack,
               size: widget.size,
-              radius: 28,
+              radius: widget.radius,
+              decodeScale: widget.decodeScale,
             ),
           ),
         ),
@@ -359,65 +385,86 @@ class ArtworkCarouselState extends State<ArtworkCarousel>
       label: 'Album artwork. Double-tap left or right to seek, center to play or pause, swipe left or right to change track.',
       child: SizedBox.square(
         dimension: widget.size,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onDoubleTapDown: (details) => _doubleTapPos = details.localPosition,
-          onDoubleTap: _onDoubleTap,
-          onHorizontalDragStart: _onDragStart,
-          onHorizontalDragUpdate: _onDragUpdate,
-          onHorizontalDragEnd: _onDragEnd,
-          onHorizontalDragCancel: _onDragCancel,
-          child: Stack(
-            alignment: Alignment.center,
-            clipBehavior: widget.clipToCard ? Clip.hardEdge : Clip.none,
-            children: [
-              ...cards,
-              if (_feedback case final fb?)
-                Positioned.fill(
-                  child: IgnorePointer(
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(28),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 22),
-                        child: Align(
-                          alignment: fb.alignment,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 10,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: 0.56),
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: fb.label == null
-                                ? Icon(fb.icon, color: Colors.white, size: 32)
-                                : Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        fb.icon,
-                                        color: Colors.white,
-                                        size: 20,
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Text(
-                                        fb.label!,
-                                        style: const TextStyle(
+        // A raw pointer listener rather than onTap: a tap recognizer that
+        // shares the cover with a double-tap one only answers after the
+        // double-tap window, which would make the cover feel slow.
+        child: Listener(
+          behavior: HitTestBehavior.translucent,
+          onPointerDown: (event) {
+            _tapDown = event.position;
+            _tapDownAt = event.timeStamp;
+          },
+          onPointerUp: (event) {
+            final down = _tapDown;
+            final at = _tapDownAt;
+            _tapDown = null;
+            if (down == null || at == null) return;
+            if ((event.position - down).distance < 16 &&
+                event.timeStamp - at < const Duration(milliseconds: 350)) {
+              widget.onTap?.call();
+            }
+          },
+          onPointerCancel: (_) => _tapDown = null,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onDoubleTapDown: (details) => _doubleTapPos = details.localPosition,
+            onDoubleTap: _onDoubleTap,
+            onHorizontalDragStart: _onDragStart,
+            onHorizontalDragUpdate: _onDragUpdate,
+            onHorizontalDragEnd: _onDragEnd,
+            onHorizontalDragCancel: _onDragCancel,
+            child: Stack(
+              alignment: Alignment.center,
+              clipBehavior: widget.clipToCard ? Clip.hardEdge : Clip.none,
+              children: [
+                ...cards,
+                if (_feedback case final fb?)
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(28),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 22),
+                          child: Align(
+                            alignment: fb.alignment,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 10,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.black.withValues(alpha: 0.56),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: fb.label == null
+                                  ? Icon(fb.icon, color: Colors.white, size: 32)
+                                  : Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          fb.icon,
                                           color: Colors.white,
-                                          fontWeight: FontWeight.w700,
-                                          fontSize: 13,
+                                          size: 20,
                                         ),
-                                      ),
-                                    ],
-                                  ),
+                                        const SizedBox(width: 6),
+                                        Text(
+                                          fb.label!,
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontWeight: FontWeight.w700,
+                                            fontSize: 13,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                            ),
                           ),
                         ),
                       ),
                     ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

@@ -320,7 +320,14 @@ class PlayerCompositionLayout extends StatelessWidget {
     required this.progressBlock,
     required this.transport,
     required this.destination,
+    this.immersion = 0,
+    this.bleedRect,
   });
+
+  /// 0 for the cover as a card, 1 for the cover filling [bleedRect] (the whole
+  /// screen, in this layout's own coordinates) behind everything else.
+  final double immersion;
+  final Rect? bleedRect;
 
   final double progress;
   final double routeProgress;
@@ -340,6 +347,11 @@ class PlayerCompositionLayout extends StatelessWidget {
         routeProgress: routeProgress,
         sourceRect: sourceRect,
       );
+      final bleed = bleedRect;
+      final immersion = this.immersion.clamp(0.0, 1.0);
+      final artworkRect = bleed == null || immersion <= 0
+          ? geometry.artwork
+          : Rect.lerp(geometry.artwork, bleed, immersion)!;
       return Stack(
         // The growing card does the clipping: while the player rises out of
         // the Mini-Player its pieces start below this box.
@@ -357,12 +369,37 @@ class PlayerCompositionLayout extends StatelessWidget {
             ),
           ),
           Positioned.fromRect(
-            rect: geometry.artwork,
+            rect: artworkRect,
             child: KeyedSubtree(
               key: const ValueKey('player-composition-artwork'),
               child: artwork,
             ),
           ),
+          // Darkens the top (status bar) and, more, the bottom, so the title
+          // and the controls stay readable over any cover once it is full
+          // screen. Drawn as a gradient, not a faded layer.
+          if (bleed != null)
+            Positioned.fromRect(
+              rect: bleed,
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  key: const ValueKey('player-composition-scrim'),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Colors.black.withValues(alpha: 0.38 * immersion),
+                        Colors.black.withValues(alpha: 0),
+                        Colors.black.withValues(alpha: 0),
+                        Colors.black.withValues(alpha: 0.9 * immersion),
+                      ],
+                      stops: const [0, 0.16, 0.4, 0.78],
+                    ),
+                  ),
+                ),
+              ),
+            ),
           Positioned.fromRect(
             rect: geometry.metadata,
             child: KeyedSubtree(
@@ -385,6 +422,54 @@ class PlayerCompositionLayout extends StatelessWidget {
             ),
           ),
         ],
+      );
+    },
+  );
+}
+
+/// Scales the square cover [size] dp wide so that it covers its box, which is
+/// the box itself while that is square and the whole screen once the cover is
+/// full-bleed (the sides are cropped, like the card's own picture).
+///
+/// [builder] is told the scale and the fraction of the square's width that is
+/// visible, for the things that depend on them.
+class BleedFit extends StatelessWidget {
+  const BleedFit({
+    super.key,
+    required this.size,
+    required this.builder,
+    this.clip = false,
+  });
+
+  final double size;
+
+  /// Crop to the box. Off for the card, so its soft shadow can spill out.
+  final bool clip;
+  final Widget Function(BuildContext context, double scale, double visible)
+  builder;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final scale =
+          math.max(constraints.maxWidth, constraints.maxHeight) / size;
+      final visible = (constraints.maxWidth / (size * scale)).clamp(0.0, 1.0);
+      return ClipRect(
+        clipBehavior: clip ? Clip.hardEdge : Clip.none,
+        child: OverflowBox(
+          alignment: Alignment.center,
+          minWidth: 0,
+          minHeight: 0,
+          maxWidth: double.infinity,
+          maxHeight: double.infinity,
+          child: Transform.scale(
+            scale: scale,
+            child: SizedBox.square(
+              dimension: size,
+              child: builder(context, scale, visible),
+            ),
+          ),
+        ),
       );
     },
   );

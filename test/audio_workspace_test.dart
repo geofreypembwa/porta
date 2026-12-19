@@ -1260,6 +1260,151 @@ void main() {
     },
   );
 
+  group('full-bleed artwork', () {
+    final withArt = AudioTrack(
+      reference: Uri.file('/music/Covered.mp3'),
+      details: const FileDetails(name: 'Covered.mp3'),
+      tags: const AudioTags(
+        title: 'Covered',
+        artist: 'The Band',
+        hasArtwork: true,
+      ),
+    );
+
+    Future<dynamic> openPlayer(
+      WidgetTester tester,
+      AudioTrack track,
+      String title,
+    ) async {
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      final audio = fakeAudio([]);
+      await tester.pumpWidget(
+        PortaApp(pickFile: () async => null, audio: audio),
+      );
+      unawaited(audio.controller.playTracks([track]));
+      await pumpPlayback(tester);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(MiniPlayer),
+          matching: find.text(title),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return audio;
+    }
+
+    Rect cover(WidgetTester tester) => tester.getRect(
+      find.byKey(const ValueKey('player-composition-artwork')),
+    );
+
+    testWidgets(
+      'a tap fills the screen with the cover and a second tap returns it',
+      (tester) async {
+        await openPlayer(tester, withArt, 'Covered');
+        final card = cover(tester);
+        expect(card.width, lessThan(412));
+
+        await tester.tapAt(card.center);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 600));
+        final full = cover(tester);
+        expect(full.left, closeTo(0, 0.5));
+        expect(full.top, closeTo(0, 0.5));
+        expect(full.width, closeTo(412, 0.5));
+        expect(full.height, closeTo(915, 0.5));
+        // The title and controls are still there, over the cover.
+        expect(find.byKey(const ValueKey('now-playing-title')), findsOneWidget);
+        expect(find.byTooltip('Next'), findsOneWidget);
+        // The header is gone.
+        final fade = tester.widget<Opacity>(
+          find
+              .ancestor(
+                of: find.byTooltip('Collapse', skipOffstage: false),
+                matching: find.byType(Opacity),
+              )
+              .first,
+        );
+        expect(fade.opacity, 0);
+
+        await tester.tapAt(const Offset(206, 300));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 600));
+        final back = cover(tester);
+        expect(back.width, closeTo(card.width, 0.5));
+        expect(back.top, closeTo(card.top, 0.5));
+      },
+    );
+
+    testWidgets('the cover grows continuously, not in one step', (
+      tester,
+    ) async {
+      await openPlayer(tester, withArt, 'Covered');
+      await tester.tapAt(cover(tester).center);
+      await tester.pump();
+      var last = cover(tester).height;
+      var steps = 0;
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 25));
+        final h = cover(tester).height;
+        expect(h, greaterThanOrEqualTo(last - 0.01));
+        expect(h - last, lessThan(120), reason: 'no jump');
+        if (h > last) steps++;
+        last = h;
+      }
+      expect(steps, greaterThan(8));
+    });
+
+    testWidgets(
+      'a double tap in the middle plays or pauses and leaves the cover a card',
+      (tester) async {
+        final audio = await openPlayer(tester, withArt, 'Covered');
+        final card = cover(tester);
+        expect(audio.controller.playing, isTrue);
+        await tester.tapAt(card.center);
+        await tester.pump(const Duration(milliseconds: 50));
+        await tester.tapAt(card.center);
+        await tester.pumpAndSettle();
+        expect(
+          audio.controller.playing,
+          isFalse,
+          reason: 'the middle double-tap paused',
+        );
+        expect(
+          cover(tester).width,
+          closeTo(card.width, 0.5),
+          reason: 'and the cover stayed a card',
+        );
+      },
+    );
+
+    testWidgets('a track without its own picture does not go full-bleed', (
+      tester,
+    ) async {
+      await openPlayer(tester, song, 'Morning Song');
+      final card = cover(tester);
+      await tester.tapAt(card.center);
+      await tester.pumpAndSettle();
+      expect(cover(tester), card);
+    });
+
+    testWidgets('opening Lyrics leaves full-bleed', (tester) async {
+      await openPlayer(tester, withArt, 'Covered');
+      final card = cover(tester);
+      await tester.tapAt(card.center);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(cover(tester).width, closeTo(412, 0.5));
+      await tester.tap(find.byTooltip('Lyrics'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 700));
+      await tester.pump(const Duration(milliseconds: 700));
+      expect(cover(tester).width, lessThan(412));
+      expect(find.byType(NowPlayingDestinationContent), findsOneWidget);
+    });
+  });
+
   test('the growing card starts on the Mini-Player and ends on the screen', () {
     const screen = Size(400, 800);
     const mini = Rect.fromLTWH(0, 724, 400, 76);

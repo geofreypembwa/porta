@@ -256,9 +256,15 @@ class AudioArtwork extends StatefulWidget {
     this.size = 48,
     this.radius = 10,
     this.albumKey,
+    this.decodeScale = 1,
   });
 
   final AudioTrack? track;
+
+  /// How much larger than [size] the picture will be shown (full-bleed
+  /// artwork), so it is decoded sharply enough. A picture is never decoded
+  /// larger than it is.
+  final double decodeScale;
 
   /// When set, a cover the listener chose for this album replaces the
   /// embedded one.
@@ -332,8 +338,11 @@ class _AudioArtworkState extends State<AudioArtwork> {
         ),
       ),
     );
-    final pixels = (widget.size * MediaQuery.devicePixelRatioOf(context))
-        .round();
+    final pixels =
+        (widget.size *
+                widget.decodeScale *
+                MediaQuery.devicePixelRatioOf(context))
+            .round();
     return ExcludeSemantics(
       child: SizedBox.square(
         dimension: widget.size,

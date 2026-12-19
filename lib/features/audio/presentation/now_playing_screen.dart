@@ -52,7 +52,7 @@ class NowPlayingScreen extends StatefulWidget {
 }
 
 class _NowPlayingScreenState extends State<NowPlayingScreen>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   double? _scrub;
   bool _remaining = false;
 
@@ -64,6 +64,17 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
         )
         ..addListener(() => setState(() {}))
         ..addStatusListener(_onSheetStatus);
+  // Full-bleed artwork: 0 is the cover as a card, 1 is the cover filling the
+  // screen behind the title and controls. It is a second shared value beside
+  // the sheet's, so the cover grows by the same kind of continuous motion.
+  late final AnimationController _immersion = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 380),
+    reverseDuration: const Duration(milliseconds: 300),
+  )..addListener(() => setState(() {}));
+  bool _immersive = false;
+  DateTime? _lastCoverTap;
+  bool _immersiveBeforeTap = false;
   NowPlayingSheetKind? _activeSheet;
   double _dragAccumulatedPx = 0;
   bool _sheetDragging = false;
@@ -100,6 +111,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
     }
     _scrollController.dispose();
     _sheetAnim.dispose();
+    _immersion.dispose();
     super.dispose();
   }
 
@@ -112,6 +124,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
     if (!_canDismissByDrag) return;
     final route = ModalRoute.of(context);
     if (route is! NowPlayingRoute) return;
+    _setImmersive(false);
     _dismissRoute = route..startDismissDrag();
     _draggingDismiss = true;
   }
@@ -195,6 +208,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
       : 1.0;
 
   void _openSheet(NowPlayingSheetKind kind) {
+    _setImmersive(false);
     if (_activeSheet != null) {
       setState(() => _activeSheet = kind);
       return;
@@ -209,11 +223,75 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
     );
   }
 
+  /// [light] with its colours blended [t] of the way to the dark theme's.
+  /// (`ThemeData.lerp` cannot blend these two themes: their text styles
+  /// differ in `inherit`, which Flutter refuses to interpolate.)
+  static ThemeData _towardsDark(ThemeData light, double t) {
+    final dark = portaTheme(Brightness.dark);
+    final scheme = ColorScheme.lerp(light.colorScheme, dark.colorScheme, t);
+    final text = Color.lerp(
+      light.colorScheme.onSurface,
+      dark.colorScheme.onSurface,
+      t,
+    )!;
+    return light.copyWith(
+      colorScheme: scheme,
+      textTheme: light.textTheme.apply(bodyColor: text, displayColor: text),
+      extensions: [
+        (light.extension<PortaPalette>() ?? PortaPalette.light).lerp(
+          PortaPalette.dark,
+          t,
+        ),
+      ],
+    );
+  }
+
+  /// Whether this track's cover can be shown full screen: it has a picture of
+  /// its own (the placeholder would only be a big note) and is not a video.
+  bool _canImmerse(AudioTrack? track) =>
+      !widget.embedded &&
+      track != null &&
+      !track.isVideo &&
+      track.tags.hasArtwork;
+
+  void _setImmersive(bool value) {
+    if (_immersive == value) return;
+    _immersive = value;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _immersion.value = value ? 1 : 0;
+    } else {
+      unawaited(
+        _immersion.animateTo(value ? 1 : 0, curve: Curves.easeInOutCubic),
+      );
+    }
+    setState(() {});
+  }
+
+  /// A tap on the cover. It acts at once, so the cover feels immediate; if a
+  /// second tap follows within the double-tap window it was a double tap (the
+  /// seek and play zones), and the first tap's change is taken back.
+  void _onCoverTap() {
+    final audio = AudioScope.maybeOf(context);
+    if (_activeSheet != null || !_canImmerse(audio?.controller.track)) return;
+    final now = DateTime.now();
+    final last = _lastCoverTap;
+    if (last != null &&
+        now.difference(last) < const Duration(milliseconds: 320)) {
+      _lastCoverTap = null;
+      _setImmersive(_immersiveBeforeTap);
+      return;
+    }
+    _lastCoverTap = now;
+    _immersiveBeforeTap = _immersive;
+    _setImmersive(!_immersive);
+  }
+
   /// Lets go of a drag that pulled [kind] up: the sheet runs on from where the
   /// finger left it to its resting height. (Choosing a destination while one is
   /// already open goes through [_openSheet], which deliberately does not move
   /// the sheet, so the height and the transition carry on undisturbed.)
   void _settleOpen(NowPlayingSheetKind kind) {
+    _setImmersive(false);
     setState(() => _activeSheet = kind);
     unawaited(
       _sheetAnim.animateTo(
@@ -247,6 +325,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
   }
 
   void _onZoneDragStart(NowPlayingSheetKind kind, DragStartDetails details) {
+    _setImmersive(false);
     _sheetAnim.stop();
     _sheetDragging = false;
     setState(() {
@@ -358,6 +437,15 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
         curve: Curves.easeOutCubic,
       ),
     );
+  }
+
+  /// The whole screen in the body's own coordinates (the body starts below the
+  /// header slot), which is what the cover fills when it is full-bleed.
+  Rect? _bleedRect(BuildContext context) {
+    if (widget.embedded) return null;
+    final screen = MediaQuery.sizeOf(context);
+    final top = MediaQuery.viewPaddingOf(context).top + kToolbarHeight;
+    return Rect.fromLTWH(0, -top, screen.width, screen.height);
   }
 
   Rect? _bodySourceRect(BuildContext context) {
@@ -480,12 +568,25 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
         final routeProgress = routeAnimation?.value ?? 1.0;
         final track = controller.track;
         if (track != null) _syncLyricsCache(audio, track);
+        // A track without a picture of its own cannot fill the screen: go back
+        // to the card (animated) instead of leaving a big placeholder.
+        if (_immersive && !_canImmerse(track)) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _setImmersive(false);
+          });
+        }
         // A track without a cover has no colour of its own, so it borrows one
         // from the curated set. The choice is derived from the track, so it
         // holds for as long as that track is on screen and only a different
         // track picks another.
         final chosen = NowPlayingPalette.forTrack(track);
-        final base = Theme.of(context);
+        // Over a full-screen cover the text is light, so a light theme blends
+        // into the dark one while the cover grows.
+        final appTheme = Theme.of(context);
+        final base =
+            _immersion.value > 0 && appTheme.brightness == Brightness.light
+            ? _towardsDark(appTheme, _immersion.value)
+            : appTheme;
         final colors = chosen?.colorsFor(base.brightness);
         // Keep one Theme node regardless of whether the track carries a cover
         // or borrows a palette so track switches never remount the player tree.
@@ -589,9 +690,14 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
     // removed because a bottom bar is present.
     final inset = MediaQuery.viewPaddingOf(context);
     return PopScope(
-      canPop: _activeSheet == null,
+      canPop: _activeSheet == null && !_immersive,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _activeSheet != null) _closeSheet();
+        if (didPop) return;
+        if (_activeSheet != null) {
+          _closeSheet();
+        } else if (_immersive) {
+          _setImmersive(false);
+        }
       },
       child: CallbackShortcuts(
         bindings: {
@@ -710,9 +816,13 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                               // Out of hit testing and semantics once folded
                               // away (or still arriving), but always mounted.
                               child: IgnorePointer(
-                                ignoring: fold <= 0.001 || routeProgress < 1.0,
+                                ignoring:
+                                    fold <= 0.001 ||
+                                    routeProgress < 1.0 ||
+                                    _immersion.value > 0.5,
                                 child: ExcludeSemantics(
-                                  excluding: fold <= 0.001,
+                                  excluding:
+                                      fold <= 0.001 || _immersion.value > 0.5,
                                   // It rides just inside the card's top edge,
                                   // so the closing card never cuts it: it
                                   // moves down with the card and fades out on
@@ -723,7 +833,10 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                                       routeProgress >= 1.0 ? 0.0 : cardTop,
                                     ),
                                     child: Opacity(
-                                      opacity: _chromeEnter(routeProgress),
+                                      // Gone while the cover fills the screen.
+                                      opacity:
+                                          _chromeEnter(routeProgress) *
+                                          (1 - _immersion.value),
                                       child: _buildHeader(context, inset.top),
                                     ),
                                   ),
@@ -827,32 +940,35 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
           final videoWidth = wide
               ? math.min(bounds.maxWidth * 0.5, 560.0)
               : math.min(bounds.maxWidth - 48, 560.0);
-          artwork = GestureDetector(
-            onTap: controller.togglePlay,
-            child: Semantics(
-              label: surface == null
-                  ? 'Opening music video'
-                  : 'Music video. Tap to play or pause.',
-              child: SizedBox(
-                width: videoWidth,
-                child: AspectRatio(
-                  aspectRatio: 16 / 9,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(24),
-                    child: surface == null
-                        ? const ColoredBox(
-                            color: Color(0xFF111111),
-                            child: Center(
-                              child: CircularProgressIndicator(
-                                semanticsLabel: 'Opening music video',
+          artwork = FittedBox(
+            fit: BoxFit.contain,
+            child: GestureDetector(
+              onTap: controller.togglePlay,
+              child: Semantics(
+                label: surface == null
+                    ? 'Opening music video'
+                    : 'Music video. Tap to play or pause.',
+                child: SizedBox(
+                  width: videoWidth,
+                  child: AspectRatio(
+                    aspectRatio: 16 / 9,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(24),
+                      child: surface == null
+                          ? const ColoredBox(
+                              color: Color(0xFF111111),
+                              child: Center(
+                                child: CircularProgressIndicator(
+                                  semanticsLabel: 'Opening music video',
+                                ),
                               ),
+                            )
+                          : Video(
+                              controller: surface,
+                              controls: NoVideoControls,
+                              fit: BoxFit.contain,
                             ),
-                          )
-                        : Video(
-                            controller: surface,
-                            controls: NoVideoControls,
-                            fit: BoxFit.contain,
-                          ),
+                    ),
                   ),
                 ),
               ),
@@ -868,17 +984,33 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
           final prevTrack = prevIdx != null && prevIdx < entries.length
               ? entries[prevIdx].track
               : null;
-          artwork = ArtworkCarousel(
-            track: track,
-            previousTrack: prevTrack,
-            previousIndex: prevIdx,
-            nextTrack: nextTrack,
+          final immersion = _immersion.value;
+          final screenHeight = MediaQuery.sizeOf(context).height;
+          // The cover scales to cover its box: the box itself while it is
+          // square, the whole screen when the cover is full-bleed.
+          artwork = BleedFit(
             size: artSize,
-            dark: dark,
-            clipToCard: wide || widget.embedded,
-            controller: controller,
-            skipBack: audio.store.skipBack,
-            skipForward: audio.store.skipForward,
+            clip: immersion > 0.001,
+            builder: (context, scale, visible) => ArtworkCarousel(
+              track: track,
+              previousTrack: prevTrack,
+              previousIndex: prevIdx,
+              nextTrack: nextTrack,
+              size: artSize,
+              dark: dark,
+              clipToCard: wide || widget.embedded,
+              controller: controller,
+              skipBack: audio.store.skipBack,
+              skipForward: audio.store.skipForward,
+              radius: 28 * (1 - immersion),
+              visibleFraction: visible,
+              // Decoded sharply enough for the whole screen while it is shown
+              // there (a picture is never decoded larger than it is).
+              decodeScale: _immersive
+                  ? math.max(1.0, screenHeight / artSize)
+                  : 1.0,
+              onTap: _canImmerse(track) ? _onCoverTap : null,
+            ),
           );
         }
 
@@ -1054,7 +1186,9 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
           // The Mini-Player's rectangle is in screen coordinates; the body
           // starts below the header slot, which is always reserved.
           sourceRect: _bodySourceRect(context),
-          artwork: FittedBox(fit: BoxFit.contain, child: artwork),
+          artwork: artwork,
+          immersion: _immersion.value,
+          bleedRect: _bleedRect(context),
           metadata: metadataBlock,
           progressBlock: progressBlock,
           transport: transport,
