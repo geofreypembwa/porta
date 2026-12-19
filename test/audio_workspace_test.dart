@@ -13,6 +13,7 @@ import 'package:porta/features/audio/presentation/audio_common.dart';
 import 'package:porta/features/audio/presentation/mini_player.dart';
 import 'package:porta/features/audio/presentation/now_playing_pull_up_bar.dart';
 import 'package:porta/features/audio/presentation/growing_player_card.dart';
+import 'package:porta/features/audio/presentation/marquee_text.dart';
 import 'package:porta/features/audio/presentation/now_playing_screen.dart';
 import 'package:porta/features/audio/presentation/player_composition.dart';
 import 'package:porta/features/files/file_access.dart';
@@ -1028,6 +1029,172 @@ void main() {
         greaterThanOrEqualTo(restBar.top),
         reason: 'the bar rises from below instead of appearing in place',
       );
+    },
+  );
+
+  testWidgets(
+    'pausing adds Stop on the left and leaves previous, play and next in place',
+    (tester) async {
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final audio = fakeAudio([]);
+      await tester.pumpWidget(
+        PortaApp(pickFile: () async => null, audio: audio),
+      );
+      unawaited(audio.controller.playTracks([song]));
+      await pumpPlayback(tester);
+
+      Rect inMini(String tooltip) => tester.getRect(
+        find.descendant(
+          of: find.byType(MiniPlayer),
+          matching: find.byTooltip(tooltip),
+        ),
+      );
+      expect(audio.controller.playing, isTrue);
+      final next = inMini('Next');
+      final previous = inMini('Previous');
+      final play = inMini('Pause');
+
+      await audio.controller.togglePlay();
+      await tester.pumpAndSettle();
+      expect(audio.controller.playing, isFalse);
+      expect(inMini('Next'), next);
+      expect(inMini('Previous'), previous);
+      expect(inMini('Play'), play);
+      final stop = inMini('Stop and close player');
+      expect(stop.right, lessThanOrEqualTo(previous.left + 0.5));
+    },
+  );
+
+  testWidgets(
+    'a long line scrolls slowly to show the rest and back; a short one stays still',
+    (tester) async {
+      MarqueeText.enabled = true;
+      addTearDown(() => MarqueeText.enabled = false);
+
+      Future<double> offsetAfter(Duration time, String text) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Center(
+              child: SizedBox(
+                width: 100,
+                child: MarqueeText(text, textKey: const ValueKey('line')),
+              ),
+            ),
+          ),
+        );
+        await tester.pump(time);
+        return tester.getTopLeft(find.byKey(const ValueKey('line'))).dx;
+      }
+
+      // A 100 dp box centred on the 800 dp test surface.
+      const home = 350.0;
+      expect(
+        await offsetAfter(
+          Duration.zero,
+          'A very long track title that cannot fit',
+        ),
+        home,
+      );
+      // It rests first, then moves left (showing the end), and later returns.
+      expect(
+        await offsetAfter(
+          const Duration(milliseconds: 800),
+          'A very long track title that cannot fit',
+        ),
+        home,
+      );
+      final moving = await offsetAfter(
+        const Duration(seconds: 4),
+        'A very long track title that cannot fit',
+      );
+      expect(moving, lessThan(home - 20));
+      final later = await offsetAfter(
+        const Duration(seconds: 5),
+        'A very long track title that cannot fit',
+      );
+      expect(later, lessThan(moving));
+      // Slow: well under 60 dp in the first second of motion.
+      expect(home - moving, lessThan(28 * 4));
+
+      // A line that fits does not move and asks for no frames.
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Center(
+            child: SizedBox(width: 300, child: MarqueeText('Short')),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(seconds: 3));
+      expect(tester.hasRunningAnimations, isFalse);
+    },
+  );
+
+  testWidgets(
+    'the header moves down with the closing card and fades instead of being cut',
+    (tester) async {
+      tester.view.physicalSize = const Size(494, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final audio = fakeAudio([]);
+      await tester.pumpWidget(
+        PortaApp(pickFile: () async => null, audio: audio),
+      );
+      unawaited(audio.controller.playTracks([song]));
+      await pumpPlayback(tester);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(MiniPlayer),
+          matching: find.text('Morning Song'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final restTop = tester.getRect(find.byTooltip('Collapse')).top;
+
+      final drag = await tester.startGesture(const Offset(247, 300));
+      await drag.moveBy(const Offset(0, 30));
+      await tester.pump();
+      await drag.moveBy(const Offset(0, 200));
+      await tester.pump();
+
+      final header = tester.getRect(
+        find.byTooltip('Collapse', skipOffstage: false),
+      );
+      final card = tester
+          .widget<ClipRRect>(
+            find
+                .descendant(
+                  of: find.byType(GrowingPlayerCard),
+                  matching: find.byType(ClipRRect),
+                )
+                .first,
+          )
+          .clipper!
+          .getClip(const Size(494, 900));
+      expect(
+        header.top,
+        greaterThan(restTop),
+        reason: 'moved down with the card',
+      );
+      expect(
+        header.top,
+        greaterThanOrEqualTo(card.top),
+        reason: 'inside the card, not cut by its edge',
+      );
+      final fade = tester.widget<Opacity>(
+        find
+            .ancestor(
+              of: find.byTooltip('Collapse', skipOffstage: false),
+              matching: find.byType(Opacity),
+            )
+            .first,
+      );
+      expect(fade.opacity, lessThan(1));
+      await drag.up();
+      await tester.pumpAndSettle();
     },
   );
 

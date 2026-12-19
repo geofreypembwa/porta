@@ -20,6 +20,7 @@ import 'audio_common.dart';
 import 'now_playing_backdrop.dart';
 import 'now_playing_palette.dart';
 import 'growing_player_card.dart';
+import 'marquee_text.dart';
 import 'now_playing_pull_up_bar.dart';
 import 'artwork_carousel.dart';
 import 'lyrics_screen.dart';
@@ -665,9 +666,12 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                                   0,
                                   1 - _chromeEnter(routeProgress),
                                 ),
-                                child: Offstage(
-                                  offstage: (1 - _sheetAnim.value) <= 0.001,
-                                  child: _buildPullUpBar(audio, track),
+                                child: Opacity(
+                                  opacity: _chromeEnter(routeProgress),
+                                  child: Offstage(
+                                    offstage: (1 - _sheetAnim.value) <= 0.001,
+                                    child: _buildPullUpBar(audio, track),
+                                  ),
                                 ),
                               ),
                             )
@@ -709,19 +713,19 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                                 ignoring: fold <= 0.001 || routeProgress < 1.0,
                                 child: ExcludeSemantics(
                                   excluding: fold <= 0.001,
+                                  // It rides just inside the card's top edge,
+                                  // so the closing card never cuts it: it
+                                  // moves down with the card and fades out on
+                                  // the way (and the other way round on open).
                                   child: Transform.translate(
                                     offset: Offset(
                                       0,
-                                      routeProgress >= 1.0
-                                          ? 0.0
-                                          : cardTop -
-                                                headerHeight *
-                                                    (1 -
-                                                        _chromeEnter(
-                                                          routeProgress,
-                                                        )),
+                                      routeProgress >= 1.0 ? 0.0 : cardTop,
                                     ),
-                                    child: _buildHeader(context, inset.top),
+                                    child: Opacity(
+                                      opacity: _chromeEnter(routeProgress),
+                                      child: _buildHeader(context, inset.top),
+                                    ),
                                   ),
                                 ),
                               ),
@@ -938,13 +942,16 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
+                                // One line at every size: a long title
+                                // scrolls slowly to show the rest instead of
+                                // wrapping or ending in dots.
                                 Semantics(
                                   header: true,
-                                  child: Text(
+                                  child: MarqueeText(
                                     controller.title,
-                                    key: const ValueKey('now-playing-title'),
-                                    maxLines: k < 0.35 ? 1 : 2,
-                                    overflow: TextOverflow.ellipsis,
+                                    textKey: const ValueKey(
+                                      'now-playing-title',
+                                    ),
                                     style: titleStyle,
                                   ),
                                 ),
@@ -957,11 +964,9 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                                     ),
                                   ),
                                 SizedBox(height: ui.lerpDouble(2, 7, k)),
-                                Text(
+                                MarqueeText(
                                   controller.artist,
-                                  key: const ValueKey('now-playing-artist'),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
+                                  textKey: const ValueKey('now-playing-artist'),
                                   style: artistStyle,
                                 ),
                                 if (track.tags.album?.trim().isNotEmpty ??
@@ -970,10 +975,8 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                                     k,
                                     Padding(
                                       padding: const EdgeInsets.only(top: 3),
-                                      child: Text(
+                                      child: MarqueeText(
                                         track.tags.album!.trim(),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
                                         style: secondaryStyle,
                                       ),
                                     ),

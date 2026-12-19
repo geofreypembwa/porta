@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../shared/dock_insets.dart';
 import '../audio_services.dart';
 import 'audio_common.dart';
+import 'marquee_text.dart';
 import 'now_playing_screen.dart';
 
 /// A compact view of the one audio session, shown across PORTA while a
@@ -275,15 +276,14 @@ class _MiniPlayerState extends State<MiniPlayer>
                                                   crossAxisAlignment:
                                                       CrossAxisAlignment.start,
                                                   children: [
-                                                    Text(
+                                                    // The same styles and 2 dp gap the
+                                                    // player's compact header uses, so
+                                                    // the text does not change as the
+                                                    // player grows out of this card. A
+                                                    // long line scrolls instead of
+                                                    // ending in dots.
+                                                    MarqueeText(
                                                       controller.title,
-                                                      maxLines: 1,
-                                                      overflow:
-                                                          TextOverflow.ellipsis,
-                                                      // The same styles the player's
-                                                      // compact header uses, so the
-                                                      // text does not change as the
-                                                      // player grows out of this card.
                                                       style: Theme.of(context)
                                                           .textTheme
                                                           .titleMedium
@@ -292,12 +292,10 @@ class _MiniPlayerState extends State<MiniPlayer>
                                                                 FontWeight.w700,
                                                           ),
                                                     ),
-                                                    Text(
+                                                    const SizedBox(height: 2),
+                                                    MarqueeText(
                                                       controller.message ??
                                                           controller.artist,
-                                                      maxLines: 1,
-                                                      overflow:
-                                                          TextOverflow.ellipsis,
                                                       style: TextStyle(
                                                         fontSize: 12,
                                                         height: 16 / 12,
@@ -329,6 +327,17 @@ class _MiniPlayerState extends State<MiniPlayer>
                                       return Row(
                                         mainAxisSize: MainAxisSize.min,
                                         children: [
+                                          // Stop sits to the left, so previous,
+                                          // play and next stay where the player
+                                          // grows out of them whether or not the
+                                          // music is paused.
+                                          if (!controller.playing)
+                                            IconButton(
+                                              tooltip: 'Stop and close player',
+                                              icon: const Icon(Icons.close),
+                                              onPressed: () =>
+                                                  unawaited(controller.stop()),
+                                            ),
                                           if (roomy)
                                             IconButton(
                                               tooltip: 'Previous',
@@ -359,13 +368,6 @@ class _MiniPlayerState extends State<MiniPlayer>
                                                 ? controller.next
                                                 : null,
                                           ),
-                                          if (!controller.playing)
-                                            IconButton(
-                                              tooltip: 'Stop and close player',
-                                              icon: const Icon(Icons.close),
-                                              onPressed: () =>
-                                                  unawaited(controller.stop()),
-                                            ),
                                           const SizedBox(width: 4),
                                         ],
                                       );
