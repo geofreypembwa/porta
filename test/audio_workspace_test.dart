@@ -448,6 +448,33 @@ void main() {
           .progress;
     }
 
+    testWidgets(
+      'at half the star and menu stack, leaving the title the width',
+      (tester) async {
+        final progress = await openPlayer(tester);
+        final starFull = tester.getCenter(find.byTooltip('Add to Favorites'));
+        final menuFull = tester.getCenter(find.byTooltip('More options'));
+        expect(starFull.dy, closeTo(menuFull.dy, 1), reason: 'a row when wide');
+
+        await tester.tap(find.byTooltip('Queue'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 700));
+        expect(progress(), closeTo(0.65, 0.03));
+        final star = tester.getCenter(find.byTooltip('Add to Favorites'));
+        final menu = tester.getCenter(find.byTooltip('More options'));
+        expect(star.dx, closeTo(menu.dx, 1), reason: 'stacked in one column');
+        expect(menu.dy - star.dy, greaterThanOrEqualTo(44));
+        final title = tester.getRect(
+          find.byKey(const ValueKey('now-playing-title')),
+        );
+        expect(
+          title.right,
+          lessThanOrEqualTo(star.dx - 22),
+          reason: 'the title ends before the buttons',
+        );
+      },
+    );
+
     for (final tooltip in const ['Equalizer', 'Lyrics', 'Queue']) {
       testWidgets('a tap on $tooltip opens it to half, a flick goes to full', (
         tester,

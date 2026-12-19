@@ -1175,33 +1175,58 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                               ],
                             ),
                           ),
+                          // Beside a narrow block (the half layout) the two
+                          // buttons stack, so the title keeps the width and
+                          // has room to scroll.
                           arrive(
                             k,
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.center,
-                              children: [
-                                const SizedBox(width: 12),
-                                if (canFavorite(track)) ...[
-                                  NowPlayingIconAction(
-                                    tooltip: favorite
-                                        ? 'Remove from Favorites'
-                                        : 'Add to Favorites',
-                                    selected: favorite,
-                                    foreground: favorite
-                                        ? colors.primary
-                                        : null,
-                                    icon: favorite
-                                        ? Icons.star_rounded
-                                        : Icons.star_outline_rounded,
-                                    onPressed: () => setFavorite(context, [
-                                      track,
-                                    ], favorite: !favorite),
-                                  ),
-                                  const SizedBox(width: 4),
-                                ],
-                                _moreMenu(context, audio, track),
-                              ],
+                            Builder(
+                              builder: (context) {
+                                final stacked = constraints.maxWidth < 280;
+                                final buttons = <Widget>[
+                                  if (canFavorite(track))
+                                    NowPlayingIconAction(
+                                      tooltip: favorite
+                                          ? 'Remove from Favorites'
+                                          : 'Add to Favorites',
+                                      selected: favorite,
+                                      foreground: favorite
+                                          ? colors.primary
+                                          : null,
+                                      icon: favorite
+                                          ? Icons.star_rounded
+                                          : Icons.star_outline_rounded,
+                                      onPressed: () => setFavorite(context, [
+                                        track,
+                                      ], favorite: !favorite),
+                                    ),
+                                  _moreMenu(context, audio, track),
+                                ];
+                                if (stacked) {
+                                  return Padding(
+                                    padding: const EdgeInsets.only(left: 6),
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: buttons,
+                                    ),
+                                  );
+                                }
+                                return Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment: CrossAxisAlignment.center,
+                                  children: [
+                                    const SizedBox(width: 12),
+                                    for (
+                                      var i = 0;
+                                      i < buttons.length;
+                                      i++
+                                    ) ...[
+                                      if (i > 0) const SizedBox(width: 4),
+                                      buttons[i],
+                                    ],
+                                  ],
+                                );
+                              },
                             ),
                           ),
                         ],
