@@ -12,6 +12,7 @@ import '../document_services.dart';
 import '../domain/document_format.dart';
 import '../domain/document_item.dart';
 import 'document_list_view.dart';
+import '../../../shared/scroll_peek.dart';
 
 /// Opens Documents. [onOpen] is PORTA's shared opening pipeline, so a
 /// document opened here is routed, recorded and cleaned up exactly as from
@@ -788,22 +789,25 @@ class _DocumentSearchScreenState extends State<DocumentSearchScreen> {
                             child: const Text('Search all'),
                           ),
                   ),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-                  child: Row(
-                    children: [
-                      for (final family in _libraryFamilies)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: FilterChip(
-                            label: Text(family.label),
-                            selected: _family == family,
-                            onSelected: (on) =>
-                                setState(() => _family = on ? family : null),
+                ScrollPeek(
+                  peekId: 'documents families',
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                    child: Row(
+                      children: [
+                        for (final family in _libraryFamilies)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: FilterChip(
+                              label: Text(family.label),
+                              selected: _family == family,
+                              onSelected: (on) =>
+                                  setState(() => _family = on ? family : null),
+                            ),
                           ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
                 Padding(

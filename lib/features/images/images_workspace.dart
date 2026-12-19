@@ -14,6 +14,7 @@ import 'data/image_library.dart';
 import 'data/image_store.dart';
 import 'image_services.dart';
 import 'image_thumbnail.dart';
+import '../../shared/scroll_peek.dart';
 
 class ImagesWorkspace extends StatefulWidget {
   const ImagesWorkspace({
@@ -331,34 +332,37 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
                       ),
                     ),
                   if (_searching)
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      child: Row(
-                        spacing: 8,
-                        children: [
-                          for (final format in [
-                            null,
-                            'jpeg',
-                            'png',
-                            'webp',
-                            'gif',
-                            'bmp',
-                          ])
-                            FilterChip(
-                              label: Text(
-                                format?.toUpperCase() ?? 'All formats',
+                    ScrollPeek(
+                      peekId: 'images formats',
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        child: Row(
+                          spacing: 8,
+                          children: [
+                            for (final format in [
+                              null,
+                              'jpeg',
+                              'png',
+                              'webp',
+                              'gif',
+                              'bmp',
+                            ])
+                              FilterChip(
+                                label: Text(
+                                  format?.toUpperCase() ?? 'All formats',
+                                ),
+                                selected: _format == format,
+                                onSelected: (_) =>
+                                    setState(() => _format = format),
                               ),
-                              selected: _format == format,
-                              onSelected: (_) =>
-                                  setState(() => _format = format),
-                            ),
-                          if (_folder != null)
-                            TextButton(
-                              onPressed: () => _showSearch(),
-                              child: const Text('Search all'),
-                            ),
-                        ],
+                            if (_folder != null)
+                              TextButton(
+                                onPressed: () => _showSearch(),
+                                child: const Text('Search all'),
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                   Expanded(

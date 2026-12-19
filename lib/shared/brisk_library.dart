@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'brisk_artwork.dart';
+import 'scroll_peek.dart';
 
 /// Shared BRISK controls. The label expands on desktop and the button tooltips
 /// carry the same descriptions when horizontal space is tight.
@@ -132,27 +133,33 @@ class BriskLibraryHeader extends StatelessWidget {
                   ?.copyWith(color: colors.onSurfaceVariant),
             ),
           ),
-        TabBar(
-          controller: controller,
-          isScrollable: true,
-          tabAlignment: TabAlignment.start,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          labelPadding: const EdgeInsets.symmetric(horizontal: 14),
-          dividerColor: Colors.transparent,
-          indicatorSize: TabBarIndicatorSize.tab,
-          indicator: BoxDecoration(
-            color: colors.primaryContainer,
-            borderRadius: BorderRadius.circular(20),
+        ScrollPeek(
+          peekId: '$title tabs',
+          child: TabBar(
+            controller: controller,
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            labelPadding: const EdgeInsets.symmetric(horizontal: 14),
+            dividerColor: Colors.transparent,
+            indicatorSize: TabBarIndicatorSize.tab,
+            indicator: BoxDecoration(
+              color: colors.primaryContainer,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            labelColor: colors.onPrimaryContainer,
+            unselectedLabelColor: colors.onSurfaceVariant,
+            tabs: [for (final tab in tabs) Tab(height: 38, text: tab)],
           ),
-          labelColor: colors.onPrimaryContainer,
-          unselectedLabelColor: colors.onSurfaceVariant,
-          tabs: [for (final tab in tabs) Tab(height: 38, text: tab)],
         ),
         if (showChips)
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.fromLTRB(12, 4, 12, 2),
-            child: Row(spacing: 8, children: collections),
+          ScrollPeek(
+            peekId: '$title chips',
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(12, 4, 12, 2),
+              child: Row(spacing: 8, children: collections),
+            ),
           ),
       ],
     );

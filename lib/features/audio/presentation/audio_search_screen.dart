@@ -9,6 +9,7 @@ import '../domain/audio_track.dart';
 import 'audio_common.dart';
 import 'collection_screens.dart';
 import 'mini_player.dart';
+import '../../../shared/scroll_peek.dart';
 
 Future<void> openAudioSearch(BuildContext context) =>
     Navigator.of(context)
@@ -195,21 +196,24 @@ class _AudioSearchScreenState extends State<AudioSearchScreen> {
             ),
           ),
         if (formats.length > 1)
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-            child: Row(
-              children: [
-                for (final format in [null, ...formats])
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      label: Text(format ?? 'All formats'),
-                      selected: _format == format,
-                      onSelected: (_) => setState(() => _format = format),
+          ScrollPeek(
+            peekId: 'audio search formats',
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+              child: Row(
+                children: [
+                  for (final format in [null, ...formats])
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                        label: Text(format ?? 'All formats'),
+                        selected: _format == format,
+                        onSelected: (_) => setState(() => _format = format),
+                      ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
         if (tracks.isEmpty && albums.isEmpty && artists.isEmpty)
