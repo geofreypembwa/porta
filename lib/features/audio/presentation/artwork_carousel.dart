@@ -40,7 +40,12 @@ class ArtworkCarousel extends StatefulWidget {
     this.visibleFraction = 1,
     this.decodeScale = 1,
     this.onTap,
+    this.fade = 0,
   });
+
+  /// How much the picture's bottom edge fades out (0 none, 1 completely), so a
+  /// tall cover melts into the background instead of ending in a hard edge.
+  final double fade;
 
   /// Corner radius of the cover; goes to 0 as the cover fills the screen.
   final double radius;
@@ -340,12 +345,26 @@ class ArtworkCarouselState extends State<ArtworkCarousel>
                 ),
               ],
             ),
-            child: AudioArtwork(
-              key: ValueKey(cardTrack.reference),
-              track: cardTrack,
-              size: widget.size,
-              radius: widget.radius,
-              decodeScale: widget.decodeScale,
+            // The mask is on the picture only, not on the card's shadow.
+            child: ShaderMask(
+              blendMode: BlendMode.dstIn,
+              shaderCallback: (bounds) => LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Colors.white,
+                  Colors.white,
+                  Colors.white.withValues(alpha: 1 - widget.fade),
+                ],
+                stops: const [0, 0.6, 1],
+              ).createShader(bounds),
+              child: AudioArtwork(
+                key: ValueKey(cardTrack.reference),
+                track: cardTrack,
+                size: widget.size,
+                radius: widget.radius,
+                decodeScale: widget.decodeScale,
+              ),
             ),
           ),
         ),

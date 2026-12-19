@@ -321,13 +321,15 @@ class PlayerCompositionLayout extends StatelessWidget {
     required this.transport,
     required this.destination,
     this.immersion = 0,
-    this.bleedRect,
+    this.bleedTop,
   });
 
-  /// 0 for the cover as a card, 1 for the cover filling [bleedRect] (the whole
-  /// screen, in this layout's own coordinates) behind everything else.
+  /// 0 for the cover as a card, 1 for the cover as a tall picture from the top
+  /// of the screen ([bleedTop], in this layout's own coordinates, which is
+  /// above the layout because the screen starts above it) down to just above
+  /// the title. Nothing below it moves.
   final double immersion;
-  final Rect? bleedRect;
+  final double? bleedTop;
 
   final double progress;
   final double routeProgress;
@@ -347,9 +349,17 @@ class PlayerCompositionLayout extends StatelessWidget {
         routeProgress: routeProgress,
         sourceRect: sourceRect,
       );
-      final bleed = bleedRect;
+      final top = bleedTop;
       final immersion = this.immersion.clamp(0.0, 1.0);
-      final scrim = (immersion * 1.8).clamp(0.0, 1.0);
+      // Full width, from the top of the screen to a little above the title.
+      final bleed = top == null
+          ? null
+          : Rect.fromLTRB(
+              0,
+              top,
+              constraints.maxWidth,
+              geometry.metadata.top - 12,
+            );
       final artworkRect = bleed == null || immersion <= 0
           ? geometry.artwork
           : Rect.lerp(geometry.artwork, bleed, immersion)!;
@@ -376,9 +386,8 @@ class PlayerCompositionLayout extends StatelessWidget {
               child: artwork,
             ),
           ),
-          // Darkens the top (status bar) and, more, the bottom, so the title
-          // and the controls stay readable over any cover once it is full
-          // screen. Drawn as a gradient, not a faded layer.
+          // A light veil at the very top, so the status bar and the header
+          // read over any picture.
           if (bleed != null)
             Positioned.fromRect(
               rect: bleed,
@@ -389,16 +398,11 @@ class PlayerCompositionLayout extends StatelessWidget {
                     gradient: LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
-                      // Only a light veil: the cover has to stay visible all
-                      // the way down, behind the controls. The text gets its
-                      // legibility mostly from its own soft shadow.
                       colors: [
-                        Colors.black.withValues(alpha: 0.3 * scrim),
+                        Colors.black.withValues(alpha: 0.38 * immersion),
                         Colors.black.withValues(alpha: 0),
-                        Colors.black.withValues(alpha: 0),
-                        Colors.black.withValues(alpha: 0.42 * scrim),
                       ],
-                      stops: const [0, 0.14, 0.55, 1.0],
+                      stops: const [0, 0.26],
                     ),
                   ),
                 ),

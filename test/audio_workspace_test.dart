@@ -1300,11 +1300,14 @@ void main() {
     );
 
     testWidgets(
-      'a tap fills the screen with the cover and a second tap returns it',
+      'a tap stretches the cover to the top, above the title, and a second tap returns it',
       (tester) async {
         await openPlayer(tester, withArt, 'Covered');
         final card = cover(tester);
         expect(card.width, lessThan(412));
+        final titleBefore = tester.getRect(
+          find.byKey(const ValueKey('now-playing-title')),
+        );
 
         await tester.tapAt(card.center);
         await tester.pump();
@@ -1313,11 +1316,16 @@ void main() {
         expect(full.left, closeTo(0, 0.5));
         expect(full.top, closeTo(0, 0.5));
         expect(full.width, closeTo(412, 0.5));
-        expect(full.height, closeTo(915, 0.5));
-        // The title and controls are still there, over the cover.
-        expect(find.byKey(const ValueKey('now-playing-title')), findsOneWidget);
+        // It stops above the title; it does not cover the whole screen.
+        expect(full.bottom, lessThan(titleBefore.top));
+        expect(full.bottom, greaterThan(card.bottom - 1));
+        // Everything below stays exactly where it was.
+        expect(
+          tester.getRect(find.byKey(const ValueKey('now-playing-title'))),
+          titleBefore,
+        );
         expect(find.byTooltip('Next'), findsOneWidget);
-        // The header is gone.
+        // The header stays, over the picture.
         final fade = tester.widget<Opacity>(
           find
               .ancestor(
@@ -1326,7 +1334,7 @@ void main() {
               )
               .first,
         );
-        expect(fade.opacity, 0);
+        expect(fade.opacity, 1);
 
         await tester.tapAt(const Offset(206, 300));
         await tester.pump();
@@ -1338,7 +1346,7 @@ void main() {
     );
 
     testWidgets(
-      'the cover stays visible down to the bottom: only a light veil over it',
+      'the tall cover fades at its bottom edge and has only a light veil at the top',
       (tester) async {
         await openPlayer(tester, withArt, 'Covered');
         await tester.tapAt(cover(tester).center);
@@ -1355,8 +1363,15 @@ void main() {
             reason: 'no heavy dark layer',
           );
         }
-        // And the cover itself reaches the bottom edge of the screen.
-        expect(cover(tester).bottom, greaterThanOrEqualTo(915 - 0.5));
+        // The cover's own bottom edge is masked so it melts into the page.
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey('player-composition-artwork')),
+            matching: find.byType(ShaderMask),
+          ),
+          findsOneWidget,
+        );
+        expect(cover(tester).bottom, lessThan(915 * 0.7));
       },
     );
 

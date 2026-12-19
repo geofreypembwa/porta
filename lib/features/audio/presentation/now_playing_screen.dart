@@ -223,30 +223,6 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
     );
   }
 
-  /// [theme] with the dim tones (the shuffle and repeat icons, the track of the
-  /// seek bar) pulled towards the text colour by [t], so they stay visible
-  /// over a picture instead of fading into it.
-  static ThemeData _brightened(ThemeData theme, double t) {
-    final p = theme.extension<PortaPalette>() ?? PortaPalette.dark;
-    Color toText(Color c, double amount) => Color.lerp(c, p.text, amount * t)!;
-    return theme.copyWith(
-      extensions: [
-        PortaPalette(
-          background: p.background,
-          surface: p.surface,
-          raised: p.raised,
-          text: p.text,
-          muted: toText(p.muted, 0.75),
-          accent: p.accent,
-          moss: p.moss,
-          clay: p.clay,
-          amber: p.amber,
-          border: toText(p.border, 0.6),
-        ),
-      ],
-    );
-  }
-
   /// [light] with its colours blended [t] of the way to the dark theme's.
   /// (`ThemeData.lerp` cannot blend these two themes: their text styles
   /// differ in `inherit`, which Flutter refuses to interpolate.)
@@ -463,13 +439,11 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
     );
   }
 
-  /// The whole screen in the body's own coordinates (the body starts below the
-  /// header slot), which is what the cover fills when it is full-bleed.
-  Rect? _bleedRect(BuildContext context) {
+  /// The top of the screen in the body's own coordinates (the body starts
+  /// below the header slot): the tall cover starts there.
+  double? _bleedTop(BuildContext context) {
     if (widget.embedded) return null;
-    final screen = MediaQuery.sizeOf(context);
-    final top = MediaQuery.viewPaddingOf(context).top + kToolbarHeight;
-    return Rect.fromLTWH(0, -top, screen.width, screen.height);
+    return -(MediaQuery.viewPaddingOf(context).top + kToolbarHeight);
   }
 
   Rect? _bodySourceRect(BuildContext context) {
@@ -604,16 +578,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
         // holds for as long as that track is on screen and only a different
         // track picks another.
         final chosen = NowPlayingPalette.forTrack(track);
-        // Over a full-screen cover the text is light, so a light theme blends
-        // into the dark one while the cover grows.
-        final appTheme = Theme.of(context);
-        final towardsDark =
-            _immersion.value > 0 && appTheme.brightness == Brightness.light
-            ? _towardsDark(appTheme, _immersion.value)
-            : appTheme;
-        final base = _immersion.value > 0
-            ? _brightened(towardsDark, _immersion.value)
-            : towardsDark;
+        final base = Theme.of(context);
         final colors = chosen?.colorsFor(base.brightness);
         // Keep one Theme node regardless of whether the track carries a cover
         // or borrows a palette so track switches never remount the player tree.
@@ -822,54 +787,63 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                         widget.sourceRect,
                         routeProgress,
                       ).rect.top;
-                      return Column(
-                        children: [
-                          // The three slots always exist, so the body keeps its
-                          // element (and its recognizers) as the chrome comes
-                          // and goes; only their size changes.
-                          ClipRect(
-                            key: const ValueKey('now-playing-header'),
-                            clipBehavior: routeProgress >= 1.0
-                                ? Clip.hardEdge
-                                : Clip.none,
-                            child: Align(
-                              // The toolbar folds away but the status bar's own
-                              // height stays, so the compact header never runs
-                              // under the clock and the status icons.
-                              alignment: Alignment.topCenter,
-                              heightFactor:
-                                  (inset.top + kToolbarHeight * fold) /
-                                  headerHeight,
-                              // Out of hit testing and semantics once folded
-                              // away (or still arriving), but always mounted.
-                              child: IgnorePointer(
-                                ignoring:
-                                    fold <= 0.001 ||
-                                    routeProgress < 1.0 ||
-                                    _immersion.value > 0.5,
-                                child: ExcludeSemantics(
-                                  excluding:
-                                      fold <= 0.001 || _immersion.value > 0.5,
-                                  // It rides just inside the card's top edge,
-                                  // so the closing card never cuts it: it
-                                  // moves down with the card and fades out on
-                                  // the way (and the other way round on open).
-                                  child: Transform.translate(
-                                    offset: Offset(
-                                      0,
-                                      routeProgress >= 1.0 ? 0.0 : cardTop,
-                                    ),
-                                    child: Opacity(
-                                      // Gone while the cover fills the screen.
-                                      opacity:
-                                          _chromeEnter(routeProgress) *
-                                          (1 - _immersion.value),
-                                      child: _buildHeader(context, inset.top),
-                                    ),
-                                  ),
-                                ),
+                      // The header is drawn in a layer above the column, so a
+                      // tall cover that reaches the top of the screen runs
+                      // under it. The column keeps an empty slot of the same
+                      // size, so nothing below ever moves.
+                      Widget headerSlot(Widget child, {Key? key}) => ClipRect(
+                        key: key,
+                        clipBehavior: routeProgress >= 1.0
+                            ? Clip.hardEdge
+                            : Clip.none,
+                        child: Align(
+                          alignment: Alignment.topCenter,
+                          heightFactor:
+                              (inset.top + kToolbarHeight * fold) /
+                              headerHeight,
+                          child: child,
+                        ),
+                      );
+                      final header = IgnorePointer(
+                        ignoring: fold <= 0.001 || routeProgress < 1.0,
+                        child: ExcludeSemantics(
+                          excluding: fold <= 0.001,
+                          // It rides just inside the card's top edge, so the
+                          // closing card never cuts it: it moves down with the
+                          // card and fades out on the way (and the other way
+                          // round on open).
+                          child: Transform.translate(
+                            offset: Offset(
+                              0,
+                              routeProgress >= 1.0 ? 0.0 : cardTop,
+                            ),
+                            child: Opacity(
+                              opacity: _chromeEnter(routeProgress),
+                              // Over the tall cover a light theme's dark text
+                              // blends to light so it reads over the picture.
+                              child: Theme(
+                                data:
+                                    Theme.of(context).brightness ==
+                                        Brightness.light
+                                    ? _towardsDark(
+                                        Theme.of(context),
+                                        _immersion.value,
+                                      )
+                                    : Theme.of(context),
+                                child: _buildHeader(context, inset.top),
                               ),
                             ),
+                          ),
+                        ),
+                      );
+                      final column = Column(
+                        children: [
+                          // The slots always exist, so the body keeps its
+                          // element (and its recognizers) as the chrome comes
+                          // and goes; only their size changes.
+                          headerSlot(
+                            SizedBox(height: headerHeight),
+                            key: const ValueKey('now-playing-header'),
                           ),
                           Expanded(
                             key: const ValueKey('now-playing-body'),
@@ -909,6 +883,18 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                                 ),
                               ),
                             ),
+                          ),
+                        ],
+                      );
+                      return Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          Positioned.fill(child: column),
+                          Positioned(
+                            left: 0,
+                            right: 0,
+                            top: 0,
+                            child: headerSlot(header),
                           ),
                         ],
                       );
@@ -1030,11 +1016,12 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
               skipBack: audio.store.skipBack,
               skipForward: audio.store.skipForward,
               radius: 28 * (1 - immersion),
+              fade: immersion,
               visibleFraction: visible,
               // Decoded sharply enough for the whole screen while it is shown
               // there (a picture is never decoded larger than it is).
               decodeScale: _immersive
-                  ? math.max(1.0, screenHeight / artSize)
+                  ? math.max(1.0, screenHeight * 0.62 / artSize)
                   : 1.0,
               onTap: _canImmerse(track) ? _onCoverTap : null,
             ),
@@ -1047,14 +1034,6 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
             // block. Every size below follows it, so the title grows and
             // the album line, star and menu arrive instead of switching.
             final k = ((constraints.maxHeight - 42) / 94).clamp(0.0, 1.0);
-            // A soft shadow under the text while the cover is full-bleed, so it
-            // reads over any picture without a heavy dark layer.
-            final shadows = [
-              Shadow(
-                color: Colors.black.withValues(alpha: 0.6 * _immersion.value),
-                blurRadius: 12,
-              ),
-            ];
             final titleStyle = TextStyle.lerp(
               theme.textTheme.titleMedium?.copyWith(
                 fontWeight: FontWeight.w700,
@@ -1063,14 +1042,13 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                 fontWeight: FontWeight.w800,
               ),
               k,
-            )?.copyWith(shadows: shadows);
+            );
             final artistStyle = TextStyle(
               // The Mini-Player's dimmer artist colour at the small end.
               color: Color.lerp(colors.onSurfaceVariant, colors.onSurface, k),
               fontSize: ui.lerpDouble(12, 14, k),
               height: ui.lerpDouble(16 / 12, 18 / 14, k),
               fontWeight: FontWeight.w500,
-              shadows: shadows,
             );
             Widget arrive(
               double factor,
@@ -1153,9 +1131,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                                         padding: const EdgeInsets.only(top: 3),
                                         child: MarqueeText(
                                           track.tags.album!.trim(),
-                                          style: secondaryStyle.copyWith(
-                                            shadows: shadows,
-                                          ),
+                                          style: secondaryStyle,
                                         ),
                                       ),
                                     ),
@@ -1226,7 +1202,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
           sourceRect: _bodySourceRect(context),
           artwork: artwork,
           immersion: _immersion.value,
-          bleedRect: _bleedRect(context),
+          bleedTop: _bleedTop(context),
           metadata: metadataBlock,
           progressBlock: progressBlock,
           transport: transport,
@@ -1277,12 +1253,6 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
       letterSpacing: 0.2,
       color: palette.text.withValues(alpha: 0.84),
       fontFeatures: const [ui.FontFeature.tabularFigures()],
-      shadows: [
-        Shadow(
-          color: Colors.black.withValues(alpha: 0.6 * _immersion.value),
-          blurRadius: 10,
-        ),
-      ],
     );
 
     // [open] is 0 in the Mini-Player's thin line and 1 in the full slider:
