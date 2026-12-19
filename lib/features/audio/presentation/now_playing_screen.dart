@@ -207,6 +207,21 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
     );
   }
 
+  /// Lets go of a drag that pulled [kind] up: the sheet runs on from where the
+  /// finger left it to its resting height. (Choosing a destination while one is
+  /// already open goes through [_openSheet], which deliberately does not move
+  /// the sheet, so the height and the transition carry on undisturbed.)
+  void _settleOpen(NowPlayingSheetKind kind) {
+    setState(() => _activeSheet = kind);
+    unawaited(
+      _sheetAnim.animateTo(
+        _restingProgress(kind),
+        duration: _animDuration(),
+        curve: Curves.easeOutCubic,
+      ),
+    );
+  }
+
   void _closeSheet() {
     if (_activeSheet == null) return;
     if (MediaQuery.disableAnimationsOf(context)) {
@@ -262,9 +277,9 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
     final upwardVelocity = -(details.primaryVelocity ?? 0);
     if (_dragAccumulatedPx > 22 || upwardVelocity > 180) {
       HapticFeedback.lightImpact();
-      _openSheet(kind);
+      _settleOpen(kind);
     } else if (_dragAccumulatedPx.abs() < 4 && upwardVelocity.abs() < 40) {
-      _openSheet(kind);
+      _settleOpen(kind);
     } else {
       _closeSheet();
     }
@@ -342,6 +357,34 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
       ),
     );
   }
+
+  Widget _buildHeader(BuildContext context, double topInset) => SizedBox(
+    height: topInset + kToolbarHeight,
+    child: Padding(
+      padding: EdgeInsets.only(top: topInset),
+      child: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        dragStartBehavior: DragStartBehavior.down,
+        onVerticalDragStart: _onDismissScreenDragStart,
+        onVerticalDragUpdate: _onDismissScreenDragUpdate,
+        onVerticalDragEnd: _onDismissScreenDragEnd,
+        onVerticalDragCancel: _cancelDismissScreenDrag,
+        child: AppBar(
+          primary: false,
+          backgroundColor: Colors.transparent,
+          leading: IconButton(
+            tooltip: 'Collapse',
+            icon: const Icon(Icons.keyboard_arrow_down),
+            onPressed: () => Navigator.maybePop(context),
+          ),
+          title: const Text('Now Playing'),
+          centerTitle: true,
+          titleTextStyle: Theme.of(context).textTheme.titleLarge
+              ?.copyWith(fontSize: 16),
+        ),
+      ),
+    ),
+  );
 
   Widget _buildPullUpBar(AudioServices audio, AudioTrack? track) {
     final offset = track == null
@@ -499,6 +542,9 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
         ],
       );
     }
+    // Read outside the Scaffold: inside its body the bottom padding is already
+    // removed because a bottom bar is present.
+    final inset = MediaQuery.viewPaddingOf(context);
     return PopScope(
       canPop: _activeSheet == null,
       onPopInvokedWithResult: (didPop, _) {
@@ -524,52 +570,105 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                 // The backdrop sits behind the whole screen, including the
                 // header and the bottom section.
                 backgroundColor: Colors.transparent,
-                appBar: _activeSheet == null && routeProgress >= 1.0
-                    ? PreferredSize(
-                        preferredSize: const Size.fromHeight(kToolbarHeight),
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.translucent,
-                          dragStartBehavior: DragStartBehavior.down,
-                          onVerticalDragStart: _onDismissScreenDragStart,
-                          onVerticalDragUpdate: _onDismissScreenDragUpdate,
-                          onVerticalDragEnd: _onDismissScreenDragEnd,
-                          onVerticalDragCancel: _cancelDismissScreenDrag,
-                          child: AppBar(
-                            backgroundColor: Colors.transparent,
-                            leading: IconButton(
-                              tooltip: 'Collapse',
-                              icon: const Icon(Icons.keyboard_arrow_down),
-                              onPressed: () => Navigator.maybePop(context),
-                            ),
-                            title: const Text('Now Playing'),
-                            centerTitle: true,
-                            titleTextStyle: Theme.of(context)
-                                .textTheme
-                                .titleLarge
-                                ?.copyWith(fontSize: 16),
+                // The header and the pull-up bar are not Scaffold slots: they
+                // fold away in step with the sheet's progress. Removing them
+                // when a drag starts would unmount the bar's own gesture
+                // recognizer mid-drag, so the drag would never be heard again,
+                // and would resize the whole player in a single frame.
+                // The Scaffold positions snackbars above this slot, so the bar
+                // stays here (always present, folding by height) rather than
+                // moving into the body.
+                bottomNavigationBar: ClipRect(
+                  key: const ValueKey('now-playing-bar'),
+                  child: Align(
+                    alignment: Alignment.topCenter,
+                    heightFactor: track != null && routeProgress >= 1.0
+                        ? (1 - _sheetAnim.value).clamp(0.0, 1.0)
+                        : 0.0,
+                    child: track != null && routeProgress >= 1.0
+                        ? Offstage(
+                            offstage: (1 - _sheetAnim.value) <= 0.001,
+                            child: _buildPullUpBar(audio, track),
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+                ),
+                body: Builder(
+                  builder: (context) {
+                    final fold = (1 - _sheetAnim.value).clamp(0.0, 1.0);
+                    final chrome = routeProgress >= 1.0;
+                    return Column(
+                      children: [
+                        // The three slots always exist, so the body keeps its
+                        // element (and its recognizers) as the chrome comes
+                        // and goes; only their size changes.
+                        ClipRect(
+                          key: const ValueKey('now-playing-header'),
+                          child: Align(
+                            // The toolbar folds away but the status bar's own
+                            // height stays, so the compact header never runs
+                            // under the clock and the status icons.
+                            alignment: Alignment.topCenter,
+                            heightFactor: chrome
+                                ? (inset.top + kToolbarHeight * fold) /
+                                      (inset.top + kToolbarHeight)
+                                : 0.0,
+                            // Out of hit testing and semantics once folded
+                            // away, but still mounted.
+                            child: chrome
+                                ? IgnorePointer(
+                                    ignoring: fold <= 0.001,
+                                    child: ExcludeSemantics(
+                                      excluding: fold <= 0.001,
+                                      child: _buildHeader(context, inset.top),
+                                    ),
+                                  )
+                                : const SizedBox.shrink(),
                           ),
                         ),
-                      )
-                    : null,
-                body: GestureDetector(
-                  behavior: HitTestBehavior.translucent,
-                  dragStartBehavior: DragStartBehavior.down,
-                  onVerticalDragStart: _activeSheet == null
-                      ? _onDismissScreenDragStart
-                      : null,
-                  onVerticalDragUpdate: _activeSheet == null
-                      ? _onDismissScreenDragUpdate
-                      : null,
-                  onVerticalDragEnd: _activeSheet == null
-                      ? _onDismissScreenDragEnd
-                      : null,
-                  onVerticalDragCancel: _cancelDismissScreenDrag,
-                  child: SafeArea(top: false, child: body),
+                        Expanded(
+                          key: const ValueKey('now-playing-body'),
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.translucent,
+                            dragStartBehavior: DragStartBehavior.down,
+                            // With a destination open, a downward drag on the
+                            // compact header (or anywhere not scrollable) pulls
+                            // the shared player back down. Lyrics and Queue
+                            // lists are deeper and win their own area.
+                            onVerticalDragStart: _activeSheet == null
+                                ? _onDismissScreenDragStart
+                                : null,
+                            onVerticalDragUpdate: _activeSheet == null
+                                ? _onDismissScreenDragUpdate
+                                : (details) => _onSheetDrag(details.delta.dy),
+                            onVerticalDragEnd: _activeSheet == null
+                                ? _onDismissScreenDragEnd
+                                : (details) => _onSheetDragEnd(
+                                    details.primaryVelocity ?? 0,
+                                  ),
+                            onVerticalDragCancel: _activeSheet == null
+                                ? _cancelDismissScreenDrag
+                                : () => _onSheetDragEnd(0),
+                            // The bar brings its own bottom inset, so the body
+                            // takes the inset only as the bar folds away.
+                            child: Padding(
+                              padding: EdgeInsets.only(
+                                bottom: chrome && track != null
+                                    ? inset.bottom * (1 - fold)
+                                    : inset.bottom,
+                              ),
+                              child: SafeArea(
+                                top: false,
+                                bottom: false,
+                                child: body,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    );
+                  },
                 ),
-                bottomNavigationBar:
-                    track == null || _activeSheet != null || routeProgress < 1.0
-                    ? null
-                    : _buildPullUpBar(audio, track),
               ),
             ],
           ),
@@ -898,11 +997,15 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
         // gap and slider.
         final compact = constraints.maxHeight < expandedProgressHeight;
         final progressWidget = compact
+            // The slider keeps its full width in the short header strip. A
+            // FittedBox would have scaled the width down with the height.
             ? SizedBox(
                 height: constraints.maxHeight,
                 width: constraints.maxWidth,
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
+                child: OverflowBox(
+                  minHeight: 48,
+                  maxHeight: 48,
+                  alignment: Alignment.center,
                   child: SizedBox(
                     width: constraints.maxWidth,
                     height: 48,

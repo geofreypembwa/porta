@@ -277,6 +277,264 @@ void main() {
   });
 
   testWidgets(
+    'dragging the pull-up bar by hand moves the shared player with the finger',
+    (tester) async {
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final audio = fakeAudio([]);
+      await tester.pumpWidget(
+        PortaApp(pickFile: () async => null, audio: audio),
+      );
+      unawaited(audio.controller.playTracks([song]));
+      await pumpPlayback(tester);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(MiniPlayer),
+          matching: find.text('Morning Song'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      double progress() => tester
+          .widget<PlayerCompositionLayout>(find.byType(PlayerCompositionLayout))
+          .progress;
+      Rect artwork() => tester.getRect(
+        find.byKey(const ValueKey('player-composition-artwork')),
+      );
+
+      // A held drag: the finger goes down on the bar and moves in steps, with
+      // a frame between each, exactly as a hand does.
+      final restingArtwork = artwork();
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byTooltip('Lyrics')),
+      );
+      var last = 0.0;
+      for (var step = 0; step < 6; step++) {
+        await gesture.moveBy(const Offset(0, -45));
+        await tester.pump(const Duration(milliseconds: 16));
+        // The first step only gets the finger past the touch slop and starts
+        // the drag; every step after it is followed.
+        if (step > 0) {
+          expect(
+            progress(),
+            greaterThan(last),
+            reason: 'step $step must follow the finger',
+          );
+        }
+        last = progress();
+      }
+      expect(last, inInclusiveRange(0.1, 0.99));
+      expect(find.byType(NowPlayingDestinationContent), findsOneWidget);
+      expect(
+        artwork().width,
+        lessThan(restingArtwork.width),
+        reason: 'the cover shrinks while the finger is still down',
+      );
+
+      await gesture.up();
+      // The destination keeps a loading indicator running, so the tree never
+      // settles; the 320 ms open animation is over well within this.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 700));
+      expect(progress(), closeTo(1, 0.02));
+
+      // And back down by hand, over a third of a second.
+      await tester.timedDrag(
+        find.bySemanticsLabel('Collapse destination'),
+        const Offset(0, 300),
+        const Duration(milliseconds: 350),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 700));
+      expect(progress(), closeTo(0, 0.02));
+      expect(find.byType(NowPlayingDestinationContent), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'the compact progress bar spans the header, not a scaled-down part',
+    (tester) async {
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final audio = fakeAudio([]);
+      await tester.pumpWidget(
+        PortaApp(pickFile: () async => null, audio: audio),
+      );
+      unawaited(audio.controller.playTracks([song]));
+      await pumpPlayback(tester);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(MiniPlayer),
+          matching: find.text('Morning Song'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      double sliderWidth() => tester
+          .getRect(
+            find.descendant(
+              of: find.byKey(const ValueKey('player-composition-progress')),
+              matching: find.byType(Slider),
+            ),
+          )
+          .width;
+      final expanded = sliderWidth();
+      await tester.tap(find.byTooltip('Equalizer'));
+      await tester.pumpAndSettle();
+      expect(
+        sliderWidth(),
+        greaterThanOrEqualTo(expanded),
+        reason: 'the bar widens into the compact header, it does not narrow',
+      );
+      expect(sliderWidth(), greaterThan((412 - 24) * 0.95));
+    },
+  );
+
+  for (final start in const ['title', 'cover', 'tab row']) {
+    testWidgets('a downward drag from the $start closes the open destination', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final audio = fakeAudio([]);
+      await tester.pumpWidget(
+        PortaApp(pickFile: () async => null, audio: audio),
+      );
+      unawaited(audio.controller.playTracks([song]));
+      await pumpPlayback(tester);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(MiniPlayer),
+          matching: find.text('Morning Song'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Equalizer'));
+      await tester.pumpAndSettle();
+
+      double progress() => tester
+          .widget<PlayerCompositionLayout>(find.byType(PlayerCompositionLayout))
+          .progress;
+      expect(progress(), closeTo(1, 0.02));
+
+      final target = switch (start) {
+        'title' => find.byKey(const ValueKey('player-composition-metadata')),
+        'cover' => find.byKey(const ValueKey('player-composition-artwork')),
+        _ => find.descendant(
+          of: find.byType(NowPlayingDestinationContent),
+          matching: find.byTooltip('Lyrics'),
+        ),
+      };
+      // Start on the thing itself, not on the middle of its box.
+      final from = switch (start) {
+        'title' => tester.getTopLeft(target) + const Offset(20, 10),
+        _ => tester.getCenter(target),
+      };
+      final gesture = await tester.startGesture(from);
+      var last = progress();
+      for (var step = 0; step < 8; step++) {
+        await gesture.moveBy(const Offset(0, 40));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(progress(), lessThan(last), reason: 'it follows the finger');
+      await gesture.up();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 700));
+      expect(progress(), closeTo(0, 0.02));
+      expect(find.byType(NowPlayingDestinationContent), findsNothing);
+    });
+  }
+
+  testWidgets('tapping a destination tab still switches without a drag', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final audio = fakeAudio([]);
+    await tester.pumpWidget(PortaApp(pickFile: () async => null, audio: audio));
+    unawaited(audio.controller.playTracks([song]));
+    await pumpPlayback(tester);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(MiniPlayer),
+        matching: find.text('Morning Song'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Equalizer'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NowPlayingDestinationContent),
+        matching: find.byTooltip('Queue'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<NowPlayingDestinationContent>(
+            find.byType(NowPlayingDestinationContent),
+          )
+          .kind,
+      NowPlayingSheetKind.queue,
+    );
+  });
+
+  testWidgets(
+    'the compact player header stays clear of the status bar and the toolbar returns',
+    (tester) async {
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1.0;
+      tester.view.padding = const FakeViewPadding(top: 48, bottom: 24);
+      tester.view.viewPadding = const FakeViewPadding(top: 48, bottom: 24);
+      addTearDown(tester.view.reset);
+
+      final audio = fakeAudio([]);
+      await tester.pumpWidget(
+        PortaApp(pickFile: () async => null, audio: audio),
+      );
+      unawaited(audio.controller.playTracks([song]));
+      await pumpPlayback(tester);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(MiniPlayer),
+          matching: find.text('Morning Song'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      Rect artwork() => tester.getRect(
+        find.byKey(const ValueKey('player-composition-artwork')),
+      );
+      expect(find.byTooltip('Collapse'), findsOneWidget);
+      final toolbar = tester.getRect(find.byTooltip('Collapse'));
+      expect(toolbar.top, greaterThanOrEqualTo(48));
+
+      await tester.tap(find.byTooltip('Equalizer'));
+      await tester.pumpAndSettle();
+      expect(
+        artwork().top,
+        greaterThanOrEqualTo(48),
+        reason: 'the compact header must not run under the status bar',
+      );
+      expect(find.byTooltip('Collapse').hitTestable(), findsNothing);
+
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Collapse').hitTestable(), findsOneWidget);
+      expect(tester.getRect(find.byTooltip('Collapse')).top, toolbar.top);
+    },
+  );
+
+  testWidgets(
     'Now Playing shared geometry transforms every element through 0, 25, 50, 75 and 100%',
     (tester) async {
       tester.view.physicalSize = const Size(412, 915);
