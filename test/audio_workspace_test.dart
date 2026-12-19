@@ -12,9 +12,11 @@ import 'package:porta/features/audio/playback/audio_controller.dart';
 import 'package:porta/features/audio/presentation/audio_common.dart';
 import 'package:porta/features/audio/presentation/mini_player.dart';
 import 'package:porta/features/audio/presentation/now_playing_pull_up_bar.dart';
+import 'package:porta/features/audio/presentation/growing_player_card.dart';
 import 'package:porta/features/audio/presentation/now_playing_screen.dart';
 import 'package:porta/features/audio/presentation/player_composition.dart';
 import 'package:porta/features/files/file_access.dart';
+import 'package:porta/features/home/home_screen.dart';
 import 'package:porta/features/home/premium_dock.dart';
 import 'package:porta/features/files/file_details.dart';
 
@@ -911,6 +913,91 @@ void main() {
       await tester.pumpAndSettle();
     },
   );
+
+  testWidgets(
+    'dragging the Mini-Player up grows a card and leaves the screen behind visible',
+    (tester) async {
+      tester.view.physicalSize = const Size(494, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final audio = fakeAudio([]);
+      await tester.pumpWidget(
+        PortaApp(pickFile: () async => null, audio: audio),
+      );
+      unawaited(audio.controller.playTracks([song]));
+      await pumpPlayback(tester);
+
+      final mini = tester.getRect(
+        find.byKey(const ValueKey('mini-player-card')),
+      );
+      expect(find.byType(HomeScreen), findsOneWidget);
+
+      final drag = await tester.startGesture(mini.center);
+      await drag.moveBy(const Offset(0, -32));
+      await tester.pump();
+      await drag.moveBy(const Offset(0, -300));
+      await tester.pump();
+
+      ClipRRect card() => tester.widget<ClipRRect>(
+        find
+            .descendant(
+              of: find.byType(GrowingPlayerCard),
+              matching: find.byType(ClipRRect),
+            )
+            .first,
+      );
+      final clip = card().clipper!.getClip(const Size(494, 900));
+      expect(
+        clip.top,
+        greaterThan(200),
+        reason: 'a card, not the whole screen',
+      );
+      expect(clip.top, lessThan(mini.top));
+      expect(clip.bottom, inInclusiveRange(mini.bottom, 900));
+      expect(clip.tlRadiusX, greaterThan(0));
+
+      // The screen it came from is still there and painted behind the card.
+      expect(find.byType(HomeScreen), findsOneWidget);
+      expect(find.byType(HomeScreen, skipOffstage: true), findsOneWidget);
+      final scrim = tester.widget<ColoredBox>(
+        find.byKey(const ValueKey('growing-card-scrim')),
+      );
+      expect(scrim.color.a, inInclusiveRange(0.05, 0.5));
+
+      await drag.up();
+      await tester.pumpAndSettle();
+      final full = tester.widget<ClipRRect>(
+        find
+            .descendant(
+              of: find.byType(GrowingPlayerCard),
+              matching: find.byType(ClipRRect),
+            )
+            .first,
+      );
+      expect(full.clipBehavior, Clip.none);
+    },
+  );
+
+  test('the growing card starts on the Mini-Player and ends on the screen', () {
+    const screen = Size(400, 800);
+    const mini = Rect.fromLTWH(0, 724, 400, 76);
+    final start = growingCardFrame(screen, mini, 0);
+    expect(start.rect, mini);
+    expect(start.radius, 0);
+    final end = growingCardFrame(screen, mini, 1);
+    expect(end.rect, Offset.zero & screen);
+    expect(end.radius, 0);
+    final half = growingCardFrame(screen, mini, 0.5);
+    expect(half.rect.top, closeTo(362, 0.01));
+    expect(half.radius, greaterThan(10));
+    var last = 724.0;
+    for (var i = 1; i <= 100; i++) {
+      final top = growingCardFrame(screen, mini, i / 100).rect.top;
+      expect(top, lessThanOrEqualTo(last));
+      last = top;
+    }
+  });
 
   testWidgets(
     'MiniPlayer swipe up and Now Playing swipe down track finger motion',

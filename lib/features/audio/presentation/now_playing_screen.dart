@@ -19,6 +19,7 @@ import '../playback/audio_controller.dart';
 import 'audio_common.dart';
 import 'now_playing_backdrop.dart';
 import 'now_playing_palette.dart';
+import 'growing_player_card.dart';
 import 'now_playing_pull_up_bar.dart';
 import 'artwork_carousel.dart';
 import 'lyrics_screen.dart';
@@ -561,116 +562,123 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
         },
         child: Focus(
           autofocus: true,
-          child: Stack(
-            children: [
-              Positioned.fill(
-                child: NowPlayingBackdrop(track: track, palette: chosen),
-              ),
-              Scaffold(
-                // The backdrop sits behind the whole screen, including the
-                // header and the bottom section.
-                backgroundColor: Colors.transparent,
-                // The header and the pull-up bar are not Scaffold slots: they
-                // fold away in step with the sheet's progress. Removing them
-                // when a drag starts would unmount the bar's own gesture
-                // recognizer mid-drag, so the drag would never be heard again,
-                // and would resize the whole player in a single frame.
-                // The Scaffold positions snackbars above this slot, so the bar
-                // stays here (always present, folding by height) rather than
-                // moving into the body.
-                bottomNavigationBar: ClipRect(
-                  key: const ValueKey('now-playing-bar'),
-                  child: Align(
-                    alignment: Alignment.topCenter,
-                    heightFactor: track != null && routeProgress >= 1.0
-                        ? (1 - _sheetAnim.value).clamp(0.0, 1.0)
-                        : 0.0,
-                    child: track != null && routeProgress >= 1.0
-                        ? Offstage(
-                            offstage: (1 - _sheetAnim.value) <= 0.001,
-                            child: _buildPullUpBar(audio, track),
-                          )
-                        : const SizedBox.shrink(),
-                  ),
+          // A card that grows out of the Mini-Player, with the screen it came
+          // from showing (dimmed) around it, instead of a full-screen layer
+          // that appears at the first touch.
+          child: GrowingPlayerCard(
+            progress: routeProgress,
+            sourceRect: widget.sourceRect,
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: NowPlayingBackdrop(track: track, palette: chosen),
                 ),
-                body: Builder(
-                  builder: (context) {
-                    final fold = (1 - _sheetAnim.value).clamp(0.0, 1.0);
-                    final chrome = routeProgress >= 1.0;
-                    return Column(
-                      children: [
-                        // The three slots always exist, so the body keeps its
-                        // element (and its recognizers) as the chrome comes
-                        // and goes; only their size changes.
-                        ClipRect(
-                          key: const ValueKey('now-playing-header'),
-                          child: Align(
-                            // The toolbar folds away but the status bar's own
-                            // height stays, so the compact header never runs
-                            // under the clock and the status icons.
-                            alignment: Alignment.topCenter,
-                            heightFactor: chrome
-                                ? (inset.top + kToolbarHeight * fold) /
-                                      (inset.top + kToolbarHeight)
-                                : 0.0,
-                            // Out of hit testing and semantics once folded
-                            // away, but still mounted.
-                            child: chrome
-                                ? IgnorePointer(
-                                    ignoring: fold <= 0.001,
-                                    child: ExcludeSemantics(
-                                      excluding: fold <= 0.001,
-                                      child: _buildHeader(context, inset.top),
-                                    ),
-                                  )
-                                : const SizedBox.shrink(),
+                Scaffold(
+                  // The backdrop sits behind the whole screen, including the
+                  // header and the bottom section.
+                  backgroundColor: Colors.transparent,
+                  // The header and the pull-up bar are not Scaffold slots: they
+                  // fold away in step with the sheet's progress. Removing them
+                  // when a drag starts would unmount the bar's own gesture
+                  // recognizer mid-drag, so the drag would never be heard again,
+                  // and would resize the whole player in a single frame.
+                  // The Scaffold positions snackbars above this slot, so the bar
+                  // stays here (always present, folding by height) rather than
+                  // moving into the body.
+                  bottomNavigationBar: ClipRect(
+                    key: const ValueKey('now-playing-bar'),
+                    child: Align(
+                      alignment: Alignment.topCenter,
+                      heightFactor: track != null && routeProgress >= 1.0
+                          ? (1 - _sheetAnim.value).clamp(0.0, 1.0)
+                          : 0.0,
+                      child: track != null && routeProgress >= 1.0
+                          ? Offstage(
+                              offstage: (1 - _sheetAnim.value) <= 0.001,
+                              child: _buildPullUpBar(audio, track),
+                            )
+                          : const SizedBox.shrink(),
+                    ),
+                  ),
+                  body: Builder(
+                    builder: (context) {
+                      final fold = (1 - _sheetAnim.value).clamp(0.0, 1.0);
+                      final chrome = routeProgress >= 1.0;
+                      return Column(
+                        children: [
+                          // The three slots always exist, so the body keeps its
+                          // element (and its recognizers) as the chrome comes
+                          // and goes; only their size changes.
+                          ClipRect(
+                            key: const ValueKey('now-playing-header'),
+                            child: Align(
+                              // The toolbar folds away but the status bar's own
+                              // height stays, so the compact header never runs
+                              // under the clock and the status icons.
+                              alignment: Alignment.topCenter,
+                              heightFactor: chrome
+                                  ? (inset.top + kToolbarHeight * fold) /
+                                        (inset.top + kToolbarHeight)
+                                  : 0.0,
+                              // Out of hit testing and semantics once folded
+                              // away, but still mounted.
+                              child: chrome
+                                  ? IgnorePointer(
+                                      ignoring: fold <= 0.001,
+                                      child: ExcludeSemantics(
+                                        excluding: fold <= 0.001,
+                                        child: _buildHeader(context, inset.top),
+                                      ),
+                                    )
+                                  : const SizedBox.shrink(),
+                            ),
                           ),
-                        ),
-                        Expanded(
-                          key: const ValueKey('now-playing-body'),
-                          child: GestureDetector(
-                            behavior: HitTestBehavior.translucent,
-                            dragStartBehavior: DragStartBehavior.down,
-                            // With a destination open, a downward drag on the
-                            // compact header (or anywhere not scrollable) pulls
-                            // the shared player back down. Lyrics and Queue
-                            // lists are deeper and win their own area.
-                            onVerticalDragStart: _activeSheet == null
-                                ? _onDismissScreenDragStart
-                                : null,
-                            onVerticalDragUpdate: _activeSheet == null
-                                ? _onDismissScreenDragUpdate
-                                : (details) => _onSheetDrag(details.delta.dy),
-                            onVerticalDragEnd: _activeSheet == null
-                                ? _onDismissScreenDragEnd
-                                : (details) => _onSheetDragEnd(
-                                    details.primaryVelocity ?? 0,
-                                  ),
-                            onVerticalDragCancel: _activeSheet == null
-                                ? _cancelDismissScreenDrag
-                                : () => _onSheetDragEnd(0),
-                            // The bar brings its own bottom inset, so the body
-                            // takes the inset only as the bar folds away.
-                            child: Padding(
-                              padding: EdgeInsets.only(
-                                bottom: chrome && track != null
-                                    ? inset.bottom * (1 - fold)
-                                    : inset.bottom,
-                              ),
-                              child: SafeArea(
-                                top: false,
-                                bottom: false,
-                                child: body,
+                          Expanded(
+                            key: const ValueKey('now-playing-body'),
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.translucent,
+                              dragStartBehavior: DragStartBehavior.down,
+                              // With a destination open, a downward drag on the
+                              // compact header (or anywhere not scrollable) pulls
+                              // the shared player back down. Lyrics and Queue
+                              // lists are deeper and win their own area.
+                              onVerticalDragStart: _activeSheet == null
+                                  ? _onDismissScreenDragStart
+                                  : null,
+                              onVerticalDragUpdate: _activeSheet == null
+                                  ? _onDismissScreenDragUpdate
+                                  : (details) => _onSheetDrag(details.delta.dy),
+                              onVerticalDragEnd: _activeSheet == null
+                                  ? _onDismissScreenDragEnd
+                                  : (details) => _onSheetDragEnd(
+                                      details.primaryVelocity ?? 0,
+                                    ),
+                              onVerticalDragCancel: _activeSheet == null
+                                  ? _cancelDismissScreenDrag
+                                  : () => _onSheetDragEnd(0),
+                              // The bar brings its own bottom inset, so the body
+                              // takes the inset only as the bar folds away.
+                              child: Padding(
+                                padding: EdgeInsets.only(
+                                  bottom: chrome && track != null
+                                      ? inset.bottom * (1 - fold)
+                                      : inset.bottom,
+                                ),
+                                child: SafeArea(
+                                  top: false,
+                                  bottom: false,
+                                  child: body,
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                      ],
-                    );
-                  },
+                        ],
+                      );
+                    },
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
