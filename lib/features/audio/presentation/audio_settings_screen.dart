@@ -8,6 +8,8 @@ import 'audio_common.dart';
 import 'equalizer_screen.dart';
 import 'audio_workspace.dart' show addMusicFolder;
 
+import 'package:file_selector/file_selector.dart';
+
 /// Audio settings. Every option here changes real behavior; clearing data
 /// never deletes original files or PORTA's other history and collections.
 class AudioSettingsScreen extends StatelessWidget {
@@ -240,8 +242,16 @@ class AudioSettingsScreen extends StatelessWidget {
             if (library?.source == AudioLibrarySource.musicFolders) ...[
               for (final folder in store.musicFolders)
                 ListTile(
-                  leading: const Icon(Icons.folder_outlined),
+                  leading: Icon(
+                    library?.unavailableMusicFolders.contains(folder) == true
+                        ? Icons.folder_off_outlined
+                        : Icons.folder_outlined,
+                  ),
                   title: Text(folder),
+                  subtitle:
+                      library?.unavailableMusicFolders.contains(folder) == true
+                      ? const Text('Unavailable. Reconnect it, then refresh.')
+                      : const Text('Included in music scans'),
                   trailing: IconButton(
                     tooltip: 'Remove folder from library',
                     icon: const Icon(Icons.remove_circle_outline),
@@ -260,6 +270,31 @@ class AudioSettingsScreen extends StatelessWidget {
                 subtitle: const Text('Files stay where they are.'),
                 onTap: () => addMusicFolder(context),
               ),
+              ListTile(
+                leading: const Icon(Icons.folder_off_outlined),
+                title: const Text('Exclude a subfolder'),
+                subtitle: const Text(
+                  'Ignore downloads, voice notes or duplicate folders during scans.',
+                ),
+                onTap: () => _excludeFolder(context, audio, library),
+              ),
+              for (final folder in store.excludedMusicFolders)
+                ListTile(
+                  leading: const Icon(Icons.folder_off_outlined),
+                  title: Text(folder),
+                  subtitle: const Text('Excluded from music scans'),
+                  trailing: IconButton(
+                    tooltip: 'Include folder in library',
+                    icon: const Icon(Icons.add_circle_outline),
+                    onPressed: () async {
+                      final included = await runAudioAction(
+                        context,
+                        () => store.includeMusicFolder(folder),
+                      );
+                      if (included) await library?.reload();
+                    },
+                  ),
+                ),
             ],
             if (onDeviceSettings != null)
               ListTile(
@@ -413,6 +448,20 @@ class AudioSettingsScreen extends StatelessWidget {
         context.mounted) {
       await runAudioAction(context, action, success: 'Cleared.');
     }
+  }
+
+  Future<void> _excludeFolder(
+    BuildContext context,
+    AudioServices audio,
+    AudioLibrary? library,
+  ) async {
+    final path = await getDirectoryPath(confirmButtonText: 'Exclude folder');
+    if (path == null || !context.mounted) return;
+    final excluded = await runAudioAction(
+      context,
+      () => audio.store.excludeMusicFolder(path),
+    );
+    if (excluded) await library?.reload();
   }
 
   Widget _heading(BuildContext context, String text) => Padding(

@@ -205,6 +205,7 @@ class AudioStore extends ChangeNotifier {
   final _bookmarks = <Uri, List<Bookmark>>{};
   final _entries = <Uri, CatalogEntry>{};
   final _musicFolders = <String>[];
+  final _excludedMusicFolders = <String>[];
 
   bool _rememberHistory = true;
   bool _countStatistics = true;
@@ -261,6 +262,12 @@ class AudioStore extends ChangeNotifier {
   Duration get skipBack => Duration(seconds: _skipBackSeconds);
   Duration get skipForward => Duration(seconds: _skipForwardSeconds);
   List<String> get musicFolders => List.unmodifiable(_musicFolders);
+
+  /// Subfolders excluded from desktop music-folder scans. The original files
+  /// and their catalog entries are left alone; a later re-include can find
+  /// them again on the next refresh.
+  List<String> get excludedMusicFolders =>
+      List.unmodifiable(_excludedMusicFolders);
 
   /// The saved sort of one list, as (sort name, descending).
   (String, bool)? sortFor(String list) => _sorts[list];
@@ -325,6 +332,11 @@ class AudioStore extends ChangeNotifier {
       _musicFolders
         ..clear()
         ..addAll(folders.whereType<String>().take(50));
+    }
+    if (data['excludedFolders'] case final List folders) {
+      _excludedMusicFolders
+        ..clear()
+        ..addAll(folders.whereType<String>().take(200));
     }
     // Fields added after the first release default safely when missing.
     _sorts.clear();
@@ -459,6 +471,7 @@ class AudioStore extends ChangeNotifier {
     'skipBack': _skipBackSeconds,
     'skipForward': _skipForwardSeconds,
     'folders': [..._musicFolders],
+    'excludedFolders': [..._excludedMusicFolders],
     'sorts': {
       for (final MapEntry(:key, :value) in _sorts.entries)
         key: [value.$1, value.$2],
@@ -659,8 +672,60 @@ class AudioStore extends ChangeNotifier {
     }
   });
 
-  Future<void> removeMusicFolder(String path) =>
-      _save(() => _musicFolders.remove(path));
+  Future<void> removeMusicFolder(String path) => _save(() {
+    _musicFolders.remove(path);
+    _excludedMusicFolders.removeWhere(
+      (excluded) => _isPathWithin(excluded, path),
+    );
+  });
+
+  /// Excludes a subfolder of a selected music folder from future scans.
+  /// Keeping this bounded prevents a malformed settings file from turning a
+  /// refresh into an unbounded path-comparison loop.
+  Future<void> excludeMusicFolder(String path) {
+    final isSubfolder = _musicFolders.any(
+      (root) => _isPathWithin(path, root) && !_samePath(path, root),
+    );
+    if (!isSubfolder) {
+      throw const AudioStoreLimit(
+        'Choose a folder inside one of your music folders.',
+      );
+    }
+    return _save(() {
+      if (!_excludedMusicFolders.contains(path) &&
+          _excludedMusicFolders.length < 200) {
+        _excludedMusicFolders.add(path);
+      }
+    });
+  }
+
+  Future<void> includeMusicFolder(String path) =>
+      _save(() => _excludedMusicFolders.remove(path));
+
+  /// Whether [path] is in an excluded folder. Path separators are normalized
+  /// so a root such as `/Music` does not accidentally hide `/Music Archive`.
+  bool isMusicFolderExcluded(String? path) =>
+      path != null &&
+      _excludedMusicFolders.any((excluded) => _isPathWithin(path, excluded));
+
+  static bool _isPathWithin(String path, String root) {
+    final child = _normalizedPath(path);
+    final parent = _normalizedPath(root);
+    return child == parent || child.startsWith('$parent/');
+  }
+
+  static bool _samePath(String first, String second) =>
+      _normalizedPath(first) == _normalizedPath(second);
+
+  static String _normalizedPath(String value) {
+    // Backslash is a separator only on Windows; elsewhere it is a legal
+    // file-name character and must not be rewritten.
+    var result = Platform.isWindows ? value.replaceAll(r'\', '/') : value;
+    while (result.length > 1 && result.endsWith('/')) {
+      result = result.substring(0, result.length - 1);
+    }
+    return Platform.isWindows ? result.toLowerCase() : result;
+  }
 
   /// Remembers a list's sort across restarts.
   Future<void> setSort(String list, String sort, bool descending) =>

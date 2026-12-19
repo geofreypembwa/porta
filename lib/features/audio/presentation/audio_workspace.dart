@@ -8,6 +8,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../shared/porta_page_route.dart';
 import '../../device_library/device_library.dart';
 import '../audio_services.dart';
 import '../data/audio_library.dart';
@@ -31,7 +32,7 @@ Future<void> openAudioWorkspace(
   VoidCallback? onDeviceSettings,
   Widget Function(Widget)? wrap,
 }) => Navigator.of(context).push<void>(
-  MaterialPageRoute(
+  PortaPageRoute(
     settings: const RouteSettings(name: audioWorkspaceRoute),
     builder: (_) {
       final screen = AudioWorkspaceScreen(onDeviceSettings: onDeviceSettings);
@@ -247,7 +248,7 @@ class _AudioWorkspaceScreenState extends State<AudioWorkspaceScreen> {
 
   Future<void> _openSettings(BuildContext context) =>
       Navigator.of(context).push<void>(
-        MaterialPageRoute(
+        PortaPageRoute(
           builder: (_) =>
               AudioSettingsScreen(onDeviceSettings: widget.onDeviceSettings),
         ),
@@ -369,6 +370,14 @@ class _LibraryStatus extends StatelessWidget {
             Text(
               'Showing the first ${AudioLibrary.maxTracks} audio files.',
               style: TextStyle(color: colors.onSurfaceVariant),
+            ),
+          );
+        }
+        if (library.unavailableMusicFolders.isNotEmpty) {
+          messages.add(
+            Text(
+              '${countLabel(library.unavailableMusicFolders.length, 'music folder')} '
+              'could not be read. Reconnect it or remove it in Audio settings.',
             ),
           );
         }

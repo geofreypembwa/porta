@@ -547,6 +547,41 @@ void main() {
       },
     );
 
+    test(
+      'music-folder exclusions persist and are removed with their root',
+      () async {
+        final store = open();
+        await store.load();
+        await store.addMusicFolder('/music');
+        await store.excludeMusicFolder('/music/Voice notes');
+
+        expect(
+          store.isMusicFolderExcluded('/music/Voice notes/memo.m4a'),
+          isTrue,
+        );
+        expect(store.isMusicFolderExcluded('/music archive/song.mp3'), isFalse);
+
+        await store.flush();
+        final reopened = open();
+        await reopened.load();
+        expect(reopened.excludedMusicFolders, ['/music/Voice notes']);
+
+        await reopened.removeMusicFolder('/music');
+        expect(reopened.excludedMusicFolders, isEmpty);
+      },
+    );
+
+    test('a music root cannot exclude itself', () async {
+      final store = open();
+      await store.load();
+      await store.addMusicFolder('/music');
+
+      expect(
+        () => store.excludeMusicFolder('/music'),
+        throwsA(isA<AudioStoreLimit>()),
+      );
+    });
+
     test('a damaged file keeps defaults and reports the failure', () async {
       await File('${directory.path}/audio.json').writeAsString('{broken');
       final store = open();

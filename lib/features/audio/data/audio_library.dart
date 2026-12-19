@@ -35,6 +35,7 @@ class AudioLibrary extends ChangeNotifier {
     AudioLibrarySource? source,
     this.readTags = _readFileTags,
     this.listFolder = _listMusicFolder,
+    this.folderExists = _folderExists,
   }) : source =
            source ??
            (device?.android == true
@@ -47,6 +48,7 @@ class AudioLibrary extends ChangeNotifier {
   final AudioLibrarySource source;
   final Future<ParsedAudio> Function(String path, {bool artwork}) readTags;
   final Stream<AudioTrack> Function(String folder) listFolder;
+  final Future<bool> Function(String folder) folderExists;
 
   static const maxTracks = 20000;
 
@@ -57,6 +59,7 @@ class AudioLibrary extends ChangeNotifier {
   bool _reloadRequested = false;
   bool _disposed = false;
   bool _truncated = false;
+  List<String> _unavailableMusicFolders = const [];
   int _generation = 0;
   int _pendingTags = 0;
   final _artwork = _ArtworkCache(maxEntries: 48, maxBytes: 48 << 20);
@@ -73,6 +76,10 @@ class AudioLibrary extends ChangeNotifier {
 
   /// True when more audio exists than PORTA lists at once.
   bool get truncated => _truncated;
+
+  /// Music roots that could not be read during the last refresh. Their saved
+  /// setting is retained, so reconnecting a drive and refreshing restores it.
+  List<String> get unavailableMusicFolders => _unavailableMusicFolders;
 
   AudioTrack? track(Uri reference) {
     final track = _byReference[reference];
@@ -222,6 +229,7 @@ class AudioLibrary extends ChangeNotifier {
 
   Future<void> _load(int generation) async {
     final found = <Uri, AudioTrack>{};
+    final unavailableMusicFolders = <String>[];
     var truncated = false;
     void add(AudioTrack track) {
       if (found.length >= maxTracks) {
@@ -251,9 +259,22 @@ class AudioLibrary extends ChangeNotifier {
           }
         case AudioLibrarySource.musicFolders:
           for (final folder in store.musicFolders) {
-            await for (final track in listFolder(folder)) {
-              if (!track.isVideo || store.includeMusicVideos) add(track);
-              if (truncated || generation != _generation) break;
+            if (!await folderExists(folder)) {
+              unavailableMusicFolders.add(folder);
+              continue;
+            }
+            try {
+              await for (final track in listFolder(folder)) {
+                if (!store.isMusicFolderExcluded(track.folder) &&
+                    (!track.isVideo || store.includeMusicVideos)) {
+                  add(track);
+                }
+                if (truncated || generation != _generation) break;
+              }
+            } on FileSystemException {
+              unavailableMusicFolders.add(folder);
+            } on IOException {
+              unavailableMusicFolders.add(folder);
             }
           }
       }
@@ -274,6 +295,7 @@ class AudioLibrary extends ChangeNotifier {
       ..clear()
       ..addEntries(tracks.map((track) => MapEntry(track.reference, track)));
     _truncated = truncated;
+    _unavailableMusicFolders = List.unmodifiable(unavailableMusicFolders);
     _notify();
     unawaited(_readMissingTags(generation));
   }
@@ -572,6 +594,8 @@ Future<ParsedAudio> _readFileTags(String path, {bool artwork = false}) =>
       path,
       (source) => readAudioTags(source, artwork: artwork),
     );
+
+Future<bool> _folderExists(String folder) => Directory(folder).exists();
 
 /// Lists audio files and music videos below [folder] without following links.
 Stream<AudioTrack> _listMusicFolder(String folder) async* {

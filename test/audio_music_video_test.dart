@@ -56,6 +56,7 @@ void main() {
       library: LocalLibrary(),
       source: AudioLibrarySource.musicFolders,
       readTags: (path, {artwork = false}) async => ParsedAudio.empty,
+      folderExists: (folder) async => true,
       listFolder: (folder) => Stream.fromIterable([audio, video]),
     );
 
@@ -75,6 +76,53 @@ void main() {
     await library.reload();
     expect(library.tracks.map((item) => item.filename), ['song.mp3']);
   });
+
+  test('music-folder exclusions omit only the selected subfolder', () async {
+    final store = AudioStore();
+    await store.addMusicFolder('/music');
+    await store.excludeMusicFolder('/music/Voice notes');
+    final library = AudioLibrary(
+      store: store,
+      library: LocalLibrary(),
+      source: AudioLibrarySource.musicFolders,
+      readTags: (path, {artwork = false}) async => ParsedAudio.empty,
+      folderExists: (folder) async => true,
+      listFolder: (folder) => Stream.fromIterable([
+        track('song.mp3', folder: '/music/Albums'),
+        track('memo.m4a', folder: '/music/Voice notes'),
+        track('archive.mp3', folder: '/music archive'),
+      ]),
+    );
+
+    await library.reload();
+
+    expect(library.tracks.map((item) => item.filename), [
+      'song.mp3',
+      'archive.mp3',
+    ]);
+  });
+
+  test(
+    'a missing music root is reported while other roots still load',
+    () async {
+      final store = AudioStore();
+      await store.addMusicFolder('/music');
+      await store.addMusicFolder('/removed-drive');
+      final library = AudioLibrary(
+        store: store,
+        library: LocalLibrary(),
+        source: AudioLibrarySource.musicFolders,
+        readTags: (path, {artwork = false}) async => ParsedAudio.empty,
+        folderExists: (folder) async => folder != '/removed-drive',
+        listFolder: (folder) => Stream.fromIterable([track('song.mp3')]),
+      );
+
+      await library.reload();
+
+      expect(library.tracks.map((item) => item.filename), ['song.mp3']);
+      expect(library.unavailableMusicFolders, ['/removed-drive']);
+    },
+  );
 
   test('lyrics index finds embedded and sibling .lrc lyrics', () async {
     final directory = await Directory.systemTemp.createTemp('porta-lyrics-');
