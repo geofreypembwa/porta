@@ -984,14 +984,20 @@ class NowPlayingDestinationContent extends StatelessWidget {
                       NowPlayingSheetKind.queue => 'Queue',
                     },
                     isSelected: kind == destination,
+                    // The open destination is highlighted, not disabled: a
+                    // null onPressed would grey it out and make the other two
+                    // tabs look like the active ones.
+                    color: kind == destination
+                        ? Theme.of(context).colorScheme.primary
+                        : PortaPalette.of(context).muted,
                     icon: Icon(switch (destination) {
                       NowPlayingSheetKind.eq => Icons.tune_rounded,
                       NowPlayingSheetKind.lyrics => Icons.lyrics_outlined,
                       NowPlayingSheetKind.queue => Icons.queue_music_rounded,
                     }),
-                    onPressed: kind == destination
-                        ? null
-                        : () => onSwitch?.call(destination),
+                    onPressed: () {
+                      if (kind != destination) onSwitch?.call(destination);
+                    },
                   ),
               ],
             );

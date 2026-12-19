@@ -21,7 +21,7 @@ import 'package:porta/features/files/file_details.dart';
 import 'support/fake_audio.dart';
 import 'support/test_file_access.dart';
 
-AudioServices fakeAudio(List<FakePlayer> players) {
+AudioServices fakeAudio(List<FakePlayer> players, {Duration? duration}) {
   final store = AudioStore();
   return AudioServices(
     store: store,
@@ -33,7 +33,9 @@ AudioServices fakeAudio(List<FakePlayer> players) {
         reference: track.reference,
       ),
       createPlayer: (file) {
-        final player = FakePlayer(file);
+        final player = duration == null
+            ? FakePlayer(file)
+            : FakePlayer(file, duration: duration);
         players.add(player);
         return player;
       },
@@ -142,6 +144,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(NowPlayingScreen), findsOneWidget);
     expect(find.text('Now Playing'), findsOneWidget);
+    // The expanded player shows elapsed time and duration above the slider.
+    expect(find.text('0:00'), findsOneWidget);
+    expect(find.text('3:00'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Collapse'));
     await tester.pumpAndSettle();
@@ -155,6 +160,51 @@ void main() {
     await tester.tap(find.byTooltip('Stop and close player'));
     await tester.pumpAndSettle();
     expect(find.text('Morning Song'), findsNothing);
+  });
+
+  testWidgets('the long-form transport fits while the Queue sheet is open', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final players = <FakePlayer>[];
+    final audio = fakeAudio(players, duration: const Duration(minutes: 12));
+    await tester.pumpWidget(PortaApp(pickFile: () async => null, audio: audio));
+    unawaited(audio.controller.playTracks([song]));
+    await pumpPlayback(tester);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(MiniPlayer),
+        matching: find.text('Morning Song'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    // A track of ten minutes or more adds the skip-back and skip-forward
+    // buttons. The transport shrinks into the compact header above the sheet
+    // and must scale rather than overflow; an overflow fails the test.
+    expect(find.byTooltip('Back 10 seconds'), findsOneWidget);
+    await tester.tap(find.byTooltip('Queue'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.byType(NowPlayingDestinationContent), findsOneWidget);
+
+    // The open destination's tab is highlighted, not greyed out as disabled.
+    IconButton tab(IconData icon) => tester.widget<IconButton>(
+      find.descendant(
+        of: find.byType(NowPlayingDestinationContent),
+        matching: find.widgetWithIcon(IconButton, icon),
+      ),
+    );
+    final primary = Theme.of(
+      tester.element(find.byType(NowPlayingDestinationContent)),
+    ).colorScheme.primary;
+    final open = tab(Icons.queue_music_rounded);
+    expect(open.isSelected, isTrue);
+    expect(open.onPressed, isNotNull);
+    expect(open.color, primary);
+    expect(tab(Icons.tune_rounded).color, isNot(primary));
+    expect(tab(Icons.lyrics_outlined).isSelected, isFalse);
   });
 
   testWidgets('an audio file opened from the picker keeps playing after Back', (

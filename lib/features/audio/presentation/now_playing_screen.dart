@@ -1162,7 +1162,9 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final compact = constraints.maxHeight < 64;
+        // Only the compact header block is shorter than the full time row,
+        // gap and slider.
+        final compact = constraints.maxHeight < expandedProgressHeight;
         final progressWidget = compact
             ? SizedBox(
                 height: constraints.maxHeight,
@@ -1297,7 +1299,10 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
         fit: BoxFit.contain,
         alignment: Alignment.centerRight,
         child: SizedBox(
-          width: math.max(320, constraints.maxWidth),
+          // Lay the row out at its natural minimum and let the FittedBox
+          // scale it into narrower boxes. Long-form tracks add two 48 dp skip
+          // buttons: 2 x 44 + 2 x 48 + 72 + 2 x 48 = 352 dp.
+          width: math.max(longForm ? 352 : 320, constraints.maxWidth),
           height: 72,
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,

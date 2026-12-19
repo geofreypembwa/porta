@@ -6,6 +6,10 @@ import 'package:material_ui/material_ui.dart';
 const _compactHeaderHeight = 112.0;
 const _compactArtworkSize = 48.0;
 
+/// Time row (16), gap (4) and the 40 dp slider. Anything shorter drops the
+/// time row, so the full-screen block must be at least this tall.
+const expandedProgressHeight = 60.0;
+
 @immutable
 class PlayerCompositionGeometry {
   const PlayerCompositionGeometry({
@@ -66,9 +70,9 @@ class PlayerCompositionGeometry {
 
     final expandedProgress = Rect.fromLTWH(
       24,
-      expandedMetadata.bottom + 30,
+      expandedMetadata.bottom + 26,
       width - 48,
-      56,
+      expandedProgressHeight,
     );
     final compactProgress = Rect.fromLTWH(12, 72, width - 24, 28);
 
