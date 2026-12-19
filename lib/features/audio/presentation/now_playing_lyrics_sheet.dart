@@ -9,6 +9,7 @@ import '../audio_services.dart';
 import '../domain/audio_track.dart';
 import '../domain/lyrics.dart';
 import 'audio_common.dart';
+import 'lyrics_view.dart';
 import 'now_playing_scroll_handoff.dart';
 
 /// Interactive Lyrics pull-up sheet showing synchronized/plain lines with
@@ -35,9 +36,6 @@ class LyricsSheetBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final audio = AudioScope.of(context);
     final palette = PortaPalette.of(context);
-    final colors = Theme.of(context).colorScheme;
-    final hasAdded = audio.store.hasAddedLyrics(track.reference);
-    final offset = audio.store.lyricsOffset(track.reference);
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -46,7 +44,7 @@ class LyricsSheetBody extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
           child: NowPlayingSheetHeader(
-            eyebrow: 'Synced Lyrics',
+            eyebrow: 'Lyrics',
             title: track.title,
             onDone: onDone,
             extraAction: IconButton(
@@ -91,107 +89,35 @@ class LyricsSheetBody extends StatelessWidget {
                   ),
                 );
               }
+              final playingThis = audio.controller.track == track;
               return ListenableBuilder(
-                listenable: audio.controller,
-                builder: (context, _) {
-                  final playingThis = audio.controller.track == track;
-                  final activeIdx = playingThis
-                      ? lyrics.lineAt(audio.controller.state.position - offset)
-                      : -1;
-                  return Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Flexible(
-                        child: ListView.separated(
-                          controller: SheetScrollHandoff.controllerOf(context),
-                          physics: SheetScrollHandoff.physicsOf(context),
-                          shrinkWrap: true,
-                          padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
-                          itemCount: lyrics.lines.length,
-                          separatorBuilder: (_, _) => const SizedBox(height: 6),
-                          itemBuilder: (context, index) {
-                            final entry = lyrics.lines[index];
-                            final active = index == activeIdx;
-                            final time = entry.time;
-                            return Material(
-                              color: active
-                                  ? colors.primaryContainer.withValues(
-                                      alpha: 0.45,
-                                    )
-                                  : Colors.transparent,
-                              borderRadius: BorderRadius.circular(14),
-                              child: InkWell(
-                                borderRadius: BorderRadius.circular(14),
-                                onTap: time != null && playingThis
-                                    ? () => audio.controller.seek(time + offset)
-                                    : null,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
-                                    vertical: 10,
-                                  ),
-                                  decoration: active
-                                      ? BoxDecoration(
-                                          borderRadius: BorderRadius.circular(
-                                            14,
-                                          ),
-                                          border: Border(
-                                            left: BorderSide(
-                                              color: colors.primary,
-                                              width: 3,
-                                            ),
-                                          ),
-                                        )
-                                      : null,
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      if (time != null)
-                                        Padding(
-                                          padding: const EdgeInsets.only(
-                                            bottom: 2,
-                                          ),
-                                          child: Text(
-                                            durationLabel(time),
-                                            style: TextStyle(
-                                              fontSize: 10,
-                                              fontWeight: FontWeight.w700,
-                                              color: palette.muted,
-                                            ),
-                                          ),
-                                        ),
-                                      Text(
-                                        entry.text.isEmpty
-                                            ? '· · ·'
-                                            : entry.text,
-                                        style: TextStyle(
-                                          fontSize: active ? 15.5 : 13.5,
-                                          fontWeight: active
-                                              ? FontWeight.w800
-                                              : FontWeight.w500,
-                                          color: active
-                                              ? palette.text
-                                              : palette.muted,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            );
-                          },
+                listenable: audio.store,
+                builder: (context, _) => Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Flexible(
+                      child: SyncedLyricsView(
+                        lyrics: lyrics,
+                        controller: audio.controller,
+                        playingThis: playingThis,
+                        offset: audio.store.lyricsOffset(track.reference),
+                        scale: audio.store.lyricsScale,
+                        centered: audio.store.lyricsCentered,
+                        scrollController: SheetScrollHandoff.controllerOf(
+                          context,
                         ),
+                        physics: SheetScrollHandoff.physicsOf(context),
                       ),
-                      _LyricsFooter(
-                        hasAdded: hasAdded,
-                        onAdd: onAddOfflineLyrics,
-                        onRemove: onRemoveOfflineLyrics,
-                      ),
-                    ],
-                  );
-                },
+                    ),
+                    _LyricsStatusPill(
+                      track: track,
+                      synced: lyrics.synced,
+                      onAdd: onAddOfflineLyrics,
+                      onRemove: onRemoveOfflineLyrics,
+                    ),
+                  ],
+                ),
               );
             },
           ),
@@ -201,36 +127,177 @@ class LyricsSheetBody extends StatelessWidget {
   }
 }
 
-/// Actions at the foot of the Lyrics panel. Shown only once lines are on
-/// screen: the empty state already offers "Add offline lyrics", so repeating
-/// the same button underneath it is two doors into one room.
-class _LyricsFooter extends StatelessWidget {
-  const _LyricsFooter({
-    required this.hasAdded,
+/// A small pill at the foot of the lyrics that says where they came from and
+/// whether they are synced, and opens everything that can be done to them:
+/// timing, text size, alignment, and adding or removing the .lrc file.
+class _LyricsStatusPill extends StatelessWidget {
+  const _LyricsStatusPill({
+    required this.track,
+    required this.synced,
     required this.onAdd,
     required this.onRemove,
   });
 
-  final bool hasAdded;
+  final AudioTrack track;
+  final bool synced;
   final VoidCallback onAdd;
   final VoidCallback onRemove;
 
   @override
   Widget build(BuildContext context) {
+    final audio = AudioScope.of(context);
+    final store = audio.store;
+    final colors = Theme.of(context).colorScheme;
+    final added = store.addedLyricsFor(track.reference);
+    final offset = store.lyricsOffset(track.reference);
+    final scale = store.lyricsScale;
+    final centered = store.lyricsCentered;
+    final source = added == null ? 'Lyrics' : (added.sourceName ?? 'Added');
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
-      child: Wrap(
-        spacing: 8,
-        runSpacing: 4,
-        children: [
-          TextButton.icon(
-            icon: const Icon(Icons.file_open_outlined, size: 17),
-            label: Text(hasAdded ? 'Replace .lrc' : 'Add offline lyrics'),
-            onPressed: onAdd,
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+      child: Center(
+        child: PopupMenuButton<String>(
+          tooltip: 'Lyrics options',
+          position: PopupMenuPosition.over,
+          onSelected: (value) {
+            Future<void> run(Future<void> Function() action, [String? ok]) =>
+                runAudioAction(context, action, success: ok);
+            switch (value) {
+              case 'add':
+                onAdd();
+              case 'remove':
+                onRemove();
+              case 'align':
+                unawaited(run(() => store.setLyricsStyle(centered: !centered)));
+              case 'bigger':
+                unawaited(
+                  run(
+                    () => store.setLyricsStyle(
+                      scale: (scale + 0.1).clamp(0.8, 2.0),
+                    ),
+                  ),
+                );
+              case 'smaller':
+                unawaited(
+                  run(
+                    () => store.setLyricsStyle(
+                      scale: (scale - 0.1).clamp(0.8, 2.0),
+                    ),
+                  ),
+                );
+              case 'earlier' || 'later' || 'reset':
+                final next = switch (value) {
+                  'earlier' => offset - const Duration(milliseconds: 500),
+                  'later' => offset + const Duration(milliseconds: 500),
+                  _ => Duration.zero,
+                };
+                unawaited(
+                  run(
+                    () => store.setLyricsOffset(track.reference, next),
+                    next == Duration.zero
+                        ? 'Lyrics timing reset.'
+                        : 'Lyrics timing ${lyricsOffsetLabel(next)}.',
+                  ),
+                );
+            }
+          },
+          itemBuilder: (_) => [
+            if (synced) ...[
+              const PopupMenuItem(
+                value: 'earlier',
+                child: Text('Show lines 0.5 s earlier'),
+              ),
+              const PopupMenuItem(
+                value: 'later',
+                child: Text('Show lines 0.5 s later'),
+              ),
+              if (offset != Duration.zero)
+                PopupMenuItem(
+                  value: 'reset',
+                  child: Text('Reset timing (${lyricsOffsetLabel(offset)})'),
+                ),
+            ],
+            PopupMenuItem(
+              value: 'bigger',
+              enabled: scale < 2.0,
+              child: const Text('Larger text'),
+            ),
+            PopupMenuItem(
+              value: 'smaller',
+              enabled: scale > 0.8,
+              child: const Text('Smaller text'),
+            ),
+            PopupMenuItem(
+              value: 'align',
+              child: Text(centered ? 'Align left' : 'Centre lines'),
+            ),
+            PopupMenuItem(
+              value: 'add',
+              child: Text(
+                added != null ? 'Replace .lrc' : 'Add offline lyrics',
+              ),
+            ),
+            if (added != null)
+              const PopupMenuItem(value: 'remove', child: Text('Remove added')),
+          ],
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            decoration: BoxDecoration(
+              color: colors.surfaceContainerHighest.withValues(alpha: 0.7),
+              borderRadius: BorderRadius.circular(22),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: Text(
+                    source,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 1,
+                  ),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(4),
+                    border: Border.all(
+                      color: colors.onSurfaceVariant.withValues(alpha: 0.6),
+                    ),
+                  ),
+                  child: Text(
+                    synced ? 'SYNC' : 'TEXT',
+                    style: TextStyle(
+                      fontSize: 9,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.6,
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                if (offset != Duration.zero) ...[
+                  const SizedBox(width: 8),
+                  Text(
+                    lyricsOffsetLabel(offset),
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+                const SizedBox(width: 4),
+                const Icon(Icons.expand_less_rounded, size: 18),
+              ],
+            ),
           ),
-          if (hasAdded)
-            TextButton(onPressed: onRemove, child: const Text('Remove added')),
-        ],
+        ),
       ),
     );
   }

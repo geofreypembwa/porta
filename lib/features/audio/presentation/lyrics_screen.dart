@@ -11,6 +11,7 @@ import '../domain/audio_track.dart';
 import '../domain/lyrics.dart';
 import '../playback/audio_controller.dart';
 import 'audio_common.dart';
+import 'lyrics_view.dart';
 
 /// Picks an offline `.lrc` or text lyrics file, validates it, and persists
 /// it in [AudioStore] for [track] without altering the audio file.
@@ -78,10 +79,6 @@ class _LyricsScreenState extends State<LyricsScreen> {
   late AudioTrack _track = widget.track;
   late bool _following;
   Future<Lyrics?>? _lyrics;
-  bool _follow = true;
-  int _line = -1;
-  Map<int, GlobalKey> _keys = {};
-  final _scroll = ScrollController();
 
   @override
   void didChangeDependencies() {
@@ -96,16 +93,11 @@ class _LyricsScreenState extends State<LyricsScreen> {
   @override
   void dispose() {
     _audio.controller.current.removeListener(_trackChanged);
-    _scroll.dispose();
     super.dispose();
   }
 
   void _load(AudioTrack track) {
     _track = track;
-    _line = -1;
-    _follow = true;
-    // New keys for a new set of lines; old line widgets are discarded.
-    _keys = {};
     final library = _audio.loadedLibrary;
     _lyrics = library?.lyrics(track) ?? Future.value(null);
   }
@@ -116,7 +108,6 @@ class _LyricsScreenState extends State<LyricsScreen> {
       return;
     }
     setState(() => _load(current));
-    if (_scroll.hasClients) _scroll.jumpTo(0);
   }
 
   Future<void> _openFile() async {
@@ -128,8 +119,6 @@ class _LyricsScreenState extends State<LyricsScreen> {
     );
     if (!mounted || track != _track || parsed == null) return;
     setState(() {
-      _keys = {};
-      _line = -1;
       _lyrics = Future.value(parsed);
     });
   }
@@ -143,25 +132,6 @@ class _LyricsScreenState extends State<LyricsScreen> {
     );
     if (!mounted || !removed || track != _track) return;
     setState(() => _load(track));
-  }
-
-  void _followLine(int line) {
-    if (line == _line) return;
-    _line = line;
-    if (!_follow || line < 0) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final target = _keys[line]?.currentContext;
-      if (target == null || !mounted) return;
-      unawaited(
-        Scrollable.ensureVisible(
-          target,
-          alignment: 0.25,
-          duration: MediaQuery.disableAnimationsOf(context)
-              ? Duration.zero
-              : const Duration(milliseconds: 250),
-        ),
-      );
-    });
   }
 
   @override
@@ -235,7 +205,7 @@ class _LyricsScreenState extends State<LyricsScreen> {
                       () => store.setLyricsOffset(_track.reference, next),
                       success: next == Duration.zero
                           ? 'Lyrics timing reset.'
-                          : 'Lyrics timing ${_offsetLabel(next)}.',
+                          : 'Lyrics timing ${lyricsOffsetLabel(next)}.',
                     ),
                   );
               }
@@ -257,7 +227,7 @@ class _LyricsScreenState extends State<LyricsScreen> {
                 PopupMenuItem(
                   value: 'reset',
                   child: Text(
-                    'Reset timing (${_offsetLabel(store.lyricsOffset(_track.reference))})',
+                    'Reset timing (${lyricsOffsetLabel(store.lyricsOffset(_track.reference))})',
                   ),
                 ),
               const PopupMenuItem(
@@ -304,125 +274,14 @@ class _LyricsScreenState extends State<LyricsScreen> {
                 ),
               );
             }
-            return NotificationListener<UserScrollNotification>(
-              onNotification: (notification) {
-                if (lyrics.synced && _follow) setState(() => _follow = false);
-                return false;
-              },
-              child: ListenableBuilder(
-                listenable: audio.controller,
-                builder: (context, _) {
-                  final playingThis = audio.controller.track == _track;
-                  final line = playingThis
-                      ? lyrics.lineAt(
-                          audio.controller.state.position -
-                              store.lyricsOffset(_track.reference),
-                        )
-                      : -1;
-                  _followLine(line);
-                  final base = Theme.of(context).textTheme.titleMedium!;
-                  return Stack(
-                    children: [
-                      ListView.builder(
-                        controller: _scroll,
-                        padding: const EdgeInsets.fromLTRB(24, 24, 24, 96),
-                        itemCount: lyrics.lines.length,
-                        itemBuilder: (context, index) {
-                          final entry = lyrics.lines[index];
-                          final current = index == line;
-                          final instrumental = entry.text.trim().isEmpty;
-                          final displayText = instrumental ? '•••' : entry.text;
-                          // Distance-based opacity ramp (Obsidian-style): the
-                          // active line is full strength, neighbours fade to
-                          // ~55%, and lines further away step down to ~20%.
-                          final distance = lyrics.synced && line >= 0
-                              ? (index - line).abs()
-                              : 0;
-                          final opacity = lyrics.synced && line >= 0
-                              ? (distance == 0
-                                    ? 1.0
-                                    : distance == 1
-                                    ? 0.55
-                                    : distance == 2
-                                    ? 0.35
-                                    : 0.2)
-                              : 1.0;
-                          final text = Semantics(
-                            label: instrumental ? 'Instrumental Break' : null,
-                            child: Text(
-                              displayText,
-                              textAlign: centered
-                                  ? TextAlign.center
-                                  : TextAlign.start,
-                              style: base.copyWith(
-                                fontSize: (base.fontSize ?? 16) * scale,
-                                height: 1.4,
-                                fontWeight: current
-                                    ? FontWeight.w700
-                                    : FontWeight.w400,
-                                color: (!lyrics.synced || current)
-                                    ? colors.onSurface
-                                    : colors.onSurfaceVariant,
-                              ),
-                            ),
-                          );
-                          return Opacity(
-                            opacity: opacity,
-                            child: Padding(
-                              key: _keys.putIfAbsent(index, GlobalKey.new),
-                              padding: EdgeInsets.symmetric(
-                                vertical: instrumental ? 10 : 6,
-                              ),
-                              // Synchronized lines can be tapped to play from
-                              // their real timestamp. Plain lyrics have no
-                              // timestamps, so they never seek.
-                              child: lyrics.synced && playingThis
-                                  ? InkWell(
-                                      borderRadius: BorderRadius.circular(8),
-                                      onTap: () {
-                                        setState(() => _follow = true);
-                                        unawaited(
-                                          audio.controller.seek(
-                                            entry.time! +
-                                                store.lyricsOffset(
-                                                  _track.reference,
-                                                ),
-                                          ),
-                                        );
-                                      },
-                                      child: SizedBox(
-                                        width: double.infinity,
-                                        child: text,
-                                      ),
-                                    )
-                                  : SizedBox(
-                                      width: double.infinity,
-                                      child: text,
-                                    ),
-                            ),
-                          );
-                        },
-                      ),
-                      if (lyrics.synced && !_follow && playingThis)
-                        Positioned(
-                          bottom: 24,
-                          left: 0,
-                          right: 0,
-                          child: Center(
-                            child: FilledButton.tonalIcon(
-                              icon: const Icon(Icons.my_location),
-                              label: const Text('Return to current line'),
-                              onPressed: () {
-                                setState(() => _follow = true);
-                                _line = -2;
-                              },
-                            ),
-                          ),
-                        ),
-                    ],
-                  );
-                },
-              ),
+            return SyncedLyricsView(
+              lyrics: lyrics,
+              controller: audio.controller,
+              playingThis: audio.controller.track == _track,
+              offset: store.lyricsOffset(_track.reference),
+              scale: scale,
+              centered: centered,
+              padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
             );
           },
         ),
@@ -502,10 +361,4 @@ class _LyricsControls extends StatelessWidget {
       );
     },
   );
-}
-
-/// "0.5 s later" or "1.5 s earlier" for a lyrics timing offset.
-String _offsetLabel(Duration offset) {
-  final seconds = (offset.inMilliseconds.abs() / 1000).toStringAsFixed(1);
-  return offset.isNegative ? '$seconds s earlier' : '$seconds s later';
 }

@@ -425,6 +425,153 @@ void main() {
     },
   );
 
+  group('lyrics view', () {
+    Future<List<FakePlayer>> openLyrics(WidgetTester tester) async {
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      final players = <FakePlayer>[];
+      final audio = fakeAudio(players);
+      await audio.store.setAddedLyrics(
+        song.reference,
+        [
+          for (var i = 0; i < 60; i++)
+            '[${(i ~/ 6).toString().padLeft(2, '0')}:${((i % 6) * 10).toString().padLeft(2, '0')}.00]Line number $i',
+        ].join('\n'),
+        sourceName: 'long.lrc',
+      );
+      await tester.pumpWidget(
+        PortaApp(pickFile: () async => null, audio: audio),
+      );
+      unawaited(audio.controller.playTracks([song]));
+      await pumpPlayback(tester);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(MiniPlayer),
+          matching: find.text('Morning Song'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Lyrics'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 700));
+      await pullToFull(tester);
+      return players;
+    }
+
+    /// Line [i] is sung at (i ~/ 6) minutes and (i % 6) * 10 seconds.
+    Future<void> playAt(
+      WidgetTester tester,
+      List<FakePlayer> players,
+      Duration position,
+    ) async {
+      final player = players.last;
+      player.state = player.state.copyWith(position: position);
+      player.notifyListeners();
+      await tester.pump();
+      // The list scrolls to the line in the frame after, over ~380 ms.
+      await tester.pump(const Duration(milliseconds: 20));
+      await tester.pump(const Duration(milliseconds: 600));
+    }
+
+    double top(WidgetTester tester, String text) => tester
+        .getTopLeft(
+          find.descendant(
+            of: find.byType(NowPlayingDestinationContent),
+            matching: find.textContaining(text, findRichText: true),
+          ),
+        )
+        .dy;
+
+    testWidgets('the current line is brought to the upper part and follows', (
+      tester,
+    ) async {
+      final players = await openLyrics(tester);
+      await playAt(tester, players, const Duration(minutes: 5));
+      expect(top(tester, 'Line number 30'), lessThan(450));
+      expect(top(tester, 'Line number 30'), greaterThan(100));
+      await playAt(tester, players, const Duration(minutes: 8));
+      expect(top(tester, 'Line number 48'), lessThan(450), reason: 'follows');
+    });
+
+    testWidgets('scrolling stops following; the button brings it back', (
+      tester,
+    ) async {
+      final players = await openLyrics(tester);
+      await playAt(tester, players, const Duration(minutes: 5));
+      expect(find.text('Current line'), findsNothing);
+
+      await tester.dragFrom(const Offset(206, 700), const Offset(0, 300));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.text('Current line'), findsOneWidget);
+      // The song moves on, the list does not chase it.
+      await playAt(tester, players, const Duration(minutes: 8));
+      expect(top(tester, 'Line number 48'), greaterThan(915));
+
+      await tester.tap(find.text('Current line'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 20));
+      await tester.pump(const Duration(milliseconds: 700));
+      expect(find.text('Current line'), findsNothing);
+      expect(top(tester, 'Line number 48'), lessThan(450));
+    });
+
+    testWidgets('tapping a line plays from it', (tester) async {
+      final players = await openLyrics(tester);
+      await playAt(tester, players, Duration.zero);
+      await tester.tap(find.text('Line number 2'));
+      await tester.pump();
+      expect(players.last.seeks, contains(const Duration(seconds: 20)));
+    });
+
+    testWidgets('a sweep runs across the current line and the rest fades', (
+      tester,
+    ) async {
+      final players = await openLyrics(tester);
+      // 14 letters sung over 1.5 s: half way is about 7 of them.
+      await playAt(
+        tester,
+        players,
+        const Duration(seconds: 30, milliseconds: 750),
+      );
+      final rich = tester.widget<RichText>(
+        find.descendant(
+          of: find.byType(NowPlayingDestinationContent),
+          matching: find.byWidgetPredicate(
+            (w) => w is RichText && w.text.toPlainText() == 'Line number 3',
+          ),
+        ),
+      );
+      // Text.rich wraps the line's own span, whose first child is the sung part.
+      final line = (rich.text as TextSpan).children!.first as TextSpan;
+      final sung = line.children!.first as TextSpan;
+      expect(sung.text!.length, inInclusiveRange(5, 9));
+
+      double opacityOf(String text) => tester
+          .widget<AnimatedOpacity>(
+            find
+                .ancestor(
+                  of: find.textContaining(text, findRichText: true),
+                  matching: find.byType(AnimatedOpacity),
+                )
+                .first,
+          )
+          .opacity;
+      expect(opacityOf('Line number 4'), 0.55);
+      expect(opacityOf('Line number 5'), 0.38);
+      expect(opacityOf('Line number 9'), 0.26);
+    });
+
+    testWidgets('the pill names the source and says it is synced', (
+      tester,
+    ) async {
+      await openLyrics(tester);
+      expect(find.text('long.lrc'), findsOneWidget);
+      expect(find.text('SYNC'), findsOneWidget);
+    });
+  });
+
   group('destination heights', () {
     Future<double Function()> openPlayer(WidgetTester tester) async {
       tester.view.physicalSize = const Size(412, 915);
@@ -1022,7 +1169,7 @@ void main() {
       // Lyrics uses the same shared composition and timed line seeks track.
       await tester.tap(find.byTooltip('Lyrics'));
       await tester.pumpAndSettle();
-      expect(find.text('SYNCED LYRICS'), findsOneWidget);
+      expect(find.text('LYRICS'), findsOneWidget);
       await tester.tap(
         find.descendant(
           of: find.byType(NowPlayingDestinationContent),
@@ -1035,7 +1182,7 @@ void main() {
       // System Back dismisses open pull-up sheet while staying on Now Playing.
       await Navigator.maybePop(tester.element(find.byType(NowPlayingScreen)));
       await tester.pumpAndSettle();
-      expect(find.text('SYNCED LYRICS'), findsNothing);
+      expect(find.text('LYRICS'), findsNothing);
       expect(find.byType(NowPlayingScreen), findsOneWidget);
 
       // Queue reuses the same composition and retains current/upcoming behavior.
@@ -1214,7 +1361,7 @@ void main() {
 
       await tester.tapAt(Offset(150, eqZoneRect.center.dy));
       await tester.pumpAndSettle();
-      expect(find.text('SYNCED LYRICS'), findsOneWidget);
+      expect(find.text('LYRICS'), findsOneWidget);
       expect(
         tester
             .widget<NowPlayingDestinationContent>(
