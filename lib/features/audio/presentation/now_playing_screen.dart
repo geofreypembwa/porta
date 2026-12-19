@@ -223,6 +223,30 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
     );
   }
 
+  /// [theme] with the dim tones (the shuffle and repeat icons, the track of the
+  /// seek bar) pulled towards the text colour by [t], so they stay visible
+  /// over a picture instead of fading into it.
+  static ThemeData _brightened(ThemeData theme, double t) {
+    final p = theme.extension<PortaPalette>() ?? PortaPalette.dark;
+    Color toText(Color c, double amount) => Color.lerp(c, p.text, amount * t)!;
+    return theme.copyWith(
+      extensions: [
+        PortaPalette(
+          background: p.background,
+          surface: p.surface,
+          raised: p.raised,
+          text: p.text,
+          muted: toText(p.muted, 0.75),
+          accent: p.accent,
+          moss: p.moss,
+          clay: p.clay,
+          amber: p.amber,
+          border: toText(p.border, 0.6),
+        ),
+      ],
+    );
+  }
+
   /// [light] with its colours blended [t] of the way to the dark theme's.
   /// (`ThemeData.lerp` cannot blend these two themes: their text styles
   /// differ in `inherit`, which Flutter refuses to interpolate.)
@@ -583,10 +607,13 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
         // Over a full-screen cover the text is light, so a light theme blends
         // into the dark one while the cover grows.
         final appTheme = Theme.of(context);
-        final base =
+        final towardsDark =
             _immersion.value > 0 && appTheme.brightness == Brightness.light
             ? _towardsDark(appTheme, _immersion.value)
             : appTheme;
+        final base = _immersion.value > 0
+            ? _brightened(towardsDark, _immersion.value)
+            : towardsDark;
         final colors = chosen?.colorsFor(base.brightness);
         // Keep one Theme node regardless of whether the track carries a cover
         // or borrows a palette so track switches never remount the player tree.
