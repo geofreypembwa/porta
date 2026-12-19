@@ -237,7 +237,10 @@ class _AudioSearchScreenState extends State<AudioSearchScreen> {
           _heading(context, 'Albums'),
           for (final album in albums.take(5))
             ListTile(
-              leading: AudioArtwork(track: album.artworkTrack),
+              leading: AudioArtwork(
+                albumKey: album.key,
+                track: album.artworkTrack,
+              ),
               title: Text(album.title),
               subtitle: Text(album.artist),
               onTap: () {

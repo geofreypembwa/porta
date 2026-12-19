@@ -7,6 +7,7 @@ import '../../../shared/sticky_hero_scroll_view.dart';
 import '../audio_services.dart';
 import '../data/audio_store.dart';
 import '../domain/audio_groups.dart';
+import 'album_cover_actions.dart';
 import 'audio_common.dart';
 import 'track_list_view.dart';
 import 'collection_screens.dart';
@@ -39,6 +40,7 @@ class AlbumCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 AudioArtwork(
+                  albumKey: album.key,
                   track: album.artworkTrack,
                   size: bounds.maxWidth,
                   radius: 14,
@@ -185,6 +187,24 @@ class AlbumScreen extends StatelessWidget {
           icon: const Icon(Icons.playlist_add),
           onPressed: () => addToPlaylist(context, album.tracks),
         ),
+        PopupMenuButton<String>(
+          tooltip: 'Album cover',
+          icon: const Icon(Icons.image_outlined),
+          onSelected: (value) => value == 'choose'
+              ? chooseAlbumCover(context, album.key)
+              : resetAlbumCover(context, album.key),
+          itemBuilder: (_) => [
+            const PopupMenuItem(
+              value: 'choose',
+              child: Text('Choose cover image'),
+            ),
+            if (AudioScope.of(context).store.hasAlbumCover(album.key))
+              const PopupMenuItem(
+                value: 'reset',
+                child: Text('Use cover from audio files'),
+              ),
+          ],
+        ),
       ],
       body: StickyHeroScrollView(
         hero: Padding(
@@ -194,7 +214,12 @@ class AlbumScreen extends StatelessWidget {
             runSpacing: 16,
             crossAxisAlignment: WrapCrossAlignment.end,
             children: [
-              AudioArtwork(track: album.artworkTrack, size: 180, radius: 18),
+              AudioArtwork(
+                albumKey: album.key,
+                track: album.artworkTrack,
+                size: 180,
+                radius: 18,
+              ),
               ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 480),
                 child: Column(

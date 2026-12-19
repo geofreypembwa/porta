@@ -38,6 +38,7 @@ class HiddenTracksScreen extends StatelessWidget {
                         confirm: 'Unhide all',
                       ) &&
                       context.mounted) {
+                    ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar();
                     await runAudioAction(context, store.unhideAll);
                     await audio.loadedLibrary?.reload();
                   }
@@ -90,6 +91,8 @@ class _HiddenTile extends StatelessWidget {
           : Text(location, maxLines: 1, overflow: TextOverflow.ellipsis),
       trailing: TextButton(
         onPressed: () async {
+          // An earlier "Hidden" Undo no longer applies.
+          ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar();
           await runAudioAction(
             context,
             () => audio.store.unhideTrack(track.reference),

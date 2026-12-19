@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import '../../library/local_library.dart';
 import '../domain/audio_track.dart';
 import '../domain/equalizer.dart';
+import 'album_covers.dart';
 import 'json_file.dart';
 
 enum ReplayGainMode {
@@ -164,7 +165,12 @@ class CatalogEntry {
 /// Everything stays on the device. Clearing any of it never touches the
 /// original files or PORTA's general Recent, Favorites and collections.
 class AudioStore extends ChangeNotifier {
-  AudioStore({this._data, this._catalog, this.catalogDelay});
+  AudioStore({
+    this._data,
+    this._catalog,
+    this.catalogDelay,
+    CoverFiles? coverFiles,
+  }) : _coverFiles = coverFiles ?? MemoryCoverFiles();
 
   /// Stores data under the application support directory.
   factory AudioStore.persistent() {
@@ -179,6 +185,11 @@ class AudioStore extends ChangeNotifier {
         maxBytes: 24 << 20,
       ),
       catalogDelay: const Duration(seconds: 3),
+      coverFiles: DirectoryCoverFiles(
+        () async => Directory.fromUri(
+          (await getApplicationSupportDirectory()).uri.resolve('album-covers/'),
+        ),
+      ),
     );
   }
 
@@ -186,6 +197,8 @@ class AudioStore extends ChangeNotifier {
   static const maxPlaylistEntries = 5000;
   static const maxHistory = 500;
   static const maxHiddenTracks = 2000;
+  static const maxAlbumCovers = 500;
+  static const maxCoverBytes = 8 << 20;
   static const maxPositions = 1000;
   static const maxBookmarks = 100;
   static const maxCatalog = 50000;
@@ -208,6 +221,12 @@ class AudioStore extends ChangeNotifier {
   final _musicFolders = <String>[];
   final _excludedMusicFolders = <String>[];
   final _hiddenTracks = <Uri, HiddenTrack>{};
+  final CoverFiles _coverFiles;
+
+  /// Album key to the name of its chosen cover file.
+  final _albumCovers = <String, String>{};
+  final _coverReads = <String, Future<Uint8List?>>{};
+  var _coverCounter = 0;
 
   bool _rememberHistory = true;
   bool _countStatistics = true;
@@ -278,6 +297,64 @@ class AudioStore extends ChangeNotifier {
 
   bool isHidden(Uri reference) => _hiddenTracks.containsKey(reference);
 
+  /// Whether the listener chose a cover for the album with [albumKey].
+  bool hasAlbumCover(String albumKey) => _albumCovers.containsKey(albumKey);
+
+  /// The chosen cover of an album, or null to use the embedded one.
+  Future<Uint8List?> albumCover(String albumKey) {
+    final name = _albumCovers[albumKey];
+    if (name == null) return Future.value();
+    return _coverReads[name] ??= _coverFiles.read(name);
+  }
+
+  /// Uses [image] as the cover of an album. The image is copied into PORTA's
+  /// private storage; the original file and the audio are untouched. Callers
+  /// check that the bytes decode as an image.
+  Future<void> setAlbumCover(String albumKey, Uint8List image) async {
+    if (image.length > maxCoverBytes) {
+      throw const AudioStoreLimit('Cover images must be 8 MiB or smaller.');
+    }
+    if (!_albumCovers.containsKey(albumKey) &&
+        _albumCovers.length >= maxAlbumCovers) {
+      throw const AudioStoreLimit(
+        'You have chosen as many album covers as PORTA can keep. '
+        'Reset some to their embedded cover first.',
+      );
+    }
+    final name =
+        'cover-${DateTime.now().microsecondsSinceEpoch}-'
+        '${_coverCounter++}.img';
+    final previous = _albumCovers[albumKey];
+    try {
+      await _coverFiles.write(name, image);
+    } on Exception {
+      storageFailed = true;
+      _notify();
+      throw const AudioStoreFailure();
+    }
+    try {
+      await _save(() => _albumCovers[albumKey] = name);
+    } on AudioStoreFailure {
+      await _coverFiles.delete(name);
+      rethrow;
+    }
+    _coverReads[name] = Future.value(image);
+    if (previous != null) await _forgetCover(previous);
+  }
+
+  /// Goes back to the cover embedded in the audio files.
+  Future<void> clearAlbumCover(String albumKey) async {
+    final name = _albumCovers[albumKey];
+    if (name == null) return;
+    await _save(() => _albumCovers.remove(albumKey));
+    await _forgetCover(name);
+  }
+
+  Future<void> _forgetCover(String name) async {
+    _coverReads.remove(name);
+    await _coverFiles.delete(name);
+  }
+
   /// The saved sort of one list, as (sort name, descending).
   (String, bool)? sortFor(String list) => _sorts[list];
   bool get compactList => _compactList;
@@ -346,6 +423,16 @@ class AudioStore extends ChangeNotifier {
       _excludedMusicFolders
         ..clear()
         ..addAll(folders.whereType<String>().take(200));
+    }
+    _albumCovers.clear();
+    if (data['covers'] case final Map<String, dynamic> covers) {
+      for (final MapEntry(:key, :value) in covers.entries.take(
+        maxAlbumCovers,
+      )) {
+        if (value is String && RegExp(r'^cover-[\d-]+\.img$').hasMatch(value)) {
+          _albumCovers[key] = value;
+        }
+      }
     }
     _hiddenTracks.clear();
     if (data['hidden'] case final List hidden) {
@@ -489,6 +576,7 @@ class AudioStore extends ChangeNotifier {
     'skipForward': _skipForwardSeconds,
     'folders': [..._musicFolders],
     'excludedFolders': [..._excludedMusicFolders],
+    if (_albumCovers.isNotEmpty) 'covers': {..._albumCovers},
     'hidden': [for (final track in _hiddenTracks.values) track.encode()],
     'sorts': {
       for (final MapEntry(:key, :value) in _sorts.entries)

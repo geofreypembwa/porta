@@ -255,9 +255,14 @@ class AudioArtwork extends StatefulWidget {
     required this.track,
     this.size = 48,
     this.radius = 10,
+    this.albumKey,
   });
 
   final AudioTrack? track;
+
+  /// When set, a cover the listener chose for this album replaces the
+  /// embedded one.
+  final String? albumKey;
   final double size;
   final double radius;
 
@@ -268,13 +273,23 @@ class AudioArtwork extends StatefulWidget {
 class _AudioArtworkState extends State<AudioArtwork> {
   Future<Uint8List?>? _bytes;
   Uri? _for;
+  bool _chosen = false;
 
   void _load() {
     final track = widget.track;
     final audio = AudioScope.maybeOf(context);
-    if (track?.reference == _for && _bytes != null) return;
+    final key = widget.albumKey;
+    final chosen = key != null && (audio?.store.hasAlbumCover(key) ?? false);
+    if (track?.reference == _for && _chosen == chosen && _bytes != null) {
+      return;
+    }
     _for = track?.reference;
-    _bytes = track == null || audio == null ? null : audio.artworkFor(track);
+    _chosen = chosen;
+    if (chosen) {
+      _bytes = audio!.store.albumCover(key);
+    } else {
+      _bytes = track == null || audio == null ? null : audio.artworkFor(track);
+    }
   }
 
   @override
@@ -286,8 +301,14 @@ class _AudioArtworkState extends State<AudioArtwork> {
   @override
   void didUpdateWidget(AudioArtwork oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final chosen =
+        widget.albumKey != null &&
+        (AudioScope.maybeOf(context)?.store.hasAlbumCover(widget.albumKey!) ??
+            false);
     if (oldWidget.track?.reference != widget.track?.reference ||
-        oldWidget.track?.tags.hasArtwork != widget.track?.tags.hasArtwork) {
+        oldWidget.track?.tags.hasArtwork != widget.track?.tags.hasArtwork ||
+        oldWidget.albumKey != widget.albumKey ||
+        chosen != _chosen) {
       _bytes = null;
       _load();
     }
@@ -319,7 +340,7 @@ class _AudioArtworkState extends State<AudioArtwork> {
         child: _bytes == null
             ? placeholder
             : FutureBuilder<Uint8List?>(
-                key: ValueKey(widget.track?.reference),
+                key: ValueKey((widget.track?.reference, _chosen, _bytes)),
                 future: _bytes,
                 builder: (context, snapshot) {
                   final bytes = snapshot.data;

@@ -13,6 +13,7 @@ import 'package:porta/features/audio/playback/audio_controller.dart';
 import 'package:porta/features/audio/presentation/audio_search_screen.dart';
 import 'package:porta/features/audio/presentation/now_playing_sheets.dart';
 import 'package:porta/features/audio/presentation/collection_screens.dart';
+import 'package:porta/features/audio/presentation/album_cover_actions.dart';
 import 'package:porta/features/audio/presentation/duplicates_screen.dart';
 import 'package:porta/features/audio/presentation/hidden_tracks_screen.dart';
 import 'package:porta/features/files/file_access.dart';
@@ -555,8 +556,15 @@ void main() {
         isNot(contains('Harbor.mp3')),
       );
 
+      ScaffoldMessenger.of(tester.element(find.text('Unhide'))).showSnackBar(
+        const SnackBar(content: Text('Hidden from your library.')),
+      );
+      await tester.pump();
+      expect(find.text('Hidden from your library.'), findsOneWidget);
+
       await tester.tap(find.text('Unhide'));
       await tester.pumpAndSettle();
+      expect(find.text('Hidden from your library.'), findsNothing);
       expect(find.text('No hidden tracks.'), findsOneWidget);
       expect(
         audio.loadedLibrary!.tracks.map((track) => track.filename),
@@ -581,6 +589,120 @@ void main() {
 
       expect(audio.store.hiddenTracks, isEmpty);
       expect(find.text('No hidden tracks.'), findsOneWidget);
+    });
+  });
+
+  group('Album cover', () {
+    SelectedFile image(List<int> bytes, {bool released = false}) =>
+        SelectedFile(
+          details: const FileDetails(name: 'front.png'),
+          access: TestFileAccess(Uint8List.fromList(bytes)),
+        );
+
+    Widget chooser(
+      String key,
+      Future<SelectedFile?> Function() pick, {
+      Future<bool> Function(Uint8List)? decodes,
+    }) => Scaffold(
+      body: Builder(
+        builder: (context) => TextButton(
+          onPressed: () => chooseAlbumCover(
+            context,
+            key,
+            pickFile: pick,
+            decodes: decodes ?? (_) async => true,
+          ),
+          child: const Text('Choose'),
+        ),
+      ),
+    );
+
+    testWidgets('a chosen image becomes the album cover', (tester) async {
+      final audio = await _services();
+      final key = audio.loadedLibrary!.albums.first.key;
+      await _show(tester, audio, chooser(key, () async => image([1, 2, 3, 4])));
+
+      await tester.tap(find.text('Choose'));
+      await tester.pumpAndSettle();
+
+      expect(audio.store.hasAlbumCover(key), isTrue);
+      expect(
+        await audio.store.albumCover(key),
+        Uint8List.fromList([1, 2, 3, 4]),
+      );
+      expect(find.textContaining('Your files are not changed'), findsOneWidget);
+    });
+
+    testWidgets('a file that is not an image is refused', (tester) async {
+      final audio = await _services();
+      final key = audio.loadedLibrary!.albums.first.key;
+      await _show(
+        tester,
+        audio,
+        chooser(key, () async => image([9, 9, 9]), decodes: (_) async => false),
+      );
+
+      await tester.tap(find.text('Choose'));
+      await tester.pumpAndSettle();
+
+      expect(audio.store.hasAlbumCover(key), isFalse);
+      expect(find.textContaining('not an image'), findsOneWidget);
+    });
+
+    testWidgets('cancelling the picker changes nothing', (tester) async {
+      final audio = await _services();
+      final key = audio.loadedLibrary!.albums.first.key;
+      await _show(tester, audio, chooser(key, () async => null));
+
+      await tester.tap(find.text('Choose'));
+      await tester.pumpAndSettle();
+
+      expect(audio.store.hasAlbumCover(key), isFalse);
+    });
+
+    testWidgets('the album screen offers Choose and then Reset', (
+      tester,
+    ) async {
+      final audio = await _services();
+      final album = audio.loadedLibrary!.albums.firstWhere(
+        (album) => album.title == 'Dawn',
+      );
+      await _show(tester, audio, AlbumScreen(albumKey: album.key));
+
+      await tester.tap(find.byTooltip('Album cover'));
+      await tester.pumpAndSettle();
+      expect(find.text('Choose cover image'), findsOneWidget);
+      expect(find.text('Use cover from audio files'), findsNothing);
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+
+      await audio.store.setAlbumCover(album.key, Uint8List.fromList([1, 2]));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Album cover'));
+      await tester.pumpAndSettle();
+      expect(find.text('Use cover from audio files'), findsOneWidget);
+
+      await tester.tap(find.text('Use cover from audio files'));
+      await tester.pumpAndSettle();
+      expect(audio.store.hasAlbumCover(album.key), isFalse);
+    });
+
+    testWidgets('the album artwork draws the chosen image', (tester) async {
+      final audio = await _services();
+      final album = audio.loadedLibrary!.albums.firstWhere(
+        (album) => album.title == 'Dawn',
+      );
+      final chosen = Uint8List.fromList([5, 6, 7, 8]);
+      await audio.store.setAlbumCover(album.key, chosen);
+      await _show(tester, audio, AlbumScreen(albumKey: album.key));
+
+      final images = tester
+          .widgetList<Image>(find.byType(Image))
+          .map((image) => image.image)
+          .whereType<ResizeImage>()
+          .map((image) => image.imageProvider)
+          .whereType<MemoryImage>();
+      expect(images.map((image) => image.bytes), contains(chosen));
     });
   });
 }
