@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../shared/porta_page_route.dart';
 import '../../../shared/text_prompt_dialog.dart';
 
 import '../../library/local_library.dart';
@@ -692,9 +693,7 @@ Future<void> showTrackActions(
                 ),
                 onTap: () => act(
                   () => Navigator.of(context).push<void>(
-                    MaterialPageRoute(
-                      builder: (_) => LyricsScreen(track: track),
-                    ),
+                    PortaPageRoute(builder: (_) => LyricsScreen(track: track)),
                   ),
                 ),
               ),

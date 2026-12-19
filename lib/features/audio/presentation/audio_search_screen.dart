@@ -2,14 +2,17 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../shared/porta_page_route.dart';
+
 import '../audio_services.dart';
 import '../domain/audio_track.dart';
 import 'audio_common.dart';
 import 'collection_screens.dart';
 import 'mini_player.dart';
 
-Future<void> openAudioSearch(BuildContext context) => Navigator.of(context)
-    .push<void>(MaterialPageRoute(builder: (_) => const AudioSearchScreen()));
+Future<void> openAudioSearch(BuildContext context) =>
+    Navigator.of(context)
+        .push<void>(PortaPageRoute(builder: (_) => const AudioSearchScreen()));
 
 /// Searches the whole local audio library, not just a loaded page. Matching
 /// is case-insensitive and partial, on titles, filenames, artists, albums,

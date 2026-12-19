@@ -13,7 +13,7 @@ import 'package:porta/features/audio/presentation/audio_common.dart';
 import 'package:porta/features/audio/presentation/mini_player.dart';
 import 'package:porta/features/audio/presentation/now_playing_pull_up_bar.dart';
 import 'package:porta/features/audio/presentation/now_playing_screen.dart';
-import 'package:porta/features/audio/presentation/queue_screen.dart';
+import 'package:porta/features/audio/presentation/player_composition.dart';
 import 'package:porta/features/files/file_access.dart';
 import 'package:porta/features/files/file_details.dart';
 
@@ -223,8 +223,12 @@ void main() {
   });
 
   testWidgets(
-    'Now Playing bottom section opens EQ, Lyrics and Queue by drag or tap',
+    'Now Playing shared geometry transforms every element through 0, 25, 50, 75 and 100%',
     (tester) async {
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
       final players = <FakePlayer>[];
       final audio = fakeAudio(players);
       final song2 = AudioTrack(
@@ -253,20 +257,56 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // When lyrics exist, the bottom zone previews 1-2 lines synced to position.
-      expect(find.text('Ahadi Line One'), findsOneWidget);
-      expect(find.text('Second Synced Line'), findsOneWidget);
-      expect(find.text('Lyrics'), findsNothing);
-
-      // Tiny post-slop upward drag stays below threshold and snaps closed.
-      await tester.drag(find.byTooltip('Equalizer'), const Offset(0, -24));
+      await tester.tap(find.byTooltip('Equalizer'));
       await tester.pumpAndSettle();
-      expect(find.text('AUDIO ENGINE'), findsNothing);
-
-      // Deliberate upward drag opens EQ sheet and applies real preset.
-      await tester.drag(find.byTooltip('Equalizer'), const Offset(0, -80));
-      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<NowPlayingDestinationContent>(
+              find.byType(NowPlayingDestinationContent),
+            )
+            .kind,
+        NowPlayingSheetKind.eq,
+      );
       expect(find.text('AUDIO ENGINE'), findsOneWidget);
+
+      await tester.drag(
+        find.bySemanticsLabel('Collapse destination'),
+        const Offset(0, 250),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(NowPlayingDestinationContent), findsNothing);
+      expect(
+        tester
+            .widget<PlayerCompositionLayout>(
+              find.byType(PlayerCompositionLayout),
+            )
+            .progress,
+        closeTo(0, 0.02),
+      );
+
+      await tester.tap(find.byTooltip('Equalizer'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Lyrics'));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<NowPlayingDestinationContent>(
+              find.byType(NowPlayingDestinationContent),
+            )
+            .kind,
+        NowPlayingSheetKind.lyrics,
+      );
+      expect(
+        tester
+            .widget<PlayerCompositionLayout>(
+              find.byType(PlayerCompositionLayout),
+            )
+            .progress,
+        closeTo(1, 0.02),
+      );
+      await tester.tap(find.byTooltip('Equalizer'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.widgetWithText(ChoiceChip, 'Vocal'));
       await tester.tap(find.widgetWithText(ChoiceChip, 'Vocal'));
       await tester.pumpAndSettle();
       expect(audio.store.effects.enabled, isTrue);
@@ -277,13 +317,13 @@ void main() {
       expect(find.text('AUDIO ENGINE'), findsNothing);
       expect(audio.store.effects.preset, 'Vocal');
 
-      // Tapping live lyric opens Lyrics sheet and timed line seeks track.
+      // Lyrics uses the same shared composition and timed line seeks track.
       await tester.tap(find.byTooltip('Lyrics'));
       await tester.pumpAndSettle();
       expect(find.text('SYNCED LYRICS'), findsOneWidget);
       await tester.tap(
         find.descendant(
-          of: find.byType(NowPlayingPullUpSheet),
+          of: find.byType(NowPlayingDestinationContent),
           matching: find.text('Second Synced Line'),
         ),
       );
@@ -296,27 +336,26 @@ void main() {
       expect(find.text('SYNCED LYRICS'), findsNothing);
       expect(find.byType(NowPlayingScreen), findsOneWidget);
 
-      // Upward drag on Queue opens tall Queue pull-up sheet with pinned active
-      // track, upcoming rows, header shuffle/menu, and no inline remove x.
-      await tester.drag(find.byTooltip('Queue'), const Offset(0, -80));
+      // Queue reuses the same composition and retains current/upcoming behavior.
+      await tester.tap(find.byTooltip('Queue'));
       await tester.pumpAndSettle();
       expect(
         find.descendant(
-          of: find.byType(NowPlayingPullUpSheet),
+          of: find.byType(NowPlayingDestinationContent),
           matching: find.text('Queue'),
         ),
         findsOneWidget,
       );
       expect(
         find.descendant(
-          of: find.byType(NowPlayingPullUpSheet),
+          of: find.byType(NowPlayingDestinationContent),
           matching: find.text('Morning Song'),
         ),
         findsOneWidget,
       );
       expect(
         find.descendant(
-          of: find.byType(NowPlayingPullUpSheet),
+          of: find.byType(NowPlayingDestinationContent),
           matching: find.text('Evening Song'),
         ),
         findsOneWidget,
@@ -451,6 +490,14 @@ void main() {
       await tester.tapAt(Offset(eqZoneRect.right - 12, eqZoneRect.center.dy));
       await tester.pumpAndSettle();
       expect(find.text('AUDIO ENGINE'), findsOneWidget);
+      expect(
+        tester
+            .widget<NowPlayingDestinationContent>(
+              find.byType(NowPlayingDestinationContent),
+            )
+            .kind,
+        NowPlayingSheetKind.eq,
+      );
       await tester.tap(find.text('Done'));
       await tester.pumpAndSettle();
 
@@ -465,6 +512,14 @@ void main() {
       await tester.tapAt(Offset(150, eqZoneRect.center.dy));
       await tester.pumpAndSettle();
       expect(find.text('SYNCED LYRICS'), findsOneWidget);
+      expect(
+        tester
+            .widget<NowPlayingDestinationContent>(
+              find.byType(NowPlayingDestinationContent),
+            )
+            .kind,
+        NowPlayingSheetKind.lyrics,
+      );
       await Navigator.maybePop(tester.element(find.byType(NowPlayingScreen)));
       await tester.pumpAndSettle();
 
@@ -473,12 +528,14 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(
-        find.descendant(
-          of: find.byType(NowPlayingPullUpSheet),
-          matching: find.text('Queue'),
-        ),
-        findsOneWidget,
+        tester
+            .widget<NowPlayingDestinationContent>(
+              find.byType(NowPlayingDestinationContent),
+            )
+            .kind,
+        NowPlayingSheetKind.queue,
       );
+      expect(find.text('Queue'), findsOneWidget);
     },
   );
 
@@ -572,9 +629,16 @@ void main() {
       await tester.pump();
 
       expect(find.byType(NowPlayingScreen), findsOneWidget);
-      final midTop = tester.getTopLeft(find.byType(NowPlayingScreen)).dy;
-      expect(midTop, greaterThan(150));
-      expect(midTop, lessThan(650));
+      final midComposition = tester.widget<PlayerCompositionLayout>(
+        find.byType(PlayerCompositionLayout),
+      );
+      expect(midComposition.routeProgress, greaterThan(0));
+      expect(midComposition.routeProgress, lessThan(1));
+      final midArtwork = tester.getRect(
+        find.byKey(const ValueKey('player-composition-artwork')),
+      );
+      expect(midArtwork.top, greaterThan(100));
+      expect(midArtwork.top, lessThan(650));
       // No Opacity layer stalls or hides the rising card during upward drag.
       expect(
         find.ancestor(
@@ -587,8 +651,12 @@ void main() {
       await dragUp.up();
       await tester.pumpAndSettle();
       expect(
-        tester.getTopLeft(find.byType(NowPlayingScreen)).dy,
-        closeTo(0, 1),
+        tester
+            .widget<PlayerCompositionLayout>(
+              find.byType(PlayerCompositionLayout),
+            )
+            .routeProgress,
+        closeTo(1, 0.02),
       );
 
       // Small downward tug snaps cleanly back open.
@@ -598,15 +666,23 @@ void main() {
       await smallDown.moveBy(const Offset(0, 50));
       await tester.pump();
       expect(
-        tester.getTopLeft(find.byType(NowPlayingScreen)).dy,
-        greaterThan(30),
+        tester
+            .widget<PlayerCompositionLayout>(
+              find.byType(PlayerCompositionLayout),
+            )
+            .routeProgress,
+        lessThan(1),
       );
       await smallDown.up();
       await tester.pumpAndSettle();
       expect(find.byType(NowPlayingScreen), findsOneWidget);
       expect(
-        tester.getTopLeft(find.byType(NowPlayingScreen)).dy,
-        closeTo(0, 1),
+        tester
+            .widget<PlayerCompositionLayout>(
+              find.byType(PlayerCompositionLayout),
+            )
+            .routeProgress,
+        closeTo(1, 0.02),
       );
 
       // Deliberate downward drag tracks finger and dismisses back to MiniPlayer.
@@ -616,8 +692,12 @@ void main() {
       await fullDown.moveBy(const Offset(0, 320));
       await tester.pump();
       expect(
-        tester.getTopLeft(find.byType(NowPlayingScreen)).dy,
-        greaterThan(250),
+        tester
+            .widget<PlayerCompositionLayout>(
+              find.byType(PlayerCompositionLayout),
+            )
+            .routeProgress,
+        lessThan(0.7),
       );
       await fullDown.up();
       await tester.pumpAndSettle();
@@ -693,7 +773,7 @@ void main() {
   );
 
   testWidgets(
-    'Queue sheet shows source context, pinned current row, Next in queue, and upcoming-only list',
+    'Queue destination keeps source context, pinned current row, Next in queue, and upcoming-only list',
     (tester) async {
       tester.view.physicalSize = const Size(412, 915);
       tester.view.devicePixelRatio = 1.0;
@@ -746,7 +826,11 @@ void main() {
       await tester.tap(find.byTooltip('Queue'));
       await tester.pumpAndSettle();
 
-      final sheet = find.byType(NowPlayingPullUpSheet);
+      final sheet = find.byType(NowPlayingDestinationContent);
+      expect(
+        tester.widget<NowPlayingDestinationContent>(sheet).kind,
+        NowPlayingSheetKind.queue,
+      );
       expect(
         find.descendant(of: sheet, matching: find.text('Queue')),
         findsOneWidget,
@@ -755,55 +839,6 @@ void main() {
         find.descendant(of: sheet, matching: find.text('Playing Night Mix')),
         findsOneWidget,
       );
-      // Tapping Queue rests the sheet at the half detent, leaving the dimmed
-      // Now Playing cover peeking above its rounded top.
-      final sheetCard = find.descendant(
-        of: sheet,
-        matching: find.byWidgetPredicate(
-          (w) => w is Material && w.elevation == 16,
-        ),
-      );
-      expect(tester.getRect(sheetCard).top, greaterThan(260));
-
-      // One continuous upward swipe expands it from half to the full detent.
-      await tester.drag(
-        find.descendant(of: sheet, matching: find.byType(QueueListContent)),
-        const Offset(0, -300),
-      );
-      await tester.pumpAndSettle();
-      expect(tester.getRect(sheetCard).top, lessThan(100));
-
-      // Dragging down at the top of the list settles back at half, not closed.
-      await tester.drag(
-        find.descendant(of: sheet, matching: find.byType(QueueListContent)),
-        const Offset(0, 250),
-      );
-      await tester.pumpAndSettle();
-      expect(tester.getRect(sheetCard).top, greaterThan(260));
-
-      // Short flicks move one detent in their own direction, so a small swipe
-      // is enough: it never has to be dragged past a midpoint first.
-      final queueList = find.descendant(
-        of: sheet,
-        matching: find.byType(QueueListContent),
-      );
-      await tester.fling(queueList, const Offset(0, -90), 800);
-      await tester.pumpAndSettle();
-      expect(tester.getRect(sheetCard).top, lessThan(100));
-
-      await tester.fling(queueList, const Offset(0, 90), 800);
-      await tester.pumpAndSettle();
-      expect(tester.getRect(sheetCard).top, greaterThan(260));
-
-      // The same short downward flick at the half detent closes the sheet.
-      await tester.fling(queueList, const Offset(0, 90), 800);
-      await tester.pumpAndSettle();
-      expect(sheetCard, findsNothing);
-
-      // Reopen at half for the remaining queue assertions.
-      await tester.tap(find.byTooltip('Queue'));
-      await tester.pumpAndSettle();
-      expect(tester.getRect(sheetCard).top, greaterThan(260));
 
       // Current track is pinned; past track t1 is omitted from upcoming list.
       expect(

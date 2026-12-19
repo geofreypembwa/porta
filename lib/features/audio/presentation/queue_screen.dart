@@ -376,164 +376,171 @@ class _QueueListContentState extends State<QueueListContent> {
   Widget build(BuildContext context) {
     final audio = AudioScope.of(context);
     final controller = audio.controller;
-    return ListenableBuilder(
-      listenable: controller,
-      builder: (context, _) {
-        final queue = controller.queue;
-        final entries = queue.entries;
-        final colors = Theme.of(context).colorScheme;
-        final current = queue.current;
-        final currentTrack = current == null
-            ? null
-            : audio.loadedLibrary?.resolve(current.track) ?? current.track;
-        final currentLyrics = currentTrack == null
-            ? null
-            : audio.loadedLibrary?.hasLyrics(currentTrack);
-        final id = current?.id;
-        if (id != _lastCurrentId) {
-          _lastCurrentId = id;
-          WidgetsBinding.instance.addPostFrameCallback(
-            (_) => scrollToCurrent(),
-          );
-        }
-        if (entries.isEmpty || currentTrack == null) {
-          return const Center(
-            child: Padding(
-              padding: EdgeInsets.all(24),
-              child: Text(
-                'The queue is empty. Play something from Audio, or use Add to queue.',
-                textAlign: TextAlign.center,
-              ),
-            ),
-          );
-        }
-
-        final startIndex = queue.index + 1;
-        final upcoming = startIndex < entries.length
-            ? entries.sublist(startIndex)
-            : const <QueueEntry<AudioTrack>>[];
-        final splitCount = queue.queuedNextCount.clamp(0, upcoming.length);
-        final bottomPad =
-            20.0 + (widget.compact ? 0 : MediaQuery.paddingOf(context).bottom);
-        final contextLabel = _contextSectionLabel(queue);
-
-        final Widget listArea;
-        if (upcoming.isEmpty) {
-          listArea = Expanded(
-            child: Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text(
-                  'No upcoming tracks. Use Play next or Add to queue from any track list.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: colors.onSurfaceVariant),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxHeight < 100) return const SizedBox.shrink();
+        return ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) {
+            final queue = controller.queue;
+            final entries = queue.entries;
+            final colors = Theme.of(context).colorScheme;
+            final current = queue.current;
+            final currentTrack = current == null
+                ? null
+                : audio.loadedLibrary?.resolve(current.track) ?? current.track;
+            final currentLyrics = currentTrack == null
+                ? null
+                : audio.loadedLibrary?.hasLyrics(currentTrack);
+            final id = current?.id;
+            if (id != _lastCurrentId) {
+              _lastCurrentId = id;
+              WidgetsBinding.instance.addPostFrameCallback(
+                (_) => scrollToCurrent(),
+              );
+            }
+            if (entries.isEmpty || currentTrack == null) {
+              return const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Text(
+                    'The queue is empty. Play something from Audio, or use Add to queue.',
+                    textAlign: TextAlign.center,
+                  ),
                 ),
-              ),
-            ),
-          );
-        } else if (splitCount == 0) {
-          listArea = Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _QueueSectionHeader(
-                  text: contextLabel,
-                  shuffledIcon: queue.shuffled,
-                ),
-                Expanded(
-                  child: ReorderableListView.builder(
-                    scrollController: _scroll,
-                    physics: widget.physics,
-                    buildDefaultDragHandles: false,
-                    padding: EdgeInsets.only(bottom: bottomPad),
-                    itemCount: upcoming.length,
-                    onReorderItem: (from, to) =>
-                        controller.move(startIndex + from, startIndex + to),
-                    itemBuilder: (context, index) => _buildUpcomingRow(
-                      context: context,
-                      controller: controller,
-                      audio: audio,
-                      entry: upcoming[index],
-                      actualIndex: startIndex + index,
-                      reorderIndex: index,
+              );
+            }
+
+            final startIndex = queue.index + 1;
+            final upcoming = startIndex < entries.length
+                ? entries.sublist(startIndex)
+                : const <QueueEntry<AudioTrack>>[];
+            final splitCount = queue.queuedNextCount.clamp(0, upcoming.length);
+            final bottomPad =
+                20.0 +
+                (widget.compact ? 0 : MediaQuery.paddingOf(context).bottom);
+            final contextLabel = _contextSectionLabel(queue);
+
+            final Widget listArea;
+            if (upcoming.isEmpty) {
+              listArea = Expanded(
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(
+                      'No upcoming tracks. Use Play next or Add to queue from any track list.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: colors.onSurfaceVariant),
                     ),
                   ),
                 ),
-              ],
-            ),
-          );
-        } else {
-          final contextCount = upcoming.length - splitCount;
-          listArea = Expanded(
-            child: CustomScrollView(
-              controller: _scroll,
-              physics: widget.physics,
-              slivers: [
-                SliverToBoxAdapter(
-                  child: _QueueSectionHeader(
-                    text: 'Next in queue',
-                    onClear: controller.clearNextQueued,
-                  ),
-                ),
-                SliverReorderableList(
-                  itemCount: splitCount,
-                  proxyDecorator: _proxyDecorator,
-                  onReorderItem: (from, to) =>
-                      controller.move(startIndex + from, startIndex + to),
-                  itemBuilder: (context, index) => _buildUpcomingRow(
-                    context: context,
-                    controller: controller,
-                    audio: audio,
-                    entry: upcoming[index],
-                    actualIndex: startIndex + index,
-                    reorderIndex: index,
-                  ),
-                ),
-                if (contextCount > 0) ...[
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.only(top: 10),
-                      child: _QueueSectionHeader(
-                        text: contextLabel,
-                        shuffledIcon: queue.shuffled,
+              );
+            } else if (splitCount == 0) {
+              listArea = Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _QueueSectionHeader(
+                      text: contextLabel,
+                      shuffledIcon: queue.shuffled,
+                    ),
+                    Expanded(
+                      child: ReorderableListView.builder(
+                        scrollController: _scroll,
+                        physics: widget.physics,
+                        buildDefaultDragHandles: false,
+                        padding: EdgeInsets.only(bottom: bottomPad),
+                        itemCount: upcoming.length,
+                        onReorderItem: (from, to) =>
+                            controller.move(startIndex + from, startIndex + to),
+                        itemBuilder: (context, index) => _buildUpcomingRow(
+                          context: context,
+                          controller: controller,
+                          audio: audio,
+                          entry: upcoming[index],
+                          actualIndex: startIndex + index,
+                          reorderIndex: index,
+                        ),
                       ),
                     ),
-                  ),
-                  SliverReorderableList(
-                    itemCount: contextCount,
-                    proxyDecorator: _proxyDecorator,
-                    onReorderItem: (from, to) => controller.move(
-                      startIndex + splitCount + from,
-                      startIndex + splitCount + to,
+                  ],
+                ),
+              );
+            } else {
+              final contextCount = upcoming.length - splitCount;
+              listArea = Expanded(
+                child: CustomScrollView(
+                  controller: _scroll,
+                  physics: widget.physics,
+                  slivers: [
+                    SliverToBoxAdapter(
+                      child: _QueueSectionHeader(
+                        text: 'Next in queue',
+                        onClear: controller.clearNextQueued,
+                      ),
                     ),
-                    itemBuilder: (context, index) => _buildUpcomingRow(
-                      context: context,
-                      controller: controller,
-                      audio: audio,
-                      entry: upcoming[splitCount + index],
-                      actualIndex: startIndex + splitCount + index,
-                      reorderIndex: index,
+                    SliverReorderableList(
+                      itemCount: splitCount,
+                      proxyDecorator: _proxyDecorator,
+                      onReorderItem: (from, to) =>
+                          controller.move(startIndex + from, startIndex + to),
+                      itemBuilder: (context, index) => _buildUpcomingRow(
+                        context: context,
+                        controller: controller,
+                        audio: audio,
+                        entry: upcoming[index],
+                        actualIndex: startIndex + index,
+                        reorderIndex: index,
+                      ),
                     ),
-                  ),
-                ],
-                SliverToBoxAdapter(child: SizedBox(height: bottomPad)),
-              ],
-            ),
-          );
-        }
+                    if (contextCount > 0) ...[
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 10),
+                          child: _QueueSectionHeader(
+                            text: contextLabel,
+                            shuffledIcon: queue.shuffled,
+                          ),
+                        ),
+                      ),
+                      SliverReorderableList(
+                        itemCount: contextCount,
+                        proxyDecorator: _proxyDecorator,
+                        onReorderItem: (from, to) => controller.move(
+                          startIndex + splitCount + from,
+                          startIndex + splitCount + to,
+                        ),
+                        itemBuilder: (context, index) => _buildUpcomingRow(
+                          context: context,
+                          controller: controller,
+                          audio: audio,
+                          entry: upcoming[splitCount + index],
+                          actualIndex: startIndex + splitCount + index,
+                          reorderIndex: index,
+                        ),
+                      ),
+                    ],
+                    SliverToBoxAdapter(child: SizedBox(height: bottomPad)),
+                  ],
+                ),
+              );
+            }
 
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _PinnedCurrentRow(
-              controller: controller,
-              track: currentTrack,
-              hasLyrics: currentLyrics == true,
-              onTap:
-                  widget.onCurrentTapped ?? () => Navigator.maybePop(context),
-            ),
-            listArea,
-          ],
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _PinnedCurrentRow(
+                  controller: controller,
+                  track: currentTrack,
+                  hasLyrics: currentLyrics == true,
+                  onTap:
+                      widget.onCurrentTapped ??
+                      () => Navigator.maybePop(context),
+                ),
+                listArea,
+              ],
+            );
+          },
         );
       },
     );

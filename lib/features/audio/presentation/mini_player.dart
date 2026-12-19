@@ -114,7 +114,13 @@ class _MiniPlayerState extends State<MiniPlayer>
           linear: true,
           child: child!,
         ),
-        child: IgnorePointer(child: NowPlayingScreen(key: key)),
+        child: IgnorePointer(
+          child: NowPlayingScreen(
+            key: key,
+            routeAnimation: _dragController,
+            sourceRect: rect,
+          ),
+        ),
       ),
     );
     _dragEntry = entry;
@@ -181,6 +187,13 @@ class _MiniPlayerState extends State<MiniPlayer>
 
   @override
   Widget build(BuildContext context) {
+    final hostRoute = ModalRoute.of(context);
+    // Once Now Playing owns the screen, remove the source card from the
+    // visual tree. The route transition carries the same surface to/from its
+    // source rect, so a second card cannot remain visible underneath it.
+    if (hostRoute != null && !hostRoute.isCurrent) {
+      return const SizedBox.shrink();
+    }
     final audio = AudioScope.maybeOf(context);
     if (audio == null) return const SizedBox.shrink();
     final controller = audio.controller;
@@ -206,147 +219,152 @@ class _MiniPlayerState extends State<MiniPlayer>
                   onVerticalDragUpdate: _onDragUpdate,
                   onVerticalDragEnd: _onDragEnd,
                   onVerticalDragCancel: _onDragCancel,
-                  child: Material(
+                  child: KeyedSubtree(
                     key: _cardKey,
-                    color: colors.surfaceContainerHigh,
-                    child: SafeArea(
-                      top: false,
-                      bottom: dockInset == 0,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          _Progress(
-                            controller.state.position,
-                            controller.state.duration,
-                          ),
-                          SizedBox(
-                            height: 64,
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Semantics(
-                                    button: true,
-                                    label:
-                                        'Now playing: ${controller.title}, ${controller.artist}. Open player.',
-                                    excludeSemantics: true,
-                                    child: InkWell(
-                                      onTap: () {
-                                        if (_dragEntry != null) {
-                                          _dragController.stop();
-                                          _clearDragOverlay();
-                                        }
-                                        unawaited(
-                                          openNowPlaying(
-                                            context,
-                                            sourceRect: _cardRect(),
+                    child: Material(
+                      key: const ValueKey('mini-player-card'),
+                      color: colors.surfaceContainerHigh,
+                      child: SafeArea(
+                        top: false,
+                        bottom: dockInset == 0,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _Progress(
+                              controller.state.position,
+                              controller.state.duration,
+                            ),
+                            SizedBox(
+                              height: 64,
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Semantics(
+                                      button: true,
+                                      label:
+                                          'Now playing: ${controller.title}, ${controller.artist}. Open player.',
+                                      excludeSemantics: true,
+                                      child: InkWell(
+                                        onTap: () {
+                                          if (_dragEntry != null) {
+                                            _dragController.stop();
+                                            _clearDragOverlay();
+                                          }
+                                          unawaited(
+                                            openNowPlaying(
+                                              context,
+                                              sourceRect: _cardRect(),
+                                            ),
+                                          );
+                                        },
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 12,
                                           ),
-                                        );
-                                      },
-                                      child: Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 12,
-                                        ),
-                                        child: Row(
-                                          children: [
-                                            AudioArtwork(
-                                              track: track,
-                                              size: 44,
-                                            ),
-                                            const SizedBox(width: 12),
-                                            Expanded(
-                                              child: Column(
-                                                mainAxisAlignment:
-                                                    MainAxisAlignment.center,
-                                                crossAxisAlignment:
-                                                    CrossAxisAlignment.start,
-                                                children: [
-                                                  Text(
-                                                    controller.title,
-                                                    maxLines: 1,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
-                                                    style: const TextStyle(
-                                                      fontWeight:
-                                                          FontWeight.w600,
-                                                    ),
-                                                  ),
-                                                  Text(
-                                                    controller.message ??
-                                                        controller.artist,
-                                                    maxLines: 1,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
-                                                    style: TextStyle(
-                                                      color:
-                                                          controller.message ==
-                                                              null
-                                                          ? colors
-                                                                .onSurfaceVariant
-                                                          : colors.error,
-                                                    ),
-                                                  ),
-                                                ],
+                                          child: Row(
+                                            children: [
+                                              AudioArtwork(
+                                                track: track,
+                                                size: 44,
                                               ),
-                                            ),
-                                          ],
+                                              const SizedBox(width: 12),
+                                              Expanded(
+                                                child: Column(
+                                                  mainAxisAlignment:
+                                                      MainAxisAlignment.center,
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment.start,
+                                                  children: [
+                                                    Text(
+                                                      controller.title,
+                                                      maxLines: 1,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      style: const TextStyle(
+                                                        fontWeight:
+                                                            FontWeight.w600,
+                                                      ),
+                                                    ),
+                                                    Text(
+                                                      controller.message ??
+                                                          controller.artist,
+                                                      maxLines: 1,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      style: TextStyle(
+                                                        color:
+                                                            controller
+                                                                    .message ==
+                                                                null
+                                                            ? colors
+                                                                  .onSurfaceVariant
+                                                            : colors.error,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            ],
+                                          ),
                                         ),
                                       ),
                                     ),
                                   ),
-                                ),
-                                LayoutBuilder(
-                                  builder: (context, _) {
-                                    final roomy =
-                                        MediaQuery.sizeOf(context).width >= 400;
-                                    return Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        if (roomy)
-                                          IconButton(
-                                            tooltip: 'Previous',
-                                            icon: const Icon(
-                                              Icons.skip_previous_rounded,
+                                  LayoutBuilder(
+                                    builder: (context, _) {
+                                      final roomy =
+                                          MediaQuery.sizeOf(context).width >=
+                                          400;
+                                      return Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          if (roomy)
+                                            IconButton(
+                                              tooltip: 'Previous',
+                                              icon: const Icon(
+                                                Icons.skip_previous_rounded,
+                                              ),
+                                              onPressed: controller.previous,
                                             ),
-                                            onPressed: controller.previous,
-                                          ),
-                                        IconButton(
-                                          tooltip: controller.playing
-                                              ? 'Pause'
-                                              : 'Play',
-                                          iconSize: 32,
-                                          icon: Icon(
-                                            controller.playing
-                                                ? Icons.pause_rounded
-                                                : Icons.play_arrow_rounded,
-                                            color: colors.primary,
-                                          ),
-                                          onPressed: controller.togglePlay,
-                                        ),
-                                        IconButton(
-                                          tooltip: 'Next',
-                                          icon: const Icon(
-                                            Icons.skip_next_rounded,
-                                          ),
-                                          onPressed: controller.hasNext
-                                              ? controller.next
-                                              : null,
-                                        ),
-                                        if (!controller.playing)
                                           IconButton(
-                                            tooltip: 'Stop and close player',
-                                            icon: const Icon(Icons.close),
-                                            onPressed: () =>
-                                                unawaited(controller.stop()),
+                                            tooltip: controller.playing
+                                                ? 'Pause'
+                                                : 'Play',
+                                            iconSize: 32,
+                                            icon: Icon(
+                                              controller.playing
+                                                  ? Icons.pause_rounded
+                                                  : Icons.play_arrow_rounded,
+                                              color: colors.primary,
+                                            ),
+                                            onPressed: controller.togglePlay,
                                           ),
-                                        const SizedBox(width: 4),
-                                      ],
-                                    );
-                                  },
-                                ),
-                              ],
+                                          IconButton(
+                                            tooltip: 'Next',
+                                            icon: const Icon(
+                                              Icons.skip_next_rounded,
+                                            ),
+                                            onPressed: controller.hasNext
+                                                ? controller.next
+                                                : null,
+                                          ),
+                                          if (!controller.playing)
+                                            IconButton(
+                                              tooltip: 'Stop and close player',
+                                              icon: const Icon(Icons.close),
+                                              onPressed: () =>
+                                                  unawaited(controller.stop()),
+                                            ),
+                                          const SizedBox(width: 4),
+                                        ],
+                                      );
+                                    },
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),

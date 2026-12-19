@@ -202,6 +202,15 @@ class NowPlayingPalette {
     return curated[stableIndex(track.reference.toString(), curated.length)];
   }
 
+  /// The shared palette for the full-screen Lyrics, Equalizer and Queue
+  /// surfaces, including tracks with embedded artwork. Deriving it with the
+  /// same stable hash as [forTrack] keeps every sheet on one colour for the
+  /// whole track instead of each screen picking its own wash.
+  static NowPlayingPalette lyricsFor(AudioTrack? track) {
+    final reference = track?.reference.toString() ?? 'porta';
+    return curated[stableIndex(reference, curated.length)];
+  }
+
   /// FNV-1a over the string's code units. Unlike [Object.hashCode] it is
   /// stable between runs and platforms, so a file keeps its theme.
   static int stableIndex(String value, int buckets) {
@@ -212,4 +221,86 @@ class NowPlayingPalette {
     // Fold the 32-bit value down so the top bits also reach the index.
     return (hash ^ (hash >> 16)) % buckets;
   }
+}
+
+/// Applies a [chosen] track palette to the ambient Material theme while the
+/// player, its pull-up sheets, and the Equalizer are on screen. Sliders,
+/// progress indicators, chips and popup menus follow the same accent so they
+/// do not fall back to the app's fixed ember colour.
+ThemeData nowPlayingThemeFor(BuildContext context, NowPlayingPalette? chosen) {
+  final base = Theme.of(context);
+  if (chosen == null) return base;
+  final colors = chosen.colorsFor(base.brightness);
+  return base.copyWith(
+    colorScheme: base.colorScheme.copyWith(
+      primary: colors.accent,
+      onPrimary: colors.onAccent,
+      primaryContainer: colors.container,
+      onPrimaryContainer: colors.onContainer,
+      secondaryContainer: colors.container,
+      onSecondaryContainer: colors.onContainer,
+      tertiaryContainer: colors.container,
+      onTertiaryContainer: colors.onContainer,
+    ),
+    chipTheme: base.chipTheme.copyWith(
+      selectedColor: colors.container,
+      checkmarkColor: colors.onContainer,
+      secondarySelectedColor: colors.container,
+    ),
+    switchTheme: SwitchThemeData(
+      thumbColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.selected)
+            ? colors.onAccent
+            : base.colorScheme.onSurfaceVariant,
+      ),
+      trackColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.selected)
+            ? colors.accent
+            : base.colorScheme.surfaceContainerHighest,
+      ),
+      trackOutlineColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.selected)
+            ? colors.accent
+            : base.colorScheme.outlineVariant,
+      ),
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        backgroundColor: colors.accent,
+        foregroundColor: colors.onAccent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: colors.accent,
+        side: BorderSide(color: colors.accent.withValues(alpha: 0.55)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      ),
+    ),
+    sliderTheme: base.sliderTheme.copyWith(
+      activeTrackColor: colors.accent,
+      thumbColor: colors.accent,
+      overlayColor: colors.accent.withValues(alpha: 0.16),
+      inactiveTrackColor: colors.accent.withValues(alpha: 0.26),
+      valueIndicatorColor: colors.accent,
+      valueIndicatorTextStyle: TextStyle(
+        color: colors.onAccent,
+        fontSize: 12,
+        fontWeight: FontWeight.w700,
+      ),
+    ),
+    progressIndicatorTheme: base.progressIndicatorTheme.copyWith(
+      color: colors.accent,
+    ),
+    popupMenuTheme: base.popupMenuTheme.copyWith(
+      color: Color.alphaBlend(
+        colors.container.withValues(alpha: 0.35),
+        base.colorScheme.surface,
+      ),
+      surfaceTintColor: Colors.transparent,
+      elevation: 10,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+    ),
+  );
 }

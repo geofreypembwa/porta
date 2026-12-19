@@ -47,7 +47,6 @@ class NowPlayingPullUpBar extends StatelessWidget {
     final palette = PortaPalette.of(context);
     final colors = Theme.of(context).colorScheme;
     final theme = Theme.of(context);
-    final animate = !MediaQuery.disableAnimationsOf(context);
 
     Widget wingZone({
       required String tooltip,
@@ -143,9 +142,10 @@ class NowPlayingPullUpBar extends StatelessWidget {
                   ],
                 );
           return AnimatedSwitcher(
-            duration: animate
-                ? const Duration(milliseconds: 180)
-                : Duration.zero,
+            // Playback updates can arrive faster than a lyric transition.
+            // Replacing atomically avoids old and new lines being painted on
+            // top of each other in the compact player bar.
+            duration: Duration.zero,
             switchInCurve: Curves.easeOut,
             switchOutCurve: Curves.easeIn,
             child: preview,
@@ -420,23 +420,22 @@ class NowPlayingPullUpSheet extends StatelessWidget {
               )
             else
               Flexible(
-                child: switch (kind) {
-                  NowPlayingSheetKind.eq => _EqSheetBody(
-                    onDone: onDismiss,
-                    onOpenSpeed: onOpenSpeed,
-                    onOpenSleep: onOpenSleep,
-                    sleepSummary: sleepSummary,
-                  ),
-                  NowPlayingSheetKind.lyrics => _LyricsSheetBody(
-                    track: track,
-                    lyricsFuture: lyricsFuture,
-                    onDone: onDismiss,
-                    onOpenFullLyrics: onOpenFullLyrics,
-                    onAddOfflineLyrics: onAddOfflineLyrics,
-                    onRemoveOfflineLyrics: onRemoveOfflineLyrics,
-                  ),
-                  NowPlayingSheetKind.queue => const SizedBox.shrink(),
-                },
+                child: NowPlayingDestinationContent(
+                  kind: kind,
+                  track: track,
+                  lyricsFuture: lyricsFuture,
+                  onDone: onDismiss,
+                  onOpenSpeed: onOpenSpeed,
+                  onOpenSleep: onOpenSleep,
+                  onOpenFullLyrics: onOpenFullLyrics,
+                  onAddOfflineLyrics: onAddOfflineLyrics,
+                  onRemoveOfflineLyrics: onRemoveOfflineLyrics,
+                  sleepSummary: sleepSummary,
+                  progress: progress,
+                  sheetHeight: maxSheetHeight,
+                  onDragBy: onDragBy,
+                  onDragEnd: onDragEnd,
+                ),
               ),
           ],
         ),
@@ -904,6 +903,147 @@ class _QuickSettingTile extends StatelessWidget {
   }
 }
 
+/// Reuses the existing destination implementations inside a shared player
+/// composition. The sheet overlay and the unified composition both call this
+/// widget, so destination behavior is not duplicated.
+class NowPlayingDestinationContent extends StatelessWidget {
+  const NowPlayingDestinationContent({
+    super.key,
+    required this.kind,
+    required this.track,
+    required this.lyricsFuture,
+    required this.onDone,
+    required this.onOpenSpeed,
+    required this.onOpenSleep,
+    required this.onOpenFullLyrics,
+    required this.onAddOfflineLyrics,
+    required this.onRemoveOfflineLyrics,
+    required this.sleepSummary,
+    required this.progress,
+    required this.sheetHeight,
+    required this.onDragBy,
+    required this.onDragEnd,
+    this.showHandle = false,
+    this.onSwitch,
+  });
+
+  final NowPlayingSheetKind kind;
+  final AudioTrack track;
+  final Future<Lyrics?>? lyricsFuture;
+  final VoidCallback onDone;
+  final VoidCallback onOpenSpeed;
+  final VoidCallback onOpenSleep;
+  final VoidCallback onOpenFullLyrics;
+  final VoidCallback onAddOfflineLyrics;
+  final VoidCallback onRemoveOfflineLyrics;
+  final String sleepSummary;
+  final Animation<double> progress;
+  final double sheetHeight;
+  final ValueChanged<double> onDragBy;
+  final ValueChanged<double> onDragEnd;
+  final bool showHandle;
+  final ValueChanged<NowPlayingSheetKind>? onSwitch;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      if (constraints.maxHeight < 200) return const SizedBox.shrink();
+      final content = switch (kind) {
+        NowPlayingSheetKind.eq => _EqSheetBody(
+          onDone: onDone,
+          onOpenSpeed: onOpenSpeed,
+          onOpenSleep: onOpenSleep,
+          sleepSummary: sleepSummary,
+        ),
+        NowPlayingSheetKind.lyrics => _LyricsSheetBody(
+          track: track,
+          lyricsFuture: lyricsFuture,
+          onDone: onDone,
+          onOpenFullLyrics: onOpenFullLyrics,
+          onAddOfflineLyrics: onAddOfflineLyrics,
+          onRemoveOfflineLyrics: onRemoveOfflineLyrics,
+        ),
+        NowPlayingSheetKind.queue => _QueueSheetBody(
+          onDone: onDone,
+          onDragBy: onDragBy,
+          onDragEnd: onDragEnd,
+          progress: progress,
+          sheetHeight: sheetHeight,
+        ),
+      };
+      final destinationTabs = onSwitch == null
+          ? null
+          : Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                for (final destination in NowPlayingSheetKind.values)
+                  IconButton(
+                    tooltip: switch (destination) {
+                      NowPlayingSheetKind.eq => 'Equalizer',
+                      NowPlayingSheetKind.lyrics => 'Lyrics',
+                      NowPlayingSheetKind.queue => 'Queue',
+                    },
+                    isSelected: kind == destination,
+                    icon: Icon(switch (destination) {
+                      NowPlayingSheetKind.eq => Icons.tune_rounded,
+                      NowPlayingSheetKind.lyrics => Icons.lyrics_outlined,
+                      NowPlayingSheetKind.queue => Icons.queue_music_rounded,
+                    }),
+                    onPressed: kind == destination
+                        ? null
+                        : () => onSwitch?.call(destination),
+                  ),
+              ],
+            );
+      if (!showHandle) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Preserve the destination's downward-drag affordance without
+            // introducing a second visible sheet header into the composition.
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onVerticalDragUpdate: (details) => onDragBy(details.delta.dy),
+              onVerticalDragEnd: (details) =>
+                  onDragEnd(details.primaryVelocity ?? 0),
+              child: Semantics(
+                button: true,
+                label: 'Collapse destination',
+                child: SizedBox(height: 1),
+              ),
+            ),
+            ?destinationTabs,
+            Expanded(child: content),
+          ],
+        );
+      }
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onVerticalDragUpdate: (details) => onDragBy(details.delta.dy),
+            onVerticalDragEnd: (details) =>
+                onDragEnd(details.primaryVelocity ?? 0),
+            child: Semantics(
+              button: true,
+              label: 'Collapse destination',
+              child: const SizedBox(
+                height: 32,
+                child: Center(
+                  child: Icon(Icons.keyboard_arrow_down_rounded, size: 24),
+                ),
+              ),
+            ),
+          ),
+          ?destinationTabs,
+          Expanded(child: content),
+        ],
+      );
+    },
+  );
+}
+
 /// Interactive Lyrics pull-up sheet showing synchronized/plain lines with
 /// tap-to-seek and direct access to adding/removing offline `.lrc` lyrics.
 class _LyricsSheetBody extends StatelessWidget {
@@ -963,7 +1103,7 @@ class _LyricsSheetBody extends StatelessWidget {
               }
               final lyrics = snapshot.data;
               if (lyrics == null || lyrics.isEmpty) {
-                return Padding(
+                return SingleChildScrollView(
                   padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
