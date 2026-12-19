@@ -256,8 +256,6 @@ class PlayerCompositionGeometry {
   }) {
     // The cover leads the drag from expanded to the compact header, and the
     // text follows it.
-    final cover = 1 - math.pow(1 - t, 3).toDouble();
-    final slide = 1 - math.pow(1 - t, 2).toDouble();
     // The text and the transport row settle into their lane during the first
     // third, so everything that follows happens beside a free lane.
     final laneT = _smooth(t / 0.3);
@@ -267,23 +265,54 @@ class PlayerCompositionGeometry {
     // The cover shrinks and slides sideways early, so the text can sit beside
     // it sooner, but it travels vertically in step with the drag, so it
     // neither lags the finger nor passes the text on its way down.
-    final artSize = mix(from.artwork.width, to.artwork.width, cover);
-    final artwork = Rect.fromLTWH(
-      mix(from.artwork.left, to.artwork.left, cover),
-      mix(from.artwork.top, to.artwork.top, t),
-      artSize,
-      mix(from.artwork.height, to.artwork.height, cover),
+    Rect artworkAt(double tt) {
+      final c = 1 - math.pow(1 - tt, 3).toDouble();
+      return Rect.fromLTWH(
+        mix(from.artwork.left, to.artwork.left, c),
+        mix(from.artwork.top, to.artwork.top, tt),
+        mix(from.artwork.width, to.artwork.width, c),
+        mix(from.artwork.height, to.artwork.height, c),
+      );
+    }
+
+    double textLeftAt(double tt) => mix(
+      from.metadata.left,
+      to.metadata.left,
+      1 - math.pow(1 - tt, 2).toDouble(),
     );
+
+    final artwork = artworkAt(t);
 
     // Text: slides sideways early and rises late, so it stays under the cover
     // until the cover is small enough to sit beside it.
-    final textLeft = mix(from.metadata.left, to.metadata.left, slide);
+    final textLeft = textLeftAt(t);
     final textRight = mix(from.metadata.right, to.metadata.right, laneT);
     final textHeight = mix(from.metadata.height, to.metadata.height, t);
-    final textTop = math.max(
-      mix(from.metadata.top, to.metadata.top, t),
-      _below(artwork, textLeft),
-    );
+    final mixTop = mix(from.metadata.top, to.metadata.top, t);
+    // While the text overlaps the cover sideways it has to stay under it. The
+    // moment it clears the cover it is free to rise, but rising at once would
+    // pop it up by the cover's whole height, so from that moment it eases up
+    // to its place over the rest of the way.
+    var clearAt = 1.0;
+    var clearFromStart = false;
+    for (var i = 0; i <= 40; i++) {
+      final tt = i / 40;
+      if (textLeftAt(tt) - artworkAt(tt).right >= 6) {
+        clearAt = tt;
+        clearFromStart = i == 0;
+        break;
+      }
+    }
+    final heldTop = math.max(mixTop, artwork.bottom + 8);
+    final textTop = clearFromStart
+        ? mixTop
+        : t <= clearAt
+        ? heldTop
+        : ui.lerpDouble(
+            heldTop,
+            mixTop,
+            _smooth((t - clearAt) / (1 - clearAt)),
+          )!;
     final metadata = Rect.fromLTWH(
       textLeft,
       textTop,

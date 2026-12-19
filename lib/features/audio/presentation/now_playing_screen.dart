@@ -1069,6 +1069,16 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
             // block. Every size below follows it, so the title grows and
             // the album line, star and menu arrive instead of switching.
             final k = ((constraints.maxHeight - 42) / 94).clamp(0.0, 1.0);
+            // 0 while the block is as wide as the expanded player leaves it,
+            // 1 once it has narrowed to the half layout's: where the buttons
+            // sit follows the width, so they move with the drag.
+            final wideWidth = MediaQuery.sizeOf(context).width - 40;
+            final u = ((wideWidth - constraints.maxWidth) / (wideWidth * 0.34))
+                .clamp(0.0, 1.0);
+            final below = u * u * (3 - 2 * u);
+            final boxHeight = constraints.maxHeight.isFinite
+                ? constraints.maxHeight.clamp(0.0, 136.0)
+                : 136.0;
             final titleStyle = TextStyle.lerp(
               theme.textTheme.titleMedium?.copyWith(
                 fontWeight: FontWeight.w700,
@@ -1116,120 +1126,129 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                // One line at every size: a long title
-                                // scrolls slowly to show the rest instead of
-                                // wrapping or ending in dots.
-                                Semantics(
-                                  header: true,
-                                  child: MarqueeText(
-                                    controller.title,
-                                    textKey: const ValueKey(
-                                      'now-playing-title',
-                                    ),
-                                    style: titleStyle,
-                                  ),
-                                ),
-                                if (track.isVideo && k >= 0.6)
-                                  const Padding(
-                                    padding: EdgeInsets.only(top: 4),
-                                    child: Align(
-                                      alignment: Alignment.centerLeft,
-                                      child: MusicVideoBadge(),
-                                    ),
-                                  ),
-                                SizedBox(height: ui.lerpDouble(2, 7, k)),
-                                MarqueeText(
-                                  controller.artist,
-                                  textKey: const ValueKey('now-playing-artist'),
-                                  style: artistStyle,
-                                ),
-                                if (track.tags.album?.trim().isNotEmpty ??
-                                    false)
-                                  arrive(
-                                    k,
-                                    // The line fades out well before the box
-                                    // closes on it, so it is never seen cut in
-                                    // half by the shrinking block.
-                                    Opacity(
-                                      opacity: ((k - 0.35) / 0.65).clamp(
-                                        0.0,
-                                        1.0,
+                      SizedBox(
+                        height: boxHeight,
+                        child: Stack(
+                          children: [
+                            Padding(
+                              padding: EdgeInsets.only(
+                                right: 104 * k * (1 - below),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  // One line at every size: a long title
+                                  // scrolls slowly to show the rest instead of
+                                  // wrapping or ending in dots.
+                                  Semantics(
+                                    header: true,
+                                    child: MarqueeText(
+                                      controller.title,
+                                      textKey: const ValueKey(
+                                        'now-playing-title',
                                       ),
-                                      child: Padding(
-                                        padding: const EdgeInsets.only(top: 3),
-                                        child: MarqueeText(
-                                          track.tags.album!.trim(),
-                                          style: secondaryStyle,
+                                      style: titleStyle,
+                                    ),
+                                  ),
+                                  if (track.isVideo && k >= 0.6)
+                                    const Padding(
+                                      padding: EdgeInsets.only(top: 4),
+                                      child: Align(
+                                        alignment: Alignment.centerLeft,
+                                        child: MusicVideoBadge(),
+                                      ),
+                                    ),
+                                  SizedBox(height: ui.lerpDouble(2, 7, k)),
+                                  MarqueeText(
+                                    controller.artist,
+                                    textKey: const ValueKey(
+                                      'now-playing-artist',
+                                    ),
+                                    style: artistStyle,
+                                  ),
+                                  if (track.tags.album?.trim().isNotEmpty ??
+                                      false)
+                                    arrive(
+                                      k,
+                                      // The line fades out well before the box
+                                      // closes on it, so it is never seen cut in
+                                      // half by the shrinking block.
+                                      Opacity(
+                                        opacity: ((k - 0.35) / 0.65).clamp(
+                                          0.0,
+                                          1.0,
+                                        ),
+                                        child: Padding(
+                                          padding: const EdgeInsets.only(
+                                            top: 3,
+                                          ),
+                                          child: MarqueeText(
+                                            track.tags.album!.trim(),
+                                            style: secondaryStyle,
+                                          ),
                                         ),
                                       ),
+                                      axis: Axis.vertical,
                                     ),
-                                    axis: Axis.vertical,
-                                  ),
-                              ],
+                                ],
+                              ),
                             ),
-                          ),
-                          // Beside a narrow block (the half layout) the two
-                          // buttons stack, so the title keeps the width and
-                          // has room to scroll.
-                          arrive(
-                            k,
-                            Builder(
-                              builder: (context) {
-                                final stacked = constraints.maxWidth < 280;
-                                final buttons = <Widget>[
-                                  if (canFavorite(track))
-                                    NowPlayingIconAction(
-                                      tooltip: favorite
-                                          ? 'Remove from Favorites'
-                                          : 'Add to Favorites',
-                                      selected: favorite,
-                                      foreground: favorite
-                                          ? colors.primary
-                                          : null,
-                                      icon: favorite
-                                          ? Icons.star_rounded
-                                          : Icons.star_outline_rounded,
-                                      onPressed: () => setFavorite(context, [
-                                        track,
-                                      ], favorite: !favorite),
+                            // The star and the menu stay in a row. Beside a wide
+                            // block they sit at the right of the title; as the
+                            // block narrows (towards the half layout) they glide
+                            // down and left to sit below the details, so the
+                            // title keeps the width and has room to scroll.
+                            Align(
+                              alignment: Alignment.lerp(
+                                Alignment.topRight,
+                                Alignment.bottomLeft,
+                                below,
+                              )!,
+                              // Placed by this Align, so it is not wrapped in the
+                              // widthFactor box `arrive` makes, which fills the
+                              // height and would pin the row to the top.
+                              child: IgnorePointer(
+                                ignoring: k < 0.6,
+                                child: ExcludeSemantics(
+                                  excluding: k < 0.6,
+                                  child: Opacity(
+                                    opacity: ((k - 0.35) / 0.65).clamp(
+                                      0.0,
+                                      1.0,
                                     ),
-                                  _moreMenu(context, audio, track),
-                                ];
-                                if (stacked) {
-                                  return Padding(
-                                    padding: const EdgeInsets.only(left: 6),
-                                    child: Column(
+                                    child: Row(
                                       mainAxisSize: MainAxisSize.min,
-                                      children: buttons,
+                                      children: [
+                                        SizedBox(width: 12 * (1 - below)),
+                                        if (canFavorite(track)) ...[
+                                          NowPlayingIconAction(
+                                            tooltip: favorite
+                                                ? 'Remove from Favorites'
+                                                : 'Add to Favorites',
+                                            selected: favorite,
+                                            foreground: favorite
+                                                ? colors.primary
+                                                : null,
+                                            icon: favorite
+                                                ? Icons.star_rounded
+                                                : Icons.star_outline_rounded,
+                                            onPressed: () => setFavorite(
+                                              context,
+                                              [track],
+                                              favorite: !favorite,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 4),
+                                        ],
+                                        _moreMenu(context, audio, track),
+                                      ],
                                     ),
-                                  );
-                                }
-                                return Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment: CrossAxisAlignment.center,
-                                  children: [
-                                    const SizedBox(width: 12),
-                                    for (
-                                      var i = 0;
-                                      i < buttons.length;
-                                      i++
-                                    ) ...[
-                                      if (i > 0) const SizedBox(width: 4),
-                                      buttons[i],
-                                    ],
-                                  ],
-                                );
-                              },
+                                  ),
+                                ),
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                       if (k >= 0.6)
                         if (controller.message case final message?)

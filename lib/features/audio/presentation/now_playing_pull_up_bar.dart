@@ -491,12 +491,17 @@ class NowPlayingSheetHeader extends StatelessWidget {
     required this.title,
     required this.onDone,
     this.extraAction,
+    this.trailing,
   });
 
   final String eyebrow;
   final String title;
   final VoidCallback onDone;
   final Widget? extraAction;
+
+  /// Shown in place of the Done button, for a destination that has its own
+  /// action there (Lyrics puts its options menu in that spot).
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -533,20 +538,23 @@ class NowPlayingSheetHeader extends StatelessWidget {
           action,
           const SizedBox(width: 6),
         ],
-        FilledButton.tonal(
-          style: FilledButton.styleFrom(
-            backgroundColor: palette.raised,
-            foregroundColor: palette.text,
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-            minimumSize: const Size(0, 32),
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        if (trailing case final replacement?)
+          replacement
+        else
+          FilledButton.tonal(
+            style: FilledButton.styleFrom(
+              backgroundColor: palette.raised,
+              foregroundColor: palette.text,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+              minimumSize: const Size(0, 32),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            onPressed: onDone,
+            child: const Text(
+              'Done',
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+            ),
           ),
-          onPressed: onDone,
-          child: const Text(
-            'Done',
-            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-          ),
-        ),
       ],
     );
   }

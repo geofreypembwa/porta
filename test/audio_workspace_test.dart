@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -563,12 +564,26 @@ void main() {
       expect(opacityOf('Line number 9'), 0.26);
     });
 
-    testWidgets('the pill names the source and says it is synced', (
+    testWidgets('the menu button replaces Done and names the source', (
       tester,
     ) async {
       await openLyrics(tester);
-      expect(find.text('long.lrc'), findsOneWidget);
-      expect(find.text('SYNC'), findsOneWidget);
+      final lyrics = find.byType(NowPlayingDestinationContent);
+      expect(
+        find.descendant(of: lyrics, matching: find.text('Done')),
+        findsNothing,
+        reason: 'Lyrics has no Done button',
+      );
+      final menu = find.descendant(
+        of: lyrics,
+        matching: find.byTooltip('Lyrics options'),
+      );
+      expect(menu, findsOneWidget);
+      await tester.tap(menu);
+      await tester.pumpAndSettle();
+      expect(find.text('long.lrc · Synced'), findsOneWidget);
+      expect(find.text('Show lines 0.5 s later'), findsOneWidget);
+      expect(find.text('Replace .lrc'), findsOneWidget);
     });
   });
 
@@ -595,32 +610,48 @@ void main() {
           .progress;
     }
 
-    testWidgets(
-      'at half the star and menu stack, leaving the title the width',
-      (tester) async {
-        final progress = await openPlayer(tester);
-        final starFull = tester.getCenter(find.byTooltip('Add to Favorites'));
-        final menuFull = tester.getCenter(find.byTooltip('More options'));
-        expect(starFull.dy, closeTo(menuFull.dy, 1), reason: 'a row when wide');
+    testWidgets('the star and menu glide below the details as the half opens', (
+      tester,
+    ) async {
+      final progress = await openPlayer(tester);
+      Offset star() => tester.getCenter(find.byTooltip('Add to Favorites'));
+      Offset menu() => tester.getCenter(find.byTooltip('More options'));
+      final titleFinder = find.byKey(const ValueKey('now-playing-title'));
+      // Expanded: a row at the right of the title.
+      expect(star().dy, closeTo(menu().dy, 1));
+      expect(star().dx, greaterThan(tester.getRect(titleFinder).right));
 
-        await tester.tap(find.byTooltip('Queue'));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 700));
-        expect(progress(), closeTo(0.65, 0.03));
-        final star = tester.getCenter(find.byTooltip('Add to Favorites'));
-        final menu = tester.getCenter(find.byTooltip('More options'));
-        expect(star.dx, closeTo(menu.dx, 1), reason: 'stacked in one column');
-        expect(menu.dy - star.dy, greaterThanOrEqualTo(44));
-        final title = tester.getRect(
-          find.byKey(const ValueKey('now-playing-title')),
-        );
-        expect(
-          title.right,
-          lessThanOrEqualTo(star.dx - 22),
-          reason: 'the title ends before the buttons',
-        );
-      },
-    );
+      await tester.tap(find.byTooltip('Queue'));
+      final steps = <Offset>[];
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        steps.add(star());
+      }
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(progress(), closeTo(0.65, 0.03));
+
+      // They moved smoothly: no frame jumps them by a big step.
+      var biggest = 0.0;
+      // (The first frames are the sheet's own quick ease-out start.)
+      for (var i = 4; i < steps.length; i++) {
+        biggest = math.max(biggest, (steps[i] - steps[i - 1]).distance);
+      }
+      expect(biggest, lessThan(60), reason: 'no snap between two layouts');
+      expect((steps.first - star()).distance, greaterThan(60), reason: 'moved');
+
+      // Half: still a row, now under the title and the artist, not beside.
+      expect(star().dy, closeTo(menu().dy, 1), reason: 'still horizontal');
+      final artist = tester.getRect(
+        find.byKey(const ValueKey('now-playing-artist')),
+      );
+      expect(star().dy, greaterThan(artist.bottom), reason: 'below details');
+      final title = tester.getRect(titleFinder);
+      expect(
+        title.right,
+        greaterThan(star().dx),
+        reason: 'the title may use the full width',
+      );
+    });
 
     for (final tooltip in const ['Equalizer', 'Lyrics', 'Queue']) {
       testWidgets('a tap on $tooltip opens it to half, a flick goes to full', (
