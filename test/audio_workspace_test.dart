@@ -691,8 +691,17 @@ void main() {
                 .first,
           )
           .position;
-      // It opens with the song after the playing one at the top (60 dp rows).
-      expect(position().pixels, closeTo(60, 1));
+      // It opens with the playing song itself at the top (the shrunk player
+      // above shows it, so there is no second pinned card), here the first.
+      expect(position().pixels, closeTo(0, 1));
+      expect(
+        find.descendant(
+          of: find.byType(NowPlayingDestinationContent),
+          matching: find.text('Queued 0'),
+        ),
+        findsOneWidget,
+        reason: 'highlighted in the list only, not pinned again above it',
+      );
 
       await tester.dragFrom(const Offset(206, 600), const Offset(0, -400));
       await tester.pumpAndSettle();

@@ -225,9 +225,9 @@ class _QueueListContentState extends State<QueueListContent> {
     });
   }
 
-  /// Opens the list with the song after the playing one at the top (the
-  /// playing one is pinned above it). Songs already played are above, one
-  /// scroll away. After that the list never moves by itself: tapping a song
+  /// Opens the list with the playing song at the top. On the standalone page
+  /// the playing song is also pinned above the list, so the one after it is
+  /// at the top there. Songs already played are above, one scroll away. After that the list never moves by itself: tapping a song
   /// only moves the highlight.
   void _positionOnce(int playingIndex) {
     if (_positioned) return;
@@ -236,7 +236,7 @@ class _QueueListContentState extends State<QueueListContent> {
       if (!mounted || !_scroll.hasClients) return;
       final position = _scroll.position;
       position.jumpTo(
-        ((playingIndex + 1) * _rowExtent).clamp(
+        ((playingIndex + (widget.compact ? 0 : 1)) * _rowExtent).clamp(
           position.minScrollExtent,
           position.maxScrollExtent,
         ),
@@ -455,14 +455,17 @@ class _QueueListContentState extends State<QueueListContent> {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _PinnedCurrentRow(
-                  controller: controller,
-                  track: currentTrack,
-                  hasLyrics: currentLyrics == true,
-                  onTap:
-                      widget.onCurrentTapped ??
-                      () => Navigator.maybePop(context),
-                ),
+                // In the sheet the shrunk player card above already shows the
+                // playing song, so the list only highlights it.
+                if (!widget.compact)
+                  _PinnedCurrentRow(
+                    controller: controller,
+                    track: currentTrack,
+                    hasLyrics: currentLyrics == true,
+                    onTap:
+                        widget.onCurrentTapped ??
+                        () => Navigator.maybePop(context),
+                  ),
                 listArea,
               ],
             );
