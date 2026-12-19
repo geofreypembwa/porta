@@ -150,4 +150,82 @@ void main() {
     expect(find.textContaining('60 tracks · 1 artist'), findsOneWidget);
     expect(find.textContaining('2 tracks · 1 artist'), findsNothing);
   });
+
+  testWidgets(
+    'the top bar has search, Explore and settings, and no second menu',
+    (tester) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+
+      final store = AudioStore();
+      await store.addMusicFolder('/music');
+      final services = AudioServices(
+        store: store,
+        controller: AudioController(
+          store: store,
+          open: (track) async => SelectedFile(
+            details: track.details,
+            access: TestFileAccess(Uint8List(0)),
+            reference: track.reference,
+          ),
+          createPlayer: FakePlayer.new,
+        ),
+      );
+      final library = AudioLibrary(
+        store: store,
+        library: LocalLibrary(),
+        source: AudioLibrarySource.musicFolders,
+        readTags: (path, {artwork = false}) async => ParsedAudio.empty,
+        folderExists: (folder) async => true,
+        listFolder: (folder) => Stream.fromIterable([song(1)]),
+      );
+      services.useLibrary(library);
+      await library.reload();
+      await tester.pumpWidget(
+        AudioScope(
+          services: services,
+          child: MaterialApp(
+            theme: portaTheme(Brightness.light),
+            home: const AudioWorkspaceScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final bar = find.byType(AppBar);
+      expect(
+        find.descendant(of: bar, matching: find.byTooltip('Search audio')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: bar, matching: find.byTooltip('Audio settings')),
+        findsOneWidget,
+      );
+      // The old menu repeated settings entries, so it is gone.
+      expect(
+        find.descendant(
+          of: bar,
+          matching: find.byWidgetPredicate((w) => w is PopupMenuButton),
+        ),
+        findsNothing,
+      );
+
+      // What it used to offer is in Audio settings.
+      await tester.tap(find.byTooltip('Audio settings'));
+      await tester.pumpAndSettle();
+      for (final entry in [
+        'Equalizer & effects',
+        'Refresh library',
+        'Add music folder',
+      ]) {
+        await tester.scrollUntilVisible(
+          find.text(entry),
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
+        expect(find.text(entry), findsOneWidget);
+      }
+    },
+  );
 }

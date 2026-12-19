@@ -15,7 +15,6 @@ import '../data/audio_library.dart';
 import '../domain/audio_groups.dart';
 import '../domain/audio_track.dart';
 import 'audio_common.dart';
-import 'equalizer_screen.dart';
 import 'audio_search_screen.dart';
 import 'audio_settings_screen.dart';
 import 'collection_screens.dart';
@@ -214,7 +213,6 @@ class _AudioWorkspaceScreenState extends State<AudioWorkspaceScreen> {
                           : AudioWorkspace.explore,
                     ),
                     onSettings: () => _openSettings(context),
-                    actions: [_moreMenu(context, audio, library)],
                   ),
                   body: SafeArea(
                     bottom: false,
@@ -253,37 +251,6 @@ class _AudioWorkspaceScreenState extends State<AudioWorkspaceScreen> {
               AudioSettingsScreen(onDeviceSettings: widget.onDeviceSettings),
         ),
       );
-
-  Widget _moreMenu(
-    BuildContext context,
-    AudioServices audio,
-    AudioLibrary library,
-  ) => PopupMenuButton<String>(
-    tooltip: 'More options',
-    onSelected: (value) async {
-      switch (value) {
-        case 'equalizer':
-          await openEqualizer(context);
-        case 'refresh':
-          await library.reload();
-        case 'folder':
-          await addMusicFolder(context);
-        case 'now':
-          await openNowPlaying(context);
-      }
-    },
-    itemBuilder: (_) => [
-      const PopupMenuItem(
-        value: 'equalizer',
-        child: Text('Equalizer & effects'),
-      ),
-      const PopupMenuItem(value: 'refresh', child: Text('Refresh library')),
-      if (library.source == AudioLibrarySource.musicFolders)
-        const PopupMenuItem(value: 'folder', child: Text('Add music folder')),
-      if (audio.controller.active)
-        const PopupMenuItem(value: 'now', child: Text('Open Now Playing')),
-    ],
-  );
 }
 
 /// Asks for a folder to include in the desktop audio library.
