@@ -1375,6 +1375,29 @@ void main() {
       },
     );
 
+    testWidgets('the tall cover has no drop shadow under its fading bottom', (
+      tester,
+    ) async {
+      await openPlayer(tester, withArt, 'Covered');
+      await tester.tapAt(cover(tester).center);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      final shadows = tester
+          .widgetList<DecoratedBox>(
+            find.descendant(
+              of: find.byKey(const ValueKey('player-composition-artwork')),
+              matching: find.byType(DecoratedBox),
+            ),
+          )
+          .map((box) => box.decoration)
+          .whereType<BoxDecoration>()
+          .expand((d) => d.boxShadow ?? const <BoxShadow>[]);
+      expect(shadows, isNotEmpty);
+      for (final shadow in shadows) {
+        expect(shadow.color.a, 0, reason: 'it would show as a dark band');
+      }
+    });
+
     testWidgets('the cover grows continuously, not in one step', (
       tester,
     ) async {

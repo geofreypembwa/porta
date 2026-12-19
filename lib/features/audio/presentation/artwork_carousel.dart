@@ -336,8 +336,10 @@ class ArtworkCarouselState extends State<ArtworkCarousel>
               // instead of glowing in the accent colour.
               boxShadow: [
                 BoxShadow(
+                  // Gone as the cover grows tall: under the fading picture
+                  // it would show as a dark band ending in a hard line.
                   color: Colors.black.withValues(
-                    alpha: widget.dark ? 0.62 : 0.28,
+                    alpha: (widget.dark ? 0.62 : 0.28) * (1 - widget.fade),
                   ),
                   blurRadius: 30,
                   offset: const Offset(0, 16),
