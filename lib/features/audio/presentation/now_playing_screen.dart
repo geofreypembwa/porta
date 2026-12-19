@@ -973,11 +973,20 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                                     false)
                                   arrive(
                                     k,
-                                    Padding(
-                                      padding: const EdgeInsets.only(top: 3),
-                                      child: MarqueeText(
-                                        track.tags.album!.trim(),
-                                        style: secondaryStyle,
+                                    // The line fades out well before the box
+                                    // closes on it, so it is never seen cut in
+                                    // half by the shrinking block.
+                                    Opacity(
+                                      opacity: ((k - 0.35) / 0.65).clamp(
+                                        0.0,
+                                        1.0,
+                                      ),
+                                      child: Padding(
+                                        padding: const EdgeInsets.only(top: 3),
+                                        child: MarqueeText(
+                                          track.tags.album!.trim(),
+                                          style: secondaryStyle,
+                                        ),
                                       ),
                                     ),
                                     axis: Axis.vertical,

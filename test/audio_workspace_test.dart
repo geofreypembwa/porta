@@ -1198,6 +1198,68 @@ void main() {
     },
   );
 
+  testWidgets(
+    'the third line (album) fades out as the player shrinks instead of being cut',
+    (tester) async {
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final withAlbum = AudioTrack(
+        reference: Uri.file('/music/Album Song.mp3'),
+        details: const FileDetails(name: 'Album Song.mp3'),
+        tags: const AudioTags(
+          title: 'Album Song',
+          artist: 'The Band',
+          album: 'The Long Album',
+        ),
+      );
+      final audio = fakeAudio([]);
+      await tester.pumpWidget(
+        PortaApp(pickFile: () async => null, audio: audio),
+      );
+      unawaited(audio.controller.playTracks([withAlbum]));
+      await pumpPlayback(tester);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(MiniPlayer),
+          matching: find.text('Album Song'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      double albumOpacity() => tester
+          .widget<Opacity>(
+            find
+                .ancestor(
+                  of: find.text('The Long Album', skipOffstage: false),
+                  matching: find.byType(Opacity),
+                )
+                .first,
+          )
+          .opacity;
+      expect(albumOpacity(), 1);
+
+      // Half way into the compact header the line is already well faded.
+      final bar = await tester.startGesture(
+        tester.getCenter(find.byTooltip('Lyrics')),
+      );
+      await bar.moveBy(const Offset(0, -20));
+      await tester.pump();
+      await bar.moveBy(const Offset(0, -150));
+      await tester.pump();
+      final mid = albumOpacity();
+      expect(mid, lessThan(1));
+      await bar.moveBy(const Offset(0, -300));
+      await tester.pump();
+      expect(albumOpacity(), lessThan(mid + 0.0001));
+      await bar.up();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 700));
+      expect(albumOpacity(), 0);
+    },
+  );
+
   test('the growing card starts on the Mini-Player and ends on the screen', () {
     const screen = Size(400, 800);
     const mini = Rect.fromLTWH(0, 724, 400, 76);
