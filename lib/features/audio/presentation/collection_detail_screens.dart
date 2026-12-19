@@ -29,6 +29,11 @@ enum ListeningCollection {
     Icons.trending_up,
     'A play counts after 30 seconds of listening, or half of a shorter track. Seeking does not count.',
   ),
+  neverPlayed(
+    'Never played',
+    Icons.visibility_off_outlined,
+    'Audio PORTA found that you have not listened to yet. A play counts after 30 seconds, and only while Count plays is on.',
+  ),
   added(
     'Recently added',
     Icons.new_releases_outlined,
@@ -90,6 +95,17 @@ class CollectionScreen extends StatelessWidget {
                 .compareTo(store.entry(a.reference)!.plays),
           );
           if (tracks.length > 100) tracks.removeRange(100, tracks.length);
+        case ListeningCollection.neverPlayed:
+          tracks = [
+            for (final track in library.tracks)
+              if ((store.entry(track.reference)?.plays ?? 0) == 0) track,
+          ];
+          tracks.sort((a, b) {
+            final seenA = store.entry(a.reference)?.seen ?? DateTime(0);
+            final seenB = store.entry(b.reference)?.seen ?? DateTime(0);
+            return seenB.compareTo(seenA);
+          });
+          if (tracks.length > 500) tracks.removeRange(500, tracks.length);
         case ListeningCollection.added:
           tracks = [...library.tracks]
             ..sort((a, b) {
@@ -107,6 +123,7 @@ class CollectionScreen extends StatelessWidget {
       final (defaultSort, defaultDescending) = switch (collection) {
         ListeningCollection.recent => (TrackSort.original, false),
         ListeningCollection.mostPlayed => (TrackSort.plays, true),
+        ListeningCollection.neverPlayed => (TrackSort.added, true),
         ListeningCollection.added => (TrackSort.added, true),
         ListeningCollection.favorites => (TrackSort.title, false),
         ListeningCollection.withLyrics => (TrackSort.title, false),
@@ -171,6 +188,10 @@ class CollectionScreen extends StatelessWidget {
                     : 'Listening history is off. Turn it on in Audio settings.',
               ListeningCollection.mostPlayed =>
                 'Play counts appear after you listen to a few tracks.',
+              ListeningCollection.neverPlayed =>
+                library.tracks.isEmpty
+                    ? 'No audio found yet.'
+                    : 'Every track has been played.',
               ListeningCollection.added => 'No audio found yet.',
               ListeningCollection.withLyrics => 'No tracks with lyrics found.',
             },

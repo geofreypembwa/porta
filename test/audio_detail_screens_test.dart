@@ -400,4 +400,61 @@ void main() {
       expect(find.text('Sunrise'), findsNothing);
     });
   });
+
+  group('Never played', () {
+    testWidgets('lists only tracks with no counted play', (tester) async {
+      final audio = await _services();
+      audio.store.countPlay(_catalogue.first.reference);
+      await _show(
+        tester,
+        audio,
+        const CollectionScreen(collection: ListeningCollection.neverPlayed),
+      );
+
+      expect(find.text('Sunrise'), findsNothing);
+      expect(find.text('Midday'), findsOneWidget);
+      expect(find.text('Dusk'), findsOneWidget);
+      expect(find.text('Harbor Lights'), findsOneWidget);
+      expect(
+        find.textContaining('not listened to yet'),
+        findsOneWidget,
+        reason: 'the description says what the list means',
+      );
+    });
+
+    testWidgets('says so when every track has been played', (tester) async {
+      final audio = await _services();
+      for (final track in _catalogue) {
+        audio.store.countPlay(track.reference);
+      }
+      await _show(
+        tester,
+        audio,
+        const CollectionScreen(collection: ListeningCollection.neverPlayed),
+      );
+
+      expect(find.text('Every track has been played.'), findsOneWidget);
+    });
+
+    testWidgets('does not claim everything was played when there is no audio', (
+      tester,
+    ) async {
+      final audio = await _services(tracks: const []);
+      await _show(
+        tester,
+        audio,
+        const CollectionScreen(collection: ListeningCollection.neverPlayed),
+      );
+
+      expect(find.text('No audio found yet.'), findsOneWidget);
+      expect(find.text('Every track has been played.'), findsNothing);
+    });
+
+    test('is offered with the other listening collections', () {
+      expect(
+        ListeningCollection.values.map((collection) => collection.label),
+        contains('Never played'),
+      );
+    });
+  });
 }
