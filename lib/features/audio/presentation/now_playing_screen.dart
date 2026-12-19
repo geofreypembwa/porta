@@ -1463,7 +1463,13 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                       ignoring: timeK < 0.6,
                       child: ExcludeSemantics(
                         excluding: timeK < 0.6,
-                        child: timeRow,
+                        // The times fade as the block closes (towards the
+                        // compact header, which has none), rather than only
+                        // being clipped away.
+                        child: Opacity(
+                          opacity: _ease((timeK - 0.05) / 0.6),
+                          child: timeRow,
+                        ),
                       ),
                     ),
                   ),

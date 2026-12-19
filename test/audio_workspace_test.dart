@@ -790,6 +790,100 @@ void main() {
       );
     });
 
+    testWidgets(
+      'rising towards full fades the times, header and bar; the destination fades in',
+      (tester) async {
+        final progress = await openPlayer(tester);
+        await tester.tap(find.byTooltip('Queue'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 700));
+        expect(progress(), closeTo(0.65, 0.03), reason: 'half');
+
+        // Opacity of the nearest fading wrapper around something.
+        double fadeOf(Finder of) => tester
+            .widget<Opacity>(
+              find.ancestor(of: of, matching: find.byType(Opacity)).first,
+            )
+            .opacity;
+        final times = find.text('0:00', skipOffstage: false);
+        final header = find.byTooltip('Collapse', skipOffstage: false);
+
+        // At half the times are plain, the header is gone, the destination is in.
+        expect(fadeOf(times), 1, reason: 'times visible at half');
+        expect(fadeOf(header), 0, reason: 'the header is out at half');
+
+        // A held drag up towards full: part way, the times are half faded.
+        final zone = tester.getCenter(
+          find.bySemanticsLabel('Collapse destination'),
+        );
+        final drag = await tester.startGesture(zone);
+        await drag.moveBy(const Offset(0, -20));
+        await tester.pump();
+        var sawPartial = false;
+        for (var i = 0; i < 12; i++) {
+          await drag.moveBy(const Offset(0, -22));
+          await tester.pump();
+          final v = fadeOf(times);
+          if (v > 0.02 && v < 0.98) sawPartial = true;
+        }
+        expect(
+          sawPartial,
+          isTrue,
+          reason: 'the times fade on the way, not cut',
+        );
+        expect(progress(), greaterThan(0.8));
+        await drag.up();
+        await tester.pumpAndSettle();
+        expect(progress(), closeTo(1, 0.02));
+        expect(fadeOf(times), lessThan(0.05), reason: 'gone at full');
+      },
+    );
+
+    testWidgets(
+      'closing fades the header, the bar and the destination instead of cutting them',
+      (tester) async {
+        final progress = await openPlayer(tester);
+        await tester.tap(find.byTooltip('Queue'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 700));
+        expect(progress(), closeTo(0.65, 0.03));
+
+        double fadeOf(Finder of) => tester
+            .widget<Opacity>(
+              find.ancestor(of: of, matching: find.byType(Opacity)).first,
+            )
+            .opacity;
+        final header = find.byTooltip('Collapse', skipOffstage: false);
+        final bar = find.byTooltip('Equalizer', skipOffstage: false);
+        final destination = find.descendant(
+          of: find.byType(NowPlayingDestinationContent),
+          matching: find.text('Queue'),
+        );
+        expect(fadeOf(header), 0, reason: 'header out at half');
+        expect(fadeOf(destination), 1, reason: 'destination in at half');
+
+        // Drag it most of the way down.
+        final zone = tester.getCenter(
+          find.bySemanticsLabel('Collapse destination'),
+        );
+        final drag = await tester.startGesture(zone);
+        await drag.moveBy(const Offset(0, 20));
+        await tester.pump();
+        await drag.moveBy(const Offset(0, 260));
+        await tester.pump();
+        expect(progress(), inInclusiveRange(0.1, 0.5), reason: 'part way');
+        expect(fadeOf(header), inExclusiveRange(0, 1), reason: 'header in');
+        expect(
+          fadeOf(destination),
+          inExclusiveRange(0, 1),
+          reason: 'destination out',
+        );
+        expect(fadeOf(bar), greaterThan(0), reason: 'the bar is coming back');
+        await drag.up();
+        await tester.pumpAndSettle();
+      },
+    );
+
     for (final tooltip in const ['Equalizer', 'Lyrics', 'Queue']) {
       testWidgets('a tap on $tooltip opens it to half, a flick goes to full', (
         tester,
