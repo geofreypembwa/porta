@@ -1,0 +1,170 @@
+import 'dart:async';
+import 'dart:ui' as ui;
+
+import 'package:material_ui/material_ui.dart';
+
+import '../../../app/porta_theme.dart';
+import '../audio_services.dart';
+import '../domain/audio_track.dart';
+import 'audio_common.dart';
+import 'equalizer_screen.dart';
+import 'now_playing_sheets.dart';
+
+/// Frosted 3-dot options sheet (Lark-style): track header plus grouped rows.
+class MoreOptionsSheet extends StatelessWidget {
+  const MoreOptionsSheet({
+    super.key,
+    required this.audio,
+    required this.track,
+    required this.onClose,
+  });
+
+  final AudioServices audio;
+  final AudioTrack track;
+  final VoidCallback onClose;
+
+  Widget _row(
+    BuildContext context,
+    IconData icon,
+    String label, {
+    VoidCallback? onTap,
+    Color? color,
+  }) => ListTile(
+    leading: Icon(icon, color: color),
+    title: Text(label, style: TextStyle(color: color)),
+    onTap: () {
+      onClose();
+      onTap?.call();
+    },
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final palette = PortaPalette.of(context);
+    return ClipRRect(
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+      child: BackdropFilter(
+        filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+        child: Material(
+          color: colors.surface.withValues(alpha: 0.72),
+          child: Container(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: SafeArea(
+              top: false,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SizedBox(height: 8),
+                  Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: palette.muted.withValues(alpha: 0.4),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Row(
+                      children: [
+                        SizedBox(
+                          width: 44,
+                          height: 44,
+                          child: AudioArtwork(track: track, size: 44),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                track.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              Text(
+                                track.tags.artist ?? '',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: palette.muted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Edit tags',
+                          icon: const Icon(Icons.edit_outlined),
+                          onPressed: () {
+                            onClose();
+                            unawaited(showTrackInfo(context, track));
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Divider(height: 24),
+                  _row(
+                    context,
+                    Icons.bookmarks_outlined,
+                    'Bookmarks',
+                    onTap: () => unawaited(showBookmarksSheet(context, track)),
+                  ),
+                  _row(
+                    context,
+                    Icons.speed,
+                    'Playback speed',
+                    onTap: () => unawaited(showSpeedSheet(context)),
+                  ),
+                  _row(
+                    context,
+                    Icons.bedtime_outlined,
+                    'Sleep timer',
+                    onTap: () => unawaited(showSleepTimerSheet(context)),
+                  ),
+                  _row(
+                    context,
+                    Icons.equalizer,
+                    'Full equalizer',
+                    onTap: () => unawaited(openEqualizer(context)),
+                  ),
+                  _row(
+                    context,
+                    Icons.info_outline,
+                    'File information',
+                    onTap: () => unawaited(showTrackInfo(context, track)),
+                  ),
+                  if (canFavorite(track))
+                    _row(
+                      context,
+                      Icons.playlist_add,
+                      'Add to playlist',
+                      onTap: () => unawaited(addToPlaylist(context, [track])),
+                    ),
+                  const Divider(height: 24),
+                  _row(
+                    context,
+                    Icons.stop_circle_outlined,
+                    'Stop and close player',
+                    color: colors.error,
+                    onTap: () async {
+                      await audio.controller.stop();
+                      if (context.mounted) Navigator.maybePop(context);
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
