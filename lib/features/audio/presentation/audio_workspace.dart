@@ -539,8 +539,6 @@ class _PlayerViewState extends State<_PlayerView>
         MediaQuery.sizeOf(context).height -
             MediaQuery.viewInsetsOf(context).bottom >=
         480;
-    final detail =
-        "${countLabel(library.tracks.length, 'track')} · ${countLabel(library.artists.length, 'artist')}";
     return ListenableBuilder(
       listenable: Listenable.merge([
         library,
@@ -548,121 +546,136 @@ class _PlayerViewState extends State<_PlayerView>
         library.library,
         ?library.device,
       ]),
-      builder: (context, _) => NestedScrollView(
-        key: _nestedKey,
-        floatHeaderSlivers: false,
-        headerSliverBuilder: (context, _) => [
-          // Only the artwork hero sits in the outer header so scrolling back
-          // up mid-list reveals categories/filters while keeping hero
-          // off-screen until the top is reached.
-          if (tall)
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 4, 12, 2),
-                child: BriskWorkspaceBanner(
-                  title: 'Audio',
-                  detail: '$detail on this device',
-                  artwork: BriskArtwork.audio,
-                  minHeight: 58,
-                  verticalPadding: 8,
+      builder: (context, _) {
+        // Computed here, so it follows the library as it loads or refreshes.
+        final detail =
+            "${countLabel(library.tracks.length, 'track')} · ${countLabel(library.artists.length, 'artist')}";
+        return NestedScrollView(
+          key: _nestedKey,
+          floatHeaderSlivers: false,
+          headerSliverBuilder: (context, _) => [
+            // Only the artwork hero sits in the outer header so scrolling back
+            // up mid-list reveals categories/filters while keeping hero
+            // off-screen until the top is reached.
+            if (tall)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 2),
+                  child: BriskWorkspaceBanner(
+                    title: 'Audio',
+                    detail: '$detail on this device',
+                    artwork: BriskArtwork.audio,
+                    minHeight: 58,
+                    verticalPadding: 8,
+                  ),
                 ),
               ),
-            ),
-        ],
-        body: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            AnimatedBuilder(
-              animation: _headerController,
-              builder: (context, child) {
-                final factor = _headerController.value;
-                return ClipRect(
-                  child: Offstage(
-                    offstage: !_headerVisible && factor == 0,
-                    child: IgnorePointer(
-                      ignoring: !_headerVisible && factor == 0,
-                      child: Align(
-                        alignment: Alignment.bottomCenter,
-                        heightFactor: factor,
-                        child: Opacity(
-                          opacity: factor.clamp(0.0, 1.0),
-                          child: child,
+          ],
+          body: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AnimatedBuilder(
+                animation: _headerController,
+                builder: (context, child) {
+                  final factor = _headerController.value;
+                  return ClipRect(
+                    child: Offstage(
+                      offstage: !_headerVisible && factor == 0,
+                      child: IgnorePointer(
+                        ignoring: !_headerVisible && factor == 0,
+                        child: Align(
+                          alignment: Alignment.bottomCenter,
+                          heightFactor: factor,
+                          child: Opacity(
+                            opacity: factor.clamp(0.0, 1.0),
+                            child: child,
+                          ),
                         ),
                       ),
                     ),
+                  );
+                },
+                child: Material(
+                  color: Theme.of(context).colorScheme.surface,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      BriskLibraryHeader(
+                        title: 'Audio',
+                        artwork: BriskArtwork.audio,
+                        detail: detail,
+                        controller: _controller,
+                        tabs: _tabs,
+                        showBanner: false,
+                        showDetailStrip: _heroHidden,
+                        collections: [
+                          for (final collection in ListeningCollection.values)
+                            ActionChip(
+                              label: Text(collection.label),
+                              onPressed: () =>
+                                  openCollection(context, collection),
+                            ),
+                        ],
+                      ),
+                      if (tall) widget.status,
+                    ],
                   ),
-                );
-              },
-              child: Material(
-                color: Theme.of(context).colorScheme.surface,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    BriskLibraryHeader(
-                      title: 'Audio',
-                      artwork: BriskArtwork.audio,
-                      detail: detail,
+                ),
+              ),
+              Expanded(
+                child: NotificationListener<ScrollNotification>(
+                  onNotification: _onTabScroll,
+                  // Pulling a list down while it is at the top refreshes the
+                  // library, like "Refresh library" in the menu. Only vertical
+                  // scrolling counts, so swiping between the tabs does not.
+                  child: RefreshIndicator(
+                    notificationPredicate: (notification) =>
+                        notification.metrics.axis == Axis.vertical,
+                    onRefresh: () async {
+                      if (!library.loading) await library.reload();
+                    },
+                    child: TabBarView(
                       controller: _controller,
-                      tabs: _tabs,
-                      showBanner: false,
-                      showDetailStrip: _heroHidden,
-                      collections: [
-                        for (final collection in ListeningCollection.values)
-                          ActionChip(
-                            label: Text(collection.label),
-                            onPressed: () =>
-                                openCollection(context, collection),
-                          ),
+                      children: [
+                        TrackListView(
+                          storageKey: 'tracks',
+                          sortKey: 'tracks',
+                          queueSourceLabel: 'All tracks',
+                          tracks: library.tracks,
+                          usePrimaryScroll: true,
+                          active: widget.active,
+                          emptyMessage: library.loaded
+                              ? 'No audio found yet.'
+                              : 'Loading your audio library…',
+                          onOpenAlbum: (track) => openAlbumOf(context, track),
+                          onOpenArtist: (track) => openArtistOf(context, track),
+                        ),
+                        _albums(context, audio, library),
+                        library.artists.isEmpty
+                            ? const _Empty(
+                                'Artists appear when your audio has artist tags.',
+                              )
+                            : ArtistList(artists: library.artists),
+                        const PlaylistsView(),
+                        library.genres.isEmpty
+                            ? const _Empty(
+                                'Genres appear when your audio has genre tags.',
+                              )
+                            : GenreList(genres: library.genres),
+                        _StorageFoldersTab(
+                          library: library,
+                          sections: library.storageFolders,
+                        ),
                       ],
                     ),
-                    if (tall) widget.status,
-                  ],
+                  ),
                 ),
               ),
-            ),
-            Expanded(
-              child: NotificationListener<ScrollNotification>(
-                onNotification: _onTabScroll,
-                child: TabBarView(
-                  controller: _controller,
-                  children: [
-                    TrackListView(
-                      storageKey: 'tracks',
-                      sortKey: 'tracks',
-                      queueSourceLabel: 'All tracks',
-                      tracks: library.tracks,
-                      usePrimaryScroll: true,
-                      active: widget.active,
-                      emptyMessage: library.loaded
-                          ? 'No audio found yet.'
-                          : 'Loading your audio library…',
-                      onOpenAlbum: (track) => openAlbumOf(context, track),
-                      onOpenArtist: (track) => openArtistOf(context, track),
-                    ),
-                    _albums(context, audio, library),
-                    library.artists.isEmpty
-                        ? const _Empty(
-                            'Artists appear when your audio has artist tags.',
-                          )
-                        : ArtistList(artists: library.artists),
-                    const PlaylistsView(),
-                    library.genres.isEmpty
-                        ? const _Empty(
-                            'Genres appear when your audio has genre tags.',
-                          )
-                        : GenreList(genres: library.genres),
-                    _StorageFoldersTab(
-                      library: library,
-                      sections: library.storageFolders,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
+            ],
+          ),
+        );
+      },
     );
   }
 
