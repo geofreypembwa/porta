@@ -240,6 +240,7 @@ class AudioStore extends ChangeNotifier {
   int _skipForwardSeconds = 30;
   final _sorts = <String, (String, bool)>{};
   bool _compactList = false;
+  bool _tallCover = false;
   double _lyricsScale = 1;
   bool _lyricsCentered = false;
   AudioEffects _effects = const AudioEffects();
@@ -282,6 +283,10 @@ class AudioStore extends ChangeNotifier {
   double get defaultSpeed => _defaultSpeed;
   Duration get skipBack => Duration(seconds: _skipBackSeconds);
   Duration get skipForward => Duration(seconds: _skipForwardSeconds);
+
+  /// Whether the cover on Now Playing is stretched tall (to the top of the
+  /// screen). One choice for every song: it is kept until it is turned off.
+  bool get tallCover => _tallCover;
   List<String> get musicFolders => List.unmodifiable(_musicFolders);
 
   /// Subfolders excluded from desktop music-folder scans. The original files
@@ -410,6 +415,7 @@ class AudioStore extends ChangeNotifier {
         when seconds > 0 && seconds <= 600) {
       _skipBackSeconds = seconds;
     }
+    _tallCover = data['tallCover'] == true;
     if (data['skipForward'] case final int seconds
         when seconds > 0 && seconds <= 600) {
       _skipForwardSeconds = seconds;
@@ -574,6 +580,7 @@ class AudioStore extends ChangeNotifier {
     'speed': _defaultSpeed,
     'skipBack': _skipBackSeconds,
     'skipForward': _skipForwardSeconds,
+    if (_tallCover) 'tallCover': true,
     'folders': [..._musicFolders],
     'excludedFolders': [..._excludedMusicFolders],
     if (_albumCovers.isNotEmpty) 'covers': {..._albumCovers},
@@ -763,6 +770,8 @@ class AudioStore extends ChangeNotifier {
       _positionTimes.clear();
     }
   });
+
+  Future<void> setTallCover(bool value) => _save(() => _tallCover = value);
 
   Future<void> setDefaultSpeed(double value) =>
       _save(() => _defaultSpeed = value.clamp(0.25, 4.0));

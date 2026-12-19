@@ -89,6 +89,24 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
 
   bool get _isPhone => Platform.isAndroid || Platform.isIOS;
 
+  bool _immersionInitialised = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_immersionInitialised) return;
+    _immersionInitialised = true;
+    // The chosen mode is remembered for every song: a player opened with it on
+    // starts tall at once instead of growing after it opens.
+    final audio = AudioScope.maybeOf(context);
+    if (audio != null &&
+        audio.store.tallCover &&
+        _canImmerse(audio.controller.track)) {
+      _immersive = true;
+      _immersion.value = 1;
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -265,6 +283,13 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
     setState(() {});
   }
 
+  /// The user's choice of the tall cover: remembered for every song (and after
+  /// a restart), and shown at once.
+  void _chooseTall(AudioServices audio, bool value) {
+    unawaited(audio.store.setTallCover(value));
+    _setImmersive(value);
+  }
+
   /// A tap on the cover. It acts at once, so the cover feels immediate; if a
   /// second tap follows within the double-tap window it was a double tap (the
   /// seek and play zones), and the first tap's change is taken back.
@@ -276,12 +301,12 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
     if (last != null &&
         now.difference(last) < const Duration(milliseconds: 320)) {
       _lastCoverTap = null;
-      _setImmersive(_immersiveBeforeTap);
+      _chooseTall(audio!, _immersiveBeforeTap);
       return;
     }
     _lastCoverTap = now;
     _immersiveBeforeTap = _immersive;
-    _setImmersive(!_immersive);
+    _chooseTall(audio!, !_immersive);
   }
 
   /// Lets go of a drag that pulled [kind] up: the sheet runs on from where the
@@ -445,6 +470,19 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
 
   /// How far the header and the pull-up bar have arrived (0 to 1): they stay
   /// out until the card is most of the way up, then move in with it.
+  /// Eases a 0..1 value in and out; used to fade the chrome with the sheet.
+  static double _ease(double x) {
+    final v = x.clamp(0.0, 1.0);
+    return v * v * (3 - 2 * v);
+  }
+
+  /// How visible the header is for a sheet progress: gone by the half height
+  /// (where it is mostly folded away), fully there when the sheet is closed.
+  static double _headerFade(double sheet) => _ease((1 - sheet - 0.35) / 0.65);
+
+  /// How visible the bottom bar is: it folds away well before the half height.
+  static double _barFade(double sheet) => _ease(1 - sheet / 0.4);
+
   static double _chromeEnter(double routeProgress) {
     final v = ((routeProgress - 0.7) / 0.3).clamp(0.0, 1.0);
     return v * v * (3 - 2 * v);
@@ -554,11 +592,18 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
         final routeProgress = routeAnimation?.value ?? 1.0;
         final track = controller.track;
         if (track != null) _syncLyricsCache(audio, track);
-        // A track without a picture of its own cannot fill the screen: go back
-        // to the card (animated) instead of leaving a big placeholder.
-        if (_immersive && !_canImmerse(track)) {
+        // The tall cover follows the remembered choice for every song: a track
+        // without a picture of its own cannot fill the screen (it shows the
+        // card, and the next track with a picture is tall again), and it makes
+        // room while a destination is open or the screen is being dragged away.
+        final wantTall =
+            audio.store.tallCover &&
+            _canImmerse(track) &&
+            _activeSheet == null &&
+            !_draggingDismiss;
+        if (wantTall != _immersive) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) _setImmersive(false);
+            if (mounted) _setImmersive(wantTall);
           });
         }
         // A track without a cover has no colour of its own, so it borrows one
@@ -670,14 +715,10 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
     // removed because a bottom bar is present.
     final inset = MediaQuery.viewPaddingOf(context);
     return PopScope(
-      canPop: _activeSheet == null && !_immersive,
+      canPop: _activeSheet == null,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
-        if (_activeSheet != null) {
-          _closeSheet();
-        } else if (_immersive) {
-          _setImmersive(false);
-        }
+        if (_activeSheet != null) _closeSheet();
       },
       child: CallbackShortcuts(
         bindings: {
@@ -755,7 +796,9 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                                   1 - _chromeEnter(routeProgress),
                                 ),
                                 child: Opacity(
-                                  opacity: _chromeEnter(routeProgress),
+                                  opacity:
+                                      _chromeEnter(routeProgress) *
+                                      _barFade(_sheetAnim.value),
                                   child: Offstage(
                                     offstage: _sheetAnim.value >= 0.399,
                                     child: _buildPullUpBar(audio, track),
@@ -808,7 +851,9 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                               routeProgress >= 1.0 ? 0.0 : cardTop,
                             ),
                             child: Opacity(
-                              opacity: _chromeEnter(routeProgress),
+                              opacity:
+                                  _chromeEnter(routeProgress) *
+                                  _headerFade(_sheetAnim.value),
                               // Over the tall cover a light theme's dark text
                               // blends to light so it reads over the picture.
                               child: Theme(
@@ -1203,9 +1248,14 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
               // the player above it, not on a separate flat layer.
               : ColoredBox(
                   color: Colors.transparent,
-                  child: SafeArea(
-                    top: false,
-                    child: _buildDestinationContent(audio, track),
+                  // It fades with the sheet, so it neither pops in on opening nor
+                  // is cut off by the shrinking space on closing.
+                  child: Opacity(
+                    opacity: _ease(_sheetAnim.value / 0.5),
+                    child: SafeArea(
+                      top: false,
+                      child: _buildDestinationContent(audio, track),
+                    ),
                   ),
                 ),
         );

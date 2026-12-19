@@ -171,9 +171,10 @@ class PlayerCompositionGeometry {
     final room = destinationTop(half);
     const pad = 12.0;
     const halfGap = 12.0;
+    // 20 dp stays under the controls, then the destination's dots begin.
     final halfArt =
-        (room - pad - halfGap - expandedProgressHeight - halfGap - 72 - 16)
-            .clamp(64.0, 150.0)
+        (room - pad - halfGap - expandedProgressHeight - halfGap - 72 - 20)
+            .clamp(64.0, 220.0)
             .toDouble();
     final halfArtwork = Rect.fromLTWH(20, pad, halfArt, halfArt);
     const halfTextHeight = 122.0;

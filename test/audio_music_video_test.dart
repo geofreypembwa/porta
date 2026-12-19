@@ -207,8 +207,9 @@ void main() {
     expect(find.text('Queue'), findsOneWidget);
     expect(find.text('song'), findsWidgets);
     expect(find.bySemanticsLabel(RegExp('Now playing: song')), findsOneWidget);
-    expect(find.byType(LyricsBadge), findsOneWidget);
-    expect(find.byType(MusicVideoBadge), findsOneWidget);
+    // The playing song is pinned on top and also highlighted in the list.
+    expect(find.byType(LyricsBadge), findsWidgets);
+    expect(find.byType(MusicVideoBadge), findsWidgets);
     expect(find.byTooltip('Shuffle queue'), findsOneWidget);
     expect(find.byTooltip('Queue options'), findsOneWidget);
   });

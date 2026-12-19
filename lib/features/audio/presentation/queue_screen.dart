@@ -188,8 +188,12 @@ class _QueueListContentState extends State<QueueListContent> {
   final _lyricsRequested = <Uri>{};
   AudioController? _controller;
   AudioLibrary? _library;
-  int? _lastCurrentId;
-  final _currentKey = GlobalKey();
+  bool _positioned = false;
+
+  /// Every row has this height, so a row's place in the list is its index times
+  /// it, and the list can open with the playing song at the top without
+  /// measuring anything.
+  static const double _rowExtent = 60;
 
   ScrollController get _scroll => widget.scrollController ?? _ownScroll;
 
@@ -217,46 +221,27 @@ class _QueueListContentState extends State<QueueListContent> {
 
   void _changed() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      _checkLyrics();
-      final id = _controller?.queue.current?.id;
-      if (id != _lastCurrentId) {
-        _lastCurrentId = id;
-        scrollToCurrent();
-      }
+      if (mounted) _checkLyrics();
     });
   }
 
-  /// Glides the list back to the top, where the song that just started sits
-  /// (pinned) with what follows it right under.
-  void _scrollToTop() {
-    if (!_scroll.hasClients) return;
-    final instant = MediaQuery.disableAnimationsOf(context);
-    if (instant) {
-      _scroll.jumpTo(0);
-      return;
-    }
-    unawaited(
-      _scroll.animateTo(
-        0,
-        duration: const Duration(milliseconds: 320),
-        curve: Curves.easeOutCubic,
-      ),
-    );
-  }
-
-  void scrollToCurrent() {
-    final target = _currentKey.currentContext;
-    if (target == null || !mounted) return;
-    unawaited(
-      Scrollable.ensureVisible(
-        target,
-        alignment: 0.25,
-        duration: MediaQuery.disableAnimationsOf(context)
-            ? Duration.zero
-            : const Duration(milliseconds: 260),
-      ),
-    );
+  /// Opens the list with the song after the playing one at the top (the
+  /// playing one is pinned above it). Songs already played are above, one
+  /// scroll away. After that the list never moves by itself: tapping a song
+  /// only moves the highlight.
+  void _positionOnce(int playingIndex) {
+    if (_positioned) return;
+    _positioned = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      final position = _scroll.position;
+      position.jumpTo(
+        ((playingIndex + 1) * _rowExtent).clamp(
+          position.minScrollExtent,
+          position.maxScrollExtent,
+        ),
+      );
+    });
   }
 
   void _checkLyrics() {
@@ -302,95 +287,107 @@ class _QueueListContentState extends State<QueueListContent> {
     );
   }
 
-  Widget _buildUpcomingRow({
+  Widget _buildRow({
     required BuildContext context,
     required AudioController controller,
     required AudioServices audio,
     required QueueEntry<AudioTrack> entry,
-    required int actualIndex,
-    required int reorderIndex,
+    required int index,
+    required int playingIndex,
+    required int nextQueued,
   }) {
     final colors = Theme.of(context).colorScheme;
     final track = audio.loadedLibrary?.resolve(entry.track) ?? entry.track;
     final unavailable = controller.unavailable(entry.id);
     final lyrics = audio.loadedLibrary?.hasLyrics(track);
+    final playing = index == playingIndex;
+    final played = index < playingIndex;
+    final queuedNext =
+        index > playingIndex && index <= playingIndex + nextQueued;
+    final dim = played || unavailable;
 
-    return Material(
-      key: ValueKey(entry.id),
-      type: MaterialType.transparency,
-      child: Dismissible(
-        key: ValueKey('dismiss-${entry.id}'),
-        direction: DismissDirection.endToStart,
-        background: Container(
-          color: colors.errorContainer,
-          alignment: AlignmentDirectional.centerEnd,
-          padding: const EdgeInsets.symmetric(horizontal: 24),
-          child: Icon(
-            Icons.remove_circle_outline,
-            color: colors.onErrorContainer,
-          ),
-        ),
-        onDismissed: (_) => unawaited(controller.removeAt(actualIndex)),
-        child: ListTile(
-          contentPadding: const EdgeInsets.fromLTRB(20, 0, 10, 0),
-          visualDensity: VisualDensity.compact,
-          leading: AudioArtwork(track: track, size: 44, radius: 6),
-          title: Text(
-            track.title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: unavailable
-                ? TextStyle(color: colors.onSurfaceVariant)
-                : null,
-          ),
-          subtitle: Row(
-            children: [
-              if (track.isVideo) ...[
-                const MusicVideoBadge(),
-                const SizedBox(width: 6),
-              ],
-              if (lyrics == true) ...[
-                const LyricsBadge(),
-                const SizedBox(width: 6),
-              ],
-              Expanded(
-                child: Text(
-                  unavailable ? 'Unavailable · ${track.artist}' : track.artist,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
-          ),
-          onTap: () {
-            unawaited(controller.jumpTo(actualIndex));
-            _scrollToTop();
-          },
-          trailing: ReorderableDragStartListener(
-            index: reorderIndex,
-            child: Semantics(
-              label: 'Reorder ${track.title}',
-              child: Padding(
-                padding: const EdgeInsets.all(10),
-                child: Icon(Icons.drag_handle, color: colors.onSurfaceVariant),
+    final tile = ListTile(
+      contentPadding: const EdgeInsets.fromLTRB(20, 0, 10, 0),
+      visualDensity: VisualDensity.compact,
+      tileColor: playing ? colors.primary.withValues(alpha: 0.12) : null,
+      leading: AudioArtwork(track: track, size: 44, radius: 6),
+      title: Text(
+        track.title,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: playing
+            ? TextStyle(color: colors.primary, fontWeight: FontWeight.w700)
+            : dim
+            ? TextStyle(color: colors.onSurfaceVariant)
+            : null,
+      ),
+      subtitle: Row(
+        children: [
+          if (queuedNext) ...[
+            Text(
+              'NEXT',
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 0.6,
+                color: colors.primary,
               ),
             ),
+            const SizedBox(width: 6),
+          ],
+          if (track.isVideo) ...[
+            const MusicVideoBadge(),
+            const SizedBox(width: 6),
+          ],
+          if (lyrics == true) ...[
+            const LyricsBadge(),
+            const SizedBox(width: 6),
+          ],
+          Expanded(
+            child: Text(
+              unavailable ? 'Unavailable · ${track.artist}' : track.artist,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      ),
+      // The playing song only highlights; any other song starts playing, and
+      // the list stays exactly where it is.
+      onTap: playing ? null : () => controller.jumpTo(index),
+      trailing: ReorderableDragStartListener(
+        index: index,
+        child: Semantics(
+          label: 'Reorder ${track.title}',
+          child: Padding(
+            padding: const EdgeInsets.all(10),
+            child: Icon(Icons.drag_handle, color: colors.onSurfaceVariant),
           ),
         ),
       ),
     );
-  }
 
-  String _contextSectionLabel(PlayQueue<AudioTrack> queue) {
-    final source = queue.sourceLabel?.trim();
-    if (queue.shuffled) {
-      return (source == null || source.isEmpty)
-          ? 'Shuffling from queue:'
-          : 'Shuffling from: $source';
-    }
-    return (source == null || source.isEmpty)
-        ? 'Up next'
-        : 'Playing from: $source';
+    return Material(
+      key: ValueKey(entry.id),
+      type: MaterialType.transparency,
+      child: playing
+          ? tile
+          : Dismissible(
+              key: ValueKey('dismiss-${entry.id}'),
+              direction: DismissDirection.endToStart,
+              background: Container(
+                color: colors.errorContainer,
+                alignment: AlignmentDirectional.centerEnd,
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: Icon(
+                  Icons.remove_circle_outline,
+                  color: colors.onErrorContainer,
+                ),
+              ),
+              onDismissed: (_) => unawaited(controller.removeAt(index)),
+              child: tile,
+            ),
+    );
   }
 
   @override
@@ -405,7 +402,6 @@ class _QueueListContentState extends State<QueueListContent> {
           builder: (context, _) {
             final queue = controller.queue;
             final entries = queue.entries;
-            final colors = Theme.of(context).colorScheme;
             final current = queue.current;
             final currentTrack = current == null
                 ? null
@@ -413,13 +409,6 @@ class _QueueListContentState extends State<QueueListContent> {
             final currentLyrics = currentTrack == null
                 ? null
                 : audio.loadedLibrary?.hasLyrics(currentTrack);
-            final id = current?.id;
-            if (id != _lastCurrentId) {
-              _lastCurrentId = id;
-              WidgetsBinding.instance.addPostFrameCallback(
-                (_) => scrollToCurrent(),
-              );
-            }
             if (entries.isEmpty || currentTrack == null) {
               return const Center(
                 child: Padding(
@@ -432,149 +421,47 @@ class _QueueListContentState extends State<QueueListContent> {
               );
             }
 
-            final startIndex = queue.index + 1;
-            final upcoming = startIndex < entries.length
-                ? entries.sublist(startIndex)
-                : const <QueueEntry<AudioTrack>>[];
-            final splitCount = queue.queuedNextCount.clamp(0, upcoming.length);
+            final playingIndex = queue.index;
             final bottomPad =
                 20.0 +
                 (widget.compact ? 0 : MediaQuery.paddingOf(context).bottom);
-            final contextLabel = _contextSectionLabel(queue);
+            _positionOnce(playingIndex);
 
-            final Widget listArea;
-            if (upcoming.isEmpty) {
-              listArea = Expanded(
-                child: Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Text(
-                      'No upcoming tracks. Use Play next or Add to queue from any track list.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: colors.onSurfaceVariant),
-                    ),
-                  ),
+            // One list with every song in order: the ones already played above
+            // (dimmed), the playing one highlighted where it is, and the rest
+            // below. A tap changes the highlight, never the list.
+            final Widget listArea = Expanded(
+              child: ReorderableListView.builder(
+                scrollController: _scroll,
+                physics: widget.physics,
+                buildDefaultDragHandles: false,
+                itemExtent: _rowExtent,
+                padding: EdgeInsets.only(bottom: bottomPad),
+                itemCount: entries.length,
+                onReorderItem: (from, to) => controller.move(from, to),
+                proxyDecorator: _proxyDecorator,
+                itemBuilder: (context, index) => _buildRow(
+                  context: context,
+                  controller: controller,
+                  audio: audio,
+                  entry: entries[index],
+                  index: index,
+                  playingIndex: playingIndex,
+                  nextQueued: queue.queuedNextCount,
                 ),
-              );
-            } else if (splitCount == 0) {
-              listArea = Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _QueueSectionHeader(
-                      text: contextLabel,
-                      shuffledIcon: queue.shuffled,
-                    ),
-                    Expanded(
-                      child: ReorderableListView.builder(
-                        scrollController: _scroll,
-                        physics: widget.physics,
-                        buildDefaultDragHandles: false,
-                        padding: EdgeInsets.only(bottom: bottomPad),
-                        itemCount: upcoming.length,
-                        onReorderItem: (from, to) =>
-                            controller.move(startIndex + from, startIndex + to),
-                        itemBuilder: (context, index) => _buildUpcomingRow(
-                          context: context,
-                          controller: controller,
-                          audio: audio,
-                          entry: upcoming[index],
-                          actualIndex: startIndex + index,
-                          reorderIndex: index,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            } else {
-              final contextCount = upcoming.length - splitCount;
-              listArea = Expanded(
-                child: CustomScrollView(
-                  controller: _scroll,
-                  physics: widget.physics,
-                  slivers: [
-                    SliverToBoxAdapter(
-                      child: _QueueSectionHeader(
-                        text: 'Next in queue',
-                        onClear: controller.clearNextQueued,
-                      ),
-                    ),
-                    SliverReorderableList(
-                      itemCount: splitCount,
-                      proxyDecorator: _proxyDecorator,
-                      onReorderItem: (from, to) =>
-                          controller.move(startIndex + from, startIndex + to),
-                      itemBuilder: (context, index) => _buildUpcomingRow(
-                        context: context,
-                        controller: controller,
-                        audio: audio,
-                        entry: upcoming[index],
-                        actualIndex: startIndex + index,
-                        reorderIndex: index,
-                      ),
-                    ),
-                    if (contextCount > 0) ...[
-                      SliverToBoxAdapter(
-                        child: Padding(
-                          padding: const EdgeInsets.only(top: 10),
-                          child: _QueueSectionHeader(
-                            text: contextLabel,
-                            shuffledIcon: queue.shuffled,
-                          ),
-                        ),
-                      ),
-                      SliverReorderableList(
-                        itemCount: contextCount,
-                        proxyDecorator: _proxyDecorator,
-                        onReorderItem: (from, to) => controller.move(
-                          startIndex + splitCount + from,
-                          startIndex + splitCount + to,
-                        ),
-                        itemBuilder: (context, index) => _buildUpcomingRow(
-                          context: context,
-                          controller: controller,
-                          audio: audio,
-                          entry: upcoming[splitCount + index],
-                          actualIndex: startIndex + splitCount + index,
-                          reorderIndex: index,
-                        ),
-                      ),
-                    ],
-                    SliverToBoxAdapter(child: SizedBox(height: bottomPad)),
-                  ],
-                ),
-              );
-            }
+              ),
+            );
 
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // A new song slides up into the pinned row as the list moves.
-                AnimatedSwitcher(
-                  duration: MediaQuery.disableAnimationsOf(context)
-                      ? Duration.zero
-                      : const Duration(milliseconds: 300),
-                  switchInCurve: Curves.easeOutCubic,
-                  transitionBuilder: (child, animation) => FadeTransition(
-                    opacity: animation,
-                    child: SlideTransition(
-                      position: Tween<Offset>(
-                        begin: const Offset(0, 0.4),
-                        end: Offset.zero,
-                      ).animate(animation),
-                      child: child,
-                    ),
-                  ),
-                  child: _PinnedCurrentRow(
-                    key: ValueKey(current?.id),
-                    controller: controller,
-                    track: currentTrack,
-                    hasLyrics: currentLyrics == true,
-                    onTap:
-                        widget.onCurrentTapped ??
-                        () => Navigator.maybePop(context),
-                  ),
+                _PinnedCurrentRow(
+                  controller: controller,
+                  track: currentTrack,
+                  hasLyrics: currentLyrics == true,
+                  onTap:
+                      widget.onCurrentTapped ??
+                      () => Navigator.maybePop(context),
                 ),
                 listArea,
               ],
@@ -586,60 +473,8 @@ class _QueueListContentState extends State<QueueListContent> {
   }
 }
 
-class _QueueSectionHeader extends StatelessWidget {
-  const _QueueSectionHeader({
-    required this.text,
-    this.shuffledIcon = false,
-    this.onClear,
-  });
-
-  final String text;
-  final bool shuffledIcon;
-  final VoidCallback? onClear;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 4, 16, 4),
-      child: Row(
-        children: [
-          if (shuffledIcon) ...[
-            Icon(Icons.shuffle_rounded, size: 15, color: colors.primary),
-            const SizedBox(width: 6),
-          ],
-          Expanded(
-            child: Text(
-              text,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: colors.onSurfaceVariant,
-              ),
-            ),
-          ),
-          if (onClear != null)
-            TextButton(
-              style: TextButton.styleFrom(
-                visualDensity: VisualDensity.compact,
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                minimumSize: Size.zero,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-              onPressed: onClear,
-              child: const Text('Clear', style: TextStyle(fontSize: 12)),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
 class _PinnedCurrentRow extends StatelessWidget {
   const _PinnedCurrentRow({
-    super.key,
     required this.controller,
     required this.track,
     required this.hasLyrics,
