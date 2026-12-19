@@ -205,22 +205,31 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.byType(NowPlayingDestinationContent), findsOneWidget);
 
-    // The open destination's tab is highlighted, not greyed out as disabled.
-    IconButton tab(IconData icon) => tester.widget<IconButton>(
-      find.descendant(
-        of: find.byType(NowPlayingDestinationContent),
-        matching: find.widgetWithIcon(IconButton, icon),
-      ),
-    );
-    final primary = Theme.of(
-      tester.element(find.byType(NowPlayingDestinationContent)),
-    ).colorScheme.primary;
-    final open = tab(Icons.queue_music_rounded);
-    expect(open.isSelected, isTrue);
-    expect(open.onPressed, isNotNull);
-    expect(open.color, primary);
-    expect(tab(Icons.tune_rounded).color, isNot(primary));
-    expect(tab(Icons.lyrics_outlined).isSelected, isFalse);
+    // Three dots show where you are: the open destination is the long one.
+    List<double> dotWidths() => tester
+        .widgetList<AnimatedContainer>(
+          find.descendant(
+            of: find.byType(NowPlayingDestinationContent),
+            matching: find.byType(AnimatedContainer),
+          ),
+        )
+        .map(
+          (box) => (box.constraints?.maxWidth ?? 0) > 0
+              ? box.constraints!.maxWidth
+              : 0.0,
+        )
+        .toList();
+    expect(dotWidths().where((w) => w == 22), hasLength(1));
+    expect(dotWidths().where((w) => w == 7), hasLength(2));
+    for (final label in const ['Equalizer', 'Lyrics', 'Queue']) {
+      expect(
+        find.descendant(
+          of: find.byType(NowPlayingDestinationContent),
+          matching: find.byTooltip(label),
+        ),
+        findsOneWidget,
+      );
+    }
   });
 
   testWidgets('an audio file opened from the picker keeps playing after Back', (
@@ -563,6 +572,138 @@ void main() {
       await tester.pump();
       expect(position().pixels, greaterThan(0), reason: 'it scrolled');
     });
+
+    NowPlayingSheetKind openKind(WidgetTester tester) => tester
+        .widget<NowPlayingDestinationContent>(
+          find.byType(NowPlayingDestinationContent),
+        )
+        .kind;
+
+    testWidgets('a swipe on the heading moves between the three destinations', (
+      tester,
+    ) async {
+      await openPlayer(tester);
+      await tester.tap(find.byTooltip('Lyrics'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 700));
+      expect(openKind(tester), NowPlayingSheetKind.lyrics);
+
+      // The heading is the strip right under the dots; swipe left goes on.
+      final dots = tester.getCenter(
+        find.descendant(
+          of: find.byType(NowPlayingDestinationContent),
+          matching: find.byTooltip('Lyrics'),
+        ),
+      );
+      await tester.dragFrom(dots + const Offset(0, 40), const Offset(-160, 0));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(openKind(tester), NowPlayingSheetKind.queue);
+
+      // Past the last destination nothing happens.
+      await tester.dragFrom(dots + const Offset(0, 40), const Offset(-160, 0));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(openKind(tester), NowPlayingSheetKind.queue);
+
+      // Swipe right goes back, twice to the first.
+      await tester.dragFrom(dots + const Offset(0, 40), const Offset(160, 0));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(openKind(tester), NowPlayingSheetKind.lyrics);
+      await tester.dragFrom(dots + const Offset(0, 40), const Offset(160, 0));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(openKind(tester), NowPlayingSheetKind.eq);
+    });
+
+    testWidgets('the swipe strip leaves the heading buttons tappable', (
+      tester,
+    ) async {
+      final progress = await openPlayer(tester);
+      await tester.tap(find.byTooltip('Equalizer'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 700));
+      expect(find.byType(NowPlayingDestinationContent), findsOneWidget);
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+      expect(find.byType(NowPlayingDestinationContent), findsNothing);
+      expect(progress(), closeTo(0, 0.02));
+    });
+
+    testWidgets('the destination has no layer of its own over the backdrop', (
+      tester,
+    ) async {
+      await openPlayer(tester);
+      await tester.tap(find.byTooltip('Queue'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 700));
+      final layer = tester.widget<ColoredBox>(
+        find
+            .ancestor(
+              of: find.byType(NowPlayingDestinationContent),
+              matching: find.byType(ColoredBox),
+            )
+            .first,
+      );
+      expect(layer.color.a, 0, reason: 'it shows the same background');
+    });
+
+    testWidgets(
+      'tapping a queued song plays it and the list returns to the top',
+      (tester) async {
+        tester.view.physicalSize = const Size(412, 915);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+        final audio = fakeAudio([]);
+        final tracks = [
+          for (var i = 0; i < 30; i++)
+            AudioTrack(
+              reference: Uri.file('/music/Queued $i.mp3'),
+              details: FileDetails(name: 'Queued $i.mp3'),
+              tags: AudioTags(title: 'Queued $i', artist: 'The Band'),
+            ),
+        ];
+        await tester.pumpWidget(
+          PortaApp(pickFile: () async => null, audio: audio),
+        );
+        unawaited(audio.controller.playTracks(tracks));
+        await pumpPlayback(tester);
+        await tester.tap(
+          find.descendant(
+            of: find.byType(MiniPlayer),
+            matching: find.text('Queued 0'),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Queue'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 700));
+        await pullToFull(tester);
+
+        ScrollPosition position() => tester
+            .state<ScrollableState>(
+              find
+                  .descendant(
+                    of: find.byType(NowPlayingDestinationContent),
+                    matching: find.byType(Scrollable),
+                  )
+                  .first,
+            )
+            .position;
+        await tester.dragFrom(const Offset(206, 600), const Offset(0, -400));
+        await tester.pumpAndSettle();
+        expect(position().pixels, greaterThan(100), reason: 'scrolled down');
+
+        final row = find.text('Queued 9');
+        await tester.ensureVisible(row);
+        await tester.pumpAndSettle();
+        await tester.tap(row);
+        await tester.pumpAndSettle();
+        expect(audio.controller.title, 'Queued 9', reason: 'it plays');
+        expect(position().pixels, 0, reason: 'and the list is back on top');
+      },
+    );
 
     testWidgets('dragging an Equalizer band does not lower the sheet', (
       tester,

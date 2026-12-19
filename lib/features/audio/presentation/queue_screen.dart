@@ -227,6 +227,24 @@ class _QueueListContentState extends State<QueueListContent> {
     });
   }
 
+  /// Glides the list back to the top, where the song that just started sits
+  /// (pinned) with what follows it right under.
+  void _scrollToTop() {
+    if (!_scroll.hasClients) return;
+    final instant = MediaQuery.disableAnimationsOf(context);
+    if (instant) {
+      _scroll.jumpTo(0);
+      return;
+    }
+    unawaited(
+      _scroll.animateTo(
+        0,
+        duration: const Duration(milliseconds: 320),
+        curve: Curves.easeOutCubic,
+      ),
+    );
+  }
+
   void scrollToCurrent() {
     final target = _currentKey.currentContext;
     if (target == null || !mounted) return;
@@ -344,7 +362,10 @@ class _QueueListContentState extends State<QueueListContent> {
               ),
             ],
           ),
-          onTap: () => controller.jumpTo(actualIndex),
+          onTap: () {
+            unawaited(controller.jumpTo(actualIndex));
+            _scrollToTop();
+          },
           trailing: ReorderableDragStartListener(
             index: reorderIndex,
             child: Semantics(
@@ -529,13 +550,31 @@ class _QueueListContentState extends State<QueueListContent> {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _PinnedCurrentRow(
-                  controller: controller,
-                  track: currentTrack,
-                  hasLyrics: currentLyrics == true,
-                  onTap:
-                      widget.onCurrentTapped ??
-                      () => Navigator.maybePop(context),
+                // A new song slides up into the pinned row as the list moves.
+                AnimatedSwitcher(
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 300),
+                  switchInCurve: Curves.easeOutCubic,
+                  transitionBuilder: (child, animation) => FadeTransition(
+                    opacity: animation,
+                    child: SlideTransition(
+                      position: Tween<Offset>(
+                        begin: const Offset(0, 0.4),
+                        end: Offset.zero,
+                      ).animate(animation),
+                      child: child,
+                    ),
+                  ),
+                  child: _PinnedCurrentRow(
+                    key: ValueKey(current?.id),
+                    controller: controller,
+                    track: currentTrack,
+                    hasLyrics: currentLyrics == true,
+                    onTap:
+                        widget.onCurrentTapped ??
+                        () => Navigator.maybePop(context),
+                  ),
                 ),
                 listArea,
               ],
@@ -600,6 +639,7 @@ class _QueueSectionHeader extends StatelessWidget {
 
 class _PinnedCurrentRow extends StatelessWidget {
   const _PinnedCurrentRow({
+    super.key,
     required this.controller,
     required this.track,
     required this.hasLyrics,

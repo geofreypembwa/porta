@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/services.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/porta_theme.dart';
@@ -553,7 +555,12 @@ class NowPlayingSheetHeader extends StatelessWidget {
 /// Reuses the existing destination implementations inside a shared player
 /// composition. The sheet overlay and the unified composition both call this
 /// widget, so destination behavior is not duplicated.
-class NowPlayingDestinationContent extends StatelessWidget {
+///
+/// The three destinations sit side by side: three dots show which one is open
+/// and that the others are a swipe away, and a horizontal swipe on the dots or
+/// on the heading under them moves to the next one (Equalizer, Lyrics, Queue,
+/// left to right).
+class NowPlayingDestinationContent extends StatefulWidget {
   const NowPlayingDestinationContent({
     super.key,
     required this.kind,
@@ -592,117 +599,250 @@ class NowPlayingDestinationContent extends StatelessWidget {
   final ValueChanged<NowPlayingSheetKind>? onSwitch;
 
   @override
+  State<NowPlayingDestinationContent> createState() =>
+      _NowPlayingDestinationContentState();
+}
+
+class _NowPlayingDestinationContentState
+    extends State<NowPlayingDestinationContent> {
+  /// 1 when the last switch went to a destination on the right, -1 on the left:
+  /// the new content slides in from that side.
+  int _direction = 1;
+
+  /// How tall the heading zone is, in which a horizontal swipe switches.
+  static const double _swipeZone = 24 + 72;
+
+  @override
+  void didUpdateWidget(NowPlayingDestinationContent oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.kind != widget.kind) {
+      _direction = widget.kind.index > oldWidget.kind.index ? 1 : -1;
+    }
+  }
+
+  static String _label(NowPlayingSheetKind kind) => switch (kind) {
+    NowPlayingSheetKind.eq => 'Equalizer',
+    NowPlayingSheetKind.lyrics => 'Lyrics',
+    NowPlayingSheetKind.queue => 'Queue',
+  };
+
+  void _step(int by) {
+    final onSwitch = widget.onSwitch;
+    if (onSwitch == null) return;
+    final next = widget.kind.index + by;
+    if (next < 0 || next >= NowPlayingSheetKind.values.length) return;
+    HapticFeedback.selectionClick();
+    onSwitch(NowPlayingSheetKind.values[next]);
+  }
+
+  Widget _dots(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final palette = PortaPalette.of(context);
+    return SizedBox(
+      height: 24,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          for (final destination in NowPlayingSheetKind.values)
+            Tooltip(
+              message: _label(destination),
+              child: Semantics(
+                button: true,
+                selected: widget.kind == destination,
+                label: _label(destination),
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    if (widget.kind != destination) {
+                      widget.onSwitch?.call(destination);
+                    }
+                  },
+                  // A comfortable touch target around a small dot.
+                  child: SizedBox(
+                    width: 36,
+                    height: 24,
+                    child: Center(
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 200),
+                        curve: Curves.easeOutCubic,
+                        width: widget.kind == destination ? 22 : 7,
+                        height: 7,
+                        decoration: BoxDecoration(
+                          color: widget.kind == destination
+                              ? colors.primary
+                              : palette.muted.withValues(alpha: 0.45),
+                          borderRadius: BorderRadius.circular(99),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       if (constraints.maxHeight < 200) return const SizedBox.shrink();
       Widget handoff(Widget child) => SheetScrollHandoff(
-        progress: progress,
-        onDragBy: onDragBy,
-        onDragEnd: onDragEnd,
+        progress: widget.progress,
+        onDragBy: widget.onDragBy,
+        onDragEnd: widget.onDragEnd,
         child: child,
       );
-      final content = switch (kind) {
+      final content = switch (widget.kind) {
         NowPlayingSheetKind.eq => handoff(
           EqSheetBody(
-            onDone: onDone,
-            onOpenSpeed: onOpenSpeed,
-            onOpenSleep: onOpenSleep,
-            sleepSummary: sleepSummary,
+            key: const ValueKey(NowPlayingSheetKind.eq),
+            onDone: widget.onDone,
+            onOpenSpeed: widget.onOpenSpeed,
+            onOpenSleep: widget.onOpenSleep,
+            sleepSummary: widget.sleepSummary,
           ),
         ),
         NowPlayingSheetKind.lyrics => handoff(
           LyricsSheetBody(
-            track: track,
-            lyricsFuture: lyricsFuture,
-            onDone: onDone,
-            onOpenFullLyrics: onOpenFullLyrics,
-            onAddOfflineLyrics: onAddOfflineLyrics,
-            onRemoveOfflineLyrics: onRemoveOfflineLyrics,
+            key: const ValueKey(NowPlayingSheetKind.lyrics),
+            track: widget.track,
+            lyricsFuture: widget.lyricsFuture,
+            onDone: widget.onDone,
+            onOpenFullLyrics: widget.onOpenFullLyrics,
+            onAddOfflineLyrics: widget.onAddOfflineLyrics,
+            onRemoveOfflineLyrics: widget.onRemoveOfflineLyrics,
           ),
         ),
         NowPlayingSheetKind.queue => QueueSheetBody(
-          onDone: onDone,
-          onDragBy: onDragBy,
-          onDragEnd: onDragEnd,
-          progress: progress,
-          sheetHeight: sheetHeight,
+          key: const ValueKey(NowPlayingSheetKind.queue),
+          onDone: widget.onDone,
+          onDragBy: widget.onDragBy,
+          onDragEnd: widget.onDragEnd,
+          progress: widget.progress,
+          sheetHeight: widget.sheetHeight,
         ),
       };
-      final destinationTabs = onSwitch == null
-          ? null
-          : Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                for (final destination in NowPlayingSheetKind.values)
-                  IconButton(
-                    tooltip: switch (destination) {
-                      NowPlayingSheetKind.eq => 'Equalizer',
-                      NowPlayingSheetKind.lyrics => 'Lyrics',
-                      NowPlayingSheetKind.queue => 'Queue',
-                    },
-                    isSelected: kind == destination,
-                    // The open destination is highlighted, not disabled: a
-                    // null onPressed would grey it out and make the other two
-                    // tabs look like the active ones.
-                    color: kind == destination
-                        ? Theme.of(context).colorScheme.primary
-                        : PortaPalette.of(context).muted,
-                    icon: Icon(switch (destination) {
-                      NowPlayingSheetKind.eq => Icons.tune_rounded,
-                      NowPlayingSheetKind.lyrics => Icons.lyrics_outlined,
-                      NowPlayingSheetKind.queue => Icons.queue_music_rounded,
-                    }),
-                    onPressed: () {
-                      if (kind != destination) onSwitch?.call(destination);
-                    },
-                  ),
-              ],
-            );
-      if (!showHandle) {
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+      final switching = widget.onSwitch != null;
+      // The content slides in from the side the new destination lies on.
+      final switcher = AnimatedSwitcher(
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 240),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeInCubic,
+        layoutBuilder: (current, previous) => Stack(
           children: [
-            // Preserve the destination's downward-drag affordance without
-            // introducing a second visible sheet header into the composition.
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onVerticalDragUpdate: (details) => onDragBy(details.delta.dy),
-              onVerticalDragEnd: (details) =>
-                  onDragEnd(details.primaryVelocity ?? 0),
-              child: Semantics(
-                button: true,
-                label: 'Collapse destination',
-                child: SizedBox(height: 1),
-              ),
-            ),
-            ?destinationTabs,
-            Expanded(child: content),
+            for (final widget in previous) Positioned.fill(child: widget),
+            if (current != null) Positioned.fill(child: current),
           ],
-        );
-      }
+        ),
+        transitionBuilder: (child, animation) {
+          final entering = child.key == ValueKey(widget.kind);
+          final from = entering ? _direction : -_direction;
+          return FadeTransition(
+            opacity: animation,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: Offset(0.18 * from, 0),
+                end: Offset.zero,
+              ).animate(animation),
+              child: child,
+            ),
+          );
+        },
+        child: KeyedSubtree(key: ValueKey(widget.kind), child: content),
+      );
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          // Preserves the destination's downward-drag affordance without
+          // introducing a second visible sheet header into the composition.
           GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onVerticalDragUpdate: (details) => onDragBy(details.delta.dy),
+            onVerticalDragUpdate: (details) =>
+                widget.onDragBy(details.delta.dy),
             onVerticalDragEnd: (details) =>
-                onDragEnd(details.primaryVelocity ?? 0),
+                widget.onDragEnd(details.primaryVelocity ?? 0),
             child: Semantics(
               button: true,
               label: 'Collapse destination',
-              child: const SizedBox(
-                height: 32,
-                child: Center(
-                  child: Icon(Icons.keyboard_arrow_down_rounded, size: 24),
-                ),
-              ),
+              child: widget.showHandle
+                  ? const SizedBox(
+                      height: 32,
+                      child: Center(
+                        child: Icon(
+                          Icons.keyboard_arrow_down_rounded,
+                          size: 24,
+                        ),
+                      ),
+                    )
+                  : const SizedBox(height: 1),
             ),
           ),
-          ?destinationTabs,
-          Expanded(child: content),
+          Expanded(
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (switching) _dots(context),
+                      Expanded(child: switcher),
+                    ],
+                  ),
+                ),
+                if (switching)
+                  // A swipe on the dots or on the heading under them moves to
+                  // the next destination. It lets everything under it (the
+                  // heading's buttons) still receive taps.
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    top: 0,
+                    height: _swipeZone,
+                    child: _SwipeZone(onStep: _step),
+                  ),
+              ],
+            ),
+          ),
         ],
       );
     },
+  );
+}
+
+/// A strip that turns a horizontal swipe into a step to the next (left swipe)
+/// or previous (right swipe) destination, without taking taps from what is
+/// under it.
+class _SwipeZone extends StatefulWidget {
+  const _SwipeZone({required this.onStep});
+
+  final ValueChanged<int> onStep;
+
+  @override
+  State<_SwipeZone> createState() => _SwipeZoneState();
+}
+
+class _SwipeZoneState extends State<_SwipeZone> {
+  double _travel = 0;
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    behavior: HitTestBehavior.translucent,
+    onHorizontalDragStart: (_) => _travel = 0,
+    onHorizontalDragUpdate: (details) => _travel += details.delta.dx,
+    onHorizontalDragEnd: (details) {
+      final velocity = details.primaryVelocity ?? 0;
+      // A swipe to the left (negative) goes to the next destination.
+      if (_travel < -40 || velocity < -300) {
+        widget.onStep(1);
+      } else if (_travel > 40 || velocity > 300) {
+        widget.onStep(-1);
+      }
+      _travel = 0;
+    },
+    onHorizontalDragCancel: () => _travel = 0,
   );
 }

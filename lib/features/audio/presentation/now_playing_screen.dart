@@ -1199,8 +1199,10 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
           transport: transport,
           destination: _activeSheet == null
               ? const SizedBox.shrink()
+              // Transparent: the destination sits on the same tinted backdrop as
+              // the player above it, not on a separate flat layer.
               : ColoredBox(
-                  color: Theme.of(context).colorScheme.surface,
+                  color: Colors.transparent,
                   child: SafeArea(
                     top: false,
                     child: _buildDestinationContent(audio, track),
