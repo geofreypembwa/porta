@@ -83,7 +83,126 @@ Widget _routeLayout(double routeProgress) => MaterialApp(
 Rect _rect(WidgetTester tester, String key) =>
     tester.getRect(find.byKey(ValueKey(key)));
 
+const _sizes = [
+  Size(412, 915),
+  Size(360, 740),
+  Size(390, 844),
+  Size(600, 960),
+  Size(800, 1200),
+];
+
+/// The part of two rectangles that is covered by both, in logical pixels.
+double _overlap(Rect a, Rect b) {
+  final i = a.intersect(b);
+  return i.width <= 0.5 || i.height <= 0.5 ? 0 : i.width * i.height;
+}
+
 void main() {
+  test('the resting layouts are exact: full-width bars at both ends', () {
+    for (final size in _sizes) {
+      final expanded = PlayerCompositionGeometry.resolve(size, 0);
+      expect(expanded.progress.left, 24);
+      expect(expanded.progress.right, size.width - 24);
+      expect(expanded.metadata.right, size.width - 24);
+      expect(expanded.transport.left, 24);
+      expect(expanded.destination.height, 0);
+
+      final compact = PlayerCompositionGeometry.resolve(size, 1);
+      expect(compact.progress.left, 12);
+      expect(compact.progress.right, size.width - 12);
+      expect(compact.artwork, const Rect.fromLTWH(12, 12, 48, 48));
+      expect(compact.metadata.top, 12);
+      expect(compact.transport.top, 12);
+      expect(compact.transport.right, size.width - 12);
+      expect(compact.destination.top, 112);
+
+      // Arriving at the expanded layout by the Mini-Player route lands on the
+      // same rectangles as resting there.
+      final arrived = PlayerCompositionGeometry.resolve(
+        size,
+        0,
+        routeProgress: 1,
+        sourceRect: Rect.fromLTWH(0, size.height - 76, size.width, 76),
+      );
+      expect(arrived.progress, expanded.progress);
+      expect(arrived.metadata, expanded.metadata);
+      expect(arrived.transport, expanded.transport);
+      expect(arrived.artwork, expanded.artwork);
+    }
+  });
+
+  test('no two player elements overlap at any drag progress', () {
+    for (final size in _sizes) {
+      for (var step = 0; step <= 200; step++) {
+        final t = step / 200;
+        final g = PlayerCompositionGeometry.resolve(size, t);
+        final parts = {
+          'artwork': g.artwork,
+          'metadata': g.metadata,
+          'progress': g.progress,
+          'transport': g.transport,
+          'destination': g.destination,
+        };
+        final names = parts.keys.toList();
+        for (var i = 0; i < names.length; i++) {
+          for (var j = i + 1; j < names.length; j++) {
+            expect(
+              _overlap(parts[names[i]]!, parts[names[j]]!),
+              0,
+              reason:
+                  '${names[i]} overlaps ${names[j]} at progress $t on $size: '
+                  '${parts[names[i]]} vs ${parts[names[j]]}',
+            );
+          }
+        }
+      }
+    }
+  });
+
+  test('the Mini-Player hand-off keeps artwork, text and controls apart', () {
+    for (final size in _sizes) {
+      final source = Rect.fromLTWH(0, size.height - 76, size.width, 76);
+      for (var step = 0; step <= 200; step++) {
+        final t = step / 200;
+        final g = PlayerCompositionGeometry.resolve(
+          size,
+          0,
+          routeProgress: t,
+          sourceRect: source,
+        );
+        final parts = {
+          'artwork': g.artwork,
+          'metadata': g.metadata,
+          'transport': g.transport,
+        };
+        final names = parts.keys.toList();
+        for (var i = 0; i < names.length; i++) {
+          for (var j = i + 1; j < names.length; j++) {
+            expect(
+              _overlap(parts[names[i]]!, parts[names[j]]!),
+              0,
+              reason:
+                  '${names[i]} overlaps ${names[j]} at route $t on $size: '
+                  '${parts[names[i]]} vs ${parts[names[j]]}',
+            );
+          }
+        }
+      }
+    }
+  });
+
+  test('the elements stay inside the available width', () {
+    for (final size in _sizes) {
+      for (var step = 0; step <= 100; step++) {
+        final g = PlayerCompositionGeometry.resolve(size, step / 100);
+        for (final rect in [g.artwork, g.metadata, g.progress, g.transport]) {
+          expect(rect.left, greaterThanOrEqualTo(-0.01));
+          expect(rect.right, lessThanOrEqualTo(size.width + 0.01));
+        }
+      }
+    }
+  });
+
   testWidgets(
     'shared player geometry changes every rendered element at 0, 25, 50, 75 and 100%',
     (tester) async {

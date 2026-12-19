@@ -5,6 +5,10 @@ import 'package:material_ui/material_ui.dart';
 
 const _compactHeaderHeight = 112.0;
 const _compactArtworkSize = 48.0;
+const _compactTransportWidth = 180.0;
+
+/// Space kept between the text and the transport row beside it.
+const _laneGap = 8.0;
 
 /// Time row (16), gap (4) and the 40 dp slider. Anything shorter drops the
 /// time row, so the full-screen block must be at least this tall.
@@ -64,7 +68,7 @@ class PlayerCompositionGeometry {
     final compactMetadata = Rect.fromLTWH(
       72,
       12,
-      math.max(0, width - 72 - 180),
+      math.max(0, width - 72 - _compactTransportWidth - _laneGap),
       48,
     );
 
@@ -82,13 +86,11 @@ class PlayerCompositionGeometry {
       width - 48,
       72,
     );
-    final compactTransport = Rect.fromLTWH(width - 180, 12, 168, 48);
-
-    final destination = Rect.fromLTWH(
-      0,
-      ui.lerpDouble(height, _compactHeaderHeight, destinationT)!,
-      width,
-      ui.lerpDouble(0, height - _compactHeaderHeight, destinationT)!,
+    final compactTransport = Rect.fromLTWH(
+      width - _compactTransportWidth,
+      12,
+      _compactTransportWidth - 12,
+      48,
     );
 
     final expanded = PlayerCompositionGeometry(
@@ -96,14 +98,19 @@ class PlayerCompositionGeometry {
       metadata: expandedMetadata,
       progress: expandedProgress,
       transport: expandedTransport,
-      destination: destination,
+      destination: Rect.fromLTWH(0, height, width, 0),
     );
     final compact = PlayerCompositionGeometry(
       artwork: compactArtwork,
       metadata: compactMetadata,
       progress: compactProgress,
       transport: compactTransport,
-      destination: destination,
+      destination: Rect.fromLTWH(
+        0,
+        _compactHeaderHeight,
+        width,
+        height - _compactHeaderHeight,
+      ),
     );
 
     if (routeT < 1.0) {
@@ -118,29 +125,167 @@ class PlayerCompositionGeometry {
         metadata: Rect.fromLTWH(
           source.left + 68,
           source.top + 10,
-          math.max(0, source.width - 68 - 180),
+          math.max(0, source.width - 68 - _compactTransportWidth - _laneGap),
           48,
         ),
         progress: Rect.fromLTWH(source.left, source.top, source.width, 2),
-        transport: Rect.fromLTWH(source.right - 180, source.top + 10, 168, 48),
+        transport: Rect.fromLTWH(
+          source.right - _compactTransportWidth,
+          source.top + 10,
+          _compactTransportWidth - 12,
+          48,
+        ),
         destination: Rect.fromLTWH(source.left, source.bottom, source.width, 0),
       );
+      // The route runs from the Mini-Player (0) to expanded (1); the
+      // arrangement runs from expanded (0) to its compact form, so it is
+      // played backwards.
+      final arranged = _arrange(expanded, mini, 1 - routeT, progress: false);
       return PlayerCompositionGeometry(
-        artwork: _lerpRect(mini.artwork, expanded.artwork, routeT),
-        metadata: _lerpRect(mini.metadata, expanded.metadata, routeT),
-        progress: _lerpRect(mini.progress, expanded.progress, routeT),
-        transport: _lerpRect(mini.transport, expanded.transport, routeT),
+        artwork: arranged.artwork,
+        metadata: arranged.metadata,
+        progress: arranged.progress,
+        transport: arranged.transport,
         destination: _lerpRect(mini.destination, expanded.destination, routeT),
       );
     }
 
-    return PlayerCompositionGeometry(
-      artwork: _lerpRect(expanded.artwork, compact.artwork, destinationT),
-      metadata: _lerpRect(expanded.metadata, compact.metadata, destinationT),
-      progress: _lerpRect(expanded.progress, compact.progress, destinationT),
-      transport: _lerpRect(expanded.transport, compact.transport, destinationT),
-      destination: destination,
+    final arranged = _arrange(expanded, compact, destinationT, progress: true);
+    // The destination takes the space the player releases, so it follows the
+    // finger but never covers an element that has not made room yet.
+    final lowest = [
+      arranged.artwork.bottom,
+      arranged.metadata.bottom,
+      arranged.progress.bottom,
+      arranged.transport.bottom,
+    ].reduce(math.max);
+    final top = math.min(
+      height,
+      math.max(
+        ui.lerpDouble(height, _compactHeaderHeight, destinationT)!,
+        lowest + 8,
+      ),
     );
+    return PlayerCompositionGeometry(
+      artwork: arranged.artwork,
+      metadata: arranged.metadata,
+      progress: arranged.progress,
+      transport: arranged.transport,
+      destination: Rect.fromLTWH(0, top, width, height - top),
+    );
+  }
+
+  /// Arranges the elements between [from] and [to] at [t] (0 to 1).
+  ///
+  /// Every element follows the same [t], but each on its own curve, so the
+  /// cover shrinks first, the text and transport slide into their lane next
+  /// and the progress bar settles last. Where two elements would meet, the
+  /// one that has to make way is pushed clear, so every intermediate frame is
+  /// a real layout rather than elements drawn through each other. All of
+  /// the pushes vanish at both ends, so the end layouts are exact.
+  static ({Rect artwork, Rect metadata, Rect progress, Rect transport})
+  _arrange(
+    PlayerCompositionGeometry from,
+    PlayerCompositionGeometry to,
+    double t, {
+    required bool progress,
+  }) {
+    // The cover leads the drag from expanded to the compact header, and the
+    // text follows it.
+    final cover = 1 - math.pow(1 - t, 3).toDouble();
+    final slide = 1 - math.pow(1 - t, 2).toDouble();
+    // The text and the transport row settle into their lane during the first
+    // third, so everything that follows happens beside a free lane.
+    final lane = _smooth(t / 0.3);
+    final rise = _smooth(t);
+    double mix(double a, double b, double v) => ui.lerpDouble(a, b, v)!;
+
+    // The cover shrinks and slides sideways early, so the text can sit beside
+    // it sooner, but it travels vertically in step with the drag, so it
+    // neither lags the finger nor passes the text on its way down.
+    final artSize = mix(from.artwork.width, to.artwork.width, cover);
+    final artwork = Rect.fromLTWH(
+      mix(from.artwork.left, to.artwork.left, cover),
+      mix(from.artwork.top, to.artwork.top, t),
+      artSize,
+      mix(from.artwork.height, to.artwork.height, cover),
+    );
+
+    // Text: slides sideways early and rises late, so it stays under the cover
+    // until the cover is small enough to sit beside it.
+    final textLeft = mix(from.metadata.left, to.metadata.left, slide);
+    final textRight = mix(from.metadata.right, to.metadata.right, lane);
+    final textHeight = mix(from.metadata.height, to.metadata.height, t);
+    final textTop = math.max(
+      mix(from.metadata.top, to.metadata.top, t),
+      _below(artwork, textLeft),
+    );
+    final metadata = Rect.fromLTWH(
+      textLeft,
+      textTop,
+      math.max(0, textRight - textLeft),
+      textHeight,
+    );
+
+    // Transport: narrows into its lane first, then rises beside the text.
+    final controlsLeft = mix(from.transport.left, to.transport.left, lane);
+    final controlsRight = mix(from.transport.right, to.transport.right, t);
+    final controlsHeight = mix(from.transport.height, to.transport.height, t);
+    final controlsFloor = math.max(
+      _below(metadata, controlsLeft),
+      _below(artwork, controlsLeft),
+    );
+    final transport = Rect.fromLTWH(
+      controlsLeft,
+      math.max(mix(from.transport.top, to.transport.top, rise), controlsFloor),
+      math.max(0, controlsRight - controlsLeft),
+      controlsHeight,
+    );
+
+    // Progress: rises under the text. The transport row has to pass it on its
+    // way up, so the bar gives up the transport's lane while that happens,
+    // and takes it back gradually once the row is clear.
+    var barTop = mix(from.progress.top, to.progress.top, t);
+    final barHeight = mix(from.progress.height, to.progress.height, t);
+    var barRight = mix(from.progress.right, to.progress.right, t);
+    if (progress) {
+      barTop = math.max(barTop, metadata.bottom + 8);
+      final gap = transport.top >= barTop
+          ? transport.top - (barTop + barHeight)
+          : barTop - transport.bottom;
+      final band = transport.top >= barTop ? 16.0 : 12.0;
+      final touching = (1 - gap / band).clamp(0.0, 1.0);
+      final planned = _smooth((t - 0.1) / 0.2) * (1 - _smooth((t - 0.7) / 0.3));
+      final laneEdge = to.transport.left - 12;
+      barRight = mix(
+        barRight,
+        math.min(barRight, laneEdge),
+        math.max(touching, planned),
+      );
+    }
+    final bar = Rect.fromLTRB(
+      mix(from.progress.left, to.progress.left, t),
+      barTop,
+      barRight,
+      barTop + barHeight,
+    );
+
+    return (
+      artwork: artwork,
+      metadata: metadata,
+      progress: bar,
+      transport: transport,
+    );
+  }
+
+  /// The lowest an element at [left] may start so as to stay under [above]:
+  /// it only has to once it is not already clear of it sideways.
+  static double _below(Rect above, double left) =>
+      above.bottom + 8 - 4000 * ((left - above.right) / 6).clamp(0.0, 1.0);
+
+  static double _smooth(double x) {
+    final v = x.clamp(0.0, 1.0);
+    return v * v * (3 - 2 * v);
   }
 
   static Rect _lerpRect(Rect from, Rect to, double t) => Rect.fromLTRB(
