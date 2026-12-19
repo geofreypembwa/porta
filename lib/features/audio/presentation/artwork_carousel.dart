@@ -351,12 +351,15 @@ class ArtworkCarouselState extends State<ArtworkCarousel>
               shaderCallback: (bounds) => LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
+                // Starts early and eases out, so there is no visible edge.
                 colors: [
                   Colors.white,
                   Colors.white,
+                  Colors.white.withValues(alpha: 1 - widget.fade * 0.35),
+                  Colors.white.withValues(alpha: 1 - widget.fade * 0.75),
                   Colors.white.withValues(alpha: 1 - widget.fade),
                 ],
-                stops: const [0, 0.6, 1],
+                stops: const [0, 0.42, 0.66, 0.86, 1],
               ).createShader(bounds),
               child: AudioArtwork(
                 key: ValueKey(cardTrack.reference),

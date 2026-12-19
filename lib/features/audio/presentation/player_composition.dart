@@ -386,6 +386,38 @@ class PlayerCompositionLayout extends StatelessWidget {
               child: artwork,
             ),
           ),
+          // The picture's lower half blurs more and more towards its bottom
+          // edge, so it melts into the page instead of ending in a line.
+          if (bleed != null && immersion > 0.01)
+            Positioned.fromRect(
+              rect: Rect.fromLTRB(
+                bleed.left,
+                bleed.top + bleed.height * 0.4,
+                bleed.right,
+                bleed.bottom,
+              ),
+              child: IgnorePointer(
+                child: ShaderMask(
+                  blendMode: BlendMode.dstIn,
+                  shaderCallback: (bounds) => const LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Color(0x00FFFFFF), Color(0xFFFFFFFF)],
+                  ).createShader(bounds),
+                  child: ClipRect(
+                    child: BackdropFilter(
+                      key: const ValueKey('player-composition-blur'),
+                      filter: ui.ImageFilter.blur(
+                        sigmaX: 16 * immersion,
+                        sigmaY: 16 * immersion,
+                        tileMode: TileMode.clamp,
+                      ),
+                      child: const SizedBox.expand(),
+                    ),
+                  ),
+                ),
+              ),
+            ),
           // A light veil at the very top, so the status bar and the header
           // read over any picture.
           if (bleed != null)
