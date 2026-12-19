@@ -349,6 +349,7 @@ class PlayerCompositionLayout extends StatelessWidget {
       );
       final bleed = bleedRect;
       final immersion = this.immersion.clamp(0.0, 1.0);
+      final scrim = (immersion * 1.8).clamp(0.0, 1.0);
       final artworkRect = bleed == null || immersion <= 0
           ? geometry.artwork
           : Rect.lerp(geometry.artwork, bleed, immersion)!;
@@ -388,11 +389,13 @@ class PlayerCompositionLayout extends StatelessWidget {
                     gradient: LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
+                      // It arrives ahead of the cover, so the text is never
+                      // over a bright part of it before it has darkened.
                       colors: [
-                        Colors.black.withValues(alpha: 0.38 * immersion),
+                        Colors.black.withValues(alpha: 0.38 * scrim),
                         Colors.black.withValues(alpha: 0),
                         Colors.black.withValues(alpha: 0),
-                        Colors.black.withValues(alpha: 0.9 * immersion),
+                        Colors.black.withValues(alpha: 0.9 * scrim),
                       ],
                       stops: const [0, 0.16, 0.4, 0.78],
                     ),
