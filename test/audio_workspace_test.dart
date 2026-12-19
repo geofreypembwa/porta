@@ -1337,6 +1337,29 @@ void main() {
       },
     );
 
+    testWidgets(
+      'the cover stays visible down to the bottom: only a light veil over it',
+      (tester) async {
+        await openPlayer(tester, withArt, 'Covered');
+        await tester.tapAt(cover(tester).center);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 600));
+        final box = tester.widget<DecoratedBox>(
+          find.byKey(const ValueKey('player-composition-scrim')),
+        );
+        final colors = (box.decoration as BoxDecoration).gradient!.colors;
+        for (final color in colors) {
+          expect(
+            color.a,
+            lessThanOrEqualTo(0.45),
+            reason: 'no heavy dark layer',
+          );
+        }
+        // And the cover itself reaches the bottom edge of the screen.
+        expect(cover(tester).bottom, greaterThanOrEqualTo(915 - 0.5));
+      },
+    );
+
     testWidgets('the cover grows continuously, not in one step', (
       tester,
     ) async {

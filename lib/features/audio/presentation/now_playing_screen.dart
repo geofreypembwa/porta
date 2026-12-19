@@ -1020,6 +1020,14 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
             // block. Every size below follows it, so the title grows and
             // the album line, star and menu arrive instead of switching.
             final k = ((constraints.maxHeight - 42) / 94).clamp(0.0, 1.0);
+            // A soft shadow under the text while the cover is full-bleed, so it
+            // reads over any picture without a heavy dark layer.
+            final shadows = [
+              Shadow(
+                color: Colors.black.withValues(alpha: 0.6 * _immersion.value),
+                blurRadius: 12,
+              ),
+            ];
             final titleStyle = TextStyle.lerp(
               theme.textTheme.titleMedium?.copyWith(
                 fontWeight: FontWeight.w700,
@@ -1028,13 +1036,14 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                 fontWeight: FontWeight.w800,
               ),
               k,
-            );
+            )?.copyWith(shadows: shadows);
             final artistStyle = TextStyle(
               // The Mini-Player's dimmer artist colour at the small end.
               color: Color.lerp(colors.onSurfaceVariant, colors.onSurface, k),
               fontSize: ui.lerpDouble(12, 14, k),
               height: ui.lerpDouble(16 / 12, 18 / 14, k),
               fontWeight: FontWeight.w500,
+              shadows: shadows,
             );
             Widget arrive(
               double factor,
@@ -1117,7 +1126,9 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                                         padding: const EdgeInsets.only(top: 3),
                                         child: MarqueeText(
                                           track.tags.album!.trim(),
-                                          style: secondaryStyle,
+                                          style: secondaryStyle.copyWith(
+                                            shadows: shadows,
+                                          ),
                                         ),
                                       ),
                                     ),
@@ -1239,6 +1250,12 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
       letterSpacing: 0.2,
       color: palette.text.withValues(alpha: 0.84),
       fontFeatures: const [ui.FontFeature.tabularFigures()],
+      shadows: [
+        Shadow(
+          color: Colors.black.withValues(alpha: 0.6 * _immersion.value),
+          blurRadius: 10,
+        ),
+      ],
     );
 
     // [open] is 0 in the Mini-Player's thin line and 1 in the full slider:

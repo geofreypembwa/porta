@@ -389,15 +389,16 @@ class PlayerCompositionLayout extends StatelessWidget {
                     gradient: LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
-                      // It arrives ahead of the cover, so the text is never
-                      // over a bright part of it before it has darkened.
+                      // Only a light veil: the cover has to stay visible all
+                      // the way down, behind the controls. The text gets its
+                      // legibility mostly from its own soft shadow.
                       colors: [
-                        Colors.black.withValues(alpha: 0.38 * scrim),
+                        Colors.black.withValues(alpha: 0.3 * scrim),
                         Colors.black.withValues(alpha: 0),
                         Colors.black.withValues(alpha: 0),
-                        Colors.black.withValues(alpha: 0.9 * scrim),
+                        Colors.black.withValues(alpha: 0.42 * scrim),
                       ],
-                      stops: const [0, 0.16, 0.4, 0.78],
+                      stops: const [0, 0.14, 0.55, 1.0],
                     ),
                   ),
                 ),
