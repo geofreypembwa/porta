@@ -65,6 +65,34 @@ Future<bool> runAudioAction(
   return false;
 }
 
+/// Hides [track] from the Audio library, with an Undo. Only PORTA's list
+/// changes: the file is not touched and it still plays from a playlist.
+Future<void> hideFromLibrary(BuildContext context, AudioTrack track) async {
+  final audio = AudioScope.of(context);
+  final library = audio.loadedLibrary;
+  final hidden = await runAudioAction(
+    context,
+    () => audio.store.hideTrack(track.libraryFile),
+  );
+  if (!hidden) return;
+  await library?.reload();
+  if (!context.mounted) return;
+  ScaffoldMessenger.maybeOf(context)
+    ?..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        content: const Text('Hidden from your library.'),
+        action: SnackBarAction(
+          label: 'Undo',
+          onPressed: () async {
+            await audio.store.unhideTrack(track.reference);
+            await library?.reload();
+          },
+        ),
+      ),
+    );
+}
+
 Future<bool> confirmAudioAction(
   BuildContext context, {
   required String title,
@@ -722,6 +750,15 @@ Future<void> showTrackActions(
                     'Saved in PORTA. The file is not changed.',
                   ),
                   onTap: () => act(() => editTrackDetails(context, track)),
+                ),
+              if (audio.loadedLibrary != null)
+                ListTile(
+                  leading: const Icon(Icons.visibility_off_outlined),
+                  title: const Text('Hide from library'),
+                  subtitle: const Text(
+                    'The file stays on your device. Unhide it in Audio settings.',
+                  ),
+                  onTap: () => act(() => hideFromLibrary(context, track)),
                 ),
             ],
           ),

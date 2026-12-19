@@ -6,6 +6,7 @@ import '../data/audio_store.dart';
 import '../playback/audio_controller.dart';
 import 'audio_common.dart';
 import 'duplicates_screen.dart';
+import 'hidden_tracks_screen.dart';
 import 'equalizer_screen.dart';
 import 'audio_workspace.dart' show addMusicFolder;
 
@@ -333,6 +334,17 @@ class AudioSettingsScreen extends StatelessWidget {
                 ),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => openDuplicates(context),
+              ),
+              ListTile(
+                leading: const Icon(Icons.visibility_off_outlined),
+                title: const Text('Hidden tracks'),
+                subtitle: Text(
+                  store.hiddenTracks.isEmpty
+                      ? 'Tracks you hide from the library appear here.'
+                      : countLabel(store.hiddenTracks.length, 'hidden track'),
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => openHiddenTracks(context),
               ),
               ListTile(
                 leading: const Icon(Icons.image_not_supported_outlined),

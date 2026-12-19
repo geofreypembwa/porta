@@ -232,6 +232,7 @@ class AudioLibrary extends ChangeNotifier {
     final unavailableMusicFolders = <String>[];
     var truncated = false;
     void add(AudioTrack track) {
+      if (store.isHidden(track.reference)) return;
       if (found.length >= maxTracks) {
         truncated = true;
         return;

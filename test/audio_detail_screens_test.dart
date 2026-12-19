@@ -14,6 +14,7 @@ import 'package:porta/features/audio/presentation/audio_search_screen.dart';
 import 'package:porta/features/audio/presentation/now_playing_sheets.dart';
 import 'package:porta/features/audio/presentation/collection_screens.dart';
 import 'package:porta/features/audio/presentation/duplicates_screen.dart';
+import 'package:porta/features/audio/presentation/hidden_tracks_screen.dart';
 import 'package:porta/features/files/file_access.dart';
 import 'package:porta/features/files/file_details.dart';
 import 'package:porta/features/library/local_library.dart';
@@ -501,6 +502,85 @@ void main() {
       await _show(tester, audio, const DuplicatesScreen());
 
       expect(find.text('No duplicates found.'), findsOneWidget);
+    });
+  });
+
+  group('Hide from library', () {
+    testWidgets('hides a track from its menu and Undo brings it back', (
+      tester,
+    ) async {
+      final audio = await _services();
+      final album = audio.loadedLibrary!.albums.firstWhere(
+        (album) => album.title == 'Dawn',
+      );
+      await _show(tester, audio, AlbumScreen(albumKey: album.key));
+      expect(find.text('Sunrise'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('More options for Sunrise'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Hide from library'),
+        100,
+        scrollable: find.descendant(
+          of: find.byType(BottomSheet),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      await tester.tap(find.text('Hide from library'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Hidden from your library.'), findsOneWidget);
+      expect(find.text('Sunrise'), findsNothing);
+      expect(find.text('Midday'), findsOneWidget);
+      expect(audio.store.isHidden(_catalogue.first.reference), isTrue);
+
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(audio.store.isHidden(_catalogue.first.reference), isFalse);
+      expect(find.text('Sunrise'), findsOneWidget);
+    });
+
+    testWidgets('the Hidden tracks screen lists and unhides tracks', (
+      tester,
+    ) async {
+      final audio = await _services();
+      await audio.store.hideTrack(_catalogue.last.libraryFile);
+      await audio.loadedLibrary!.reload();
+      await _show(tester, audio, const HiddenTracksScreen());
+
+      expect(find.text('Harbor.mp3'), findsOneWidget);
+      expect(find.textContaining('1 hidden track'), findsOneWidget);
+      expect(
+        audio.loadedLibrary!.tracks.map((track) => track.filename),
+        isNot(contains('Harbor.mp3')),
+      );
+
+      await tester.tap(find.text('Unhide'));
+      await tester.pumpAndSettle();
+      expect(find.text('No hidden tracks.'), findsOneWidget);
+      expect(
+        audio.loadedLibrary!.tracks.map((track) => track.filename),
+        contains('Harbor.mp3'),
+      );
+    });
+
+    testWidgets('Unhide all asks first, then restores every track', (
+      tester,
+    ) async {
+      final audio = await _services();
+      for (final track in _catalogue.take(2)) {
+        await audio.store.hideTrack(track.libraryFile);
+      }
+      await _show(tester, audio, const HiddenTracksScreen());
+
+      await tester.tap(find.text('Unhide all'));
+      await tester.pumpAndSettle();
+      expect(find.text('Unhide all tracks?'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'Unhide all'));
+      await tester.pumpAndSettle();
+
+      expect(audio.store.hiddenTracks, isEmpty);
+      expect(find.text('No hidden tracks.'), findsOneWidget);
     });
   });
 }

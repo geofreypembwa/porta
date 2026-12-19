@@ -185,6 +185,7 @@ class AudioStore extends ChangeNotifier {
   static const maxPlaylists = 200;
   static const maxPlaylistEntries = 5000;
   static const maxHistory = 500;
+  static const maxHiddenTracks = 2000;
   static const maxPositions = 1000;
   static const maxBookmarks = 100;
   static const maxCatalog = 50000;
@@ -206,6 +207,7 @@ class AudioStore extends ChangeNotifier {
   final _entries = <Uri, CatalogEntry>{};
   final _musicFolders = <String>[];
   final _excludedMusicFolders = <String>[];
+  final _hiddenTracks = <Uri, HiddenTrack>{};
 
   bool _rememberHistory = true;
   bool _countStatistics = true;
@@ -268,6 +270,13 @@ class AudioStore extends ChangeNotifier {
   /// them again on the next refresh.
   List<String> get excludedMusicFolders =>
       List.unmodifiable(_excludedMusicFolders);
+
+  /// Tracks the listener hid from the Audio library, newest first. Hiding is
+  /// PORTA-only: the file is untouched and it still plays from a playlist.
+  List<HiddenTrack> get hiddenTracks =>
+      List.unmodifiable(_hiddenTracks.values.toList().reversed);
+
+  bool isHidden(Uri reference) => _hiddenTracks.containsKey(reference);
 
   /// The saved sort of one list, as (sort name, descending).
   (String, bool)? sortFor(String list) => _sorts[list];
@@ -337,6 +346,14 @@ class AudioStore extends ChangeNotifier {
       _excludedMusicFolders
         ..clear()
         ..addAll(folders.whereType<String>().take(200));
+    }
+    _hiddenTracks.clear();
+    if (data['hidden'] case final List hidden) {
+      for (final value in hidden.take(maxHiddenTracks)) {
+        if (HiddenTrack.decode(value) case final track?) {
+          _hiddenTracks[track.reference] = track;
+        }
+      }
     }
     // Fields added after the first release default safely when missing.
     _sorts.clear();
@@ -472,6 +489,7 @@ class AudioStore extends ChangeNotifier {
     'skipForward': _skipForwardSeconds,
     'folders': [..._musicFolders],
     'excludedFolders': [..._excludedMusicFolders],
+    'hidden': [for (final track in _hiddenTracks.values) track.encode()],
     'sorts': {
       for (final MapEntry(:key, :value) in _sorts.entries)
         key: [value.$1, value.$2],
@@ -701,6 +719,27 @@ class AudioStore extends ChangeNotifier {
 
   Future<void> includeMusicFolder(String path) =>
       _save(() => _excludedMusicFolders.remove(path));
+
+  /// Hides [file] from the Audio library. Hiding twice keeps one entry.
+  Future<void> hideTrack(LibraryFile file) async {
+    if (!_hiddenTracks.containsKey(file.reference) &&
+        _hiddenTracks.length >= maxHiddenTracks) {
+      throw const AudioStoreLimit(
+        'You have hidden as many tracks as PORTA can list. Unhide some first.',
+      );
+    }
+    await _save(() {
+      _hiddenTracks[file.reference] = HiddenTrack(
+        file.reference,
+        file.details.name,
+      );
+    });
+  }
+
+  Future<void> unhideTrack(Uri reference) =>
+      _save(() => _hiddenTracks.remove(reference));
+
+  Future<void> unhideAll() => _save(_hiddenTracks.clear);
 
   /// Whether [path] is in an excluded folder. Path separators are normalized
   /// so a root such as `/Music` does not accidentally hide `/Music Archive`.
@@ -1003,6 +1042,25 @@ class AudioStoreFailure implements Exception {
   const AudioStoreFailure();
 
   String get message => 'PORTA couldn’t save this change. Try again.';
+}
+
+/// A track the listener hid from the library, with the name to show for it.
+class HiddenTrack {
+  const HiddenTrack(this.reference, this.name);
+
+  final Uri reference;
+  final String name;
+
+  Map<String, Object?> encode() => {'u': reference.toString(), 'n': name};
+
+  static HiddenTrack? decode(Object? value) {
+    if (value is! Map<String, dynamic>) return null;
+    final uri = value['u'];
+    final name = value['n'];
+    if (uri is! String || name is! String) return null;
+    final parsed = Uri.tryParse(uri);
+    return parsed == null ? null : HiddenTrack(parsed, name);
+  }
 }
 
 class AudioStoreLimit implements Exception {
