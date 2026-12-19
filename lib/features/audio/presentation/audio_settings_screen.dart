@@ -5,6 +5,7 @@ import '../data/audio_library.dart';
 import '../data/audio_store.dart';
 import '../playback/audio_controller.dart';
 import 'audio_common.dart';
+import 'duplicates_screen.dart';
 import 'equalizer_screen.dart';
 import 'audio_workspace.dart' show addMusicFolder;
 
@@ -323,6 +324,15 @@ class AudioSettingsScreen extends StatelessWidget {
                     await library.rebuildMetadata();
                   }
                 },
+              ),
+              ListTile(
+                leading: const Icon(Icons.copy_all_outlined),
+                title: const Text('Find duplicate tracks'),
+                subtitle: const Text(
+                  'Lists tracks that look like the same recording. Nothing is changed.',
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => openDuplicates(context),
               ),
               ListTile(
                 leading: const Icon(Icons.image_not_supported_outlined),

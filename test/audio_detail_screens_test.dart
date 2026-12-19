@@ -13,6 +13,7 @@ import 'package:porta/features/audio/playback/audio_controller.dart';
 import 'package:porta/features/audio/presentation/audio_search_screen.dart';
 import 'package:porta/features/audio/presentation/now_playing_sheets.dart';
 import 'package:porta/features/audio/presentation/collection_screens.dart';
+import 'package:porta/features/audio/presentation/duplicates_screen.dart';
 import 'package:porta/features/files/file_access.dart';
 import 'package:porta/features/files/file_details.dart';
 import 'package:porta/features/library/local_library.dart';
@@ -455,6 +456,51 @@ void main() {
         ListeningCollection.values.map((collection) => collection.label),
         contains('Never played'),
       );
+    });
+  });
+
+  group('Possible duplicates', () {
+    final copies = [
+      ..._catalogue,
+      AudioTrack(
+        reference: Uri.file('/backup/Sunrise copy.mp3'),
+        details: const FileDetails(name: 'Sunrise copy.mp3'),
+        folder: '/backup',
+        duration: const Duration(minutes: 3),
+        tags: const AudioTags(title: 'sunrise', artist: 'KORA', album: 'Dawn'),
+      ),
+    ];
+
+    testWidgets('groups copies and shows where each one lives', (tester) async {
+      final audio = await _services(tracks: copies);
+      await _show(tester, audio, const DuplicatesScreen());
+
+      expect(find.text('1 duplicate group'), findsOneWidget);
+      expect(find.text('Sunrise · Kora'), findsOneWidget);
+      expect(find.text('2 copies'), findsOneWidget);
+      expect(find.text('Sunrise.mp3'), findsOneWidget);
+      expect(find.text('Sunrise copy.mp3'), findsOneWidget);
+      expect(find.textContaining('/backup'), findsOneWidget);
+      expect(find.textContaining('/music'), findsOneWidget);
+      // Only the duplicated recording is listed.
+      expect(find.text('Harbor.mp3'), findsNothing);
+      expect(find.textContaining('nothing is changed'), findsOneWidget);
+    });
+
+    testWidgets('a copy opens the usual track menu', (tester) async {
+      final audio = await _services(tracks: copies);
+      await _show(tester, audio, const DuplicatesScreen());
+
+      await tester.tap(find.byTooltip('More options for Sunrise copy.mp3'));
+      await tester.pumpAndSettle();
+      expect(find.text('Add to queue'), findsOneWidget);
+    });
+
+    testWidgets('says so when there are none', (tester) async {
+      final audio = await _services();
+      await _show(tester, audio, const DuplicatesScreen());
+
+      expect(find.text('No duplicates found.'), findsOneWidget);
     });
   });
 }
