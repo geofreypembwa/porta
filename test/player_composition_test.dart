@@ -110,10 +110,10 @@ void main() {
       final compact = PlayerCompositionGeometry.resolve(size, 1);
       expect(compact.progress.left, 12);
       expect(compact.progress.right, size.width - 12);
-      expect(compact.artwork, const Rect.fromLTWH(12, 12, 48, 48));
-      expect(compact.metadata.top, 12);
-      expect(compact.transport.top, 12);
-      expect(compact.transport.right, size.width - 12);
+      expect(compact.artwork, const Rect.fromLTWH(12, 12, 44, 44));
+      expect(compact.metadata.top, 13);
+      expect(compact.transport.top, 10);
+      expect(compact.transport.right, size.width - 4);
       expect(compact.destination.top, 112);
 
       // Arriving at the expanded layout by the Mini-Player route lands on the
@@ -128,6 +128,30 @@ void main() {
       expect(arrived.metadata, expanded.metadata);
       expect(arrived.transport, expanded.transport);
       expect(arrived.artwork, expanded.artwork);
+    }
+  });
+
+  test('the compact header is the Mini-Player row, so the route ends match it', () {
+    // The Mini-Player's real measurements: a 44 dp cover 12 dp in and 12 below
+    // the card's top (2 dp line + 10), the text at 68, previous/play/next
+    // against the right edge. At route progress 0 the player must sit exactly
+    // there, and the compact header must be the same row.
+    for (final size in _sizes) {
+      const top = 500.0;
+      final source = Rect.fromLTWH(0, top, size.width, 76);
+      final atMini = PlayerCompositionGeometry.resolve(
+        size,
+        0,
+        routeProgress: 0,
+        sourceRect: source,
+      );
+      final compact = PlayerCompositionGeometry.resolve(size, 1);
+      expect(atMini.artwork, compact.artwork.shift(const Offset(0, top)));
+      expect(atMini.metadata, compact.metadata.shift(const Offset(0, top)));
+      expect(atMini.transport, compact.transport.shift(const Offset(0, top)));
+      expect(atMini.progress, Rect.fromLTWH(0, top, size.width, 2));
+      expect(atMini.artwork.size, const Size(44, 44));
+      expect(atMini.transport.width, 148);
     }
   });
 
@@ -282,7 +306,7 @@ void main() {
 
       final mini = snapshots[0.0]!;
       final expanded = snapshots[1.0]!;
-      expect(mini['artwork']!.width, 48);
+      expect(mini['artwork']!.width, 44);
       expect(expanded['artwork']!.width, greaterThan(mini['artwork']!.width));
       expect(expanded['metadata']!.top, lessThan(mini['metadata']!.top));
       expect(expanded['title']!.top, lessThan(mini['title']!.top));

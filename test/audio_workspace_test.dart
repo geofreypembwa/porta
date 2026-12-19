@@ -979,6 +979,58 @@ void main() {
     },
   );
 
+  testWidgets(
+    'the player body does not resize when the transition ends and the header arrives in motion',
+    (tester) async {
+      tester.view.physicalSize = const Size(494, 900);
+      tester.view.devicePixelRatio = 1.0;
+      tester.view.padding = const FakeViewPadding(top: 30, bottom: 20);
+      tester.view.viewPadding = const FakeViewPadding(top: 30, bottom: 20);
+      addTearDown(tester.view.reset);
+
+      final audio = fakeAudio([]);
+      await tester.pumpWidget(
+        PortaApp(pickFile: () async => null, audio: audio),
+      );
+      unawaited(audio.controller.playTracks([song]));
+      await pumpPlayback(tester);
+
+      final mini = tester.getRect(
+        find.byKey(const ValueKey('mini-player-card')),
+      );
+      final drag = await tester.startGesture(mini.center);
+      await drag.moveBy(const Offset(0, -32));
+      await tester.pump();
+      await drag.moveBy(Offset(0, -mini.top * 0.9));
+      await tester.pump();
+
+      final midSize = tester.getSize(find.byType(PlayerCompositionLayout));
+      final midHeader = tester.getRect(
+        find.byTooltip('Collapse', skipOffstage: false),
+      );
+      final midBar = tester.getRect(
+        find.byTooltip('Lyrics', skipOffstage: false),
+      );
+
+      await drag.up();
+      await tester.pumpAndSettle();
+      final restSize = tester.getSize(find.byType(PlayerCompositionLayout));
+      final restHeader = tester.getRect(find.byTooltip('Collapse'));
+      final restBar = tester.getRect(find.byTooltip('Lyrics'));
+
+      expect(midSize, restSize, reason: 'no jump when the transition ends');
+      // The header rides the card's top edge, so mid-transition it is below
+      // its resting place and rises into it with the card.
+      expect(midHeader.top, greaterThan(restHeader.top));
+      expect(midHeader.top - restHeader.top, lessThan(mini.top * 0.2));
+      expect(
+        midBar.top,
+        greaterThanOrEqualTo(restBar.top),
+        reason: 'the bar rises from below instead of appearing in place',
+      );
+    },
+  );
+
   test('the growing card starts on the Mini-Player and ends on the screen', () {
     const screen = Size(400, 800);
     const mini = Rect.fromLTWH(0, 724, 400, 76);

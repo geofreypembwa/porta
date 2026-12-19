@@ -280,10 +280,17 @@ class _MiniPlayerState extends State<MiniPlayer>
                                                       maxLines: 1,
                                                       overflow:
                                                           TextOverflow.ellipsis,
-                                                      style: const TextStyle(
-                                                        fontWeight:
-                                                            FontWeight.w600,
-                                                      ),
+                                                      // The same styles the player's
+                                                      // compact header uses, so the
+                                                      // text does not change as the
+                                                      // player grows out of this card.
+                                                      style: Theme.of(context)
+                                                          .textTheme
+                                                          .titleMedium
+                                                          ?.copyWith(
+                                                            fontWeight:
+                                                                FontWeight.w700,
+                                                          ),
                                                     ),
                                                     Text(
                                                       controller.message ??
@@ -292,6 +299,10 @@ class _MiniPlayerState extends State<MiniPlayer>
                                                       overflow:
                                                           TextOverflow.ellipsis,
                                                       style: TextStyle(
+                                                        fontSize: 12,
+                                                        height: 16 / 12,
+                                                        fontWeight:
+                                                            FontWeight.w500,
                                                         color:
                                                             controller
                                                                     .message ==

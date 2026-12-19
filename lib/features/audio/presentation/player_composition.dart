@@ -4,8 +4,14 @@ import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 
 const _compactHeaderHeight = 112.0;
-const _compactArtworkSize = 48.0;
-const _compactTransportWidth = 180.0;
+
+// The compact header and the Mini-Player share one row, measured from the
+// real Mini-Player: a 44 dp cover 12 dp in, the text at 68, and previous,
+// play and next (3 x 48 dp plus 4 dp) against the right edge.
+const _compactArtworkSize = 44.0;
+const _compactTransportWidth = 152.0;
+const _rowTextLeft = 68.0;
+const _rowTextHeight = 42.0;
 
 /// Space kept between the text and the transport row beside it.
 const _laneGap = 8.0;
@@ -66,10 +72,10 @@ class PlayerCompositionGeometry {
       136,
     );
     final compactMetadata = Rect.fromLTWH(
-      72,
-      12,
-      math.max(0, width - 72 - _compactTransportWidth - _laneGap),
-      48,
+      _rowTextLeft,
+      13,
+      math.max(0, width - _rowTextLeft - _compactTransportWidth - _laneGap),
+      _rowTextHeight,
     );
 
     final expandedProgress = Rect.fromLTWH(
@@ -88,8 +94,8 @@ class PlayerCompositionGeometry {
     );
     final compactTransport = Rect.fromLTWH(
       width - _compactTransportWidth,
-      12,
-      _compactTransportWidth - 12,
+      10,
+      _compactTransportWidth - 4,
       48,
     );
 
@@ -118,21 +124,24 @@ class PlayerCompositionGeometry {
       final mini = PlayerCompositionGeometry(
         artwork: Rect.fromLTWH(
           source.left + 12,
-          source.top + 10,
+          source.top + 12,
           _compactArtworkSize,
           _compactArtworkSize,
         ),
         metadata: Rect.fromLTWH(
-          source.left + 68,
-          source.top + 10,
-          math.max(0, source.width - 68 - _compactTransportWidth - _laneGap),
-          48,
+          source.left + _rowTextLeft,
+          source.top + 13,
+          math.max(
+            0,
+            source.width - _rowTextLeft - _compactTransportWidth - _laneGap,
+          ),
+          _rowTextHeight,
         ),
         progress: Rect.fromLTWH(source.left, source.top, source.width, 2),
         transport: Rect.fromLTWH(
           source.right - _compactTransportWidth,
           source.top + 10,
-          _compactTransportWidth - 12,
+          _compactTransportWidth - 4,
           48,
         ),
         destination: Rect.fromLTWH(source.left, source.bottom, source.width, 0),
@@ -228,8 +237,12 @@ class PlayerCompositionGeometry {
     );
 
     // Transport: narrows into its lane first, then rises beside the text.
-    final controlsLeft = mix(from.transport.left, to.transport.left, lane);
     final controlsRight = mix(from.transport.right, to.transport.right, t);
+    // Never narrower than previous, play and next at their own size.
+    final controlsLeft = math.min(
+      mix(from.transport.left, to.transport.left, lane),
+      controlsRight - (_compactTransportWidth - 4),
+    );
     final controlsHeight = mix(from.transport.height, to.transport.height, t);
     final controlsFloor = math.max(
       _below(metadata, controlsLeft),
@@ -328,7 +341,9 @@ class PlayerCompositionLayout extends StatelessWidget {
         sourceRect: sourceRect,
       );
       return Stack(
-        clipBehavior: Clip.hardEdge,
+        // The growing card does the clipping: while the player rises out of
+        // the Mini-Player its pieces start below this box.
+        clipBehavior: Clip.none,
         children: [
           // The destination is the content revealed by the transforming
           // player. It must be behind the shared player elements; painting it

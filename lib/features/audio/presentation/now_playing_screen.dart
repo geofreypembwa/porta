@@ -359,6 +359,22 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
     );
   }
 
+  Rect? _bodySourceRect(BuildContext context) {
+    final screen = MediaQuery.sizeOf(context);
+    final source =
+        widget.sourceRect ??
+        Rect.fromLTWH(0, screen.height - 76, screen.width, 76);
+    final top = MediaQuery.viewPaddingOf(context).top + kToolbarHeight;
+    return source.shift(Offset(0, -top));
+  }
+
+  /// How far the header and the pull-up bar have arrived (0 to 1): they stay
+  /// out until the card is most of the way up, then move in with it.
+  static double _chromeEnter(double routeProgress) {
+    final v = ((routeProgress - 0.7) / 0.3).clamp(0.0, 1.0);
+    return v * v * (3 - 2 * v);
+  }
+
   Widget _buildHeader(BuildContext context, double topInset) => SizedBox(
     height: topInset + kToolbarHeight,
     child: Padding(
@@ -472,29 +488,54 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
         final colors = chosen?.colorsFor(base.brightness);
         // Keep one Theme node regardless of whether the track carries a cover
         // or borrows a palette so track switches never remount the player tree.
+        // The player's own palette comes in over the first part of the rise,
+        // so the colours do not jump when the card leaves the Mini-Player,
+        // which wears the app's colours.
+        final blend = Curves.easeOut.transform(
+          (routeProgress / 0.6).clamp(0.0, 1.0),
+        );
+        Color mix(Color from, Color to) => Color.lerp(from, to, blend)!;
         final themedData = colors == null
             ? base
             : base.copyWith(
                 colorScheme: base.colorScheme.copyWith(
-                  primary: colors.accent,
-                  onPrimary: colors.onAccent,
-                  primaryContainer: colors.container,
-                  onPrimaryContainer: colors.onContainer,
+                  primary: mix(base.colorScheme.primary, colors.accent),
+                  onPrimary: mix(base.colorScheme.onPrimary, colors.onAccent),
+                  primaryContainer: mix(
+                    base.colorScheme.primaryContainer,
+                    colors.container,
+                  ),
+                  onPrimaryContainer: mix(
+                    base.colorScheme.onPrimaryContainer,
+                    colors.onContainer,
+                  ),
                 ),
                 chipTheme: base.chipTheme.copyWith(
-                  selectedColor: colors.container,
+                  selectedColor: mix(
+                    base.colorScheme.primaryContainer,
+                    colors.container,
+                  ),
                 ),
                 // The app theme pins these to the fixed ember accent, so they are
                 // restated here or the seek bar and the Equalizer faders would stay
                 // orange on a tinted screen.
                 sliderTheme: base.sliderTheme.copyWith(
-                  activeTrackColor: colors.accent,
-                  thumbColor: colors.accent,
-                  overlayColor: colors.accent.withValues(alpha: 0.16),
-                  inactiveTrackColor: colors.accent.withValues(alpha: 0.26),
+                  activeTrackColor: mix(
+                    base.colorScheme.primary,
+                    colors.accent,
+                  ),
+                  thumbColor: mix(base.colorScheme.primary, colors.accent),
+                  overlayColor: mix(
+                    base.colorScheme.primary,
+                    colors.accent,
+                  ).withValues(alpha: 0.16),
+                  inactiveTrackColor: mix(
+                    base.colorScheme.primary,
+                    colors.accent,
+                  ).withValues(alpha: 0.26),
                 ),
                 progressIndicatorTheme: base.progressIndicatorTheme.copyWith(
-                  color: colors.accent,
+                  color: mix(base.colorScheme.primary, colors.accent),
                 ),
               );
         return Theme(
@@ -573,6 +614,24 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                 Positioned.fill(
                   child: NowPlayingBackdrop(track: track, palette: chosen),
                 ),
+                // The Mini-Player's own surface colour, fading out as the
+                // card grows, so the card does not change colour the moment
+                // it leaves the Mini-Player.
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: ColoredBox(
+                      key: const ValueKey('now-playing-mini-tint'),
+                      color: Theme.of(context).colorScheme.surfaceContainerHigh
+                          .withValues(
+                            alpha:
+                                1 -
+                                Curves.easeOut.transform(
+                                  (routeProgress / 0.6).clamp(0.0, 1.0),
+                                ),
+                          ),
+                    ),
+                  ),
+                ),
                 Scaffold(
                   // The backdrop sits behind the whole screen, including the
                   // header and the bottom section.
@@ -585,17 +644,32 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                   // The Scaffold positions snackbars above this slot, so the bar
                   // stays here (always present, folding by height) rather than
                   // moving into the body.
+                  // Its slot is reserved from the first frame of the route, so
+                  // the body never changes size when the transition ends; the
+                  // bar itself rises into the slot from below the screen.
                   bottomNavigationBar: ClipRect(
                     key: const ValueKey('now-playing-bar'),
+                    clipBehavior: routeProgress >= 1.0
+                        ? Clip.hardEdge
+                        : Clip.none,
                     child: Align(
                       alignment: Alignment.topCenter,
-                      heightFactor: track != null && routeProgress >= 1.0
+                      heightFactor: track != null
                           ? (1 - _sheetAnim.value).clamp(0.0, 1.0)
                           : 0.0,
-                      child: track != null && routeProgress >= 1.0
-                          ? Offstage(
-                              offstage: (1 - _sheetAnim.value) <= 0.001,
-                              child: _buildPullUpBar(audio, track),
+                      child: track != null
+                          ? IgnorePointer(
+                              ignoring: routeProgress < 1.0,
+                              child: FractionalTranslation(
+                                translation: Offset(
+                                  0,
+                                  1 - _chromeEnter(routeProgress),
+                                ),
+                                child: Offstage(
+                                  offstage: (1 - _sheetAnim.value) <= 0.001,
+                                  child: _buildPullUpBar(audio, track),
+                                ),
+                              ),
                             )
                           : const SizedBox.shrink(),
                     ),
@@ -603,7 +677,14 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                   body: Builder(
                     builder: (context) {
                       final fold = (1 - _sheetAnim.value).clamp(0.0, 1.0);
-                      final chrome = routeProgress >= 1.0;
+                      final headerHeight = inset.top + kToolbarHeight;
+                      // The header slides down from the card's top edge as the
+                      // card reaches the top of the screen.
+                      final cardTop = growingCardFrame(
+                        MediaQuery.sizeOf(context),
+                        widget.sourceRect,
+                        routeProgress,
+                      ).rect.top;
                       return Column(
                         children: [
                           // The three slots always exist, so the body keeps its
@@ -611,26 +692,39 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                           // and goes; only their size changes.
                           ClipRect(
                             key: const ValueKey('now-playing-header'),
+                            clipBehavior: routeProgress >= 1.0
+                                ? Clip.hardEdge
+                                : Clip.none,
                             child: Align(
                               // The toolbar folds away but the status bar's own
                               // height stays, so the compact header never runs
                               // under the clock and the status icons.
                               alignment: Alignment.topCenter,
-                              heightFactor: chrome
-                                  ? (inset.top + kToolbarHeight * fold) /
-                                        (inset.top + kToolbarHeight)
-                                  : 0.0,
+                              heightFactor:
+                                  (inset.top + kToolbarHeight * fold) /
+                                  headerHeight,
                               // Out of hit testing and semantics once folded
-                              // away, but still mounted.
-                              child: chrome
-                                  ? IgnorePointer(
-                                      ignoring: fold <= 0.001,
-                                      child: ExcludeSemantics(
-                                        excluding: fold <= 0.001,
-                                        child: _buildHeader(context, inset.top),
-                                      ),
-                                    )
-                                  : const SizedBox.shrink(),
+                              // away (or still arriving), but always mounted.
+                              child: IgnorePointer(
+                                ignoring: fold <= 0.001 || routeProgress < 1.0,
+                                child: ExcludeSemantics(
+                                  excluding: fold <= 0.001,
+                                  child: Transform.translate(
+                                    offset: Offset(
+                                      0,
+                                      routeProgress >= 1.0
+                                          ? 0.0
+                                          : cardTop -
+                                                headerHeight *
+                                                    (1 -
+                                                        _chromeEnter(
+                                                          routeProgress,
+                                                        )),
+                                    ),
+                                    child: _buildHeader(context, inset.top),
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
                           Expanded(
@@ -660,7 +754,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                               // takes the inset only as the bar folds away.
                               child: Padding(
                                 padding: EdgeInsets.only(
-                                  bottom: chrome && track != null
+                                  bottom: track != null
                                       ? inset.bottom * (1 - fold)
                                       : inset.bottom,
                                 ),
@@ -786,110 +880,155 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
 
         final metadataBlock = LayoutBuilder(
           builder: (context, constraints) {
-            final compact =
-                constraints.maxWidth < 220 || constraints.maxHeight < 90;
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Column(
+            // 0 in the Mini-Player's 42 dp text box, 1 in the full 136 dp
+            // block. Every size below follows it, so the title grows and
+            // the album line, star and menu arrive instead of switching.
+            final k = ((constraints.maxHeight - 42) / 94).clamp(0.0, 1.0);
+            final titleStyle = TextStyle.lerp(
+              theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+              theme.textTheme.headlineSmall?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+              k,
+            );
+            final artistStyle = TextStyle(
+              // The Mini-Player's dimmer artist colour at the small end.
+              color: Color.lerp(colors.onSurfaceVariant, colors.onSurface, k),
+              fontSize: ui.lerpDouble(12, 14, k),
+              height: ui.lerpDouble(16 / 12, 18 / 14, k),
+              fontWeight: FontWeight.w500,
+            );
+            Widget arrive(
+              double factor,
+              Widget child, {
+              Axis axis = Axis.horizontal,
+            }) => ClipRect(
+              child: Align(
+                alignment: Alignment.topLeft,
+                widthFactor: axis == Axis.horizontal ? factor : null,
+                heightFactor: axis == Axis.vertical ? factor : null,
+                child: IgnorePointer(
+                  ignoring: factor < 0.6,
+                  child: ExcludeSemantics(
+                    excluding: factor < 0.6,
+                    child: child,
+                  ),
+                ),
+              ),
+            );
+            // The block keeps its natural height and the box clips it, so a
+            // box that is still short simply shows less of it.
+            return ClipRect(
+              child: OverflowBox(
+                alignment: Alignment.topLeft,
+                minHeight: 0,
+                maxHeight: double.infinity,
+                child: SizedBox(
+                  width: constraints.maxWidth,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Semantics(
-                            header: true,
-                            child: Text(
-                              controller.title,
-                              key: const ValueKey('now-playing-title'),
-                              maxLines: compact ? 1 : 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: compact
-                                  ? theme.textTheme.titleMedium?.copyWith(
-                                      fontWeight: FontWeight.w700,
-                                    )
-                                  : theme.textTheme.headlineSmall?.copyWith(
-                                      fontWeight: FontWeight.w800,
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Semantics(
+                                  header: true,
+                                  child: Text(
+                                    controller.title,
+                                    key: const ValueKey('now-playing-title'),
+                                    maxLines: k < 0.35 ? 1 : 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: titleStyle,
+                                  ),
+                                ),
+                                if (track.isVideo && k >= 0.6)
+                                  const Padding(
+                                    padding: EdgeInsets.only(top: 4),
+                                    child: Align(
+                                      alignment: Alignment.centerLeft,
+                                      child: MusicVideoBadge(),
                                     ),
+                                  ),
+                                SizedBox(height: ui.lerpDouble(2, 7, k)),
+                                Text(
+                                  controller.artist,
+                                  key: const ValueKey('now-playing-artist'),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: artistStyle,
+                                ),
+                                if (track.tags.album?.trim().isNotEmpty ??
+                                    false)
+                                  arrive(
+                                    k,
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 3),
+                                      child: Text(
+                                        track.tags.album!.trim(),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: secondaryStyle,
+                                      ),
+                                    ),
+                                    axis: Axis.vertical,
+                                  ),
+                              ],
                             ),
                           ),
-                          if (track.isVideo && !compact)
-                            const Padding(
-                              padding: EdgeInsets.only(top: 4),
-                              child: Align(
-                                alignment: Alignment.centerLeft,
-                                child: MusicVideoBadge(),
+                          arrive(
+                            k,
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                const SizedBox(width: 12),
+                                if (canFavorite(track)) ...[
+                                  NowPlayingIconAction(
+                                    tooltip: favorite
+                                        ? 'Remove from Favorites'
+                                        : 'Add to Favorites',
+                                    selected: favorite,
+                                    foreground: favorite
+                                        ? colors.primary
+                                        : null,
+                                    icon: favorite
+                                        ? Icons.star_rounded
+                                        : Icons.star_outline_rounded,
+                                    onPressed: () => setFavorite(context, [
+                                      track,
+                                    ], favorite: !favorite),
+                                  ),
+                                  const SizedBox(width: 4),
+                                ],
+                                _moreMenu(context, audio, track),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (k >= 0.6)
+                        if (controller.message case final message?)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Semantics(
+                              liveRegion: true,
+                              child: Text(
+                                message,
+                                style: TextStyle(color: colors.error),
                               ),
                             ),
-                          SizedBox(height: compact ? 2 : 7),
-                          Text(
-                            controller.artist,
-                            key: const ValueKey('now-playing-artist'),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: compact ? 12 : 14,
-                              height: compact ? 16 / 12 : 18 / 14,
-                              fontWeight: FontWeight.w500,
-                            ),
                           ),
-                          if (!compact &&
-                              (track.tags.album?.trim().isNotEmpty ??
-                                  false)) ...[
-                            const SizedBox(height: 3),
-                            Text(
-                              track.tags.album!.trim(),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: secondaryStyle,
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                    if (!compact) ...[
-                      const SizedBox(width: 12),
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          if (canFavorite(track)) ...[
-                            NowPlayingIconAction(
-                              tooltip: favorite
-                                  ? 'Remove from Favorites'
-                                  : 'Add to Favorites',
-                              selected: favorite,
-                              foreground: favorite ? colors.primary : null,
-                              icon: favorite
-                                  ? Icons.star_rounded
-                                  : Icons.star_outline_rounded,
-                              onPressed: () => setFavorite(context, [
-                                track,
-                              ], favorite: !favorite),
-                            ),
-                            const SizedBox(width: 4),
-                          ],
-                          _moreMenu(context, audio, track),
-                        ],
-                      ),
                     ],
-                  ],
+                  ),
                 ),
-                if (!compact)
-                  if (controller.message case final message?)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Semantics(
-                        liveRegion: true,
-                        child: Text(
-                          message,
-                          style: TextStyle(color: colors.error),
-                        ),
-                      ),
-                    ),
-              ],
+              ),
             );
           },
         );
@@ -900,7 +1039,9 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
         final composition = PlayerCompositionLayout(
           progress: _sheetAnim.value,
           routeProgress: routeProgress,
-          sourceRect: widget.sourceRect,
+          // The Mini-Player's rectangle is in screen coordinates; the body
+          // starts below the header slot, which is always reserved.
+          sourceRect: _bodySourceRect(context),
           artwork: FittedBox(fit: BoxFit.contain, child: artwork),
           metadata: metadataBlock,
           progressBlock: progressBlock,
@@ -954,9 +1095,11 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
       fontFeatures: const [ui.FontFeature.tabularFigures()],
     );
 
-    final slider = SliderTheme(
+    // [open] is 0 in the Mini-Player's thin line and 1 in the full slider:
+    // the track thickens and the thumb and touch overlay grow out of nothing.
+    Widget sliderFor(double open) => SliderTheme(
       data: SliderTheme.of(context).copyWith(
-        trackHeight: 4,
+        trackHeight: ui.lerpDouble(2, 4, open),
         trackShape: const RoundedRectSliderTrackShape(),
         activeTrackColor: colors.primary,
         inactiveTrackColor: NowPlayingPalette.forTrack(controller.track) == null
@@ -965,12 +1108,14 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
         secondaryActiveTrackColor: palette.muted.withValues(alpha: 0.42),
         thumbColor: colors.primary,
         overlayColor: colors.primary.withValues(alpha: 0.12),
-        thumbShape: const RoundSliderThumbShape(
-          enabledThumbRadius: 6,
+        thumbShape: RoundSliderThumbShape(
+          enabledThumbRadius: ui.lerpDouble(0, 6, open)!,
           elevation: 0,
           pressedElevation: 0,
         ),
-        overlayShape: const RoundSliderOverlayShape(overlayRadius: 18),
+        overlayShape: RoundSliderOverlayShape(
+          overlayRadius: ui.lerpDouble(0, 18, open)!,
+        ),
         showValueIndicator: ShowValueIndicator.never,
       ),
       child: Semantics(
@@ -1001,155 +1146,151 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        // Only the compact header block is shorter than the full time row,
-        // gap and slider.
-        final compact = constraints.maxHeight < expandedProgressHeight;
-        final progressWidget = compact
-            // The slider keeps its full width in the short header strip. A
-            // FittedBox would have scaled the width down with the height.
-            ? SizedBox(
-                height: constraints.maxHeight,
-                width: constraints.maxWidth,
-                child: OverflowBox(
-                  minHeight: 48,
-                  maxHeight: 48,
-                  alignment: Alignment.center,
-                  child: SizedBox(
-                    width: constraints.maxWidth,
-                    height: 48,
-                    child: slider,
-                  ),
-                ),
-              )
-            : slider;
-        return Column(
-          mainAxisSize: MainAxisSize.min,
+        final h = constraints.maxHeight;
+        final open = ((h - 4) / 24).clamp(0.0, 1.0);
+        final timeK = ((h - 28) / 32).clamp(0.0, 1.0);
+        final timeRow = Row(
           children: [
-            if (!compact)
-              Row(
-                children: [
-                  Text(durationLabel(elapsed), style: timeStyle),
-                  const Spacer(),
-                  if (controller.sleepAfterTrack || sleepAt != null)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 12),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.bedtime_outlined,
-                            size: 14,
-                            color: colors.primary,
-                            semanticLabel: controller.sleepAfterTrack
-                                ? 'Sleep timer: end of track'
-                                : 'Sleep timer running',
-                          ),
-                          const SizedBox(width: 4),
-                          DefaultTextStyle.merge(
-                            style: timeStyle.copyWith(color: colors.primary),
-                            child: controller.sleepAfterTrack
-                                ? const Text('Track')
-                                : SleepCountdown(until: sleepAt!),
-                          ),
-                        ],
-                      ),
+            Text(durationLabel(elapsed), style: timeStyle),
+            const Spacer(),
+            if (controller.sleepAfterTrack || sleepAt != null)
+              Padding(
+                padding: const EdgeInsets.only(right: 12),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.bedtime_outlined,
+                      size: 14,
+                      color: colors.primary,
+                      semanticLabel: controller.sleepAfterTrack
+                          ? 'Sleep timer: end of track'
+                          : 'Sleep timer running',
                     ),
-                  InkWell(
-                    onTap: () => setState(() => _remaining = !_remaining),
-                    borderRadius: BorderRadius.circular(8),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 2,
-                        vertical: 2,
-                      ),
-                      child: Text(
-                        duration <= 0
-                            ? '—'
-                            : _remaining
-                            ? '-${durationLabel(remaining)}'
-                            : durationLabel(state.duration),
-                        style: timeStyle,
-                        semanticsLabel: _remaining
-                            ? 'Remaining ${durationLabel(remaining)}. Tap to show duration.'
-                            : 'Duration ${durationLabel(state.duration)}. Tap to show remaining time.',
+                    const SizedBox(width: 4),
+                    DefaultTextStyle.merge(
+                      style: timeStyle.copyWith(color: colors.primary),
+                      child: controller.sleepAfterTrack
+                          ? const Text('Track')
+                          : SleepCountdown(until: sleepAt!),
+                    ),
+                  ],
+                ),
+              ),
+            InkWell(
+              onTap: () => setState(() => _remaining = !_remaining),
+              borderRadius: BorderRadius.circular(8),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+                child: Text(
+                  duration <= 0
+                      ? '—'
+                      : _remaining
+                      ? '-${durationLabel(remaining)}'
+                      : durationLabel(state.duration),
+                  style: timeStyle,
+                  semanticsLabel: _remaining
+                      ? 'Remaining ${durationLabel(remaining)}. Tap to show duration.'
+                      : 'Duration ${durationLabel(state.duration)}. Tap to show remaining time.',
+                ),
+              ),
+            ),
+          ],
+        );
+        return SizedBox(
+          width: constraints.maxWidth,
+          height: h,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              // The time row is revealed from the top as the block grows.
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: ClipRect(
+                  child: Align(
+                    alignment: Alignment.topCenter,
+                    heightFactor: timeK,
+                    child: IgnorePointer(
+                      ignoring: timeK < 0.6,
+                      child: ExcludeSemantics(
+                        excluding: timeK < 0.6,
+                        child: timeRow,
                       ),
                     ),
                   ),
-                ],
-              ),
-            if (!compact) const SizedBox(height: 4),
-            if (controller.loading)
-              Padding(
-                padding: compact
-                    ? EdgeInsets.zero
-                    : const EdgeInsets.symmetric(vertical: 14),
-                child: const LinearProgressIndicator(
-                  semanticsLabel: 'Opening audio',
                 ),
-              )
-            else
-              progressWidget,
-          ],
+              ),
+              // The slider centres in a short block and sits under the time
+              // row in a tall one, and keeps its full width throughout.
+              Positioned(
+                left: 0,
+                right: 0,
+                top: ui.lerpDouble(h / 2, h - 20, timeK)! - 24,
+                height: 48,
+                child: controller.loading
+                    ? const Center(
+                        child: LinearProgressIndicator(
+                          semanticsLabel: 'Opening audio',
+                        ),
+                      )
+                    : sliderFor(open),
+              ),
+            ],
+          ),
         );
       },
     );
   }
 
+  /// One row that morphs with the width it is given, from the Mini-Player's
+  /// three controls to the full transport: the play button grows from a plain
+  /// icon into the filled circle, and shuffle, repeat and the skip buttons
+  /// grow out of nothing, so no control ever pops in or out.
   Widget _transport(BuildContext context, AudioServices audio, bool longForm) {
     final controller = audio.controller;
     final playing = controller.playing;
     final colors = Theme.of(context).colorScheme;
     final palette = PortaPalette.of(context);
-    final previous = SizedBox.square(
-      dimension: 48,
-      child: IconButton(
-        tooltip: 'Previous',
-        iconSize: 26,
-        color: palette.text,
-        icon: const Icon(Icons.skip_previous_rounded),
-        onPressed: controller.hasPrevious ? controller.previous : null,
-      ),
-    );
-    final playPause = SizedBox.square(
-      dimension: 72,
-      child: FilledButton(
-        style: FilledButton.styleFrom(
-          shape: const CircleBorder(),
-          padding: EdgeInsets.zero,
-          backgroundColor: colors.primary,
-          foregroundColor: colors.onPrimary,
-        ),
-        onPressed: controller.togglePlay,
-        child: Icon(
-          playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-          size: 34,
-          semanticLabel: playing ? 'Pause' : 'Play',
-        ),
-      ),
-    );
-    final next = SizedBox.square(
-      dimension: 48,
-      child: IconButton(
-        tooltip: 'Next',
-        iconSize: 26,
-        color: palette.text,
-        icon: const Icon(Icons.skip_next_rounded),
-        onPressed: controller.hasNext ? controller.next : null,
-      ),
-    );
+
     return LayoutBuilder(
-      builder: (context, constraints) => FittedBox(
-        fit: BoxFit.contain,
-        alignment: Alignment.centerRight,
-        child: SizedBox(
-          // Lay the row out at its natural minimum and let the FittedBox
-          // scale it into narrower boxes. Long-form tracks add two 48 dp skip
-          // buttons: 2 x 44 + 2 x 48 + 72 + 2 x 48 = 352 dp.
-          width: math.max(longForm ? 352 : 320, constraints.maxWidth),
-          height: 72,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            children: [
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final height = constraints.maxHeight;
+        // Previous, play and next at their Mini-Player size.
+        const base = 48.0 * 3;
+        // What the full row adds: play 48 -> 72, shuffle and repeat 44 each,
+        // and, on long tracks, the two 48 dp skip buttons.
+        final growth = 24.0 + 88.0 + (longForm ? 96.0 : 0.0);
+        final e = ((width - base) / growth).clamp(0.0, 1.0);
+        final natural = base + growth * e;
+        final count = longForm ? 7 : 5;
+        final gap = e * math.max(0.0, width - natural) / (count + 1);
+
+        Widget grow(double factor, Widget child) => ClipRect(
+          child: Align(
+            widthFactor: factor,
+            child: IgnorePointer(
+              ignoring: factor < 0.6,
+              child: ExcludeSemantics(
+                excluding: factor < 0.6,
+                // Grows from a point, so a half-open button is a small whole
+                // icon rather than a clipped sliver.
+                child: Transform.scale(scale: factor, child: child),
+              ),
+            ),
+          ),
+        );
+        Widget spacer() => SizedBox(width: gap);
+
+        final playDiameter = ui.lerpDouble(48, 72, e)!;
+        final row = Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            spacer(),
+            grow(
+              e,
               TransportToggle(
                 tooltip: controller.shuffle ? 'Shuffle on' : 'Shuffle off',
                 icon: Icons.shuffle_rounded,
@@ -1159,22 +1300,87 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                   _announce(controller.shuffle ? 'Shuffle on' : 'Shuffle off');
                 },
               ),
-              if (longForm)
-                IconButton(
-                  tooltip: 'Back ${audio.store.skipBack.inSeconds} seconds',
-                  icon: const Icon(Icons.replay),
-                  onPressed: () => controller.seekBy(-audio.store.skipBack),
+            ),
+            if (longForm) ...[
+              spacer(),
+              grow(
+                e,
+                SizedBox.square(
+                  dimension: 48,
+                  child: IconButton(
+                    tooltip: 'Back ${audio.store.skipBack.inSeconds} seconds',
+                    icon: const Icon(Icons.replay),
+                    onPressed: () => controller.seekBy(-audio.store.skipBack),
+                  ),
                 ),
-              previous,
-              playPause,
-              next,
-              if (longForm)
-                IconButton(
-                  tooltip:
-                      'Forward ${audio.store.skipForward.inSeconds} seconds',
-                  icon: const Icon(Icons.forward_30),
-                  onPressed: () => controller.seekBy(audio.store.skipForward),
+              ),
+            ],
+            spacer(),
+            SizedBox.square(
+              dimension: 48,
+              child: IconButton(
+                tooltip: 'Previous',
+                iconSize: ui.lerpDouble(24, 26, e),
+                color: palette.text,
+                icon: const Icon(Icons.skip_previous_rounded),
+                onPressed: controller.hasPrevious ? controller.previous : null,
+              ),
+            ),
+            spacer(),
+            SizedBox.square(
+              dimension: playDiameter,
+              child: FilledButton(
+                style: FilledButton.styleFrom(
+                  shape: const CircleBorder(),
+                  padding: EdgeInsets.zero,
+                  backgroundColor: Color.lerp(
+                    colors.primary.withValues(alpha: 0),
+                    colors.primary,
+                    e,
+                  ),
+                  foregroundColor: Color.lerp(
+                    colors.primary,
+                    colors.onPrimary,
+                    e,
+                  ),
                 ),
+                onPressed: controller.togglePlay,
+                child: Icon(
+                  playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                  size: ui.lerpDouble(32, 34, e),
+                  semanticLabel: playing ? 'Pause' : 'Play',
+                ),
+              ),
+            ),
+            spacer(),
+            SizedBox.square(
+              dimension: 48,
+              child: IconButton(
+                tooltip: 'Next',
+                iconSize: ui.lerpDouble(24, 26, e),
+                color: palette.text,
+                icon: const Icon(Icons.skip_next_rounded),
+                onPressed: controller.hasNext ? controller.next : null,
+              ),
+            ),
+            if (longForm) ...[
+              spacer(),
+              grow(
+                e,
+                SizedBox.square(
+                  dimension: 48,
+                  child: IconButton(
+                    tooltip:
+                        'Forward ${audio.store.skipForward.inSeconds} seconds',
+                    icon: const Icon(Icons.forward_30),
+                    onPressed: () => controller.seekBy(audio.store.skipForward),
+                  ),
+                ),
+              ),
+            ],
+            spacer(),
+            grow(
+              e,
               TransportToggle(
                 tooltip: '${controller.repeat.label}. Tap to change.',
                 icon: controller.repeat == QueueRepeat.one
@@ -1186,10 +1392,28 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                   _announce(controller.repeat.label);
                 },
               ),
-            ],
+            ),
+            spacer(),
+          ],
+        );
+        return SizedBox(
+          width: width,
+          height: height,
+          child: Align(
+            // Right-aligned like the Mini-Player's controls, centred once the
+            // row has the whole width.
+            alignment: Alignment.lerp(
+              Alignment.centerRight,
+              Alignment.center,
+              e,
+            )!,
+            // A box that is narrower than the three controls (only possible
+            // for a frame while the layout is being resized) scales the row
+            // down rather than overflowing.
+            child: FittedBox(fit: BoxFit.scaleDown, child: row),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
