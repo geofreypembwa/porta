@@ -115,6 +115,11 @@ class AudioServices {
 
   AudioLibrary? get loadedLibrary => _library;
 
+  /// Installs a prepared library, so tests can supply tagged tracks without
+  /// scanning real folders.
+  @visibleForTesting
+  void useLibrary(AudioLibrary library) => _library = library;
+
   /// PORTA's shared library, which holds Favorites and collections.
   LocalLibrary? get localLibrary => _library?.library;
 
