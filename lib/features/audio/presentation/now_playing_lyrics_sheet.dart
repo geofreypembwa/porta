@@ -8,7 +8,7 @@ import '../../../app/porta_theme.dart';
 import '../audio_services.dart';
 import '../domain/audio_track.dart';
 import '../domain/lyrics.dart';
-import 'audio_common.dart';
+import 'lyrics_settings_sheet.dart';
 import 'lyrics_view.dart';
 import 'now_playing_scroll_handoff.dart';
 
@@ -80,6 +80,11 @@ class LyricsSheetBody extends StatelessWidget {
               offset: audio.store.lyricsOffset(track.reference),
               scale: audio.store.lyricsScale,
               centered: audio.store.lyricsCentered,
+              sweep: audio.store.lyricsSweep,
+              blur: audio.store.lyricsBlur,
+              autoFollow: audio.store.lyricsFollow,
+              tapToSeek: audio.store.lyricsTapToSeek,
+              spacing: audio.store.lyricsSpacing,
               scrollController: SheetScrollHandoff.controllerOf(context),
               physics: SheetScrollHandoff.physicsOf(context),
             ),
@@ -104,7 +109,7 @@ class LyricsSheetBody extends StatelessWidget {
                   },
                 ),
                 // The options menu takes the place of the Done button.
-                trailing: _LyricsMenuButton(
+                trailing: _LyricsSettingsButton(
                   track: track,
                   synced: hasLyrics && lyrics.synced,
                   hasLyrics: hasLyrics,
@@ -121,12 +126,10 @@ class LyricsSheetBody extends StatelessWidget {
   }
 }
 
-/// The lyrics' options, where the Done button used to be. The menu says where
-/// the lyrics came from and whether they are synced, and holds everything
-/// that can be done to them: timing, text size, alignment, and adding or
-/// removing the .lrc file.
-class _LyricsMenuButton extends StatelessWidget {
-  const _LyricsMenuButton({
+/// The lyrics settings, where the Done button used to be. It carries the "Aa"
+/// of text settings rather than the three dots of the song's own menu.
+class _LyricsSettingsButton extends StatelessWidget {
+  const _LyricsSettingsButton({
     required this.track,
     required this.synced,
     required this.hasLyrics,
@@ -142,113 +145,39 @@ class _LyricsMenuButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final audio = AudioScope.of(context);
-    final store = audio.store;
     final palette = PortaPalette.of(context);
-    final added = store.addedLyricsFor(track.reference);
-    final offset = store.lyricsOffset(track.reference);
-    final scale = store.lyricsScale;
-    final centered = store.lyricsCentered;
-    final source = added == null ? 'Lyrics' : (added.sourceName ?? 'Added');
-    return PopupMenuButton<String>(
-      tooltip: 'Lyrics options',
-      position: PopupMenuPosition.under,
-      onSelected: (value) {
-        Future<void> run(Future<void> Function() action, [String? ok]) =>
-            runAudioAction(context, action, success: ok);
-        switch (value) {
-          case 'add':
-            onAdd();
-          case 'remove':
-            onRemove();
-          case 'align':
-            unawaited(run(() => store.setLyricsStyle(centered: !centered)));
-          case 'bigger':
-            unawaited(
-              run(
-                () =>
-                    store.setLyricsStyle(scale: (scale + 0.1).clamp(0.8, 2.0)),
-              ),
-            );
-          case 'smaller':
-            unawaited(
-              run(
-                () =>
-                    store.setLyricsStyle(scale: (scale - 0.1).clamp(0.8, 2.0)),
-              ),
-            );
-          case 'earlier' || 'later' || 'reset':
-            final next = switch (value) {
-              'earlier' => offset - const Duration(milliseconds: 500),
-              'later' => offset + const Duration(milliseconds: 500),
-              _ => Duration.zero,
-            };
-            unawaited(
-              run(
-                () => store.setLyricsOffset(track.reference, next),
-                next == Duration.zero
-                    ? 'Lyrics timing reset.'
-                    : 'Lyrics timing ${lyricsOffsetLabel(next)}.',
-              ),
-            );
-        }
-      },
-      itemBuilder: (_) => [
-        // Where the lyrics came from and whether they are synced.
-        PopupMenuItem(
-          enabled: false,
-          height: 36,
-          child: Text(
-            hasLyrics
-                ? '$source · ${synced ? 'Synced' : 'Plain text'}'
-                : 'No lyrics yet',
-          ),
-        ),
-        const PopupMenuDivider(),
-        if (synced) ...[
-          const PopupMenuItem(
-            value: 'earlier',
-            child: Text('Show lines 0.5 s earlier'),
-          ),
-          const PopupMenuItem(
-            value: 'later',
-            child: Text('Show lines 0.5 s later'),
-          ),
-          if (offset != Duration.zero)
-            PopupMenuItem(
-              value: 'reset',
-              child: Text('Reset timing (${lyricsOffsetLabel(offset)})'),
+    return Tooltip(
+      message: 'Lyrics settings',
+      child: Semantics(
+        button: true,
+        label: 'Lyrics settings',
+        excludeSemantics: true,
+        child: InkResponse(
+          radius: 22,
+          onTap: () => unawaited(
+            showLyricsSettings(
+              context,
+              track: track,
+              synced: synced,
+              hasLyrics: hasLyrics,
+              onAdd: onAdd,
+              onRemove: onRemove,
             ),
-        ],
-        PopupMenuItem(
-          value: 'bigger',
-          enabled: scale < 2.0,
-          child: const Text('Larger text'),
+          ),
+          child: Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: palette.raised,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              Icons.text_fields_rounded,
+              size: 20,
+              color: palette.text,
+            ),
+          ),
         ),
-        PopupMenuItem(
-          value: 'smaller',
-          enabled: scale > 0.8,
-          child: const Text('Smaller text'),
-        ),
-        PopupMenuItem(
-          value: 'align',
-          child: Text(centered ? 'Align left' : 'Centre lines'),
-        ),
-        PopupMenuItem(
-          value: 'add',
-          child: Text(added != null ? 'Replace .lrc' : 'Add offline lyrics'),
-        ),
-        if (added != null)
-          const PopupMenuItem(value: 'remove', child: Text('Remove added')),
-      ],
-      child: Container(
-        width: 36,
-        height: 36,
-        decoration: BoxDecoration(
-          color: palette.raised,
-          shape: BoxShape.circle,
-        ),
-        child: Icon(Icons.more_vert, size: 20, color: palette.text),
       ),
     );
   }

@@ -243,6 +243,11 @@ class AudioStore extends ChangeNotifier {
   bool _tallCover = false;
   double _lyricsScale = 1;
   bool _lyricsCentered = false;
+  bool _lyricsSweep = true;
+  bool _lyricsBlur = true;
+  bool _lyricsFollow = true;
+  bool _lyricsTapToSeek = true;
+  double _lyricsSpacing = 1;
   AudioEffects _effects = const AudioEffects();
   ReplayGainMode _replayGain = ReplayGainMode.off;
   double _replayGainPreampDb = 0;
@@ -365,6 +370,21 @@ class AudioStore extends ChangeNotifier {
   bool get compactList => _compactList;
   double get lyricsScale => _lyricsScale;
   bool get lyricsCentered => _lyricsCentered;
+
+  /// Whether a bright sweep runs across the current line as it is sung.
+  bool get lyricsSweep => _lyricsSweep;
+
+  /// Whether lines blur a little more the further they are from the current.
+  bool get lyricsBlur => _lyricsBlur;
+
+  /// Whether synced lyrics scroll along with the song.
+  bool get lyricsFollow => _lyricsFollow;
+
+  /// Whether tapping a synced line plays from it.
+  bool get lyricsTapToSeek => _lyricsTapToSeek;
+
+  /// Space between lines, 1 being the normal gap.
+  double get lyricsSpacing => _lyricsSpacing;
   AudioEffects get effects => _effects;
   ReplayGainMode get replayGain => _replayGain;
   double get replayGainPreampDb => _replayGainPreampDb;
@@ -495,6 +515,15 @@ class AudioStore extends ChangeNotifier {
       _ => 1,
     };
     _lyricsCentered = data['lyricsCentered'] == true;
+    // These four are on unless the listener turned them off.
+    _lyricsSweep = data['lyricsSweep'] != false;
+    _lyricsBlur = data['lyricsBlur'] != false;
+    _lyricsFollow = data['lyricsFollow'] != false;
+    _lyricsTapToSeek = data['lyricsTapToSeek'] != false;
+    _lyricsSpacing = switch (data['lyricsSpacing']) {
+      final num spacing => spacing.toDouble().clamp(0.5, 2.0),
+      _ => 1,
+    };
     _effects = AudioEffects.decode(data['effects']);
     _replayGain =
         ReplayGainMode.values.asNameMap()[data['replayGain']] ??
@@ -604,6 +633,11 @@ class AudioStore extends ChangeNotifier {
     },
     'lyricsScale': _lyricsScale,
     'lyricsCentered': _lyricsCentered,
+    if (!_lyricsSweep) 'lyricsSweep': false,
+    if (!_lyricsBlur) 'lyricsBlur': false,
+    if (!_lyricsFollow) 'lyricsFollow': false,
+    if (!_lyricsTapToSeek) 'lyricsTapToSeek': false,
+    if (_lyricsSpacing != 1) 'lyricsSpacing': _lyricsSpacing,
     'effects': _effects.toJson(),
     'replayGain': _replayGain.name,
     'replayGainPreamp': _replayGainPreampDb,
@@ -869,9 +903,22 @@ class AudioStore extends ChangeNotifier {
 
   Future<void> setCompactList(bool value) => _save(() => _compactList = value);
 
-  Future<void> setLyricsStyle({double? scale, bool? centered}) => _save(() {
+  Future<void> setLyricsStyle({
+    double? scale,
+    bool? centered,
+    bool? sweep,
+    bool? blur,
+    bool? follow,
+    bool? tapToSeek,
+    double? spacing,
+  }) => _save(() {
     if (scale != null) _lyricsScale = scale.clamp(0.8, 2.0);
     if (centered != null) _lyricsCentered = centered;
+    if (sweep != null) _lyricsSweep = sweep;
+    if (blur != null) _lyricsBlur = blur;
+    if (follow != null) _lyricsFollow = follow;
+    if (tapToSeek != null) _lyricsTapToSeek = tapToSeek;
+    if (spacing != null) _lyricsSpacing = spacing.clamp(0.5, 2.0);
   });
 
   Future<void> setEffects(AudioEffects effects) =>

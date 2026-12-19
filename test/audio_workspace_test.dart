@@ -564,7 +564,7 @@ void main() {
       expect(opacityOf('Line number 9'), 0.26);
     });
 
-    testWidgets('the menu button replaces Done and names the source', (
+    testWidgets('the settings button replaces Done and names the source', (
       tester,
     ) async {
       await openLyrics(tester);
@@ -574,17 +574,154 @@ void main() {
         findsNothing,
         reason: 'Lyrics has no Done button',
       );
-      final menu = find.descendant(
-        of: lyrics,
-        matching: find.byTooltip('Lyrics options'),
+      expect(
+        find.byIcon(Icons.more_vert),
+        findsNWidgets(1),
+        reason: 'song menu',
       );
-      expect(menu, findsOneWidget);
-      await tester.tap(menu);
+      await tester.tap(
+        find.descendant(
+          of: lyrics,
+          matching: find.byTooltip('Lyrics settings'),
+        ),
+      );
       await tester.pumpAndSettle();
+      expect(find.text('Lyrics settings'), findsOneWidget);
       expect(find.text('long.lrc · Synced'), findsOneWidget);
-      expect(find.text('Show lines 0.5 s later'), findsOneWidget);
+      expect(find.text('Follow the song'), findsOneWidget);
       expect(find.text('Replace .lrc'), findsOneWidget);
     });
+
+    testWidgets('each setting is saved and changes the lyrics', (tester) async {
+      final players = await openLyrics(tester);
+      final audio = AudioScope.of(
+        tester.element(find.byType(NowPlayingScreen)),
+      );
+      final store = audio.store;
+      await playAt(
+        tester,
+        players,
+        const Duration(seconds: 30, milliseconds: 750),
+      );
+
+      RichText current() => tester.widget<RichText>(
+        find.descendant(
+          of: find.byType(NowPlayingDestinationContent),
+          matching: find.byWidgetPredicate(
+            (w) => w is RichText && w.text.toPlainText() == 'Line number 3',
+          ),
+        ),
+      );
+      // The sweep is on: the line is split into a sung and an unsung part.
+      expect(
+        ((current().text as TextSpan).children!.first as TextSpan).children,
+        hasLength(2),
+      );
+
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NowPlayingDestinationContent),
+          matching: find.byTooltip('Lyrics settings'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      Future<void> toggle(String title) async {
+        await tester.ensureVisible(find.text(title));
+        await tester.tap(find.text(title));
+        await tester.pumpAndSettle();
+      }
+
+      await toggle('Highlight sweep');
+      expect(store.lyricsSweep, isFalse);
+      await toggle('Blur distant lines');
+      expect(store.lyricsBlur, isFalse);
+      await toggle('Tap a line to play from it');
+      expect(store.lyricsTapToSeek, isFalse);
+      await toggle('Follow the song');
+      expect(store.lyricsFollow, isFalse);
+
+      await tester.ensureVisible(find.text('Airy'));
+      await tester.tap(find.text('Airy'));
+      await tester.pumpAndSettle();
+      expect(store.lyricsSpacing, 1.5);
+      await tester.ensureVisible(find.text('Centre'));
+      await tester.tap(find.text('Centre'));
+      await tester.pumpAndSettle();
+      expect(store.lyricsCentered, isTrue);
+
+      await tester.ensureVisible(find.text('+0.5 s'));
+      await tester.tap(find.text('+0.5 s'));
+      await tester.pumpAndSettle();
+      expect(
+        store.lyricsOffset(song.reference),
+        const Duration(milliseconds: 500),
+      );
+      await tester.tap(find.text('−0.1 s'));
+      await tester.pumpAndSettle();
+      expect(
+        store.lyricsOffset(song.reference),
+        const Duration(milliseconds: 400),
+      );
+      await tester.tap(find.text('Reset'));
+      await tester.pumpAndSettle();
+      expect(store.lyricsOffset(song.reference), Duration.zero);
+
+      await tester.ensureVisible(find.text('Reset display settings'));
+      await tester.tap(find.text('Reset display settings'));
+      await tester.pumpAndSettle();
+      expect(
+        store.lyricsSweep && store.lyricsBlur && store.lyricsFollow,
+        isTrue,
+      );
+      expect(store.lyricsTapToSeek, isTrue);
+      expect(store.lyricsSpacing, 1.0);
+      expect(store.lyricsCentered, isFalse);
+    });
+
+    testWidgets(
+      'with the sweep off the line is not split; with follow off it stays',
+      (tester) async {
+        final players = await openLyrics(tester);
+        final audio = AudioScope.of(
+          tester.element(find.byType(NowPlayingScreen)),
+        );
+        await audio.store.setLyricsStyle(
+          sweep: false,
+          follow: false,
+          tapToSeek: false,
+        );
+        await tester.pump();
+        await playAt(
+          tester,
+          players,
+          const Duration(minutes: 5, milliseconds: 750),
+        );
+        // The sweep is off: the current line is one plain, fully bright run.
+        final plain = find.descendant(
+          of: find.byType(NowPlayingDestinationContent),
+          matching: find.byWidgetPredicate(
+            (w) =>
+                w is RichText &&
+                w.text.toPlainText() == 'Line number 30' &&
+                (w.text as TextSpan).children != null,
+          ),
+        );
+        expect(plain, findsNothing, reason: 'no split into sung and unsung');
+        // Follow is off: the list stays where it was (line 30 is far down).
+        final line30 = find.descendant(
+          of: find.byType(NowPlayingDestinationContent),
+          matching: find.textContaining('Line number 30', findRichText: true),
+        );
+        expect(tester.getTopLeft(line30).dy, greaterThan(915));
+        expect(find.text('Current line'), findsNothing);
+        // Tapping a line does not seek.
+        final before = players.last.seeks.length;
+        await tester.tap(find.text('Line number 2'));
+        await tester.pump();
+        expect(players.last.seeks.length, before);
+      },
+    );
   });
 
   group('destination heights', () {

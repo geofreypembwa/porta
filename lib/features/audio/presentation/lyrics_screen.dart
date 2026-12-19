@@ -281,6 +281,11 @@ class _LyricsScreenState extends State<LyricsScreen> {
               offset: store.lyricsOffset(_track.reference),
               scale: scale,
               centered: centered,
+              sweep: store.lyricsSweep,
+              blur: store.lyricsBlur,
+              autoFollow: store.lyricsFollow,
+              tapToSeek: store.lyricsTapToSeek,
+              spacing: store.lyricsSpacing,
               padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
             );
           },

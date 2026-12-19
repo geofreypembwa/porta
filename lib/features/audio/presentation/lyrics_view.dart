@@ -28,6 +28,10 @@ class SyncedLyricsView extends StatefulWidget {
     this.physics,
     this.padding = const EdgeInsets.fromLTRB(24, 8, 24, 0),
     this.blur = true,
+    this.sweep = true,
+    this.autoFollow = true,
+    this.tapToSeek = true,
+    this.spacing = 1,
   });
 
   final Lyrics lyrics;
@@ -47,6 +51,18 @@ class SyncedLyricsView extends StatefulWidget {
 
   /// Whether lines blur with their distance from the current one.
   final bool blur;
+
+  /// Whether the sweep runs across the current line.
+  final bool sweep;
+
+  /// Whether synced lyrics scroll along with the song.
+  final bool autoFollow;
+
+  /// Whether tapping a synced line plays from it.
+  final bool tapToSeek;
+
+  /// Space between lines, 1 being the normal gap.
+  final double spacing;
 
   @override
   State<SyncedLyricsView> createState() => _SyncedLyricsViewState();
@@ -89,7 +105,7 @@ class _SyncedLyricsViewState extends State<SyncedLyricsView> {
   void _follow(int line) {
     if (line == _lastLine) return;
     _lastLine = line;
-    if (!_following || line < 0) return;
+    if (!widget.autoFollow || !_following || line < 0) return;
     final animate = _placed && !MediaQuery.disableAnimationsOf(context);
     _placed = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -186,10 +202,16 @@ class _SyncedLyricsViewState extends State<SyncedLyricsView> {
                         align: align,
                         synced: lyrics.synced,
                         distance: line < 0 ? null : (i - line).abs(),
-                        sweep: i == line ? _sweep(i, position) : 0,
+                        sweep: !widget.sweep
+                            ? null
+                            : i == line
+                            ? _sweep(i, position)
+                            : 0,
                         blur: widget.blur,
+                        spacing: widget.spacing,
                         onTap:
-                            lyrics.synced &&
+                            widget.tapToSeek &&
+                                lyrics.synced &&
                                 widget.playingThis &&
                                 lyrics.lines[i].time != null
                             ? () {
@@ -210,7 +232,10 @@ class _SyncedLyricsViewState extends State<SyncedLyricsView> {
               );
             },
           ),
-          if (lyrics.synced && widget.playingThis && !_following)
+          if (lyrics.synced &&
+              widget.playingThis &&
+              widget.autoFollow &&
+              !_following)
             Positioned(
               bottom: 16,
               left: 0,
@@ -239,6 +264,7 @@ class _LyricsLine extends StatelessWidget {
     required this.distance,
     required this.sweep,
     required this.blur,
+    required this.spacing,
     required this.onTap,
   });
 
@@ -250,9 +276,11 @@ class _LyricsLine extends StatelessWidget {
   /// Lines away from the current one; null when no line is current.
   final int? distance;
 
-  /// How much of the current line has been sung, 0 to 1.
-  final double sweep;
+  /// How much of the current line has been sung, 0 to 1; null when the sweep
+  /// is turned off and the current line is simply bright.
+  final double? sweep;
   final bool blur;
+  final double spacing;
   final VoidCallback? onTap;
 
   @override
@@ -276,7 +304,8 @@ class _LyricsLine extends StatelessWidget {
     final shown = instrumental ? '• • •' : text;
 
     Widget content;
-    if (active && !instrumental) {
+    final sweep = this.sweep;
+    if (active && !instrumental && sweep != null) {
       final runes = shown.runes.toList();
       final sung = (runes.length * sweep).round().clamp(0, runes.length);
       content = Text.rich(
@@ -300,7 +329,9 @@ class _LyricsLine extends StatelessWidget {
       duration: const Duration(milliseconds: 320),
       opacity: opacity,
       child: Padding(
-        padding: EdgeInsets.symmetric(vertical: instrumental ? 8 : 9),
+        padding: EdgeInsets.symmetric(
+          vertical: (instrumental ? 8 : 9) * spacing,
+        ),
         child: Semantics(
           label: instrumental ? 'Instrumental break' : null,
           selected: active,
