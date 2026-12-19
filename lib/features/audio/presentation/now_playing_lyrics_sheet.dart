@@ -9,6 +9,7 @@ import '../audio_services.dart';
 import '../domain/audio_track.dart';
 import '../domain/lyrics.dart';
 import 'audio_common.dart';
+import 'now_playing_scroll_handoff.dart';
 
 /// Interactive Lyrics pull-up sheet showing synchronized/plain lines with
 /// tap-to-seek and direct access to adding/removing offline `.lrc` lyrics.
@@ -103,6 +104,8 @@ class LyricsSheetBody extends StatelessWidget {
                     children: [
                       Flexible(
                         child: ListView.separated(
+                          controller: SheetScrollHandoff.controllerOf(context),
+                          physics: SheetScrollHandoff.physicsOf(context),
                           shrinkWrap: true,
                           padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
                           itemCount: lyrics.lines.length,

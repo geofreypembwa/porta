@@ -9,6 +9,7 @@ import '../audio_services.dart';
 import '../domain/equalizer.dart';
 import 'audio_common.dart';
 import 'equalizer_screen.dart';
+import 'now_playing_scroll_handoff.dart';
 
 /// Interactive Equalizer sheet: built-in & custom presets, 5 grouped vertical
 /// faders mapped directly to PORTA's 10 ISO equalizer bands, and Speed / Sleep
@@ -138,6 +139,8 @@ class EqSheetBodyState extends State<EqSheetBody> {
         '${rate == rate.roundToDouble() ? rate.toStringAsFixed(1) : '$rate'}×';
 
     return SingleChildScrollView(
+      controller: SheetScrollHandoff.controllerOf(context),
+      physics: SheetScrollHandoff.physicsOf(context),
       padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -265,24 +268,33 @@ class _EqBandColumn extends StatelessWidget {
             color: colors.primary,
           ),
         ),
-        SizedBox(
-          height: 104,
-          child: RotatedBox(
-            quarterTurns: 3,
-            child: SliderTheme(
-              data: SliderTheme.of(context).copyWith(
-                trackHeight: 4,
-                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
-                overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
-              ),
-              child: Slider(
-                value: value,
-                min: -maxBandGain,
-                max: maxBandGain,
-                divisions: 24,
-                label: readout,
-                onChanged: onChanged,
-                onChangeEnd: onChangeEnd,
+        // The slider keeps its own vertical drag; it must not lower the sheet.
+        Listener(
+          onPointerDown: (event) =>
+              SheetScrollHandoff.keepPointer(context, event.pointer),
+          child: SizedBox(
+            height: 104,
+            child: RotatedBox(
+              quarterTurns: 3,
+              child: SliderTheme(
+                data: SliderTheme.of(context).copyWith(
+                  trackHeight: 4,
+                  thumbShape: const RoundSliderThumbShape(
+                    enabledThumbRadius: 7,
+                  ),
+                  overlayShape: const RoundSliderOverlayShape(
+                    overlayRadius: 14,
+                  ),
+                ),
+                child: Slider(
+                  value: value,
+                  min: -maxBandGain,
+                  max: maxBandGain,
+                  divisions: 24,
+                  label: readout,
+                  onChanged: onChanged,
+                  onChangeEnd: onChangeEnd,
+                ),
               ),
             ),
           ),

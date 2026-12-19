@@ -41,6 +41,7 @@ class PlayerCompositionGeometry {
     double destinationProgress, {
     double routeProgress = 1.0,
     Rect? sourceRect,
+    double halfProgress = 0.65,
   }) {
     final destinationT = destinationProgress.clamp(0.0, 1.0).toDouble();
     final routeT = routeProgress.clamp(0.0, 1.0).toDouble();
@@ -159,7 +160,60 @@ class PlayerCompositionGeometry {
       );
     }
 
-    final arranged = _arrange(expanded, compact, destinationT, progress: true);
+    // The destination's top follows the finger 1:1.
+    double destinationTop(double t) =>
+        ui.lerpDouble(height, _compactHeaderHeight, t)!;
+    final half = halfProgress.clamp(0.2, 0.9).toDouble();
+
+    // Half: a smaller cover on the left with the title beside it, then the
+    // progress bar and the controls, all above the destination. The cover takes
+    // whatever height is left over.
+    final room = destinationTop(half);
+    const pad = 12.0;
+    const halfGap = 12.0;
+    final halfArt =
+        (room - pad - halfGap - expandedProgressHeight - halfGap - 72 - 16)
+            .clamp(64.0, 150.0)
+            .toDouble();
+    final halfArtwork = Rect.fromLTWH(20, pad, halfArt, halfArt);
+    const halfTextHeight = 122.0;
+    final halfMetadata = Rect.fromLTWH(
+      halfArtwork.right + 16,
+      pad + math.max(0, (halfArt - halfTextHeight) / 2),
+      math.max(0, width - halfArtwork.right - 16 - 24),
+      halfTextHeight,
+    );
+    final halfProgressRect = Rect.fromLTWH(
+      24,
+      halfArtwork.bottom + halfGap,
+      width - 48,
+      expandedProgressHeight,
+    );
+    final halfTransport = Rect.fromLTWH(
+      24,
+      halfProgressRect.bottom + halfGap,
+      width - 48,
+      72,
+    );
+    final halfKey = PlayerCompositionGeometry(
+      artwork: halfArtwork,
+      metadata: halfMetadata,
+      progress: halfProgressRect,
+      transport: halfTransport,
+      destination: Rect.fromLTWH(0, room, width, height - room),
+    );
+
+    // Rest to half, then half to the compact header: two stretches of the one
+    // drag, each with its own arrangement.
+    final arranged = destinationT <= half
+        ? _arrange(expanded, halfKey, destinationT / half, progress: true)
+        : _arrange(
+            halfKey,
+            compact,
+            (destinationT - half) / (1 - half),
+            progress: true,
+            lane: true,
+          );
     // The destination takes the space the player releases, so it follows the
     // finger but never covers an element that has not made room yet.
     final lowest = [
@@ -170,10 +224,7 @@ class PlayerCompositionGeometry {
     ].reduce(math.max);
     final top = math.min(
       height,
-      math.max(
-        ui.lerpDouble(height, _compactHeaderHeight, destinationT)!,
-        lowest + 8,
-      ),
+      math.max(destinationTop(destinationT), lowest + 8),
     );
     return PlayerCompositionGeometry(
       artwork: arranged.artwork,
@@ -198,6 +249,9 @@ class PlayerCompositionGeometry {
     PlayerCompositionGeometry to,
     double t, {
     required bool progress,
+    // Whether the transport row is moving into the compact header's lane, which
+    // is when the progress bar has to give up its right end.
+    bool lane = false,
   }) {
     // The cover leads the drag from expanded to the compact header, and the
     // text follows it.
@@ -205,7 +259,7 @@ class PlayerCompositionGeometry {
     final slide = 1 - math.pow(1 - t, 2).toDouble();
     // The text and the transport row settle into their lane during the first
     // third, so everything that follows happens beside a free lane.
-    final lane = _smooth(t / 0.3);
+    final laneT = _smooth(t / 0.3);
     final rise = _smooth(t);
     double mix(double a, double b, double v) => ui.lerpDouble(a, b, v)!;
 
@@ -223,7 +277,7 @@ class PlayerCompositionGeometry {
     // Text: slides sideways early and rises late, so it stays under the cover
     // until the cover is small enough to sit beside it.
     final textLeft = mix(from.metadata.left, to.metadata.left, slide);
-    final textRight = mix(from.metadata.right, to.metadata.right, lane);
+    final textRight = mix(from.metadata.right, to.metadata.right, laneT);
     final textHeight = mix(from.metadata.height, to.metadata.height, t);
     final textTop = math.max(
       mix(from.metadata.top, to.metadata.top, t),
@@ -240,7 +294,7 @@ class PlayerCompositionGeometry {
     final controlsRight = mix(from.transport.right, to.transport.right, t);
     // Never narrower than previous, play and next at their own size.
     final controlsLeft = math.min(
-      mix(from.transport.left, to.transport.left, lane),
+      mix(from.transport.left, to.transport.left, laneT),
       controlsRight - (_compactTransportWidth - 4),
     );
     final controlsHeight = mix(from.transport.height, to.transport.height, t);
@@ -248,7 +302,7 @@ class PlayerCompositionGeometry {
       _below(metadata, controlsLeft),
       _below(artwork, controlsLeft),
     );
-    final transport = Rect.fromLTWH(
+    var transport = Rect.fromLTWH(
       controlsLeft,
       math.max(mix(from.transport.top, to.transport.top, rise), controlsFloor),
       math.max(0, controlsRight - controlsLeft),
@@ -263,13 +317,15 @@ class PlayerCompositionGeometry {
     var barRight = mix(from.progress.right, to.progress.right, t);
     if (progress) {
       barTop = math.max(barTop, metadata.bottom + 8);
+    }
+    if (progress && lane) {
       final gap = transport.top >= barTop
           ? transport.top - (barTop + barHeight)
           : barTop - transport.bottom;
       final band = transport.top >= barTop ? 16.0 : 12.0;
       final touching = (1 - gap / band).clamp(0.0, 1.0);
-      final planned = _smooth((t - 0.1) / 0.2) * (1 - _smooth((t - 0.7) / 0.3));
-      final laneEdge = to.transport.left - 12;
+      final planned = _smooth(t / 0.2) * (1 - _smooth((t - 0.7) / 0.3));
+      final laneEdge = math.min(to.transport.left - 12, transport.left - 8);
       barRight = mix(
         barRight,
         math.min(barRight, laneEdge),
@@ -282,6 +338,10 @@ class PlayerCompositionGeometry {
       barRight,
       barTop + barHeight,
     );
+    // Between two stacked layouts the controls stay under the bar all the way.
+    if (progress && !lane && transport.top < bar.bottom + 8) {
+      transport = transport.shift(Offset(0, bar.bottom + 8 - transport.top));
+    }
 
     return (
       artwork: artwork,
@@ -322,7 +382,12 @@ class PlayerCompositionLayout extends StatelessWidget {
     required this.destination,
     this.immersion = 0,
     this.bleedTop,
+    this.halfProgress = 0.65,
   });
+
+  /// The progress at which a destination rests half open; the player has its own
+  /// arrangement there.
+  final double halfProgress;
 
   /// 0 for the cover as a card, 1 for the cover as a tall picture from the top
   /// of the screen ([bleedTop], in this layout's own coordinates, which is
@@ -348,6 +413,7 @@ class PlayerCompositionLayout extends StatelessWidget {
         progress,
         routeProgress: routeProgress,
         sourceRect: sourceRect,
+        halfProgress: halfProgress,
       );
       final top = bleedTop;
       final immersion = this.immersion.clamp(0.0, 1.0);

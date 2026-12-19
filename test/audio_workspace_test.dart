@@ -12,6 +12,7 @@ import 'package:porta/features/audio/playback/audio_controller.dart';
 import 'package:porta/features/audio/presentation/audio_common.dart';
 import 'package:porta/features/audio/presentation/mini_player.dart';
 import 'package:porta/features/audio/presentation/now_playing_pull_up_bar.dart';
+import 'package:porta/features/audio/presentation/now_playing_scroll_handoff.dart';
 import 'package:porta/features/audio/presentation/growing_player_card.dart';
 import 'package:porta/features/audio/presentation/marquee_text.dart';
 import 'package:porta/features/audio/presentation/now_playing_screen.dart';
@@ -60,6 +61,18 @@ Future<void> pumpPlayback(WidgetTester tester) async {
   }
   // The mini-player grows into place.
   await tester.pumpAndSettle();
+}
+
+/// A destination opens to half height; a hard flick up on its drag zone
+/// takes it on to full.
+Future<void> pullToFull(WidgetTester tester) async {
+  await tester.fling(
+    find.bySemanticsLabel('Collapse destination'),
+    const Offset(0, -500),
+    1800,
+  );
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 700));
 }
 
 Future<void> openAudio(WidgetTester tester) async {
@@ -267,6 +280,7 @@ void main() {
 
     await tester.tap(find.byTooltip('Equalizer'));
     await tester.pumpAndSettle();
+    await pullToFull(tester);
     await tester.tap(find.byTooltip('Sleep timer'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('15 minutes'));
@@ -341,7 +355,11 @@ void main() {
       // settles; the 320 ms open animation is over well within this.
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 700));
-      expect(progress(), closeTo(1, 0.02));
+      expect(
+        progress(),
+        closeTo(0.65, 0.03),
+        reason: 'a pull that lets go between the detents rests on half',
+      );
 
       // And back down by hand, over a third of a second.
       await tester.timedDrag(
@@ -388,6 +406,7 @@ void main() {
       final expanded = sliderWidth();
       await tester.tap(find.byTooltip('Equalizer'));
       await tester.pumpAndSettle();
+      await pullToFull(tester);
       expect(
         sliderWidth(),
         greaterThanOrEqualTo(expanded),
@@ -396,6 +415,174 @@ void main() {
       expect(sliderWidth(), greaterThan((412 - 24) * 0.95));
     },
   );
+
+  group('destination heights', () {
+    Future<double Function()> openPlayer(WidgetTester tester) async {
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      final audio = fakeAudio([]);
+      await tester.pumpWidget(
+        PortaApp(pickFile: () async => null, audio: audio),
+      );
+      unawaited(audio.controller.playTracks([song]));
+      await pumpPlayback(tester);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(MiniPlayer),
+          matching: find.text('Morning Song'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return () => tester
+          .widget<PlayerCompositionLayout>(find.byType(PlayerCompositionLayout))
+          .progress;
+    }
+
+    for (final tooltip in const ['Equalizer', 'Lyrics', 'Queue']) {
+      testWidgets('a tap on $tooltip opens it to half, a flick goes to full', (
+        tester,
+      ) async {
+        final progress = await openPlayer(tester);
+        await tester.tap(find.byTooltip(tooltip));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 700));
+        expect(progress(), closeTo(0.65, 0.03), reason: 'half');
+
+        await pullToFull(tester);
+        expect(progress(), closeTo(1, 0.02), reason: 'full');
+
+        // A flick down from full stops at half, the next one closes.
+        await tester.fling(
+          find.bySemanticsLabel('Collapse destination'),
+          const Offset(0, 300),
+          1800,
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 700));
+        expect(progress(), closeTo(0.65, 0.03), reason: 'back to half');
+        await tester.fling(
+          find.bySemanticsLabel('Collapse destination'),
+          const Offset(0, 300),
+          1800,
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 700));
+        expect(progress(), closeTo(0, 0.02), reason: 'closed');
+      });
+    }
+
+    testWidgets(
+      'content scrolls only at full; below it the sheet takes the drag',
+      (tester) async {
+        final progress = await openPlayer(tester);
+        await tester.tap(find.byTooltip('Equalizer'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 700));
+        // What the scroll view really does, not what it is configured with.
+        bool canScroll() {
+          final position = tester
+              .state<ScrollableState>(
+                find
+                    .descendant(
+                      of: find.byType(SheetScrollHandoff),
+                      matching: find.byType(Scrollable),
+                    )
+                    .first,
+              )
+              .position;
+          return position.physics.shouldAcceptUserOffset(position);
+        }
+
+        expect(canScroll(), isFalse, reason: 'half');
+        // A drag on the content at half raises the sheet.
+        await tester.dragFrom(const Offset(206, 560), const Offset(0, -200));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 700));
+        expect(progress(), greaterThan(0.7), reason: 'the sheet rose');
+        await pullToFull(tester);
+      },
+    );
+
+    testWidgets('long lyrics: a drag at half raises the sheet before scrolling', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      final audio = fakeAudio([]);
+      await audio.store.setAddedLyrics(
+        song.reference,
+        [
+          for (var i = 0; i < 60; i++)
+            '[${(i ~/ 6).toString().padLeft(2, '0')}:${((i % 6) * 10).toString().padLeft(2, '0')}.00]Line number $i',
+        ].join('\n'),
+        sourceName: 'long.lrc',
+      );
+      await tester.pumpWidget(
+        PortaApp(pickFile: () async => null, audio: audio),
+      );
+      unawaited(audio.controller.playTracks([song]));
+      await pumpPlayback(tester);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(MiniPlayer),
+          matching: find.text('Morning Song'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      double progress() => tester
+          .widget<PlayerCompositionLayout>(find.byType(PlayerCompositionLayout))
+          .progress;
+      await tester.tap(find.byTooltip('Lyrics'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 700));
+      expect(progress(), closeTo(0.65, 0.03));
+      final list = find.descendant(
+        of: find.byType(NowPlayingDestinationContent),
+        matching: find.byType(Scrollable),
+      );
+      ScrollPosition position() =>
+          tester.state<ScrollableState>(list.first).position;
+      await tester.dragFrom(const Offset(206, 700), const Offset(0, -150));
+      await tester.pump();
+      expect(progress(), greaterThan(0.7), reason: 'the sheet followed');
+      expect(position().pixels, 0, reason: 'and the list did not scroll');
+      final scrollView = tester.state<ScrollableState>(list.first).position;
+      expect(
+        scrollView.physics.shouldAcceptUserOffset(scrollView),
+        isFalse,
+        reason: 'the lyrics list itself does not take drags below full',
+      );
+
+      // At full the long list scrolls by itself.
+      await pullToFull(tester);
+      final atFull = tester.state<ScrollableState>(list.first).position;
+      expect(atFull.physics.shouldAcceptUserOffset(atFull), isTrue);
+      await tester.dragFrom(const Offset(206, 700), const Offset(0, -200));
+      await tester.pump();
+      expect(position().pixels, greaterThan(0), reason: 'it scrolled');
+    });
+
+    testWidgets('dragging an Equalizer band does not lower the sheet', (
+      tester,
+    ) async {
+      final progress = await openPlayer(tester);
+      await tester.tap(find.byTooltip('Equalizer'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 700));
+      await pullToFull(tester);
+      expect(progress(), closeTo(1, 0.02));
+      final slider = find.descendant(
+        of: find.byType(NowPlayingDestinationContent),
+        matching: find.byType(Slider),
+      );
+      await tester.drag(slider.first, const Offset(0, 320));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 700));
+      expect(progress(), closeTo(1, 0.02), reason: 'the slider kept the drag');
+    });
+  });
 
   for (final start in const ['title', 'cover', 'tab row']) {
     testWidgets('a downward drag from the $start closes the open destination', (
@@ -424,7 +611,7 @@ void main() {
       double progress() => tester
           .widget<PlayerCompositionLayout>(find.byType(PlayerCompositionLayout))
           .progress;
-      expect(progress(), closeTo(1, 0.02));
+      expect(progress(), closeTo(0.65, 0.03), reason: 'opens to half');
 
       final target = switch (start) {
         'title' => find.byKey(const ValueKey('player-composition-metadata')),
@@ -586,7 +773,7 @@ void main() {
 
       await tester.drag(
         find.bySemanticsLabel('Collapse destination'),
-        const Offset(0, 250),
+        const Offset(0, 400),
       );
       await tester.pumpAndSettle();
       expect(find.byType(NowPlayingDestinationContent), findsNothing);
@@ -601,7 +788,12 @@ void main() {
 
       await tester.tap(find.byTooltip('Equalizer'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Lyrics'));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NowPlayingDestinationContent),
+          matching: find.byTooltip('Lyrics'),
+        ),
+      );
       await tester.pumpAndSettle();
       expect(
         tester
@@ -617,10 +809,17 @@ void main() {
               find.byType(PlayerCompositionLayout),
             )
             .progress,
-        closeTo(1, 0.02),
+        closeTo(0.65, 0.03),
+        reason: 'switching destinations keeps the height',
       );
-      await tester.tap(find.byTooltip('Equalizer'));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NowPlayingDestinationContent),
+          matching: find.byTooltip('Equalizer'),
+        ),
+      );
       await tester.pumpAndSettle();
+      await pullToFull(tester);
       await tester.ensureVisible(find.widgetWithText(ChoiceChip, 'Vocal'));
       await tester.tap(find.widgetWithText(ChoiceChip, 'Vocal'));
       await tester.pumpAndSettle();
@@ -1256,6 +1455,7 @@ void main() {
       await bar.up();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 700));
+      await pullToFull(tester);
       expect(albumOpacity(), 0);
     },
   );

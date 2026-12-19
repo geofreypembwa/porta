@@ -9,6 +9,7 @@ import '../domain/lyrics.dart';
 import 'now_playing_eq_sheet.dart';
 import 'now_playing_lyrics_sheet.dart';
 import 'now_playing_queue_sheet.dart';
+import 'now_playing_scroll_handoff.dart';
 
 /// Identifies which sheet is attached to the 3-zone pull-up bar in Now Playing.
 enum NowPlayingSheetKind { eq, lyrics, queue }
@@ -594,20 +595,30 @@ class NowPlayingDestinationContent extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       if (constraints.maxHeight < 200) return const SizedBox.shrink();
+      Widget handoff(Widget child) => SheetScrollHandoff(
+        progress: progress,
+        onDragBy: onDragBy,
+        onDragEnd: onDragEnd,
+        child: child,
+      );
       final content = switch (kind) {
-        NowPlayingSheetKind.eq => EqSheetBody(
-          onDone: onDone,
-          onOpenSpeed: onOpenSpeed,
-          onOpenSleep: onOpenSleep,
-          sleepSummary: sleepSummary,
+        NowPlayingSheetKind.eq => handoff(
+          EqSheetBody(
+            onDone: onDone,
+            onOpenSpeed: onOpenSpeed,
+            onOpenSleep: onOpenSleep,
+            sleepSummary: sleepSummary,
+          ),
         ),
-        NowPlayingSheetKind.lyrics => LyricsSheetBody(
-          track: track,
-          lyricsFuture: lyricsFuture,
-          onDone: onDone,
-          onOpenFullLyrics: onOpenFullLyrics,
-          onAddOfflineLyrics: onAddOfflineLyrics,
-          onRemoveOfflineLyrics: onRemoveOfflineLyrics,
+        NowPlayingSheetKind.lyrics => handoff(
+          LyricsSheetBody(
+            track: track,
+            lyricsFuture: lyricsFuture,
+            onDone: onDone,
+            onOpenFullLyrics: onOpenFullLyrics,
+            onAddOfflineLyrics: onAddOfflineLyrics,
+            onRemoveOfflineLyrics: onRemoveOfflineLyrics,
+          ),
         ),
         NowPlayingSheetKind.queue => QueueSheetBody(
           onDone: onDone,

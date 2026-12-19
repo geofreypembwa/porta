@@ -199,13 +199,11 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
     return Duration(milliseconds: reverse ? 240 : 320);
   }
 
-  /// Detent a sheet opens to. Queue rests half open so the dimmed Now Playing
-  /// cover keeps peeking above its rounded top; Equalizer and Lyrics open
-  /// fully.
+  /// Detent a destination opens to: half, for all three (Lyrics, Equalizer,
+  /// Queue), so the content and the player stay on screen together; a second
+  /// pull or a flick goes on to full.
   double _restingProgress(NowPlayingSheetKind kind) =>
-      kind == NowPlayingSheetKind.queue
-      ? NowPlayingPullUpSheet.halfProgressFor(context)
-      : 1.0;
+      NowPlayingPullUpSheet.halfProgressFor(context);
 
   void _openSheet(NowPlayingSheetKind kind) {
     _setImmersive(false);
@@ -335,12 +333,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
   }
 
   double _sheetTravelDistance(NowPlayingSheetKind kind) =>
-      kind == NowPlayingSheetKind.queue
-      ? NowPlayingPullUpSheet.maxHeightFor(context, kind)
-      : math.max(
-          260.0,
-          NowPlayingPullUpSheet.maxHeightFor(context, kind) * 0.94,
-        );
+      NowPlayingPullUpSheet.maxHeightFor(context, NowPlayingSheetKind.queue);
 
   void _onZoneDragUpdate(DragUpdateDetails details) {
     final kind = _activeSheet;
@@ -358,7 +351,10 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
     final upwardVelocity = -(details.primaryVelocity ?? 0);
     if (_dragAccumulatedPx > 22 || upwardVelocity > 180) {
       HapticFeedback.lightImpact();
-      _settleOpen(kind);
+      // Pulled up from the bar: at least half, and a hard flick goes to full.
+      _setImmersive(false);
+      setState(() => _activeSheet = kind);
+      _settleSheet(-upwardVelocity, allowClose: false);
     } else if (_dragAccumulatedPx.abs() < 4 && upwardVelocity.abs() < 40) {
       _settleOpen(kind);
     } else {
@@ -383,29 +379,21 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
     final kind = _activeSheet;
     if (kind == null || !_sheetDragging) return;
     _sheetDragging = false;
-    if (kind == NowPlayingSheetKind.queue) {
-      _settleQueueSheet(velocityDy);
-      return;
-    }
-    if (_sheetAnim.value < 0.85 || velocityDy > 220) {
-      _closeSheet();
-    } else {
-      _openSheet(kind);
-    }
+    _settleSheet(velocityDy);
   }
 
   /// Release speed (logical px/s) above which a swipe is a flick: it then steps
   /// to the next detent in its direction instead of settling on the nearest one.
   static const double _queueFlingVelocity = 240;
 
-  /// Settles the Queue sheet on a detent (closed, half, full). A flick moves one
+  /// Settles the open destination on a detent (closed, half, full). A flick moves one
   /// detent the way it was thrown, so a short upward swipe still reaches full
   /// and a short downward swipe closes from half; anything slower rests on the
   /// nearest detent to where the finger let go.
-  void _settleQueueSheet(double velocityDy) {
-    if (_activeSheet != NowPlayingSheetKind.queue) return;
+  void _settleSheet(double velocityDy, {bool allowClose = true}) {
+    if (_activeSheet == null) return;
     final half = NowPlayingPullUpSheet.halfProgressFor(context);
-    final detents = <double>[0.0, half, 1.0];
+    final detents = <double>[if (allowClose) 0.0, half, 1.0];
     final current = _sheetAnim.value;
     final upward = -velocityDy;
 
@@ -753,8 +741,10 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                         : Clip.none,
                     child: Align(
                       alignment: Alignment.topCenter,
+                      // The bar is gone well before the half height, so no
+                      // sliver of it shows under the destination.
                       heightFactor: track != null
-                          ? (1 - _sheetAnim.value).clamp(0.0, 1.0)
+                          ? (1 - _sheetAnim.value / 0.4).clamp(0.0, 1.0)
                           : 0.0,
                       child: track != null
                           ? IgnorePointer(
@@ -767,7 +757,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                                 child: Opacity(
                                   opacity: _chromeEnter(routeProgress),
                                   child: Offstage(
-                                    offstage: (1 - _sheetAnim.value) <= 0.001,
+                                    offstage: _sheetAnim.value >= 0.399,
                                     child: _buildPullUpBar(audio, track),
                                   ),
                                 ),
@@ -1203,6 +1193,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
           artwork: artwork,
           immersion: _immersion.value,
           bleedTop: _bleedTop(context),
+          halfProgress: NowPlayingPullUpSheet.halfProgressFor(context),
           metadata: metadataBlock,
           progressBlock: progressBlock,
           transport: transport,
