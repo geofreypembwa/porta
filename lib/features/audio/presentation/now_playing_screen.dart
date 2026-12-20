@@ -585,7 +585,8 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
         ? Duration.zero
         : audio.store.lyricsOffset(track.reference);
     return NowPlayingPullUpBar(
-      eqActive: audio.store.effects.changesSound,
+      eqActive:
+          audio.store.effects.changesSound || audio.store.volumeBoost > 100,
       lyricsFuture: track == null ? null : _lyricsFuture,
       position: track == null
           ? Duration.zero

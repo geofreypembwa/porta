@@ -243,8 +243,15 @@ class EqSheetBodyState extends State<EqSheetBody> {
     return equalizerPresetGroups.keys.first;
   }
 
+  /// The boost being dragged, shown before it is saved.
+  double? _boostDraft;
+
   String _statusText(AudioEffects effects) {
-    if (!effects.enabled) return 'Off. The sound is unchanged.';
+    if (!effects.enabled) {
+      return _audio!.store.volumeBoost > 100
+          ? 'Off. Only the volume boost applies.'
+          : 'Off. The sound is unchanged.';
+    }
     return switch (_audio!.controller.effectsStatus) {
       EffectsStatus.applied => 'On. Applied to PORTA’s playback.',
       EffectsStatus.bypassed =>
@@ -327,6 +334,31 @@ class EqSheetBodyState extends State<EqSheetBody> {
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: 10),
+          Listener(
+            onPointerDown: (event) =>
+                SheetScrollHandoff.keepPointer(context, event.pointer),
+            child: _Card(
+              child: _ToneSlider(
+                id: 'boost',
+                label: 'Volume boost',
+                hint: (_boostDraft ?? audio.store.volumeBoost) > 100
+                    ? 'Louder than the original. A limiter guards the peaks.'
+                    : 'Raises the whole sound above the original level',
+                value: _boostDraft ?? audio.store.volumeBoost.toDouble(),
+                min: 100,
+                max: maxVolumeBoost.toDouble(),
+                divisions: 10,
+                rest: 100,
+                format: (v) => '${v.round()}%',
+                onChanged: (v) => setState(() => _boostDraft = v),
+                onEnd: (v) {
+                  setState(() => _boostDraft = null);
+                  unawaited(controller.setVolumeBoost(v.round()));
+                },
+              ),
+            ),
           ),
           const SizedBox(height: 10),
           _Card(

@@ -259,6 +259,7 @@ class AudioStore extends ChangeNotifier {
   ReplayGainMode _replayGain = ReplayGainMode.off;
   double _replayGainPreampDb = 0;
   int _crossfadeSeconds = 0;
+  int _volumeBoost = 100;
 
   /// True when the last read or write failed. The previous state is kept.
   bool storageFailed = false;
@@ -409,6 +410,10 @@ class AudioStore extends ChangeNotifier {
   ReplayGainMode get replayGain => _replayGain;
   double get replayGainPreampDb => _replayGainPreampDb;
   int get crossfadeSeconds => _crossfadeSeconds;
+
+  /// The volume boost in percent: 100 is the original level, up to
+  /// [maxVolumeBoost].
+  int get volumeBoost => _volumeBoost;
   CatalogEntry? entry(Uri reference) => _entries[reference];
   Duration? position(Uri reference) => _positions[reference];
   List<Bookmark> bookmarks(Uri reference) =>
@@ -572,6 +577,10 @@ class AudioStore extends ChangeNotifier {
       final int s => s.clamp(0, 12),
       _ => 0,
     };
+    _volumeBoost = switch (data['volumeBoost']) {
+      final num n => n.round().clamp(100, maxVolumeBoost),
+      _ => 100,
+    };
     if (data['playlists'] case final List playlists) {
       _playlists
         ..clear()
@@ -680,6 +689,7 @@ class AudioStore extends ChangeNotifier {
     'replayGain': _replayGain.name,
     'replayGainPreamp': _replayGainPreampDb,
     'crossfade': _crossfadeSeconds,
+    if (_volumeBoost != 100) 'volumeBoost': _volumeBoost,
     'playlists': _playlists.map((playlist) => playlist.toJson()).toList(),
     'played': [
       for (final entry in _history)
@@ -1086,6 +1096,9 @@ class AudioStore extends ChangeNotifier {
           _replayGainPreampDb = preampDb.clamp(-15.0, 15.0);
         }
       });
+
+  Future<void> setVolumeBoost(int percent) =>
+      _save(() => _volumeBoost = percent.clamp(100, maxVolumeBoost));
 
   Future<void> setCrossfadeSeconds(int seconds) =>
       _save(() => _crossfadeSeconds = seconds.clamp(0, 12));

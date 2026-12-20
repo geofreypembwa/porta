@@ -505,6 +505,7 @@ void main() {
           const Bookmark(Duration(minutes: 2)),
         );
         await store.setSkipIntervals(back: 15, forward: 60);
+        await store.setVolumeBoost(150);
         store.markSeen([files[0].reference]);
         final seen = store.entry(files[0].reference)!.seen;
         store.countPlay(files[0].reference);
@@ -530,6 +531,7 @@ void main() {
         );
         expect(reopened.skipBack, const Duration(seconds: 15));
         expect(reopened.skipForward, const Duration(seconds: 60));
+        expect(reopened.volumeBoost, 150);
         expect(reopened.entry(files[0].reference)!.plays, 1);
         // Stored with millisecond precision.
         expect(

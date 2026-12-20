@@ -209,6 +209,36 @@ void main() {
     },
   );
 
+  testWidgets('Volume boost works with the equalizer off and reaches the '
+      'engine with a limiter', (tester) async {
+    final (:audio, :players, sheet: _) = await open(tester);
+    expect(audio.store.effects.enabled, isFalse);
+    await show(tester, find.byKey(const ValueKey('eq-boost-label')));
+    final slider = find.byKey(const ValueKey('eq-boost'));
+    expect(tester.widget<Slider>(slider).value, 100);
+    // Tap its far end: 200 percent.
+    final box = tester.getRect(slider);
+    await tester.tapAt(Offset(box.right - 20, box.center.dy));
+    await settleEngine(tester);
+    expect(audio.store.volumeBoost, 200);
+    expect(players.last.properties['af'], contains('volume=6.0dB'));
+    expect(players.last.properties['af'], contains('alimiter='));
+    expect(find.text('200%'), findsOneWidget);
+    expect(
+      find.text('Off. Only the volume boost applies.'),
+      findsOneWidget,
+      reason: 'the equalizer itself stays off',
+    );
+
+    // A double tap on its label puts it back to 100 percent.
+    await tester.tap(find.byKey(const ValueKey('eq-boost-label')));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(find.byKey(const ValueKey('eq-boost-label')));
+    await settleEngine(tester);
+    expect(audio.store.volumeBoost, 100);
+    expect(players.last.properties['af'], '');
+  });
+
   testWidgets('Reset clears every control and turns the equalizer off', (
     tester,
   ) async {

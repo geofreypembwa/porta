@@ -850,6 +850,17 @@ class AudioController extends ChangeNotifier {
     _notify();
   }
 
+  /// Saves the volume boost (100 to 200 percent) and applies it to the
+  /// playing track straight away.
+  Future<void> setVolumeBoost(int percent) async {
+    await store.setVolumeBoost(percent);
+    final player = _player;
+    if (player != null && player.status == PlaybackStatus.ready) {
+      await _applyEffects(player);
+    }
+    _notify();
+  }
+
   Future<void> setReplayGain(ReplayGainMode mode, {double? preampDb}) async {
     await store.setReplayGain(mode, preampDb: preampDb);
     final player = _player;
@@ -876,7 +887,7 @@ class AudioController extends ChangeNotifier {
   /// engine without these filters rejects the chain, which is reported as
   /// unsupported instead of pretending the sound changed.
   Future<void> _applyEffects(TrackPlayer player) async {
-    final chain = effectsChain(store.effects);
+    final chain = effectsChain(store.effects, boostPercent: store.volumeBoost);
     var rejected = false;
     try {
       await player.setProperty('af', chain);

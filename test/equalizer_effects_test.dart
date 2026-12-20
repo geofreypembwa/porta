@@ -47,6 +47,43 @@ void main() {
       expect(effectsChain(const AudioEffects(enabled: true)), '');
     });
 
+    test('volume boost works with the equalizer off and adds a limiter', () {
+      expect(effectsChain(const AudioEffects(), boostPercent: 100), '');
+      // 150 percent is a gain of about 3.5 dB, 200 percent about 6 dB.
+      expect(
+        effectsChain(const AudioEffects(), boostPercent: 150),
+        'lavfi=[volume=3.5dB,alimiter=limit=0.97]',
+      );
+      expect(
+        effectsChain(const AudioEffects(), boostPercent: 200),
+        'lavfi=[volume=6.0dB,alimiter=limit=0.97]',
+      );
+      expect(boostGainDb(100), 0);
+      expect(boostGainDb(50), 0, reason: 'never quieter than the original');
+    });
+
+    test('volume boost adds to the preamp and the limiter comes last', () {
+      final chain = effectsChain(
+        const AudioEffects(
+          enabled: true,
+          preamp: 2,
+          bass: 0,
+          gains: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        ),
+        boostPercent: 200,
+      );
+      expect(chain, 'lavfi=[volume=8.0dB,alimiter=limit=0.97]');
+      final withBand = effectsChain(
+        AudioEffects(
+          enabled: true,
+          gains: const [0, 0, 0, 0, 0, 3, 0, 0, 0, 0],
+        ),
+        boostPercent: 200,
+      );
+      expect(withBand, endsWith(',alimiter=limit=0.97]'));
+      expect(withBand, contains('volume=3.0dB'), reason: '6 dB less 3 dB');
+    });
+
     test('the preamp is a gain on its own, with no band filters', () {
       expect(
         effectsChain(const AudioEffects(enabled: true, preamp: 3)),

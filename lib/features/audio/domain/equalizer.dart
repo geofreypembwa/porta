@@ -86,6 +86,13 @@ const equalizerPresetGroups = <String, List<String>>{
 
 /// Limits for the tone controls, in decibels.
 const maxPreampGain = 12.0;
+
+/// The largest volume boost, as a percentage of the original level.
+const maxVolumeBoost = 200;
+
+/// The gain, in decibels, of a volume boost of [percent] (100 is no change).
+double boostGainDb(int percent) =>
+    percent <= 100 ? 0 : 20 * math.log(percent / 100) / math.ln10;
 const maxToneGain = 12.0;
 
 /// The stereo width range: 1 leaves the stereo image alone, 0 is mono and 2
@@ -284,12 +291,20 @@ double equalizerResponseDb(AudioEffects effects, double hertz) {
 /// which removes every filter.
 ///
 /// Example: `lavfi=[volume=-4.0dB,equalizer=f=31:t=o:w=1:g=4.0,…]`.
-String effectsChain(AudioEffects effects) {
-  if (!effects.changesSound) return '';
+///
+/// [boostPercent] is the volume boost, which applies whether or not the
+/// equalizer is on. Above 100 it raises the whole signal, and a limiter is
+/// always added so the louder peaks do not clip.
+String effectsChain(AudioEffects effects, {int boostPercent = 100}) {
+  final boost = boostGainDb(boostPercent);
+  if (!effects.changesSound && boost == 0) return '';
   String fixed(double value) => value.toStringAsFixed(1);
   final filters = <String>[];
+  if (!effects.changesSound) {
+    return 'lavfi=[volume=${fixed(boost)}dB,alimiter=limit=0.97]';
+  }
   // The preamp plus the headroom that keeps boosted bands from clipping.
-  final level = effects.preamp - headroomFor(effects);
+  final level = effects.preamp - headroomFor(effects) + boost;
   if (level != 0) filters.add('volume=${fixed(level)}dB');
   for (var i = 0; i < equalizerBands.length; i++) {
     final gain = effects.gains[i];
@@ -316,7 +331,7 @@ String effectsChain(AudioEffects effects) {
       'acompressor=threshold=0.125:ratio=3:attack=20:release=300:makeup=2',
     );
   }
-  if (effects.limiter) filters.add('alimiter=limit=0.97');
+  if (effects.limiter || boost > 0) filters.add('alimiter=limit=0.97');
   return 'lavfi=[${filters.join(',')}]';
 }
 

@@ -211,6 +211,10 @@ void main() {
     final (:audio, :players) = await openPlayer(tester, const Size(1070, 494));
     await tester.tap(find.byKey(const ValueKey('landscape-Equalizer')));
     await settle(tester);
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('eq-category-Genres')),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
     await tester.tap(find.byKey(const ValueKey('eq-category-Genres')));
     await settle(tester);
     await tester.ensureVisible(find.byKey(const ValueKey('eq-preset-Rock')));
