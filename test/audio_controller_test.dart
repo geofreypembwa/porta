@@ -354,6 +354,53 @@ void main() {
     expect(h.controller.stopAfterEntryId, isNull);
   });
 
+  test(
+    'A-B repeat sets points on the engine and a new track starts clean',
+    () async {
+      final h = Harness();
+      await h.controller.playTracks(tracks);
+      await settle();
+      h.player.advance(const Duration(seconds: 20));
+      await h.controller.setLoopA();
+      expect(h.controller.loopA, const Duration(seconds: 20));
+      expect(h.controller.looping, isFalse);
+      expect(h.player.properties['ab-loop-a'], '20.000');
+      expect(h.player.properties['ab-loop-b'], 'no');
+
+      // The end must come after the start.
+      expect(await h.controller.setLoopB(), isFalse);
+      expect(h.controller.loopB, isNull);
+      h.player.advance(const Duration(seconds: 15));
+      expect(await h.controller.setLoopB(), isTrue);
+      expect(h.controller.looping, isTrue);
+      expect(h.player.properties['ab-loop-b'], '35.000');
+      expect(
+        h.player.seeks.last,
+        const Duration(seconds: 20),
+        reason: 'setting the end starts the repeat from the start',
+      );
+
+      // Moving the start past the end drops the end.
+      h.player.advance(const Duration(seconds: 30));
+      await h.controller.setLoopA();
+      expect(h.controller.loopB, isNull);
+      expect(h.controller.looping, isFalse);
+
+      await h.controller.clearLoop();
+      expect(h.controller.loopA, isNull);
+      expect(h.player.properties['ab-loop-a'], 'no');
+
+      await h.controller.setLoopA();
+      await h.controller.next();
+      await settle();
+      expect(
+        h.controller.loopA,
+        isNull,
+        reason: 'the next track is not looped',
+      );
+    },
+  );
+
   test('playNext and addToQueue extend without interrupting', () async {
     final h = Harness();
     await h.controller.playTracks([tracks[0]]);

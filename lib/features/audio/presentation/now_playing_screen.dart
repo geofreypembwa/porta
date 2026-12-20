@@ -1760,6 +1760,31 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
           children: [
             Text(durationLabel(elapsed), style: timeStyle),
             const Spacer(),
+            if (controller.loopA != null)
+              Padding(
+                padding: const EdgeInsets.only(right: 12),
+                child: Row(
+                  key: const ValueKey('loop-indicator'),
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.repeat_on,
+                      size: 14,
+                      color: colors.primary,
+                      semanticLabel: controller.looping
+                          ? 'A–B repeat on'
+                          : 'A–B repeat: start set',
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      controller.looping
+                          ? '${durationLabel(controller.loopA)}–${durationLabel(controller.loopB)}'
+                          : 'A ${durationLabel(controller.loopA)}',
+                      style: timeStyle.copyWith(color: colors.primary),
+                    ),
+                  ],
+                ),
+              ),
             if (controller.sleepAfterTrack || sleepAt != null)
               Padding(
                 padding: const EdgeInsets.only(right: 12),

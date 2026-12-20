@@ -114,78 +114,111 @@ class MoreOptionsSheet extends StatelessWidget {
                     ),
                   ),
                   const Divider(height: 24),
-                  _row(
-                    context,
-                    Icons.bookmarks_outlined,
-                    'Bookmarks',
-                    onTap: () => unawaited(showBookmarksSheet(context, track)),
-                  ),
-                  _row(
-                    context,
-                    Icons.speed,
-                    'Playback speed',
-                    onTap: () => unawaited(showSpeedSheet(context)),
-                  ),
-                  _row(
-                    context,
-                    Icons.bedtime_outlined,
-                    'Sleep timer',
-                    onTap: () => unawaited(showSleepTimerSheet(context)),
-                  ),
-                  _row(
-                    context,
-                    Icons.info_outline,
-                    'File information',
-                    onTap: () => unawaited(showTrackInfo(context, track)),
-                  ),
-                  if (canFavorite(track))
-                    _row(
-                      context,
-                      Icons.playlist_add,
-                      'Add to playlist',
-                      onTap: () => unawaited(addToPlaylist(context, [track])),
+                  Flexible(
+                    child: SingleChildScrollView(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _row(
+                            context,
+                            Icons.bookmarks_outlined,
+                            'Bookmarks',
+                            onTap: () =>
+                                unawaited(showBookmarksSheet(context, track)),
+                          ),
+                          _row(
+                            context,
+                            Icons.more_time,
+                            'Jump to time',
+                            onTap: () =>
+                                unawaited(showJumpToTimeSheet(context)),
+                          ),
+                          _row(
+                            context,
+                            Icons.repeat_on,
+                            audio.controller.looping
+                                ? 'A–B repeat (on)'
+                                : audio.controller.loopA != null
+                                ? 'A–B repeat (set the end)'
+                                : 'A–B repeat',
+                            onTap: () => unawaited(showLoopSheet(context)),
+                          ),
+                          _row(
+                            context,
+                            Icons.speed,
+                            'Playback speed',
+                            onTap: () => unawaited(showSpeedSheet(context)),
+                          ),
+                          _row(
+                            context,
+                            Icons.bedtime_outlined,
+                            'Sleep timer',
+                            onTap: () =>
+                                unawaited(showSleepTimerSheet(context)),
+                          ),
+                          _row(
+                            context,
+                            Icons.info_outline,
+                            'File information',
+                            onTap: () =>
+                                unawaited(showTrackInfo(context, track)),
+                          ),
+                          if (canFavorite(track))
+                            _row(
+                              context,
+                              Icons.playlist_add,
+                              'Add to playlist',
+                              onTap: () =>
+                                  unawaited(addToPlaylist(context, [track])),
+                            ),
+                          if (canShareFiles) ...[
+                            _row(
+                              context,
+                              Icons.share_outlined,
+                              'Share',
+                              onTap: () =>
+                                  unawaited(shareTrack(context, track)),
+                            ),
+                            _row(
+                              context,
+                              Icons.open_in_new,
+                              'Open with…',
+                              onTap: () =>
+                                  unawaited(openTrackWith(context, track)),
+                            ),
+                          ],
+                          if (TrackFiles.canChange(track) &&
+                              audio.loadedLibrary != null) ...[
+                            _row(
+                              context,
+                              Icons.drive_file_rename_outline,
+                              'Rename file',
+                              onTap: () =>
+                                  unawaited(renameTrackDialog(context, track)),
+                            ),
+                            _row(
+                              context,
+                              Icons.delete_outline,
+                              'Delete…',
+                              color: colors.error,
+                              onTap: () =>
+                                  unawaited(deleteTrackFiles(context, [track])),
+                            ),
+                          ],
+                          const Divider(height: 24),
+                          _row(
+                            context,
+                            Icons.stop_circle_outlined,
+                            'Stop and close player',
+                            color: colors.error,
+                            onTap: () async {
+                              await audio.controller.stop();
+                              if (context.mounted) Navigator.maybePop(context);
+                            },
+                          ),
+                        ],
+                      ),
                     ),
-                  if (canShareFiles) ...[
-                    _row(
-                      context,
-                      Icons.share_outlined,
-                      'Share',
-                      onTap: () => unawaited(shareTrack(context, track)),
-                    ),
-                    _row(
-                      context,
-                      Icons.open_in_new,
-                      'Open with…',
-                      onTap: () => unawaited(openTrackWith(context, track)),
-                    ),
-                  ],
-                  if (TrackFiles.canChange(track) &&
-                      audio.loadedLibrary != null) ...[
-                    _row(
-                      context,
-                      Icons.drive_file_rename_outline,
-                      'Rename file',
-                      onTap: () => unawaited(renameTrackDialog(context, track)),
-                    ),
-                    _row(
-                      context,
-                      Icons.delete_outline,
-                      'Delete…',
-                      color: colors.error,
-                      onTap: () =>
-                          unawaited(deleteTrackFiles(context, [track])),
-                    ),
-                  ],
-                  const Divider(height: 24),
-                  _row(
-                    context,
-                    Icons.stop_circle_outlined,
-                    'Stop and close player',
-                    color: colors.error,
-                    onTap: () async {
-                      await audio.controller.stop();
-                      if (context.mounted) Navigator.maybePop(context);
-                    },
                   ),
                 ],
               ),

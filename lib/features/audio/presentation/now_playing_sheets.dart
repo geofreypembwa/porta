@@ -143,6 +143,43 @@ Future<void> showSleepTimerSheet(BuildContext context) async {
   );
 }
 
+/// Hour, minute and second wheels in the app's colours.
+class HmsWheel extends StatelessWidget {
+  const HmsWheel({
+    super.key,
+    required this.onChanged,
+    this.initial = Duration.zero,
+  });
+
+  final ValueChanged<Duration> onChanged;
+  final Duration initial;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return SizedBox(
+      height: 168,
+      child: CupertinoTheme(
+        data: CupertinoThemeData(
+          brightness: theme.brightness,
+          textTheme: CupertinoTextThemeData(
+            pickerTextStyle: TextStyle(
+              fontSize: 20,
+              color: theme.colorScheme.onSurface,
+            ),
+          ),
+        ),
+        child: CupertinoTimerPicker(
+          mode: CupertinoTimerPickerMode.hms,
+          initialTimerDuration: initial,
+          backgroundColor: Colors.transparent,
+          onTimerDurationChanged: onChanged,
+        ),
+      ),
+    );
+  }
+}
+
 /// The longest sleep timer: twelve hours.
 const maxSleepTimer = Duration(hours: 12);
 
@@ -181,26 +218,9 @@ class _SleepTimerBodyState extends State<_SleepTimerBody> {
             color: colors.onSurfaceVariant,
           ),
         ),
-        SizedBox(
-          height: 168,
-          child: CupertinoTheme(
-            data: CupertinoThemeData(
-              brightness: theme.brightness,
-              textTheme: CupertinoTextThemeData(
-                pickerTextStyle: TextStyle(
-                  fontSize: 20,
-                  color: colors.onSurface,
-                ),
-              ),
-            ),
-            child: CupertinoTimerPicker(
-              key: const ValueKey('sleep-picker'),
-              mode: CupertinoTimerPickerMode.hms,
-              backgroundColor: Colors.transparent,
-              onTimerDurationChanged: (value) =>
-                  setState(() => _picked = value),
-            ),
-          ),
+        HmsWheel(
+          key: const ValueKey('sleep-picker'),
+          onChanged: (value) => setState(() => _picked = value),
         ),
         const SizedBox(height: 8),
         Row(
@@ -256,6 +276,148 @@ class _SleepTimerBodyState extends State<_SleepTimerBody> {
       ],
     );
   }
+}
+
+// Jump to time and A–B repeat -------------------------------------------------
+
+/// Asks for a time in the current track and seeks there.
+Future<void> showJumpToTimeSheet(BuildContext context) async {
+  final controller = AudioScope.of(context).controller;
+  final length = controller.state.duration;
+  var picked = Duration(seconds: controller.state.position.inSeconds);
+  await showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    builder: (sheet) => SafeArea(
+      child: StatefulBuilder(
+        builder: (sheet, setState) {
+          final theme = Theme.of(sheet);
+          return ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+            children: [
+              Text('Jump to time', style: theme.textTheme.titleLarge),
+              const SizedBox(height: 4),
+              Text(
+                length > Duration.zero
+                    ? 'This track is ${durationLabel(length)} long.'
+                    : 'The length of this track is not known yet.',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              HmsWheel(
+                key: const ValueKey('jump-picker'),
+                initial: picked,
+                onChanged: (value) => picked = value,
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextButton(
+                      onPressed: () => Navigator.pop(sheet),
+                      child: const Text('Cancel'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: FilledButton(
+                      key: const ValueKey('jump-go'),
+                      onPressed: length > Duration.zero
+                          ? () {
+                              final target = picked > length ? length : picked;
+                              unawaited(controller.seek(target));
+                              Navigator.pop(sheet);
+                            }
+                          : null,
+                      child: const Text('Jump'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          );
+        },
+      ),
+    ),
+  );
+}
+
+/// Sets the start and end of a section to repeat, or clears it.
+Future<void> showLoopSheet(BuildContext context) async {
+  final controller = AudioScope.of(context).controller;
+  await showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    builder: (sheet) => SafeArea(
+      child: ListenableBuilder(
+        listenable: controller,
+        builder: (sheet, _) {
+          final a = controller.loopA;
+          final b = controller.loopB;
+          final now = durationLabel(controller.state.position);
+          return ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.only(bottom: 12),
+            children: [
+              ListTile(
+                title: Text(
+                  'A–B repeat',
+                  style: Theme.of(sheet).textTheme.titleLarge,
+                ),
+                subtitle: Text(
+                  a == null
+                      ? 'Play to where the section starts, then set A. Later, set B where it ends.'
+                      : b == null
+                      ? 'Repeating from ${durationLabel(a)}. Set B where the section ends.'
+                      : 'Repeating ${durationLabel(a)} to ${durationLabel(b)}.',
+                ),
+              ),
+              ListTile(
+                key: const ValueKey('loop-a'),
+                leading: const Icon(Icons.flag_outlined),
+                title: Text('Set start (A) at $now'),
+                trailing: a == null ? null : Text(durationLabel(a)),
+                onTap: () async {
+                  await controller.setLoopA();
+                  if (sheet.mounted) Navigator.pop(sheet);
+                },
+              ),
+              ListTile(
+                key: const ValueKey('loop-b'),
+                leading: const Icon(Icons.flag),
+                enabled: a != null,
+                title: Text('Set end (B) at $now'),
+                trailing: b == null ? null : Text(durationLabel(b)),
+                onTap: () async {
+                  final ok = await controller.setLoopB();
+                  if (!sheet.mounted) return;
+                  if (ok) {
+                    Navigator.pop(sheet);
+                  } else {
+                    showAudioMessage(sheet, 'The end must be after the start.');
+                  }
+                },
+              ),
+              if (a != null || b != null)
+                ListTile(
+                  key: const ValueKey('loop-clear'),
+                  leading: const Icon(Icons.close),
+                  title: const Text('Clear A–B repeat'),
+                  onTap: () async {
+                    await controller.clearLoop();
+                    if (sheet.mounted) Navigator.pop(sheet);
+                  },
+                ),
+            ],
+          );
+        },
+      ),
+    ),
+  );
 }
 
 // Bookmarks ------------------------------------------------------------------

@@ -106,6 +106,8 @@ class AudioController extends ChangeNotifier {
   DateTime? _sleepAt;
   bool _sleepAfterTrack = false;
   int? _stopAfterEntry;
+  Duration? _loopA;
+  Duration? _loopB;
 
   /// A message for the listener about the last failed action, if any.
   String? message;
@@ -131,6 +133,13 @@ class AudioController extends ChangeNotifier {
   bool get hasPrevious => queue.manualPrevious != null || active;
   DateTime? get sleepAt => _sleepAt;
   bool get sleepAfterTrack => _sleepAfterTrack;
+
+  /// Start and end of the section repeated by A–B repeat, or null.
+  Duration? get loopA => _loopA;
+  Duration? get loopB => _loopB;
+
+  /// Whether a section is repeating (both points are set).
+  bool get looping => _loopA != null && _loopB != null;
 
   /// The queue entry playback stops after, when one was marked with
   /// [stopAfterEntry]. It is cleared once playback stops there.
@@ -277,6 +286,54 @@ class AudioController extends ChangeNotifier {
     await _player?.seek(position);
     _lastPosition = null;
   }
+
+  /// Sets the start of the repeated section at the current position. A later
+  /// end that is no longer after it is cleared.
+  Future<void> setLoopA() async {
+    _loopA = state.position;
+    if (_loopB != null && _loopB! <= _loopA!) _loopB = null;
+    await _applyLoop();
+  }
+
+  /// Sets the end of the repeated section at the current position. Returns
+  /// false, and changes nothing, when there is no start or the end would not be
+  /// after it.
+  Future<bool> setLoopB() async {
+    final position = state.position;
+    final a = _loopA;
+    if (a == null || position <= a) return false;
+    _loopB = position;
+    await _applyLoop();
+    // The engine only repeats a section it has not already played past, and
+    // the end was just set at the playing position, so begin the repeat from
+    // its start now.
+    await seek(a);
+    return true;
+  }
+
+  Future<void> clearLoop() async {
+    if (_loopA == null && _loopB == null) return;
+    _loopA = null;
+    _loopB = null;
+    await _applyLoop();
+  }
+
+  /// The engine repeats the section itself, so no seek is made per loop.
+  Future<void> _applyLoop() async {
+    final player = _player;
+    if (player != null) {
+      try {
+        await player.setProperty('ab-loop-a', _seconds(_loopA));
+        await player.setProperty('ab-loop-b', _seconds(_loopB));
+      } on Object {
+        // An engine without the property just plays on.
+      }
+    }
+    _notify();
+  }
+
+  static String _seconds(Duration? value) =>
+      value == null ? 'no' : (value.inMilliseconds / 1000).toStringAsFixed(3);
 
   /// Seeks by [offset] from the current position, within the track.
   Future<void> seekBy(Duration offset) async {
@@ -484,6 +541,8 @@ class AudioController extends ChangeNotifier {
     required bool autoplay,
   }) async {
     message = null;
+    _loopA = null;
+    _loopB = null;
     _playWhenReady = autoplay;
     _opening = true;
     _ended = false;

@@ -93,14 +93,20 @@ void main() {
     await tester.pump(const Duration(milliseconds: 700));
     expect(find.text('Stop after this track'), findsOneWidget);
     await tester.tapAt(const Offset(5, 5)); // close the menu
-    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pumpAndSettle();
 
-    // The mark shows on the row, and the menu offers to clear it.
-    audio.controller.stopAfterEntry(audio.controller.queue.entries[1].id);
-    await tester.pump(const Duration(milliseconds: 100));
+    // Choosing it marks the row, and the menu then offers to clear it.
+    await tester.tap(find.byTooltip('Options for Evening Song'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Stop after this track'));
+    await tester.pumpAndSettle();
+    expect(
+      audio.controller.stopAfterEntryId,
+      audio.controller.queue.entries[1].id,
+    );
     expect(find.text('STOPS AFTER'), findsOneWidget);
     await tester.tap(find.byTooltip('Options for Evening Song'));
-    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pumpAndSettle();
     expect(find.text('Do not stop after this track'), findsOneWidget);
   });
 }
