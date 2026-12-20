@@ -135,6 +135,10 @@ void main() {
     tester,
   ) async {
     final players = <FakePlayer>[];
+    // The tall (portrait) player; landscape has its own tests.
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
     final audio = fakeAudio(players);
     await tester.pumpWidget(PortaApp(pickFile: () async => null, audio: audio));
     expect(find.byType(MiniPlayer), findsOneWidget);

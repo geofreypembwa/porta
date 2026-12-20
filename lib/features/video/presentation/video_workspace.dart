@@ -341,7 +341,8 @@ class _PlayerViewState extends State<_PlayerView>
                 ),
             ],
           ),
-          if (!widget.compact && MediaQuery.sizeOf(context).height >= 480)
+          if (!widget.compact &&
+              MediaQuery.sizeOf(context).height >= briskTallScreenHeight)
             widget.status,
           Expanded(
             child: TabBarView(

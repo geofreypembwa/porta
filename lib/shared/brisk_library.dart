@@ -74,6 +74,13 @@ class BriskLibrarySearchShortcut extends StatelessWidget {
   );
 }
 
+/// The height from which a library screen shows its artwork banner. Below it
+/// (a phone held sideways) the compact header is used so the list has room.
+const briskTallScreenHeight = 600.0;
+
+/// The height below which the quick-filter chips are left out too.
+const briskChipsMinHeight = 360.0;
+
 class BriskLibraryHeader extends StatelessWidget {
   const BriskLibraryHeader({
     super.key,
@@ -103,15 +110,21 @@ class BriskLibraryHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final tall =
+    final height =
         MediaQuery.sizeOf(context).height -
-            MediaQuery.viewInsetsOf(context).bottom >=
-        480;
+        MediaQuery.viewInsetsOf(context).bottom;
+    // The artwork banner only fits a tall screen. A phone turned sideways is
+    // about 500 dp high, so it keeps to the compact header and the list gets
+    // the room; the chips stay until the screen is really short.
+    final tall = height >= briskTallScreenHeight;
     final showArtwork = !compact && showBanner && tall;
     final showDetail =
         !compact && !showBanner && showDetailStrip && detail.isNotEmpty;
     final showChips =
-        !compact && showCollections && tall && collections.isNotEmpty;
+        !compact &&
+        showCollections &&
+        height >= briskChipsMinHeight &&
+        collections.isNotEmpty;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

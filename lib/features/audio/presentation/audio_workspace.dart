@@ -505,7 +505,7 @@ class _PlayerViewState extends State<_PlayerView>
     final tall =
         MediaQuery.sizeOf(context).height -
             MediaQuery.viewInsetsOf(context).bottom >=
-        480;
+        briskTallScreenHeight;
     return ListenableBuilder(
       listenable: Listenable.merge([
         library,

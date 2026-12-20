@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io' show Platform;
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -26,6 +25,7 @@ import 'artwork_carousel.dart';
 import 'lyrics_screen.dart';
 import 'more_options_sheet.dart';
 import 'now_playing_controls.dart';
+import 'now_playing_landscape.dart';
 import 'now_playing_route.dart';
 import 'now_playing_sheets.dart';
 import 'player_composition.dart';
@@ -87,7 +87,8 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
   NowPlayingRoute? _dismissRoute;
   bool _draggingDismiss = false;
 
-  bool get _isPhone => Platform.isAndroid || Platform.isIOS;
+  /// The destination open in the landscape layout's side pane, if any.
+  NowPlayingSheetKind? _landscapeDestination;
 
   bool _immersionInitialised = false;
 
@@ -108,25 +109,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
   }
 
   @override
-  void initState() {
-    super.initState();
-    // A music video is still an audio-player destination here. Keep the
-    // unified player in portrait while it is open; the standalone video
-    // player owns rotation separately through its explicit rotate action.
-    if (_isPhone && !widget.embedded) {
-      unawaited(
-        SystemChrome.setPreferredOrientations(const [
-          DeviceOrientation.portraitUp,
-        ]),
-      );
-    }
-  }
-
-  @override
   void dispose() {
-    if (_isPhone && !widget.embedded) {
-      unawaited(SystemChrome.setPreferredOrientations(const []));
-    }
     _scrollController.dispose();
     _sheetAnim.dispose();
     _immersion.dispose();
@@ -693,6 +676,24 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
     NowPlayingPalette? chosen,
     double routeProgress,
   ) {
+    final size = MediaQuery.sizeOf(context);
+    // A screen wider than it is tall (a phone held sideways, a short window)
+    // gets its own layout instead of the tall composition squeezed flat.
+    final landscape =
+        !widget.embedded &&
+        track != null &&
+        size.width > size.height &&
+        size.height < 700;
+    if (landscape) {
+      return _buildLandscapeScreen(
+        context,
+        audio,
+        controller,
+        track,
+        chosen,
+        routeProgress,
+      );
+    }
     final body = track == null
         ? const Center(
             child: Padding(
@@ -935,6 +936,235 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                       );
                     },
                   ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLandscapeScreen(
+    BuildContext context,
+    AudioServices audio,
+    AudioController controller,
+    AudioTrack track,
+    NowPlayingPalette? chosen,
+    double routeProgress,
+  ) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final status = controller.status;
+    final longForm =
+        (track.duration ?? controller.state.duration) >= longFormDuration;
+    final favorite = isFavorite(audio, track);
+    final destination = _landscapeDestination;
+    final album = track.tags.album?.trim() ?? '';
+
+    final details = Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Padding(
+            padding: EdgeInsets.zero,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Semantics(
+                  header: true,
+                  child: MarqueeText(
+                    controller.title,
+                    textKey: const ValueKey('now-playing-title'),
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                MarqueeText(
+                  album.isEmpty
+                      ? controller.artist
+                      : '${controller.artist} · $album',
+                  textKey: const ValueKey('now-playing-artist'),
+                  style: TextStyle(
+                    // Dimmer than the title, but tinted from the body colour so
+                    // it stays readable over a bright cover.
+                    color: PortaPalette.of(context).text
+                        .withValues(alpha: 0.84),
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (canFavorite(track))
+          NowPlayingIconAction(
+            tooltip: favorite ? 'Remove from Favorites' : 'Add to Favorites',
+            selected: favorite,
+            foreground: favorite ? colors.primary : null,
+            icon: favorite ? Icons.star_rounded : Icons.star_outline_rounded,
+            onPressed: () => setFavorite(context, [track], favorite: !favorite),
+          ),
+        const SizedBox(width: 4),
+        _moreMenu(context, audio, track),
+      ],
+    );
+
+    Widget artwork(double size) {
+      if (track.isVideo) {
+        final surface = switch (controller.player) {
+          final VideoSurfaceSource source => source.surface,
+          _ => null,
+        };
+        return GestureDetector(
+          onTap: controller.togglePlay,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(20),
+            child: surface == null
+                ? const ColoredBox(
+                    color: Color(0xFF111111),
+                    child: Center(
+                      child: CircularProgressIndicator(
+                        semanticsLabel: 'Opening music video',
+                      ),
+                    ),
+                  )
+                : Video(
+                    controller: surface,
+                    controls: NoVideoControls,
+                    fit: BoxFit.contain,
+                  ),
+          ),
+        );
+      }
+      final entries = controller.queue.entries;
+      final nextIdx = controller.queue.manualNext;
+      final prevIdx = controller.queue.manualPrevious;
+      return ArtworkCarousel(
+        track: track,
+        previousTrack: prevIdx != null && prevIdx < entries.length
+            ? entries[prevIdx].track
+            : null,
+        previousIndex: prevIdx,
+        nextTrack: nextIdx != null && nextIdx < entries.length
+            ? entries[nextIdx].track
+            : null,
+        size: size,
+        dark: theme.brightness == Brightness.dark,
+        clipToCard: true,
+        controller: controller,
+        skipBack: audio.store.skipBack,
+        skipForward: audio.store.skipForward,
+        radius: 24,
+        fade: 0,
+        visibleFraction: 1,
+        decodeScale: 1,
+        onTap: null,
+      );
+    }
+
+    final landscape = NowPlayingLandscape(
+      key: const ValueKey('now-playing-landscape'),
+      artwork: artwork,
+      details: details,
+      progress: _progress(context, audio, controller, status),
+      transport: _transport(context, audio, longForm),
+      destination: destination,
+      onSelect: (kind) => setState(
+        () => _landscapeDestination = destination == kind ? null : kind,
+      ),
+      onCollapse: () => unawaited(Navigator.of(context).maybePop()),
+      pane: destination == null
+          ? null
+          : LayoutBuilder(
+              builder: (context, bounds) => NowPlayingDestinationContent(
+                kind: destination,
+                track: track,
+                lyricsFuture: _lyricsFuture,
+                onDone: () => setState(() => _landscapeDestination = null),
+                onOpenSpeed: () => unawaited(showSpeedSheet(context)),
+                onOpenSleep: () => unawaited(showSleepTimerSheet(context)),
+                onOpenFullLyrics: () => unawaited(
+                  Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) => LyricsScreen(track: track),
+                    ),
+                  ),
+                ),
+                onAddOfflineLyrics: () => unawaited(
+                  pickAndSaveOfflineLyrics(context, track).then((parsed) {
+                    if (parsed != null && mounted) {
+                      _syncLyricsCache(audio, track);
+                    }
+                  }),
+                ),
+                onRemoveOfflineLyrics: () => unawaited(
+                  runAudioAction(
+                    context,
+                    () => audio.store.clearAddedLyrics(track.reference),
+                    success: 'Removed added offline lyrics.',
+                  ),
+                ),
+                sleepSummary: controller.sleepAfterTrack
+                    ? 'After track'
+                    : controller.sleepAt != null
+                    ? durationLabel(timeUntil(controller.sleepAt!))
+                    : 'Off',
+                // The pane is always at its full height.
+                progress: const AlwaysStoppedAnimation<double>(1),
+                sheetHeight: bounds.maxHeight,
+                onDragBy: (_) {},
+                onDragEnd: (_) {},
+                showHandle: false,
+                onSwitch: (kind) =>
+                    setState(() => _landscapeDestination = kind),
+              ),
+            ),
+    );
+
+    return PopScope(
+      canPop: destination == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) setState(() => _landscapeDestination = null);
+      },
+      child: CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.space): () =>
+              unawaited(controller.togglePlay()),
+          const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
+              unawaited(controller.seekBy(audio.store.skipForward)),
+          const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
+              unawaited(controller.seekBy(-audio.store.skipBack)),
+        },
+        child: Focus(
+          autofocus: true,
+          child: GrowingPlayerCard(
+            progress: routeProgress,
+            sourceRect: widget.sourceRect,
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: NowPlayingBackdrop(track: track, palette: chosen),
+                ),
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: ColoredBox(
+                      color: colors.surfaceContainerHigh.withValues(
+                        alpha:
+                            1 -
+                            Curves.easeOut.transform(
+                              (routeProgress / 0.6).clamp(0.0, 1.0),
+                            ),
+                      ),
+                    ),
+                  ),
+                ),
+                Scaffold(
+                  backgroundColor: Colors.transparent,
+                  body: SafeArea(child: landscape),
                 ),
               ],
             ),
