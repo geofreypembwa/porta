@@ -188,4 +188,49 @@ void main() {
       expect(AudioEffects.decode({'width': -3}).width, minStereoWidth);
     });
   });
+
+  group('response curve', () {
+    test('a flat setting draws a flat line', () {
+      for (final hertz in <double>[20, 100, 1000, 10000, 20000]) {
+        expect(equalizerResponseDb(const AudioEffects(), hertz), 0);
+      }
+    });
+
+    test('a boosted band peaks at its own frequency', () {
+      final effects = AudioEffects(
+        enabled: true,
+        gains: const [0, 0, 0, 0, 0, 6, 0, 0, 0, 0],
+      );
+      final at = equalizerResponseDb(effects, 1000);
+      expect(at, closeTo(6, 0.01));
+      expect(equalizerResponseDb(effects, 250), lessThan(at / 4));
+      expect(equalizerResponseDb(effects, 4000), lessThan(at / 4));
+      expect(
+        equalizerResponseDb(effects, 1000),
+        greaterThan(equalizerResponseDb(effects, 1400)),
+      );
+    });
+
+    test('bass lifts the low end and treble the high end', () {
+      const bass = AudioEffects(enabled: true, bass: 8);
+      expect(equalizerResponseDb(bass, 40), greaterThan(5));
+      expect(equalizerResponseDb(bass, 8000), lessThan(0.1));
+      const treble = AudioEffects(enabled: true, treble: 8);
+      expect(equalizerResponseDb(treble, 16000), greaterThan(5));
+      expect(equalizerResponseDb(treble, 100), lessThan(0.1));
+      const cut = AudioEffects(enabled: true, bass: -8);
+      expect(equalizerResponseDb(cut, 40), lessThan(-5));
+    });
+
+    test('the output level is the preamp less the headroom', () {
+      expect(outputLevelDb(const AudioEffects()), 0);
+      expect(outputLevelDb(const AudioEffects(preamp: 3)), 3);
+      expect(
+        outputLevelDb(
+          AudioEffects(preamp: 1, gains: const [5, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+        ),
+        -4,
+      );
+    });
+  });
 }

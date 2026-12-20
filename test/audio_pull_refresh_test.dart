@@ -211,14 +211,12 @@ void main() {
         findsNothing,
       );
 
-      // What it used to offer is in Audio settings.
+      // What it used to offer is in Audio settings (except the Equalizer).
       await tester.tap(find.byTooltip('Audio settings'));
       await tester.pumpAndSettle();
-      for (final entry in [
-        'Equalizer & effects',
-        'Refresh library',
-        'Add music folder',
-      ]) {
+      // The Equalizer lives only in Now Playing, so settings do not list it.
+      expect(find.text('Equalizer & effects'), findsNothing);
+      for (final entry in ['Refresh library', 'Add music folder']) {
         await tester.scrollUntilVisible(
           find.text(entry),
           300,

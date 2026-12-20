@@ -7,7 +7,6 @@ import '../playback/audio_controller.dart';
 import 'audio_common.dart';
 import 'duplicates_screen.dart';
 import 'hidden_tracks_screen.dart';
-import 'equalizer_screen.dart';
 import 'audio_workspace.dart' show addMusicFolder;
 
 import 'package:file_selector/file_selector.dart';
@@ -179,17 +178,6 @@ class AudioSettingsScreen extends StatelessWidget {
               subtitle: Text(
                 'Speed changes keep the original pitch. Playback pauses when headphones disconnect.',
               ),
-            ),
-            const Divider(),
-            _heading(context, 'Equalizer and effects'),
-            ListTile(
-              leading: const Icon(Icons.equalizer),
-              title: const Text('Equalizer & effects'),
-              subtitle: Text(
-                store.effects.enabled ? 'On · ${store.effects.preset}' : 'Off',
-              ),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => openEqualizer(context),
             ),
             const Divider(),
             _heading(context, 'Appearance'),

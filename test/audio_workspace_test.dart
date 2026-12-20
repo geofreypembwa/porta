@@ -1417,12 +1417,18 @@ void main() {
       );
       await tester.pumpAndSettle();
       await pullToFull(tester);
+      // Presets are grouped: Vocal is under Voice.
+      await tester.tap(find.byKey(const ValueKey('eq-category-Voice')));
+      await tester.pumpAndSettle();
       await tester.ensureVisible(find.widgetWithText(ChoiceChip, 'Vocal'));
       await tester.tap(find.widgetWithText(ChoiceChip, 'Vocal'));
       await tester.pumpAndSettle();
       expect(audio.store.effects.enabled, isTrue);
       expect(audio.store.effects.preset, 'Vocal');
 
+      // The sheet is long enough to scroll, so bring its heading back.
+      await tester.ensureVisible(find.text('Done'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Done'));
       await tester.pumpAndSettle();
       expect(find.text('AUDIO ENGINE'), findsNothing);

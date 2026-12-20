@@ -258,6 +258,28 @@ double headroomFor(AudioEffects effects) {
   return boost;
 }
 
+/// The change in level PORTA applies to the whole signal: the preamp, less
+/// the headroom that keeps boosted bands from clipping.
+double outputLevelDb(AudioEffects effects) =>
+    effects.preamp - headroomFor(effects);
+
+/// An estimate of how much [effects] lifts or lowers [hertz], in decibels,
+/// for drawing the response curve. Each band is treated as a bell about an
+/// octave wide, the bass and treble as shelves. It ignores the overall level
+/// (see [outputLevelDb]) and is a guide to the shape, not a measurement.
+double equalizerResponseDb(AudioEffects effects, double hertz) {
+  var total = 0.0;
+  for (var i = 0; i < equalizerBands.length; i++) {
+    final octaves = math.log(hertz / equalizerBands[i]) / math.ln2;
+    total += effects.gains[i] * math.exp(-0.5 * math.pow(octaves / 0.5, 2));
+  }
+  final low = hertz / 100;
+  total += effects.bass / (1 + low * low);
+  final high = 8000 / hertz;
+  total += effects.treble / (1 + high * high);
+  return total;
+}
+
 /// The mpv `af` value for [effects]. Empty when nothing changes the sound,
 /// which removes every filter.
 ///

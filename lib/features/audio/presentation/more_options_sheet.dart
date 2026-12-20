@@ -7,7 +7,6 @@ import '../../../app/porta_theme.dart';
 import '../audio_services.dart';
 import '../domain/audio_track.dart';
 import 'audio_common.dart';
-import 'equalizer_screen.dart';
 import 'now_playing_sheets.dart';
 
 /// Frosted 3-dot options sheet (Lark-style): track header plus grouped rows.
@@ -128,12 +127,6 @@ class MoreOptionsSheet extends StatelessWidget {
                     Icons.bedtime_outlined,
                     'Sleep timer',
                     onTap: () => unawaited(showSleepTimerSheet(context)),
-                  ),
-                  _row(
-                    context,
-                    Icons.equalizer,
-                    'Full equalizer',
-                    onTap: () => unawaited(openEqualizer(context)),
                   ),
                   _row(
                     context,
