@@ -51,24 +51,27 @@ void main() {
   });
   tearDown(() => ScrollPeek.enabled = false);
 
-  testWidgets('a row with hidden chips scrolls to its end and back once', (
-    tester,
-  ) async {
+  testWidgets('a row with hidden chips opens at its end, rests, and glides '
+      'back to the start once', (tester) async {
     await tester.pumpWidget(row(chips: 12));
     await tester.pump();
     final max = position(tester).maxScrollExtent;
     expect(max, greaterThan(100));
-    expect(position(tester).pixels, 0);
+    // A frame or two later it is already showing its end, never its start
+    // first.
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(
+      position(tester).pixels,
+      closeTo(max, 1),
+      reason: 'opens at the end',
+    );
 
     final seen = await watch(tester);
-    expect(
-      seen.reduce((a, b) => a > b ? a : b),
-      closeTo(max, 1),
-      reason: 'it reached the end',
-    );
+    expect(seen.first, closeTo(max, 1), reason: 'it rests at the end');
     expect(seen.last, 0, reason: 'and came back to the start');
-    // It moved smoothly, never jumping across the row.
+    // After the rest it only moves towards the start, smoothly.
     for (var i = 1; i < seen.length; i++) {
+      expect(seen[i], lessThanOrEqualTo(seen[i - 1] + 0.01));
       expect((seen[i] - seen[i - 1]).abs(), lessThan(max * 0.4));
     }
   });
@@ -94,16 +97,30 @@ void main() {
     expect(other.any((p) => p > 50), isTrue);
   });
 
-  testWidgets('a finger on the row stops the hint', (tester) async {
+  testWidgets('a finger on the row before the hint stops it', (tester) async {
     await tester.pumpWidget(row(chips: 12));
-    await tester.pump();
-    // Touch it before the hint starts.
+    // Touch it before the first frame has moved anything.
     final gesture = await tester.startGesture(
       tester.getCenter(find.byType(ScrollPeek)),
     );
     await gesture.up();
     final seen = await watch(tester, ms: 2500);
     expect(seen.every((p) => p == 0), isTrue);
+  });
+
+  testWidgets('a finger while it rests at the end stops the glide back', (
+    tester,
+  ) async {
+    await tester.pumpWidget(row(chips: 12));
+    await tester.pump(const Duration(milliseconds: 100));
+    final max = position(tester).maxScrollExtent;
+    expect(position(tester).pixels, closeTo(max, 1));
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byType(ScrollPeek)),
+    );
+    await gesture.up();
+    final seen = await watch(tester, ms: 2500);
+    expect(seen.every((p) => (p - max).abs() < 1), isTrue);
   });
 
   testWidgets('with animations turned off it stays still', (tester) async {
@@ -130,15 +147,17 @@ void main() {
     // The tab bar is the first horizontal scrollable.
     final tabs = tester.state<ScrollableState>(scrollables.first).position;
     expect(tabs.maxScrollExtent, greaterThan(50), reason: 'tabs are hidden');
-    expect(tabs.pixels, 0);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(
+      tabs.pixels,
+      closeTo(tabs.maxScrollExtent, 1),
+      reason: 'they open showing the end',
+    );
 
-    var furthest = 0.0;
     for (var t = 0; t < 3500; t += 50) {
       await tester.pump(const Duration(milliseconds: 50));
-      furthest = furthest > tabs.pixels ? furthest : tabs.pixels;
     }
-    expect(furthest, closeTo(tabs.maxScrollExtent, 1));
-    expect(tabs.pixels, 0, reason: 'back at the start');
+    expect(tabs.pixels, 0, reason: 'and glide back to the start');
   });
 }
 

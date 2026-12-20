@@ -131,6 +131,27 @@ void main() {
     expect(find.textContaining('In folder Misc'), findsNothing);
   });
 
+  testWidgets('the searched words are marked in titles, artists and albums', (
+    tester,
+  ) async {
+    await _open(tester);
+    await _search(tester, 'sun mira');
+    List<String> marked() => [
+      for (final text in tester.widgetList<Text>(find.byType(Text)))
+        if (text.textSpan case final TextSpan span)
+          for (final child in span.children ?? const <InlineSpan>[])
+            if (child is TextSpan && child.style?.fontWeight == FontWeight.w700)
+              child.text!,
+    ];
+    // "Before Sunrise" by Mira: the title word and the artist both light up.
+    expect(marked(), containsAll(['Sun', 'Mira']));
+    // The rest of the title is not marked.
+    expect(marked(), isNot(contains('Before Sunrise')));
+    // Without a search nothing is marked.
+    await _search(tester, '');
+    expect(marked(), isEmpty);
+  });
+
   testWidgets('scope chips carry counts and narrow the page', (tester) async {
     await _open(tester);
     await _search(tester, 'sunrise');

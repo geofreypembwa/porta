@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../shared/highlighted_text.dart';
 import '../../../shared/porta_page_route.dart';
 import '../../../shared/text_prompt_dialog.dart';
 
@@ -478,9 +479,13 @@ class TrackTile extends StatelessWidget {
     this.showAlbum = true,
     this.detail,
     this.dense = false,
+    this.highlight = const [],
   });
 
   final AudioTrack track;
+
+  /// Lower-case search words to mark in the title and the second line.
+  final List<String> highlight;
 
   /// Shown first in the second line, such as "24 plays".
   final String? detail;
@@ -546,18 +551,16 @@ class TrackTile extends StatelessWidget {
                 ? colors.primaryContainer.withValues(alpha: 0.35)
                 : null,
             leading: leading,
-            title: Text(
+            title: HighlightedText(
               file ? track.filename : track.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+              terms: highlight,
               style: unavailable
                   ? TextStyle(color: colors.onSurfaceVariant)
                   : null,
             ),
-            subtitle: Text(
+            subtitle: HighlightedText(
               unavailable ? 'Unavailable · $subtitle' : subtitle,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+              terms: highlight,
             ),
             trailing: Row(
               mainAxisSize: MainAxisSize.min,

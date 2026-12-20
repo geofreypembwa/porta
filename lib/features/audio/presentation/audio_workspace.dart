@@ -15,8 +15,10 @@ import '../data/audio_library.dart';
 import '../domain/audio_groups.dart';
 import '../domain/audio_track.dart';
 import 'audio_common.dart';
+import 'audio_folders_screen.dart';
 import 'audio_search_screen.dart';
 import 'audio_settings_screen.dart';
+import 'bin_screen.dart';
 import 'collection_screens.dart';
 import 'mini_player.dart';
 import 'now_playing_screen.dart';
@@ -398,13 +400,6 @@ class _PlayerViewState extends State<_PlayerView>
     'Folders',
   ];
   late final TabController _controller;
-  late final AnimationController _headerController;
-  final _nestedKey = GlobalKey<NestedScrollViewState>();
-  ScrollController? _outerController;
-  bool _headerVisible = true;
-  bool _heroHidden = false;
-  bool _wasCurrent = true;
-  double _innerTravel = 0;
   int _lastTab = 0;
   bool _restored = false;
 
@@ -412,19 +407,11 @@ class _PlayerViewState extends State<_PlayerView>
   void initState() {
     super.initState();
     _controller = TabController(length: _tabs.length, vsync: this);
-    _headerController = AnimationController(vsync: this, value: 1);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _attachOuterScroll());
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final isCurrent = ModalRoute.of(context)?.isCurrent ?? true;
-    if (!_wasCurrent && isCurrent) {
-      _innerTravel = 0;
-      _setHeaderVisible(true);
-    }
-    _wasCurrent = isCurrent;
     if (_restored) return;
     _restored = true;
     // Restore the tab used earlier in this session and remember changes.
@@ -433,72 +420,14 @@ class _PlayerViewState extends State<_PlayerView>
     _controller.index = _lastTab;
     _controller.addListener(() {
       audio.playerTab = _controller.index;
-      if (_controller.index != _lastTab) {
-        _lastTab = _controller.index;
-        _innerTravel = 0;
-        _setHeaderVisible(true);
-      }
+      if (_controller.index != _lastTab) _lastTab = _controller.index;
     });
   }
 
   @override
   void dispose() {
-    _outerController?.removeListener(_syncHeroState);
     _controller.dispose();
-    _headerController.dispose();
     super.dispose();
-  }
-
-  void _attachOuterScroll() {
-    final outer = _nestedKey.currentState?.outerController;
-    if (outer == null || identical(outer, _outerController) || !mounted) return;
-    _outerController?.removeListener(_syncHeroState);
-    _outerController = outer..addListener(_syncHeroState);
-    _syncHeroState();
-  }
-
-  void _syncHeroState() {
-    final outer = _outerController;
-    if (outer == null || !outer.hasClients || !mounted) return;
-    final position = outer.position;
-    final hidden =
-        position.maxScrollExtent > 0 &&
-        position.pixels >= position.maxScrollExtent - 1;
-    if (hidden != _heroHidden) {
-      setState(() => _heroHidden = hidden);
-    }
-  }
-
-  void _setHeaderVisible(bool visible) {
-    if (_headerVisible == visible) return;
-    _headerVisible = visible;
-    final animate = !MediaQuery.disableAnimationsOf(context);
-    _headerController.animateTo(
-      visible ? 1 : 0,
-      duration: animate ? const Duration(milliseconds: 200) : Duration.zero,
-      curve: Curves.easeOutCubic,
-    );
-  }
-
-  bool _onTabScroll(ScrollNotification notification) {
-    if (notification.metrics.axis != Axis.vertical) return false;
-    if (notification.metrics.maxScrollExtent < 120) {
-      _innerTravel = 0;
-      _setHeaderVisible(true);
-      return false;
-    }
-    if (notification is ScrollUpdateNotification) {
-      final delta = notification.scrollDelta ?? 0;
-      if (delta == 0) return false;
-      if (delta.sign != _innerTravel.sign) _innerTravel = 0;
-      _innerTravel += delta;
-      if (_innerTravel > 20 && notification.metrics.pixels > 0) {
-        _setHeaderVisible(false);
-      } else if (_innerTravel < -16 || notification.metrics.pixels <= 0) {
-        _setHeaderVisible(true);
-      }
-    }
-    return false;
   }
 
   @override
@@ -521,12 +450,12 @@ class _PlayerViewState extends State<_PlayerView>
         final detail =
             "${countLabel(library.tracks.length, 'track')} · ${countLabel(library.artists.length, 'artist')}";
         return NestedScrollView(
-          key: _nestedKey,
-          floatHeaderSlivers: false,
+          // The banner, tabs and filters go with the list when it is scrolled
+          // towards its end and come back as soon as it is scrolled the other
+          // way, exactly as far as the finger moves; they never move on their
+          // own.
+          floatHeaderSlivers: true,
           headerSliverBuilder: (context, _) => [
-            // Only the artwork hero sits in the outer header so scrolling back
-            // up mid-list reveals categories/filters while keeping hero
-            // off-screen until the top is reached.
             if (tall)
               SliverToBoxAdapter(
                 child: Padding(
@@ -540,105 +469,89 @@ class _PlayerViewState extends State<_PlayerView>
                   ),
                 ),
               ),
+            SliverToBoxAdapter(
+              child: Material(
+                color: Theme.of(context).colorScheme.surface,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    BriskLibraryHeader(
+                      title: 'Audio',
+                      artwork: BriskArtwork.audio,
+                      detail: detail,
+                      controller: _controller,
+                      tabs: _tabs,
+                      showBanner: false,
+                      collections: [
+                        for (final collection in ListeningCollection.values)
+                          ActionChip(
+                            label: Text(collection.label),
+                            onPressed: () =>
+                                openCollection(context, collection),
+                          ),
+                        // Deleted songs wait here, so the way back to them is
+                        // on the screen while there are any.
+                        if (audio.store.bin.isNotEmpty)
+                          ActionChip(
+                            avatar: const Icon(Icons.delete_outline, size: 18),
+                            label: Text('Bin (${audio.store.bin.length})'),
+                            onPressed: () => unawaited(openBin(context)),
+                          ),
+                      ],
+                    ),
+                    if (tall) widget.status,
+                  ],
+                ),
+              ),
+            ),
           ],
           body: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              AnimatedBuilder(
-                animation: _headerController,
-                builder: (context, child) {
-                  final factor = _headerController.value;
-                  return ClipRect(
-                    child: Offstage(
-                      offstage: !_headerVisible && factor == 0,
-                      child: IgnorePointer(
-                        ignoring: !_headerVisible && factor == 0,
-                        child: Align(
-                          alignment: Alignment.bottomCenter,
-                          heightFactor: factor,
-                          child: Opacity(
-                            opacity: factor.clamp(0.0, 1.0),
-                            child: child,
-                          ),
-                        ),
-                      ),
-                    ),
-                  );
-                },
-                child: Material(
-                  color: Theme.of(context).colorScheme.surface,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      BriskLibraryHeader(
-                        title: 'Audio',
-                        artwork: BriskArtwork.audio,
-                        detail: detail,
-                        controller: _controller,
-                        tabs: _tabs,
-                        showBanner: false,
-                        showDetailStrip: _heroHidden,
-                        collections: [
-                          for (final collection in ListeningCollection.values)
-                            ActionChip(
-                              label: Text(collection.label),
-                              onPressed: () =>
-                                  openCollection(context, collection),
-                            ),
-                        ],
-                      ),
-                      if (tall) widget.status,
-                    ],
-                  ),
-                ),
-              ),
               Expanded(
-                child: NotificationListener<ScrollNotification>(
-                  onNotification: _onTabScroll,
-                  // Pulling a list down while it is at the top refreshes the
-                  // library, like "Refresh library" in the menu. Only vertical
-                  // scrolling counts, so swiping between the tabs does not.
-                  child: RefreshIndicator(
-                    notificationPredicate: (notification) =>
-                        notification.metrics.axis == Axis.vertical,
-                    onRefresh: () async {
-                      if (!library.loading) await library.reload();
-                    },
-                    child: TabBarView(
-                      controller: _controller,
-                      children: [
-                        TrackListView(
-                          storageKey: 'tracks',
-                          sortKey: 'tracks',
-                          queueSourceLabel: 'All tracks',
-                          tracks: library.tracks,
-                          usePrimaryScroll: true,
-                          active: widget.active,
-                          emptyMessage: library.loaded
-                              ? 'No audio found yet.'
-                              : 'Loading your audio library…',
-                          onOpenAlbum: (track) => openAlbumOf(context, track),
-                          onOpenArtist: (track) => openArtistOf(context, track),
-                        ),
-                        _albums(context, audio, library),
-                        library.artists.isEmpty
-                            ? const _Empty(
-                                'Artists appear when your audio has artist tags.',
-                              )
-                            : ArtistList(artists: library.artists),
-                        const PlaylistsView(),
-                        library.genres.isEmpty
-                            ? const _Empty(
-                                'Genres appear when your audio has genre tags.',
-                              )
-                            : GenreList(genres: library.genres),
-                        _StorageFoldersTab(
-                          library: library,
-                          sections: library.storageFolders,
-                        ),
-                      ],
-                    ),
+                // Pulling a list down while it is at the top refreshes the
+                // library, like "Refresh library" in the menu. Only vertical
+                // scrolling counts, so swiping between the tabs does not.
+                child: RefreshIndicator(
+                  notificationPredicate: (notification) =>
+                      notification.metrics.axis == Axis.vertical,
+                  onRefresh: () async {
+                    if (!library.loading) await library.reload();
+                  },
+                  child: TabBarView(
+                    controller: _controller,
+                    children: [
+                      TrackListView(
+                        storageKey: 'tracks',
+                        sortKey: 'tracks',
+                        queueSourceLabel: 'All tracks',
+                        tracks: library.tracks,
+                        usePrimaryScroll: true,
+                        active: widget.active,
+                        emptyMessage: library.loaded
+                            ? 'No audio found yet.'
+                            : 'Loading your audio library…',
+                        onOpenAlbum: (track) => openAlbumOf(context, track),
+                        onOpenArtist: (track) => openArtistOf(context, track),
+                      ),
+                      _albums(context, audio, library),
+                      library.artists.isEmpty
+                          ? const _Empty(
+                              'Artists appear when your audio has artist tags.',
+                            )
+                          : ArtistList(artists: library.artists),
+                      const PlaylistsView(),
+                      library.genres.isEmpty
+                          ? const _Empty(
+                              'Genres appear when your audio has genre tags.',
+                            )
+                          : GenreList(genres: library.genres),
+                      _StorageFoldersTab(
+                        library: library,
+                        sections: library.storageFolders,
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -700,6 +613,8 @@ class _PlayerViewState extends State<_PlayerView>
   }
 }
 
+/// The Folders tab: every music folder, storage by storage. Choosing one opens
+/// it with the other folders a swipe away.
 class _StorageFoldersTab extends StatelessWidget {
   const _StorageFoldersTab({required this.library, required this.sections});
 
@@ -722,6 +637,9 @@ class _StorageFoldersTab extends StatelessWidget {
             : 'Loading your audio folders…',
       );
     }
+    // Each folder is a card of its own with room around it, so they never
+    // touch.
+    const gap = EdgeInsets.symmetric(horizontal: 4, vertical: 4);
     return CustomScrollView(
       key: const PageStorageKey('folders'),
       slivers: [
@@ -731,7 +649,7 @@ class _StorageFoldersTab extends StatelessWidget {
             children: [
               for (final section in sections) ...[
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 12, 8, 6),
+                  padding: const EdgeInsets.fromLTRB(8, 14, 8, 8),
                   child: Row(
                     children: [
                       Icon(
@@ -760,6 +678,7 @@ class _StorageFoldersTab extends StatelessWidget {
                 ),
                 for (final folder in section.folders)
                   Card(
+                    margin: gap,
                     child: ListTile(
                       leading: const Icon(Icons.folder_outlined),
                       title: Text(
@@ -775,17 +694,14 @@ class _StorageFoldersTab extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                       ),
                       trailing: const Icon(Icons.chevron_right),
-                      onTap: () => openAudioFolder(
-                        context,
-                        folder,
-                        storageLabel: section.label,
-                      ),
+                      onTap: () =>
+                          unawaited(openFolderPager(context, folder.path)),
                     ),
                   ),
               ],
               if (savedTracks.isNotEmpty) ...[
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 12, 8, 6),
+                  padding: const EdgeInsets.fromLTRB(8, 14, 8, 8),
                   child: Row(
                     children: [
                       Icon(
@@ -801,27 +717,14 @@ class _StorageFoldersTab extends StatelessWidget {
                   ),
                 ),
                 Card(
+                  margin: gap,
                   child: ListTile(
                     leading: const Icon(Icons.bookmark_outline),
                     title: const Text('Saved tracks'),
                     subtitle: Text(countLabel(savedTracks.length, 'track')),
                     trailing: const Icon(Icons.chevron_right),
-                    onTap: () => Navigator.of(context).push<void>(
-                      MaterialPageRoute(
-                        builder: (_) => AudioPage(
-                          title: 'Saved in PORTA',
-                          body: TrackListView(
-                            storageKey: 'library-saved-tracks',
-                            sortKey: 'library-saved-tracks',
-                            queueSourceLabel: 'Saved in PORTA',
-                            tracks: savedTracks,
-                            onOpenAlbum: (track) => openAlbumOf(context, track),
-                            onOpenArtist: (track) =>
-                                openArtistOf(context, track),
-                          ),
-                        ),
-                      ),
-                    ),
+                    onTap: () =>
+                        unawaited(openFolderPager(context, savedFolderKey)),
                   ),
                 ),
               ],

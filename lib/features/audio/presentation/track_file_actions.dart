@@ -281,10 +281,11 @@ Future<bool> deleteTrackFiles(
       content: Text(
         single
             ? '“${tracks.single.title}” moves to PORTA’s bin, where you can '
-                  'restore it for ${AudioStore.binKeepDays} days. Or delete it '
-                  'for good.'
+                  'restore it for ${AudioStore.binKeepDays} days. Find the bin '
+                  'under Bin at the top of Audio. Or delete it for good.'
             : 'They move to PORTA’s bin, where you can restore them for '
-                  '${AudioStore.binKeepDays} days. Or delete them for good.',
+                  '${AudioStore.binKeepDays} days. Find the bin under Bin at '
+                  'the top of Audio. Or delete them for good.',
       ),
       actions: [
         TextButton(

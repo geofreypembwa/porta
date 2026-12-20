@@ -70,101 +70,112 @@ Future<void> _open(WidgetTester tester, int count, Size size) async {
   await tester.pump(const Duration(milliseconds: 600));
 }
 
-/// Whether the tabs and chips are showing: the header fades as it hides, so
-/// its opacity says where it is.
-bool _tabsShown(WidgetTester tester) {
-  // Once fully hidden the header is taken out of the tree's visible part.
-  if (find.byType(TabBar).evaluate().isEmpty) return false;
-  final opacity = tester
-      .widgetList<Opacity>(
-        find.ancestor(of: find.byType(TabBar), matching: find.byType(Opacity)),
-      )
-      .first
-      .opacity;
-  return opacity > 0.5;
+double _tabsTop(WidgetTester tester) {
+  final tabs = find.byType(TabBar);
+  return tabs.evaluate().isEmpty
+      ? double.negativeInfinity
+      : tester.getTopLeft(tabs).dy;
 }
 
-/// Drags the list up by [distance] in small steps, as a finger would, and
-/// reports every change of the tab bar seen on the way and afterwards.
-Future<List<bool>> _scrollAndWatch(WidgetTester tester, double distance) async {
-  final seen = <bool>[_tabsShown(tester)];
-  final gesture = await tester.startGesture(const Offset(200, 600));
-  var moved = 0.0;
-  while (moved < distance) {
-    await gesture.moveBy(const Offset(0, -8));
-    moved += 8;
+/// Moves a finger by [dy] in [steps] equal moves and returns the tab bar's
+/// top after each one.
+Future<List<double>> _move(
+  WidgetTester tester,
+  TestGesture gesture,
+  double dy,
+  int steps,
+) async {
+  final tops = <double>[];
+  for (var i = 0; i < steps; i++) {
+    await gesture.moveBy(Offset(0, dy / steps));
     await tester.pump(const Duration(milliseconds: 16));
-    if (_tabsShown(tester) != seen.last) seen.add(!seen.last);
+    tops.add(_tabsTop(tester));
   }
-  await gesture.up();
-  // Let everything settle, sampling the whole time.
-  for (var i = 0; i < 60; i++) {
-    await tester.pump(const Duration(milliseconds: 50));
-    if (_tabsShown(tester) != seen.last) seen.add(!seen.last);
-  }
-  return seen;
+  return tops;
 }
 
 void main() {
-  // A list that only just overflows is where the header used to flicker: it
-  // hid, the list grew, the overflow fell below the minimum and it came back.
-  for (final count in [10, 11, 12, 13, 14, 16]) {
-    testWidgets('with $count songs the header does not flicker', (
-      tester,
-    ) async {
-      await _open(tester, count, const Size(412, 915));
-      final seen = await _scrollAndWatch(tester, 120);
-      // It may hide once, or stay; it must not switch back and forth.
-      expect(
-        seen.length,
-        lessThanOrEqualTo(2),
-        reason: 'tab bar visibility over time: $seen',
-      );
-    });
-  }
+  testWidgets(
+    'the tabs follow the finger exactly and stay where it leaves them',
+    (tester) async {
+      await _open(tester, 60, const Size(412, 915));
+      final start = _tabsTop(tester);
+      final gesture = await tester.startGesture(const Offset(200, 600));
+      // Past the touch slop first, so every later move counts in full.
+      await _move(tester, gesture, -30, 3);
+      final tops = await _move(tester, gesture, -40, 5);
+      for (var i = 1; i < tops.length; i++) {
+        expect(tops[i - 1] - tops[i], closeTo(8, 0.01), reason: 'one for one');
+      }
+      expect(tops.last, lessThan(start), reason: 'it left with the list');
+      // Lifted: it does not finish moving, nor come back, by itself.
+      await gesture.up();
+      await tester.pump(const Duration(milliseconds: 50));
+      final resting = _tabsTop(tester);
+      await tester.pump(const Duration(seconds: 2));
+      expect(_tabsTop(tester), resting, reason: 'stays as left');
+    },
+  );
 
-  // The same, on the shorter screens where the header is a larger share.
+  testWidgets('scrolling back brings the tabs back as far as the finger goes, '
+      'and they stay', (tester) async {
+    await _open(tester, 60, const Size(412, 915));
+    final gesture = await tester.startGesture(const Offset(200, 700));
+    await _move(tester, gesture, -700, 35);
+    expect(_tabsTop(tester), double.negativeInfinity, reason: 'hidden');
+    await _move(tester, gesture, 20, 2);
+    // The first little pull already shows part of it.
+    final first = await _move(tester, gesture, 40, 5);
+    final shown = first.where((t) => t.isFinite).toList();
+    expect(shown, isNotEmpty, reason: 'part of the tabs is back');
+    for (var i = 1; i < shown.length; i++) {
+      expect(shown[i] - shown[i - 1], closeTo(8, 0.01), reason: 'one for one');
+    }
+    await gesture.up();
+    await tester.pump(const Duration(milliseconds: 50));
+    final resting = _tabsTop(tester);
+    await tester.pump(const Duration(seconds: 2));
+    expect(_tabsTop(tester), resting, reason: 'partly shown, and it stays');
+    expect(resting.isFinite, isTrue);
+  });
+
+  testWidgets('pulling all the way back restores the screen as it began', (
+    tester,
+  ) async {
+    await _open(tester, 60, const Size(412, 915));
+    final start = _tabsTop(tester);
+    final gesture = await tester.startGesture(const Offset(200, 700));
+    await _move(tester, gesture, -700, 35);
+    await _move(tester, gesture, 900, 45);
+    await gesture.up();
+    await tester.pump(const Duration(seconds: 1));
+    expect(_tabsTop(tester), start);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final size in const [
     Size(1070, 494),
     Size(892, 412),
     Size(740, 360),
     Size(360, 640),
   ]) {
-    for (var count = 3; count <= 16; count++) {
-      testWidgets(
-        'with $count songs at ${size.width.round()}x${size.height.round()} the header does not flicker',
-        (tester) async {
-          await _open(tester, count, size);
-          final seen = await _scrollAndWatch(tester, 160);
-          expect(
-            seen.length,
-            lessThanOrEqualTo(2),
-            reason: 'tab bar visibility over time: $seen',
-          );
-        },
-      );
-    }
+    testWidgets(
+      'the same at ${size.width.round()}x${size.height.round()}, with no overflow',
+      (tester) async {
+        await _open(tester, 60, size);
+        final start = _tabsTop(tester);
+        final gesture = await tester.startGesture(
+          Offset(size.width / 2, size.height * 0.7),
+        );
+        await _move(tester, gesture, -size.height * 0.6, 20);
+        await _move(tester, gesture, -size.height * 0.6, 20);
+        expect(_tabsTop(tester), double.negativeInfinity);
+        await _move(tester, gesture, size.height * 1.4, 40);
+        await gesture.up();
+        await tester.pump(const Duration(seconds: 1));
+        expect(_tabsTop(tester), start);
+        expect(tester.takeException(), isNull);
+      },
+    );
   }
-
-  testWidgets('a long list hides the header on the way down and shows it again '
-      'on the first pull back', (tester) async {
-    await _open(tester, 60, const Size(412, 915));
-    expect(_tabsShown(tester), isTrue);
-    await _scrollAndWatch(tester, 200);
-    expect(_tabsShown(tester), isFalse, reason: 'hidden while reading down');
-    final gesture = await tester.startGesture(const Offset(200, 400));
-    for (var i = 0; i < 6; i++) {
-      await gesture.moveBy(const Offset(0, 8));
-      await tester.pump(const Duration(milliseconds: 16));
-    }
-    await gesture.up();
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(_tabsShown(tester), isTrue, reason: 'back on a short pull up');
-  });
-
-  testWidgets('a short list never hides the header', (tester) async {
-    await _open(tester, 4, const Size(412, 915));
-    final seen = await _scrollAndWatch(tester, 120);
-    expect(seen, [true]);
-  });
 }

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../shared/highlighted_text.dart';
 import '../../../shared/porta_page_route.dart';
 
 import '../audio_services.dart';
@@ -367,7 +368,7 @@ class _AudioSearchScreenState extends State<AudioSearchScreen> {
           for (final artist in artists.take(limit))
             ListTile(
               leading: const Icon(Icons.person_outline),
-              title: Text(artist.name),
+              title: HighlightedText(artist.name, terms: terms),
               subtitle: Text(countLabel(artist.tracks.length, 'track')),
               onTap: () {
                 _remember(audio);
@@ -386,8 +387,8 @@ class _AudioSearchScreenState extends State<AudioSearchScreen> {
                 albumKey: album.key,
                 track: album.artworkTrack,
               ),
-              title: Text(album.title),
-              subtitle: Text(album.artist),
+              title: HighlightedText(album.title, terms: terms),
+              subtitle: HighlightedText(album.artist, terms: terms),
               onTap: () {
                 _remember(audio);
                 openAlbum(context, album);
@@ -402,7 +403,7 @@ class _AudioSearchScreenState extends State<AudioSearchScreen> {
           for (final genre in genres.take(limit))
             ListTile(
               leading: const Icon(Icons.category_outlined),
-              title: Text(genre.name),
+              title: HighlightedText(genre.name, terms: terms),
               subtitle: Text(countLabel(genre.tracks.length, 'track')),
               onTap: () {
                 _remember(audio);
@@ -462,6 +463,7 @@ class _AudioSearchScreenState extends State<AudioSearchScreen> {
             TrackTile(
               track: track,
               detail: searchMatchNote(track, terms),
+              highlight: terms,
               onTap: () => play(track),
               onMenu: () => showTrackActions(
                 context,

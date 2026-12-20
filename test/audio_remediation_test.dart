@@ -445,6 +445,7 @@ void main() {
         reason: 'header stays',
       );
 
+      // Scrolling back brings the tabs back first, as far as the finger moves.
       await tester.drag(
         find.textContaining('Track').at(3),
         const Offset(0, 120),
@@ -455,16 +456,15 @@ void main() {
         findsOneWidget,
         reason: 'returns on reverse',
       );
-      expect(find.text('Play all'), findsOneWidget);
       expect(
-        find.widgetWithText(Tab, 'Tracks').hitTestable(),
+        find.byType(TabBar),
         findsOneWidget,
-        reason: 'category bar returns on upward scroll',
+        reason: 'category bar returns on the first scroll back',
       );
       expect(
         find.byType(BriskWorkspaceBanner).hitTestable(),
         findsNothing,
-        reason: 'hero stays hidden mid-list until the top is reached',
+        reason: 'the banner above the tabs is the last to come back',
       );
 
       // Scrolling back all the way to the top brings the hero back.

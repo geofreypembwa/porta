@@ -7,7 +7,6 @@ import '../../files/file_details.dart';
 import '../audio_services.dart';
 import '../data/audio_library.dart';
 import '../data/audio_store.dart';
-import '../domain/audio_groups.dart';
 import '../domain/audio_track.dart';
 import 'audio_common.dart';
 import 'track_list_view.dart';
@@ -343,94 +342,5 @@ class _WithLyricsScreenState extends State<WithLyricsScreen> {
 }
 
 // Library Folders ------------------------------------------------------------
-
-void openAudioFolder(
-  BuildContext context,
-  AudioMusicFolder folder, {
-  required String storageLabel,
-}) => Navigator.of(context).push<void>(
-  MaterialPageRoute(
-    builder: (_) => AudioFolderScreen(
-      folderPath: folder.path,
-      title: folder.name,
-      storageLabel: storageLabel,
-      relativePath: folder.relativePath,
-    ),
-  ),
-);
-
-class AudioFolderScreen extends StatelessWidget {
-  const AudioFolderScreen({
-    super.key,
-    required this.folderPath,
-    required this.title,
-    required this.storageLabel,
-    required this.relativePath,
-  });
-
-  final String folderPath;
-  final String title;
-  final String storageLabel;
-  final String relativePath;
-
-  @override
-  Widget build(BuildContext context) =>
-      libraryBuilder(context, (context, library) {
-        AudioMusicFolder? match;
-        String sectionName = storageLabel;
-        for (final section in library.storageFolders) {
-          for (final folder in section.folders) {
-            if (folder.path == folderPath) {
-              match = folder;
-              sectionName = section.label;
-              break;
-            }
-          }
-          if (match != null) break;
-        }
-        final tracks = match?.tracks ?? const <AudioTrack>[];
-        final colors = Theme.of(context).colorScheme;
-        return AudioPage(
-          title: match?.name ?? title,
-          actions: [
-            IconButton(
-              tooltip: 'Add folder to queue',
-              icon: const Icon(Icons.queue_music),
-              onPressed: tracks.isEmpty
-                  ? null
-                  : () {
-                      unawaited(
-                        AudioScope.of(context).controller.addToQueue(tracks),
-                      );
-                      showAudioMessage(context, 'Added to queue.');
-                    },
-            ),
-            IconButton(
-              tooltip: 'Add folder to playlist',
-              icon: const Icon(Icons.playlist_add),
-              onPressed: tracks.isEmpty
-                  ? null
-                  : () => addToPlaylist(context, tracks),
-            ),
-          ],
-          body: TrackListView(
-            storageKey: 'folder:$folderPath',
-            sortKey: 'folder-detail',
-            queueSourceLabel: match?.name ?? title,
-            tracks: tracks,
-            emptyMessage: 'No music files remain in this folder.',
-            header: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-              child: Text(
-                '$sectionName · ${match?.relativePath ?? relativePath}',
-                style: TextStyle(color: colors.onSurfaceVariant),
-              ),
-            ),
-            onOpenAlbum: (track) => openAlbumOf(context, track),
-            onOpenArtist: (track) => openArtistOf(context, track),
-          ),
-        );
-      });
-}
 
 // Playlists ------------------------------------------------------------------

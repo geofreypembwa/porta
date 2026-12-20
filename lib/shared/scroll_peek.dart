@@ -5,11 +5,11 @@ import 'package:material_ui/material_ui.dart';
 
 /// Shows that a row of tabs or chips goes on past the edge.
 ///
-/// The first time a row appears with part of it hidden, it scrolls once to its
-/// end and back to where it was, so the listener sees there is more there. It
-/// happens once for each [peekId] while PORTA is running, never when
-/// everything already fits, and stops the moment a finger touches the row or
-/// animations are turned off.
+/// The first time a row appears with part of it hidden, it opens already
+/// showing its end, rests there for a moment, then glides back to where it
+/// belongs, so the listener sees there is more there. It happens once for each
+/// [peekId] while PORTA is running, never when everything already fits, and
+/// stops the moment a finger touches the row or animations are turned off.
 class ScrollPeek extends StatefulWidget {
   const ScrollPeek({super.key, required this.peekId, required this.child});
 
@@ -32,11 +32,17 @@ class ScrollPeek extends StatefulWidget {
 
 class _ScrollPeekState extends State<ScrollPeek>
     with SingleTickerProviderStateMixin {
-  // Waits for the row to settle after the screen opens before it moves.
+  // The row can only be moved once it has been laid out, which takes a frame
+  // or two; this looks every frame and gives up after a short while.
   late final Ticker _wait = createTicker((elapsed) {
-    if (elapsed < const Duration(milliseconds: 700)) return;
+    if (elapsed > const Duration(milliseconds: 600)) {
+      _wait.stop();
+      return;
+    }
+    final position = _find();
+    if (position == null || !position.hasContentDimensions) return;
     _wait.stop();
-    unawaited(_peek());
+    unawaited(_peek(position));
   });
   bool _touched = false;
 
@@ -74,22 +80,21 @@ class _ScrollPeekState extends State<ScrollPeek>
     return found;
   }
 
-  Future<void> _peek() async {
+  Future<void> _peek(ScrollPosition position) async {
     if (!mounted || _touched || MediaQuery.disableAnimationsOf(context)) return;
-    final position = _find();
-    if (position == null || !position.hasContentDimensions) return;
     final start = position.pixels;
     final end = position.maxScrollExtent;
     // Nothing hidden, or already scrolled by something else: no hint needed.
     if (end - start < 24) return;
     ScrollPeek._seen.add(widget.peekId);
-    final travel = end - start;
-    final out = Duration(milliseconds: (travel * 3).clamp(500, 1000).round());
-    await position.animateTo(end, duration: out, curve: Curves.easeInOutCubic);
+    // Show the end straight away, before the row has been seen at its start.
+    position.jumpTo(end);
+    await Future<void>.delayed(const Duration(milliseconds: 650));
     if (!mounted || _touched) return;
+    final travel = end - start;
     await position.animateTo(
       start,
-      duration: out,
+      duration: Duration(milliseconds: (travel * 3).clamp(500, 1000).round()),
       curve: Curves.easeInOutCubic,
     );
   }

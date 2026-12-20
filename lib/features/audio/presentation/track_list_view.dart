@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../shared/brisk_library.dart';
+import '../../../shared/quick_return_header.dart';
 import '../../../shared/dock_insets.dart';
 import '../../files/file_sharing.dart' show canShareFiles, shareFiles;
 import '../audio_services.dart';
@@ -233,7 +234,6 @@ class TrackListView extends StatefulWidget {
     required this.storageKey,
     this.sortKey,
     this.header,
-    this.floatingHeader,
     this.detailOf,
     this.emptyMessage = 'No audio here yet.',
     this.emptyAction,
@@ -279,10 +279,6 @@ class TrackListView extends StatefulWidget {
   /// Context name shown in Queue when playback starts from this list.
   final String? queueSourceLabel;
   final Widget? header;
-
-  /// Secondary controls that hide while scrolling down and return as soon as
-  /// the listener scrolls back up, with the list's own actions.
-  final Widget? floatingHeader;
 
   /// Extra text for a row, such as "24 plays" in Most played.
   final String? Function(AudioTrack track)? detailOf;
@@ -443,32 +439,21 @@ class _TrackListViewState extends State<TrackListView> {
     final audio = AudioScope.of(context);
     final visible = _visible(audio);
     final controller = audio.controller;
-    final animate = !MediaQuery.disableAnimationsOf(context);
     final scrollView = CustomScrollView(
       key: widget.usePrimaryScroll ? PageStorageKey(widget.storageKey) : null,
       controller: widget.usePrimaryScroll ? null : _scroll,
       slivers: [
         if (widget.header case final header?) SliverToBoxAdapter(child: header),
         // Selection stays reachable at every scroll position. Otherwise the
-        // secondary controls float: they slide away while scrolling down,
-        // free their space, and return on the first upward scroll.
+        // controls leave with the list and come back the moment it is scrolled
+        // the other way, as far as the finger moves and no further.
         if (_selecting)
           PinnedHeaderSliver(child: _selectionBar(context, audio, visible))
         else
-          SliverFloatingHeader(
-            animationStyle: animate
-                ? const AnimationStyle(duration: Duration(milliseconds: 200))
-                : AnimationStyle.noAnimation,
+          SliverQuickReturnHeader(
             child: Material(
               color: Theme.of(context).colorScheme.surface,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  ?widget.floatingHeader,
-                  _actions(context, audio, visible),
-                ],
-              ),
+              child: _actions(context, audio, visible),
             ),
           ),
         if (visible.isEmpty)

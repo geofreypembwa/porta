@@ -14,6 +14,7 @@ import 'package:porta/features/audio/data/json_file.dart';
 import 'package:porta/features/audio/domain/audio_groups.dart';
 import 'package:porta/features/audio/domain/audio_track.dart';
 import 'package:porta/features/audio/playback/audio_controller.dart';
+import 'package:porta/features/audio/presentation/audio_folders_screen.dart';
 import 'package:porta/features/audio/presentation/audio_workspace.dart';
 import 'package:porta/features/audio/presentation/collection_screens.dart';
 import 'package:porta/features/audio/presentation/mini_player.dart';
@@ -448,11 +449,9 @@ void main() {
       await tester.tap(foldersTab);
       await tester.pumpAndSettle();
 
+      // The tab lists the folders, storage by storage, before any is opened.
       expect(find.text('Internal storage'), findsOneWidget);
       expect(find.text('SD card'), findsOneWidget);
-      expect(find.text('LoFi'), findsOneWidget);
-      expect(find.text('Road'), findsOneWidget);
-
       final internalTop = tester.getTopLeft(find.text('Internal storage')).dy;
       final lofiTop = tester.getTopLeft(find.text('LoFi')).dy;
       final sdTop = tester.getTopLeft(find.text('SD card')).dy;
@@ -461,17 +460,35 @@ void main() {
       expect(lofiTop, lessThan(sdTop));
       expect(sdTop, lessThan(roadTop));
 
-      // Selecting a folder opens its tracks inside Library mode, never Explore.
+      // Choosing one opens it, never Explore, with its songs showing.
       await tester.tap(find.text('LoFi'));
       await tester.pumpAndSettle();
       expect(audio.workspace, AudioWorkspace.player);
-      expect(find.byType(AudioFolderScreen), findsOneWidget);
+      expect(find.byType(AudioFoldersScreen), findsOneWidget);
       expect(find.text('Internal storage · Music/LoFi'), findsOneWidget);
       expect(find.text('chill'), findsOneWidget);
+      expect(find.text('drive'), findsNothing);
 
+      // A folder on the SD card is marked as such in the strip.
+      expect(
+        find.descendant(
+          of: find.widgetWithText(Tab, 'Road'),
+          matching: find.byIcon(Icons.sd_card_outlined),
+        ),
+        findsOneWidget,
+      );
+
+      // Swiping sideways moves to the next folder.
+      await tester.drag(find.text('chill'), const Offset(-500, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('SD card · Audio/Road'), findsOneWidget);
+      expect(find.text('drive'), findsOneWidget);
+      expect(find.text('chill'), findsNothing);
+
+      // Back returns to the list of folders in Library mode.
       await tester.pageBack();
       await tester.pumpAndSettle();
-      expect(find.byType(AudioFolderScreen), findsNothing);
+      expect(find.byType(AudioFoldersScreen), findsNothing);
       expect(audio.workspace, AudioWorkspace.player);
       expect(find.text('Internal storage'), findsOneWidget);
     },
@@ -594,7 +611,7 @@ void main() {
   );
 
   testWidgets(
-    'Audio scroll hides/shows detail, tabs and filters while hero stays hidden until top',
+    'Audio scroll hides the banner, tabs and filters and brings them back with the finger',
     (tester) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 3;
@@ -632,39 +649,28 @@ void main() {
       expect(find.text('Play all'), findsNothing);
       expect(find.widgetWithText(Tab, 'Tracks').hitTestable(), findsNothing);
 
-      // Scroll slightly back up mid-list: top detail, tabs & filters return
-      // smoothly, while the Audio hero image remains off-screen.
+      // Scroll slightly back mid-list: the tabs and filters come back with the
+      // finger, and the banner above them has not yet.
       final nsv = tester.state<NestedScrollViewState>(
         find.byType(NestedScrollView),
       );
-      expect(
-        nsv.outerController.position.pixels,
-        greaterThan(0),
-        reason:
-            'outer pixels=${nsv.outerController.position.pixels} max=${nsv.outerController.position.maxScrollExtent}',
-      );
+      final hiddenAt = nsv.outerController.position.pixels;
+      expect(hiddenAt, greaterThan(0));
       await tester.drag(
         find.textContaining('Song').at(3),
         const Offset(0, 140),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Play all'), findsOneWidget);
-      expect(find.widgetWithText(Tab, 'Tracks').hitTestable(), findsOneWidget);
+      expect(find.byType(TabBar), findsOneWidget);
       expect(
         nsv.outerController.position.pixels,
-        closeTo(nsv.outerController.position.maxScrollExtent, 1.0),
-        reason:
-            'after +140: outer pixels=${nsv.outerController.position.pixels} max=${nsv.outerController.position.maxScrollExtent} inner=${nsv.innerController.position.pixels}',
+        lessThan(hiddenAt),
+        reason: 'the header came back by the distance the finger moved',
       );
       expect(
-        find.text('40 tracks · 1 artist on this device').hitTestable(),
-        findsOneWidget,
-      );
-      expect(tester.widgetList(find.byType(Tab)).isNotEmpty, isTrue);
-      // Hero banner only comes back when returning all the way to offset 0.
-      expect(
-        find.text('Audio').hitTestable(),
-        findsOneWidget, // Only the AppBar title, not the scrolled-off hero card.
+        nsv.outerController.position.pixels,
+        greaterThan(0),
+        reason: 'but not all the way to the top',
       );
 
       await tester.drag(

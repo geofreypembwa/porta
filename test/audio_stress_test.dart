@@ -241,6 +241,12 @@ void main() {
       await tester.pageBack();
       await settle(tester);
       final tracks = find.widgetWithText(Tab, 'Tracks');
+      // The playlist list was scrolled, which took the tabs away with it; the
+      // way to bring them back is to scroll the other way.
+      for (var i = 0; i < 4 && tracks.evaluate().isEmpty; i++) {
+        await tester.drag(find.byType(TabBarView), const Offset(0, 500));
+        await settle(tester);
+      }
       await tester.ensureVisible(tracks);
       await settle(tester);
       await tester.tap(tracks);
