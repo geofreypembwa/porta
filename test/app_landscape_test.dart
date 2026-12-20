@@ -1,0 +1,132 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:porta/app/porta_app.dart';
+import 'package:porta/features/home/porta_sidebar.dart';
+import 'package:porta/shared/brisk_library.dart';
+
+/// Home and the four libraries on phone-landscape screens: nothing may
+/// overflow or hide its controls, and every screen can be left again.
+void main() {
+  for (final size in const [Size(1070, 494), Size(892, 412), Size(740, 360)]) {
+    group('landscape ${size.width.round()}x${size.height.round()}', () {
+      Future<void> start(WidgetTester tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = size;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(PortaApp(pickFile: () async => null));
+        await tester.pumpAndSettle();
+      }
+
+      // Wide screens navigate with the sidebar, narrow ones with Home's cards.
+      Future<void> open(WidgetTester tester, String title) async {
+        if (find.byType(PortaSidebar).evaluate().isNotEmpty) {
+          final item = find.descendant(
+            of: find.byType(PortaSidebar),
+            matching: find.widgetWithText(ListTile, title),
+          );
+          await tester.scrollUntilVisible(
+            item,
+            80,
+            scrollable: find.descendant(
+              of: find.byType(PortaSidebar),
+              matching: find.byType(Scrollable),
+            ),
+          );
+          await tester.ensureVisible(item);
+          await tester.tap(item);
+        } else {
+          final entry = find.text(title).first;
+          await tester.ensureVisible(entry);
+          await tester.tap(entry);
+        }
+        await tester.pumpAndSettle();
+      }
+
+      testWidgets('Home fits and scrolls to its end', (tester) async {
+        await start(tester);
+        expect(tester.takeException(), isNull);
+        expect(find.text('Open a file'), findsOneWidget);
+        final scrollable = find.byType(Scrollable).first;
+        await tester.drag(scrollable, const Offset(0, -2000));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      });
+
+      for (final (title, firstSection) in const [
+        ('Images', 'All images'),
+        ('Videos', 'Videos'),
+        ('Audio', 'Tracks'),
+        ('Documents', 'All'),
+      ]) {
+        testWidgets('$title opens, shows its controls and its Explore view', (
+          tester,
+        ) async {
+          await start(tester);
+          await open(tester, title);
+          expect(tester.takeException(), isNull, reason: '$title workspace');
+          final header = tester.widget<BriskLibraryHeader>(
+            find.byType(BriskLibraryHeader),
+          );
+          expect(header.tabs.first, firstSection);
+
+          // The search entry is reachable at this size.
+          expect(
+            find
+                    .byTooltip('Search ${title.toLowerCase()}')
+                    .evaluate()
+                    .isNotEmpty ||
+                find
+                    .textContaining('Search ${title.toLowerCase()}')
+                    .evaluate()
+                    .isNotEmpty,
+            isTrue,
+            reason: '$title search button',
+          );
+
+          await tester.tap(find.widgetWithText(OutlinedButton, 'Explore'));
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull, reason: '$title Explore');
+          await tester.tap(find.widgetWithText(OutlinedButton, 'Library'));
+          await tester.pumpAndSettle();
+          expect(
+            tester.takeException(),
+            isNull,
+            reason: '$title back to library',
+          );
+          await tester.pageBack();
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+          expect(
+            find.text('Open a file'),
+            findsOneWidget,
+            reason: 'back on Home',
+          );
+        });
+      }
+    });
+  }
+
+  for (final size in const [Size(1070, 494), Size(892, 412)]) {
+    testWidgets('the four libraries are in the sidebar without scrolling at '
+        '${size.width.round()}x${size.height.round()}', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = size;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(PortaApp(pickFile: () async => null));
+      await tester.pumpAndSettle();
+      final side = find.byType(PortaSidebar);
+      for (final title in ['Images', 'Videos', 'Audio', 'Documents']) {
+        final tile = find.descendant(
+          of: side,
+          matching: find.widgetWithText(ListTile, title),
+        );
+        expect(tile, findsOneWidget, reason: '$title is in the sidebar');
+        expect(
+          tester.getRect(tile).bottom,
+          lessThanOrEqualTo(size.height),
+          reason: '$title is on screen without scrolling the sidebar',
+        );
+      }
+    });
+  }
+}
