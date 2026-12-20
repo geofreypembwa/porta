@@ -1,5 +1,12 @@
 import 'dart:async';
 
+import 'package:cupertino_ui/cupertino_ui.dart'
+    show
+        CupertinoTheme,
+        CupertinoThemeData,
+        CupertinoTextThemeData,
+        CupertinoTimerPicker,
+        CupertinoTimerPickerMode;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -121,77 +128,133 @@ Future<void> showSpeedSheet(BuildContext context) => showModalBottomSheet<void>(
 
 Future<void> showSleepTimerSheet(BuildContext context) async {
   final controller = AudioScope.of(context).controller;
-  const custom = Duration(days: 1);
-  const afterTrack = Duration(days: 2);
-  final choice = await showModalBottomSheet<Duration?>(
+  await showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
     isScrollControlled: true,
     builder: (sheet) => SafeArea(
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(sheet).height * 0.8,
+          maxHeight: MediaQuery.sizeOf(sheet).height * 0.9,
         ),
-        child: ListView(
-          shrinkWrap: true,
-          children: [
-            ListTile(
-              title: Text(
-                'Sleep timer',
-                style: Theme.of(sheet).textTheme.titleMedium,
-              ),
-              subtitle: const Text('Playback pauses when the timer ends.'),
-            ),
-            for (final minutes in [5, 10, 15, 30, 45, 60])
-              ListTile(
-                leading: const Icon(Icons.timer_outlined),
-                title: Text('$minutes minutes'),
-                onTap: () => Navigator.pop(sheet, Duration(minutes: minutes)),
-              ),
-            ListTile(
-              leading: const Icon(Icons.music_off_outlined),
-              title: const Text('End of current track'),
-              onTap: () => Navigator.pop(sheet, afterTrack),
-            ),
-            ListTile(
-              leading: const Icon(Icons.edit_outlined),
-              title: const Text('Custom duration'),
-              onTap: () => Navigator.pop(sheet, custom),
-            ),
-            if (controller.sleepTimerActive)
-              ListTile(
-                leading: const Icon(Icons.close),
-                title: const Text('Turn off sleep timer'),
-                onTap: () => Navigator.pop(sheet, Duration.zero),
-              ),
-          ],
-        ),
+        child: _SleepTimerBody(controller: controller),
       ),
     ),
   );
-  if (choice == null || !context.mounted) return;
-  if (choice == Duration.zero) {
-    controller.cancelSleepTimer();
-  } else if (choice == afterTrack) {
-    controller.sleepAfterCurrentTrack();
-  } else if (choice == custom) {
-    final text = await askForText(
-      context,
-      title: 'Custom sleep timer',
-      label: 'Minutes (1 to 720)',
-      action: 'Start',
-      maxLength: 3,
+}
+
+/// The longest sleep timer: twelve hours.
+const maxSleepTimer = Duration(hours: 12);
+
+class _SleepTimerBody extends StatefulWidget {
+  const _SleepTimerBody({required this.controller});
+
+  final AudioController controller;
+
+  @override
+  State<_SleepTimerBody> createState() => _SleepTimerBodyState();
+}
+
+class _SleepTimerBodyState extends State<_SleepTimerBody> {
+  Duration _picked = Duration.zero;
+
+  void _start(Duration duration) {
+    final clamped = duration > maxSleepTimer ? maxSleepTimer : duration;
+    widget.controller.setSleepTimer(clamped);
+    Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final active = widget.controller.sleepTimerActive;
+    return ListView(
+      shrinkWrap: true,
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+      children: [
+        Text('Stop music after', style: theme.textTheme.titleLarge),
+        const SizedBox(height: 4),
+        Text(
+          'Playback pauses when the timer ends.',
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: colors.onSurfaceVariant,
+          ),
+        ),
+        SizedBox(
+          height: 168,
+          child: CupertinoTheme(
+            data: CupertinoThemeData(
+              brightness: theme.brightness,
+              textTheme: CupertinoTextThemeData(
+                pickerTextStyle: TextStyle(
+                  fontSize: 20,
+                  color: colors.onSurface,
+                ),
+              ),
+            ),
+            child: CupertinoTimerPicker(
+              key: const ValueKey('sleep-picker'),
+              mode: CupertinoTimerPickerMode.hms,
+              backgroundColor: Colors.transparent,
+              onTimerDurationChanged: (value) =>
+                  setState(() => _picked = value),
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            for (final minutes in const [15, 30, 45, 60])
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: OutlinedButton(
+                    key: ValueKey('sleep-$minutes'),
+                    onPressed: () => _start(Duration(minutes: minutes)),
+                    child: Text('$minutes min'),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          key: const ValueKey('sleep-after-track'),
+          icon: const Icon(Icons.music_note_outlined),
+          label: const Text('Stop when the current song ends'),
+          onPressed: () {
+            widget.controller.sleepAfterCurrentTrack();
+            Navigator.pop(context);
+          },
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: TextButton(
+                key: const ValueKey('sleep-cancel'),
+                onPressed: () {
+                  if (active) widget.controller.cancelSleepTimer();
+                  Navigator.pop(context);
+                },
+                child: Text(active ? 'Turn off timer' : 'Cancel'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: FilledButton(
+                key: const ValueKey('sleep-start'),
+                onPressed: _picked > Duration.zero
+                    ? () => _start(_picked)
+                    : null,
+                child: const Text('Start'),
+              ),
+            ),
+          ],
+        ),
+      ],
     );
-    final minutes = int.tryParse(text?.trim() ?? '');
-    if (minutes == null || minutes < 1 || minutes > 720) {
-      if (text != null && context.mounted) {
-        showAudioMessage(context, 'Enter a number of minutes from 1 to 720.');
-      }
-      return;
-    }
-    controller.setSleepTimer(Duration(minutes: minutes));
-  } else {
-    controller.setSleepTimer(choice);
   }
 }
 

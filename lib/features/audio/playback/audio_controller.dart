@@ -105,6 +105,7 @@ class AudioController extends ChangeNotifier {
   Timer? _sleepTimer;
   DateTime? _sleepAt;
   bool _sleepAfterTrack = false;
+  int? _stopAfterEntry;
 
   /// A message for the listener about the last failed action, if any.
   String? message;
@@ -130,6 +131,10 @@ class AudioController extends ChangeNotifier {
   bool get hasPrevious => queue.manualPrevious != null || active;
   DateTime? get sleepAt => _sleepAt;
   bool get sleepAfterTrack => _sleepAfterTrack;
+
+  /// The queue entry playback stops after, when one was marked with
+  /// [stopAfterEntry]. It is cleared once playback stops there.
+  int? get stopAfterEntryId => _stopAfterEntry;
   bool get sleepTimerActive => _sleepAt != null || _sleepAfterTrack;
 
   /// Whether the queue entry with [id] could not be opened or decoded.
@@ -430,10 +435,19 @@ class AudioController extends ChangeNotifier {
   void cancelSleepTimer() {
     _sleepTimer?.cancel();
     _sleepTimer = null;
-    final changed = sleepTimerActive;
+    final changed = sleepTimerActive || _stopAfterEntry != null;
     _sleepAt = null;
     _sleepAfterTrack = false;
+    _stopAfterEntry = null;
     if (changed) _notify();
+  }
+
+  /// Marks the queue entry [id] as the one playback stops after, or clears the
+  /// mark when it is already set there. Other entries play on as usual until
+  /// that one finishes; skipping past it does not stop anything.
+  void stopAfterEntry(int id) {
+    _stopAfterEntry = _stopAfterEntry == id ? null : id;
+    _notify();
   }
 
   void _sleep() {
@@ -607,6 +621,7 @@ class AudioController extends ChangeNotifier {
         _crossfadeStarted ||
         _fadeTimer != null ||
         _sleepAfterTrack ||
+        (_stopAfterEntry != null && _stopAfterEntry == queue.current?.id) ||
         !player.state.playing) {
       return;
     }
@@ -868,8 +883,11 @@ class AudioController extends ChangeNotifier {
         store.savePosition(current.reference, null).catchError((Object _) {}),
       );
     }
-    if (_sleepAfterTrack) {
+    final stopHere =
+        _stopAfterEntry != null && _stopAfterEntry == queue.current?.id;
+    if (_sleepAfterTrack || stopHere) {
       _sleepAfterTrack = false;
+      if (stopHere) _stopAfterEntry = null;
       _notify();
       return;
     }

@@ -307,7 +307,7 @@ void main() {
     await pullToFull(tester);
     await tester.tap(find.byTooltip('Sleep timer'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('15 minutes'));
+    await tester.tap(find.byKey(const ValueKey('sleep-15')));
     // The countdown ticks every second, so the tree never fully settles.
     await tester.pump(const Duration(milliseconds: 500));
     expect(audio.controller.sleepTimerActive, isTrue);

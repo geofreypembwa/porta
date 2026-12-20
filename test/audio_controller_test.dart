@@ -319,6 +319,41 @@ void main() {
     expect(h.controller.sleepTimerActive, isFalse);
   });
 
+  test('stop after a chosen queue entry plays on until it finishes', () async {
+    final h = Harness();
+    await h.controller.playTracks(tracks);
+    await settle();
+    final second = h.controller.queue.entries[1];
+    h.controller.stopAfterEntry(second.id);
+    expect(h.controller.stopAfterEntryId, second.id);
+
+    // The current track ends: playback goes on to the marked one.
+    h.player.finish();
+    await settle();
+    expect(h.current, 'b.mp3');
+    expect(h.controller.stopAfterEntryId, second.id);
+
+    // The marked one ends: playback stops there and the mark is gone.
+    h.players.last.finish();
+    await settle();
+    expect(h.current, 'b.mp3');
+    expect(h.controller.stopAfterEntryId, isNull);
+  });
+
+  test('choosing the marked entry again clears the mark, and the sleep '
+      'timer off clears it too', () async {
+    final h = Harness();
+    await h.controller.playTracks(tracks);
+    await settle();
+    final second = h.controller.queue.entries[1];
+    h.controller.stopAfterEntry(second.id);
+    h.controller.stopAfterEntry(second.id);
+    expect(h.controller.stopAfterEntryId, isNull);
+    h.controller.stopAfterEntry(second.id);
+    h.controller.cancelSleepTimer();
+    expect(h.controller.stopAfterEntryId, isNull);
+  });
+
   test('playNext and addToQueue extend without interrupting', () async {
     final h = Harness();
     await h.controller.playTracks([tracks[0]]);

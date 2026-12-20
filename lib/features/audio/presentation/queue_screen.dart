@@ -323,6 +323,20 @@ class _QueueListContentState extends State<QueueListContent> {
       ),
       subtitle: Row(
         children: [
+          if (controller.stopAfterEntryId == entry.id) ...[
+            Icon(Icons.stop_circle_outlined, size: 14, color: colors.primary),
+            const SizedBox(width: 4),
+            Text(
+              'STOPS AFTER',
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 0.6,
+                color: colors.primary,
+              ),
+            ),
+            const SizedBox(width: 6),
+          ],
           if (queuedNext) ...[
             Text(
               'NEXT',
@@ -355,15 +369,35 @@ class _QueueListContentState extends State<QueueListContent> {
       // The playing song only highlights; any other song starts playing, and
       // the list stays exactly where it is.
       onTap: playing ? null : () => controller.jumpTo(index),
-      trailing: ReorderableDragStartListener(
-        index: index,
-        child: Semantics(
-          label: 'Reorder ${track.title}',
-          child: Padding(
-            padding: const EdgeInsets.all(10),
-            child: Icon(Icons.drag_handle, color: colors.onSurfaceVariant),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          PopupMenuButton<String>(
+            tooltip: 'Options for ${track.title}',
+            icon: Icon(Icons.more_vert, color: colors.onSurfaceVariant),
+            itemBuilder: (_) => [
+              PopupMenuItem(
+                value: 'stop',
+                onTap: () => controller.stopAfterEntry(entry.id),
+                child: Text(
+                  controller.stopAfterEntryId == entry.id
+                      ? 'Do not stop after this track'
+                      : 'Stop after this track',
+                ),
+              ),
+            ],
           ),
-        ),
+          ReorderableDragStartListener(
+            index: index,
+            child: Semantics(
+              label: 'Reorder ${track.title}',
+              child: Padding(
+                padding: const EdgeInsets.all(10),
+                child: Icon(Icons.drag_handle, color: colors.onSurfaceVariant),
+              ),
+            ),
+          ),
+        ],
       ),
     );
 
