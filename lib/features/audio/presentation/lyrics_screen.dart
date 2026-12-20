@@ -278,7 +278,7 @@ class _LyricsScreenState extends State<LyricsScreen> {
               lyrics: lyrics,
               controller: audio.controller,
               playingThis: audio.controller.track == _track,
-              offset: store.lyricsOffset(_track.reference),
+              timing: store.lyricsTiming(_track.reference),
               scale: scale,
               centered: centered,
               sweep: store.lyricsSweep,

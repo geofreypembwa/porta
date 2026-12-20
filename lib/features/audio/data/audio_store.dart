@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import '../../library/local_library.dart';
 import '../domain/audio_track.dart';
 import '../domain/equalizer.dart';
+import '../domain/lyrics.dart';
 import 'album_covers.dart';
 import 'json_file.dart';
 
@@ -232,6 +233,7 @@ class AudioStore extends ChangeNotifier {
   bool _countStatistics = true;
   bool _includeMusicVideos = true;
   final _lyricsOffsets = <String, int>{};
+  final _lyricsRates = <String, double>{};
   final _addedLyrics = <String, SavedLyrics>{};
   final _overrides = <String, AudioTags>{};
   bool _resumePositions = true;
@@ -273,6 +275,13 @@ class AudioStore extends ChangeNotifier {
   /// later.
   Duration lyricsOffset(Uri reference) =>
       Duration(milliseconds: _lyricsOffsets[reference.toString()] ?? 0);
+
+  /// The whole timing correction for [reference]: the shift above and the
+  /// stretch a two-point calibration can add.
+  LyricsTiming lyricsTiming(Uri reference) => LyricsTiming(
+    lyricsOffset(reference),
+    _lyricsRates[reference.toString()] ?? 1,
+  );
 
   /// Offline lyrics manually attached for [reference] in PORTA.
   SavedLyrics? addedLyricsFor(Uri reference) =>
@@ -490,6 +499,16 @@ class AudioStore extends ChangeNotifier {
         if (value is int && value.abs() <= 600000) _lyricsOffsets[key] = value;
       }
     }
+    _lyricsRates.clear();
+    if (data['lyricsRates'] case final Map<String, dynamic> rates) {
+      for (final MapEntry(:key, :value) in rates.entries.take(500)) {
+        if (value is num &&
+            value >= LyricsTiming.minRate &&
+            value <= LyricsTiming.maxRate) {
+          _lyricsRates[key] = value.toDouble();
+        }
+      }
+    }
     _addedLyrics.clear();
     if (data['addedLyrics'] case final Map<String, dynamic> addedLyrics) {
       var totalChars = 0;
@@ -622,6 +641,7 @@ class AudioStore extends ChangeNotifier {
     'stats': _countStatistics,
     'musicVideos': _includeMusicVideos,
     'lyricsOffsets': {..._lyricsOffsets},
+    if (_lyricsRates.isNotEmpty) 'lyricsRates': {..._lyricsRates},
     if (_addedLyrics.isNotEmpty)
       'addedLyrics': {
         for (final MapEntry(:key, :value) in _addedLyrics.entries)
@@ -744,6 +764,29 @@ class AudioStore extends ChangeNotifier {
       while (_lyricsOffsets.length > 500) {
         _lyricsOffsets.remove(_lyricsOffsets.keys.first);
       }
+    }
+  });
+
+  /// Sets the shift and the stretch for [reference] together (a calibration,
+  /// or a reset with [LyricsTiming.none]).
+  Future<void> setLyricsTiming(Uri reference, LyricsTiming timing) => _save(() {
+    final key = reference.toString();
+    _lyricsOffsets.remove(key);
+    _lyricsRates.remove(key);
+    if (timing.offset != Duration.zero) {
+      _lyricsOffsets[key] = timing.offset.inMilliseconds.clamp(-600000, 600000);
+    }
+    if (timing.rate != 1) {
+      _lyricsRates[key] = timing.rate.clamp(
+        LyricsTiming.minRate,
+        LyricsTiming.maxRate,
+      );
+    }
+    while (_lyricsOffsets.length > 500) {
+      _lyricsOffsets.remove(_lyricsOffsets.keys.first);
+    }
+    while (_lyricsRates.length > 500) {
+      _lyricsRates.remove(_lyricsRates.keys.first);
     }
   });
 

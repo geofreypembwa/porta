@@ -106,3 +106,58 @@ Lyrics parseLyrics(String source, {Duration adjust = Duration.zero}) {
 
 Duration _clamp(Duration value) =>
     value < Duration.zero ? Duration.zero : value;
+
+/// How a song's lyric times line up with its audio: the audio reaches a line
+/// at `rate * lyricTime + offset`. An [offset] alone moves every line by the
+/// same amount; the [rate] stretches the lyrics, for a recording slightly
+/// faster or slower than the one the file was timed against (the file then
+/// drifts further out of step the longer the song plays).
+class LyricsTiming {
+  const LyricsTiming(this.offset, [this.rate = 1]);
+
+  static const none = LyricsTiming(Duration.zero);
+
+  /// The widest stretch accepted, 10% either way.
+  static const minRate = 0.9;
+  static const maxRate = 1.1;
+
+  /// Two points closer together than this say too little about the drift.
+  static const minSpan = Duration(seconds: 20);
+
+  final Duration offset;
+  final double rate;
+
+  bool get isNone => offset == Duration.zero && rate == 1;
+
+  /// The lyric time being sung when the audio is at [position].
+  Duration toLyric(Duration position) => Duration(
+    microseconds: ((position - offset).inMicroseconds / rate).round(),
+  );
+
+  /// Where in the audio the lyric at [lyric] is sung.
+  Duration toAudio(Duration lyric) =>
+      Duration(microseconds: (lyric.inMicroseconds * rate).round()) + offset;
+
+  LyricsTiming withOffset(Duration value) => LyricsTiming(value, rate);
+
+  /// The timing that puts [lyricA] at [audioA] and [lyricB] at [audioB], where
+  /// the listener heard those lines sung. Null when the two points are too
+  /// close together, in the wrong order, or imply a stretch beyond what a
+  /// real recording would have.
+  static LyricsTiming? fromPoints({
+    required Duration lyricA,
+    required Duration audioA,
+    required Duration lyricB,
+    required Duration audioB,
+  }) {
+    final lyricSpan = lyricB - lyricA;
+    final audioSpan = audioB - audioA;
+    if (lyricSpan < minSpan || audioSpan < minSpan) return null;
+    final rate = audioSpan.inMicroseconds / lyricSpan.inMicroseconds;
+    if (rate < minRate || rate > maxRate) return null;
+    final offsetMicros = audioA.inMicroseconds - rate * lyricA.inMicroseconds;
+    const limit = 600000000;
+    if (offsetMicros.abs() > limit) return null;
+    return LyricsTiming(Duration(microseconds: offsetMicros.round()), rate);
+  }
+}

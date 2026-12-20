@@ -1,4 +1,6 @@
 import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
 
 import 'brisk_artwork.dart';
@@ -17,6 +19,10 @@ AppBar briskLibraryBar(
 }) {
   final searchLabel = 'Search ${title.toLowerCase()}';
   final wide = MediaQuery.sizeOf(context).width >= 700;
+  // A shortcut hint means nothing on a touch screen.
+  final touch =
+      defaultTargetPlatform == TargetPlatform.android ||
+      defaultTargetPlatform == TargetPlatform.iOS;
   return AppBar(
     titleSpacing: wide ? null : 4,
     title: FittedBox(
@@ -29,7 +35,7 @@ AppBar briskLibraryBar(
         OutlinedButton.icon(
           onPressed: onSearch,
           icon: const Icon(Icons.search),
-          label: Text('$searchLabel   Ctrl K'),
+          label: Text(touch ? searchLabel : '$searchLabel   Ctrl K'),
         )
       else
         IconButton(

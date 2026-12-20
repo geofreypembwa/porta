@@ -21,7 +21,7 @@ class SyncedLyricsView extends StatefulWidget {
     required this.lyrics,
     required this.controller,
     required this.playingThis,
-    required this.offset,
+    required this.timing,
     this.scale = 1,
     this.centered = false,
     this.scrollController,
@@ -41,8 +41,8 @@ class SyncedLyricsView extends StatefulWidget {
   /// do they follow the position or seek.
   final bool playingThis;
 
-  /// The listener's timing adjustment for this track.
-  final Duration offset;
+  /// How this song's lyric times line up with its audio.
+  final LyricsTiming timing;
   final double scale;
   final bool centered;
   final ScrollController? scrollController;
@@ -180,7 +180,9 @@ class _SyncedLyricsViewState extends State<SyncedLyricsView> {
           ListenableBuilder(
             listenable: widget.controller,
             builder: (context, _) {
-              final position = widget.controller.state.position - widget.offset;
+              final position = widget.timing.toLyric(
+                widget.controller.state.position,
+              );
               final line = widget.playingThis && lyrics.synced
                   ? lyrics.lineAt(position)
                   : -1;
@@ -221,7 +223,9 @@ class _SyncedLyricsViewState extends State<SyncedLyricsView> {
                                 });
                                 unawaited(
                                   widget.controller.seek(
-                                    lyrics.lines[i].time! + widget.offset,
+                                    widget.timing.toAudio(
+                                      lyrics.lines[i].time!,
+                                    ),
                                   ),
                                 );
                               }

@@ -77,7 +77,7 @@ class LyricsSheetBody extends StatelessWidget {
               lyrics: lyrics,
               controller: audio.controller,
               playingThis: playingThis,
-              offset: audio.store.lyricsOffset(track.reference),
+              timing: audio.store.lyricsTiming(track.reference),
               scale: audio.store.lyricsScale,
               centered: audio.store.lyricsCentered,
               sweep: audio.store.lyricsSweep,
@@ -111,6 +111,7 @@ class LyricsSheetBody extends StatelessWidget {
                 // The options menu takes the place of the Done button.
                 trailing: _LyricsSettingsButton(
                   track: track,
+                  lyrics: hasLyrics ? lyrics : null,
                   synced: hasLyrics && lyrics.synced,
                   hasLyrics: hasLyrics,
                   onAdd: onAddOfflineLyrics,
@@ -131,6 +132,7 @@ class LyricsSheetBody extends StatelessWidget {
 class _LyricsSettingsButton extends StatelessWidget {
   const _LyricsSettingsButton({
     required this.track,
+    required this.lyrics,
     required this.synced,
     required this.hasLyrics,
     required this.onAdd,
@@ -138,6 +140,7 @@ class _LyricsSettingsButton extends StatelessWidget {
   });
 
   final AudioTrack track;
+  final Lyrics? lyrics;
   final bool synced;
   final bool hasLyrics;
   final VoidCallback onAdd;
@@ -158,6 +161,7 @@ class _LyricsSettingsButton extends StatelessWidget {
             showLyricsSettings(
               context,
               track: track,
+              lyrics: lyrics,
               synced: synced,
               hasLyrics: hasLyrics,
               onAdd: onAdd,

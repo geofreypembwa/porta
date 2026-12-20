@@ -4,7 +4,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../audio_services.dart';
 import '../domain/audio_track.dart';
+import '../domain/lyrics.dart';
 import 'audio_common.dart';
+import 'lyrics_calibration_sheet.dart';
 import 'lyrics_view.dart';
 
 /// The lyrics settings: how the lines look, how they behave while the song
@@ -13,6 +15,7 @@ import 'lyrics_view.dart';
 Future<void> showLyricsSettings(
   BuildContext context, {
   required AudioTrack track,
+  required Lyrics? lyrics,
   required bool synced,
   required bool hasLyrics,
   required VoidCallback onAdd,
@@ -24,6 +27,7 @@ Future<void> showLyricsSettings(
     isScrollControlled: true,
     builder: (sheet) => _LyricsSettings(
       track: track,
+      lyrics: lyrics,
       synced: synced,
       hasLyrics: hasLyrics,
       onAdd: () {
@@ -41,6 +45,7 @@ Future<void> showLyricsSettings(
 class _LyricsSettings extends StatelessWidget {
   const _LyricsSettings({
     required this.track,
+    required this.lyrics,
     required this.synced,
     required this.hasLyrics,
     required this.onAdd,
@@ -48,6 +53,7 @@ class _LyricsSettings extends StatelessWidget {
   });
 
   final AudioTrack track;
+  final Lyrics? lyrics;
   final bool synced;
   final bool hasLyrics;
   final VoidCallback onAdd;
@@ -81,9 +87,9 @@ class _LyricsSettings extends StatelessWidget {
       ),
     );
 
-    Future<void> setOffset(Duration next) => runAudioAction(
+    Future<void> setTiming(LyricsTiming next) => runAudioAction(
       context,
-      () => store.setLyricsOffset(track.reference, next),
+      () => store.setLyricsTiming(track.reference, next),
     );
 
     return SafeArea(
@@ -94,7 +100,8 @@ class _LyricsSettings extends StatelessWidget {
         child: ListenableBuilder(
           listenable: store,
           builder: (context, _) {
-            final offset = store.lyricsOffset(track.reference);
+            final timing = store.lyricsTiming(track.reference);
+            final offset = timing.offset;
             final added = store.addedLyricsFor(track.reference);
             final scale = store.lyricsScale;
             final spacing = store.lyricsSpacing;
@@ -201,9 +208,10 @@ class _LyricsSettings extends StatelessWidget {
                     Text('Timing for this song', style: labelStyle),
                     const SizedBox(height: 4),
                     Text(
-                      offset == Duration.zero
+                      timing.isNone
                           ? 'Lines appear on time.'
-                          : 'Lines appear ${lyricsOffsetLabel(offset)}.',
+                          : 'Lines appear ${offset == Duration.zero ? 'on time at the start' : lyricsOffsetLabel(offset)}'
+                                '${timing.rate == 1 ? '' : ', stretched by ${((timing.rate - 1) * 100).toStringAsFixed(2)}% over the song'}.',
                     ),
                     const SizedBox(height: 8),
                     Wrap(
@@ -218,18 +226,36 @@ class _LyricsSettings extends StatelessWidget {
                         ])
                           OutlinedButton(
                             onPressed: () => unawaited(
-                              setOffset(offset + Duration(milliseconds: ms)),
+                              setTiming(
+                                timing.withOffset(
+                                  offset + Duration(milliseconds: ms),
+                                ),
+                              ),
                             ),
                             child: Text(label),
                           ),
-                        if (offset != Duration.zero)
+                        if (!timing.isNone)
                           TextButton(
                             onPressed: () =>
-                                unawaited(setOffset(Duration.zero)),
+                                unawaited(setTiming(LyricsTiming.none)),
                             child: const Text('Reset'),
                           ),
                       ],
                     ),
+                    if (lyrics case final lyrics?) ...[
+                      const SizedBox(height: 8),
+                      FilledButton.tonalIcon(
+                        icon: const Icon(Icons.tune, size: 18),
+                        label: const Text('Calibrate with two lines'),
+                        onPressed: () => unawaited(
+                          showLyricsCalibration(
+                            context,
+                            track: track,
+                            lyrics: lyrics,
+                          ),
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 4),
                     Text(
                       'Earlier shows each line sooner; later shows it after. '
