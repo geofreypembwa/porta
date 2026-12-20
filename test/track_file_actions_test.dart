@@ -437,6 +437,46 @@ void main() {
       expect(calls, ['forget ${c.reference.toFilePath()}']);
     });
 
+    test(
+      'names with a percent sign, a hash or a space survive rename and restore',
+      () async {
+        final odd = await makeSong('100% Pure #1.mp3');
+        final store = audio.store;
+        final id = await store.createPlaylist('Odd');
+        await store.addToPlaylist(id, [odd.libraryFile]);
+
+        final moved = await renameTrackFile(audio, odd, '50% Pure #2');
+        expect(moved.pathSegments.last, '50% Pure #2.mp3');
+        expect(await File.fromUri(moved).exists(), isTrue);
+        final entry = store.playlists
+            .firstWhere((p) => p.id == id)
+            .entries
+            .single;
+        expect(entry.reference, moved);
+        expect(entry.details.name, '50% Pure #2.mp3');
+
+        final renamedTrack = AudioTrack(
+          reference: moved,
+          details: FileDetails(name: '50% Pure #2.mp3', byteLength: 2048),
+          folder: odd.folder,
+          tags: odd.tags,
+        );
+        await moveTracksToBin(audio, [renamedTrack]);
+        await File('${File.fromUri(moved).parent.path}/50% Pure #2.mp3')
+            .writeAsBytes([1]);
+        // The old name is taken, so the song comes back under a new name.
+        final back = await restoreBinned(audio, store.bin.single);
+        expect(back.pathSegments.last, '50% Pure #2 (restored).mp3');
+        expect(await File.fromUri(back).exists(), isTrue);
+        final restoredEntry = store.playlists
+            .firstWhere((p) => p.id == id)
+            .entries
+            .single;
+        expect(restoredEntry.reference, back);
+        expect(restoredEntry.details.name, '50% Pure #2 (restored).mp3');
+      },
+    );
+
     test('the bin and the moved data survive a restart', () async {
       final store = AudioStore(
         data: JsonFile(

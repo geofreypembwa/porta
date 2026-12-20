@@ -171,7 +171,7 @@ Future<Uri> renameTrackFile(
   String name,
 ) async {
   final moved = await TrackFiles.rename(track, name);
-  final newName = Uri.decodeComponent(moved.pathSegments.last);
+  final newName = moved.pathSegments.last;
   await audio.store.moveTrack(track.reference, moved, newName);
   final renamed = audio.loadedLibrary?.renameNow(
     track.reference,
@@ -197,7 +197,7 @@ Future<Uri> restoreBinned(AudioServices audio, BinnedTrack item) async {
   final restored = await TrackFiles.restore(item);
   await audio.store.removeFromBin([item.stored]);
   if (restored != item.original) {
-    final name = Uri.decodeComponent(restored.pathSegments.last);
+    final name = restored.pathSegments.last;
     await audio.store.moveTrack(item.original, restored, name);
   }
   await _syncIndex(audio, find: true);
