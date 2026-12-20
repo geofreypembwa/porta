@@ -571,14 +571,21 @@ file:///storage/emulated/0/Music/Other.mp3
             ),
           ),
         );
+        await tester.scrollUntilVisible(find.text('Crossfade tracks'), 200);
         expect(find.text('Crossfade tracks'), findsOneWidget);
+        await tester.scrollUntilVisible(
+          find.text('ReplayGain volume leveling'),
+          200,
+        );
         expect(find.text('ReplayGain volume leveling'), findsOneWidget);
 
         await controller.setReplayGain(ReplayGainMode.track, preampDb: 3.0);
         await store.setCrossfadeSeconds(4);
         await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(find.text('ReplayGain preamp'), 200);
         expect(find.text('ReplayGain preamp'), findsOneWidget);
         expect(find.text('Track'), findsOneWidget);
+        await tester.scrollUntilVisible(find.text('4 s'), -200);
         expect(find.text('4 s'), findsOneWidget);
 
         unawaited(

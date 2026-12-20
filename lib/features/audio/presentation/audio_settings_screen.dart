@@ -119,6 +119,28 @@ class AudioSettingsScreen extends StatelessWidget {
                 ],
               ),
             ),
+            SwitchListTile(
+              key: const ValueKey('gapless-switch'),
+              title: const Text('Gapless playback'),
+              subtitle: const Text(
+                'Gets the next track ready early, so albums flow without a pause. Crossfade takes over when it is on.',
+              ),
+              value: store.gapless,
+              onChanged: (value) => runAudioAction(
+                context,
+                () => audio.controller.setGapless(value),
+              ),
+            ),
+            SwitchListTile(
+              key: const ValueKey('mix-switch'),
+              title: const Text('Play together with other apps'),
+              subtitle: const Text(
+                'PORTA no longer pauses other apps’ audio, and they no longer pause PORTA. Applies from the next track.',
+              ),
+              value: store.mixWithOthers,
+              onChanged: (value) =>
+                  runAudioAction(context, () => store.setMixWithOthers(value)),
+            ),
             ListTile(
               title: const Text('ReplayGain volume leveling'),
               subtitle: const Text(

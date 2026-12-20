@@ -71,6 +71,16 @@ class AudioController extends ChangeNotifier {
   Duration? _pendingFadeDuration;
   bool _crossfadeStarted = false;
 
+  // Gapless playback: the next track's player, opened and set up before the
+  // current one ends, so it can start the moment the current one finishes.
+  _PreparedNext? _prepared;
+  bool _preparing = false;
+  int _prepareGeneration = 0;
+
+  /// Changes whenever a setting that every player needs (sound effects, speed,
+  /// volume) changes, so a prepared player knows if it is out of date.
+  int _settingsStamp = 0;
+
   /// Whether this controller opened [_selection] and must release it.
   bool _ownsSelection = false;
   int _token = 0;
@@ -384,12 +394,14 @@ class AudioController extends ChangeNotifier {
 
   Future<void> setRate(double value) async {
     _rate = value.clamp(minPlaybackSpeed, maxPlaybackSpeed);
+    _settingsStamp++;
     await _player?.setRate(_rate);
     _notify();
   }
 
   Future<void> setVolume(double value) async {
     _volume = value.clamp(0.0, 100.0);
+    _settingsStamp++;
     if (_fadeTimer == null) {
       await _player?.setVolume(_volume);
     }
@@ -520,6 +532,7 @@ class AudioController extends ChangeNotifier {
   void setForeground(bool foreground) {
     _foreground = foreground;
     _player?.setForeground(foreground);
+    _prepared?.player.setForeground(foreground);
   }
 
   Future<void> _load({required bool autoplay}) async {
@@ -623,6 +636,7 @@ class AudioController extends ChangeNotifier {
         }
         _account(player.state);
         _maybeCrossfade(player);
+        _maybePrepareNext(player);
       // The player is notifying its listeners. Moving to another track
       // disposes it, so that work waits for the notification to finish.
       case PlaybackStatus.ended:
@@ -726,6 +740,7 @@ class AudioController extends ChangeNotifier {
       }
     }
     final token = ++_token;
+    _discardPrepared();
     await _cancelFade(restoreVolume: false);
     outgoing.removeListener(_onPlayer);
     _outgoingPlayer = outgoing;
@@ -842,6 +857,7 @@ class AudioController extends ChangeNotifier {
 
   /// Saves [effects] and applies them to the playing track straight away.
   Future<void> setEffects(AudioEffects effects) async {
+    _settingsStamp++;
     await store.setEffects(effects);
     final player = _player;
     if (player != null && player.status == PlaybackStatus.ready) {
@@ -852,7 +868,15 @@ class AudioController extends ChangeNotifier {
 
   /// Saves the volume boost (100 to 200 percent) and applies it to the
   /// playing track straight away.
+  /// Turns gapless playback on or off. Off drops any track made ready ahead.
+  Future<void> setGapless(bool value) async {
+    await store.setGapless(value);
+    if (!value) _discardPrepared();
+    _notify();
+  }
+
   Future<void> setVolumeBoost(int percent) async {
+    _settingsStamp++;
     await store.setVolumeBoost(percent);
     final player = _player;
     if (player != null && player.status == PlaybackStatus.ready) {
@@ -862,6 +886,7 @@ class AudioController extends ChangeNotifier {
   }
 
   Future<void> setReplayGain(ReplayGainMode mode, {double? preampDb}) async {
+    _settingsStamp++;
     await store.setReplayGain(mode, preampDb: preampDb);
     final player = _player;
     if (player != null && player.status == PlaybackStatus.ready) {
@@ -956,18 +981,155 @@ class AudioController extends ChangeNotifier {
     final stopHere =
         _stopAfterEntry != null && _stopAfterEntry == queue.current?.id;
     if (_sleepAfterTrack || stopHere) {
+      _discardPrepared();
       _sleepAfterTrack = false;
       if (stopHere) _stopAfterEntry = null;
       _notify();
       return;
     }
     final next = queue.automaticNext;
-    if (next == null) return;
+    if (next == null) {
+      _discardPrepared();
+      return;
+    }
+    final prepared = _prepared;
+    if (prepared != null &&
+        store.gapless &&
+        prepared.entryId == queue.entries[next].id &&
+        prepared.player.status == PlaybackStatus.ready &&
+        store.position(queue.entries[next].track.reference) == null) {
+      await _handOver(prepared, next);
+      return;
+    }
     queue.jump(next);
     await _load(autoplay: true);
   }
 
+  /// Whether the next track should be made ready now: gapless is on, crossfade
+  /// (which has its own overlap) is off, and the current track is nearly over.
+  void _maybePrepareNext(TrackPlayer player) {
+    if (!store.gapless ||
+        store.crossfadeSeconds > 0 ||
+        _prepared != null ||
+        _preparing ||
+        _sleepAfterTrack ||
+        _outgoingPlayer != null ||
+        !player.state.playing) {
+      return;
+    }
+    final total = player.state.duration;
+    final remaining = total - player.state.position;
+    if (total < const Duration(seconds: 12) ||
+        remaining > const Duration(seconds: 8)) {
+      return;
+    }
+    final nextIndex = queue.automaticNext;
+    if (nextIndex == null) return;
+    final entry = queue.current;
+    if (entry == null || _stopAfterEntry == entry.id) return;
+    final next = queue.entries[nextIndex];
+    if (track?.isVideo == true ||
+        next.track.isVideo ||
+        _handedOver.containsKey(next.track.reference) ||
+        store.position(next.track.reference) != null) {
+      return;
+    }
+    _preparing = true;
+    unawaited(_prepareNext(next));
+  }
+
+  Future<void> _prepareNext(QueueEntry<AudioTrack> next) async {
+    final generation = _prepareGeneration;
+    SelectedFile? selection;
+    try {
+      selection = await _open(next.track);
+    } on Exception {
+      selection = null;
+    }
+    if (generation != _prepareGeneration || _disposed || selection == null) {
+      await _releaseSelection(selection);
+      if (generation == _prepareGeneration) _preparing = false;
+      return;
+    }
+    final player = _createPlayer(selection);
+    player.setForeground(_foreground);
+    final prepared = _PreparedNext(next.id, player, selection);
+    prepared.stamp = _settingsStamp;
+    prepared.listener = () {
+      if (prepared.configured || player.status != PlaybackStatus.ready) return;
+      prepared.configured = true;
+      unawaited(_configureEngine(player));
+    };
+    player.addListener(prepared.listener);
+    _prepared = prepared;
+    _preparing = false;
+    try {
+      await player.open();
+    } on Object {
+      // A track that cannot open is found out when its turn comes.
+    }
+  }
+
+  Future<void> _configureEngine(TrackPlayer player) async {
+    if (_rate != 1) await player.setRate(_rate);
+    if (_volume != 100) await player.setVolume(_volume);
+    await _applyEffects(player);
+    await _applyReplayGain(player);
+  }
+
+  void _discardPrepared() {
+    _prepareGeneration++;
+    _preparing = false;
+    final prepared = _prepared;
+    _prepared = null;
+    if (prepared == null) return;
+    prepared.player.removeListener(prepared.listener);
+    prepared.player.dispose();
+    unawaited(
+      prepared.player.closed.then((_) => _releaseSelection(prepared.selection)),
+    );
+  }
+
+  /// Moves on to [prepared], which is already open, so the next track starts
+  /// at once instead of after loading.
+  Future<void> _handOver(_PreparedNext prepared, int nextIndex) async {
+    _prepared = null;
+    _prepareGeneration++;
+    _preparing = false;
+    final token = ++_token;
+    queue.jump(nextIndex);
+    final old = _player;
+    final oldSelection = _ownsSelection ? _selection : null;
+    final player = prepared.player;
+    player.removeListener(prepared.listener);
+    _player = player;
+    _selection = prepared.selection;
+    _ownsSelection = true;
+    _opening = false;
+    _ended = false;
+    _playWhenReady = false;
+    _reportedDuration = null;
+    _resumeAt = null;
+    _loopA = null;
+    _loopB = null;
+    message = null;
+    _resetAccounting();
+    if (old != null) {
+      old.removeListener(_onPlayer);
+      old.dispose();
+      unawaited(old.closed.then((_) => _releaseSelection(oldSelection)));
+    } else {
+      unawaited(_releaseSelection(oldSelection));
+    }
+    if (prepared.stamp != _settingsStamp) await _configureEngine(player);
+    if (token != _token || player != _player) return;
+    player.addListener(_onPlayer);
+    await player.play();
+    _onPlayer();
+  }
+
   Future<void> _release() async {
+    _discardPrepared();
     _savePosition(force: true);
     await _cancelFade(restoreVolume: false);
     final player = _player;
@@ -1007,6 +1169,7 @@ class AudioController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _discardPrepared();
     current.dispose();
     _token++;
     _sleepTimer?.cancel();
@@ -1072,4 +1235,16 @@ class NowPlaying {
 
   @override
   int get hashCode => Object.hash(id, reference, playing);
+}
+
+/// The next track's player, made ready ahead of time for gapless playback.
+class _PreparedNext {
+  _PreparedNext(this.entryId, this.player, this.selection);
+
+  final int entryId;
+  final TrackPlayer player;
+  final SelectedFile selection;
+  bool configured = false;
+  int stamp = 0;
+  late VoidCallback listener;
 }

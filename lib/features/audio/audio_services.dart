@@ -41,6 +41,7 @@ class AudioServices {
           : PlaybackSession(
               file,
               backgroundAudio: background,
+              shareAudioFocus: () => store.mixWithOthers,
               initialProperties: () => {
                 'replaygain': store.replayGain.mpvValue,
                 'replaygain-preamp': store.replayGainPreampDb.toStringAsFixed(

@@ -260,6 +260,8 @@ class AudioStore extends ChangeNotifier {
   double _replayGainPreampDb = 0;
   int _crossfadeSeconds = 0;
   int _volumeBoost = 100;
+  bool _gapless = true;
+  bool _mixWithOthers = false;
 
   /// True when the last read or write failed. The previous state is kept.
   bool storageFailed = false;
@@ -414,6 +416,14 @@ class AudioStore extends ChangeNotifier {
   /// The volume boost in percent: 100 is the original level, up to
   /// [maxVolumeBoost].
   int get volumeBoost => _volumeBoost;
+
+  /// Whether the next track is made ready before the current one ends, so
+  /// albums that flow from one track into the next play without a pause.
+  bool get gapless => _gapless;
+
+  /// Whether PORTA plays without taking audio focus, so other apps keep
+  /// playing at the same time.
+  bool get mixWithOthers => _mixWithOthers;
   CatalogEntry? entry(Uri reference) => _entries[reference];
   Duration? position(Uri reference) => _positions[reference];
   List<Bookmark> bookmarks(Uri reference) =>
@@ -581,6 +591,8 @@ class AudioStore extends ChangeNotifier {
       final num n => n.round().clamp(100, maxVolumeBoost),
       _ => 100,
     };
+    _gapless = data['gapless'] != false;
+    _mixWithOthers = data['mixWithOthers'] == true;
     if (data['playlists'] case final List playlists) {
       _playlists
         ..clear()
@@ -690,6 +702,8 @@ class AudioStore extends ChangeNotifier {
     'replayGainPreamp': _replayGainPreampDb,
     'crossfade': _crossfadeSeconds,
     if (_volumeBoost != 100) 'volumeBoost': _volumeBoost,
+    if (!_gapless) 'gapless': false,
+    if (_mixWithOthers) 'mixWithOthers': true,
     'playlists': _playlists.map((playlist) => playlist.toJson()).toList(),
     'played': [
       for (final entry in _history)
@@ -1096,6 +1110,11 @@ class AudioStore extends ChangeNotifier {
           _replayGainPreampDb = preampDb.clamp(-15.0, 15.0);
         }
       });
+
+  Future<void> setGapless(bool value) => _save(() => _gapless = value);
+
+  Future<void> setMixWithOthers(bool value) =>
+      _save(() => _mixWithOthers = value);
 
   Future<void> setVolumeBoost(int percent) =>
       _save(() => _volumeBoost = percent.clamp(100, maxVolumeBoost));

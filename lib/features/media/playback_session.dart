@@ -45,12 +45,17 @@ class PlaybackSession extends ChangeNotifier implements TrackPlayer {
     this.video = false,
     this.backgroundAudio = false,
     this.initialProperties,
+    this.shareAudioFocus,
   });
 
   final SelectedFile file;
   final bool video;
   final bool backgroundAudio;
   final Map<String, String> Function()? initialProperties;
+
+  /// Asked each time playback starts. When true, this session plays without
+  /// taking audio focus, so other apps keep playing.
+  final bool Function()? shareAudioFocus;
   bool _resumeAfterInterruption = false;
   final _subscriptions = <StreamSubscription<dynamic>>[];
   Player? _player;
@@ -270,7 +275,7 @@ class PlaybackSession extends ChangeNotifier implements TrackPlayer {
       return;
     }
     final session = _audioSession;
-    if (session != null && !_hasFocus) {
+    if (session != null && !_hasFocus && shareAudioFocus?.call() != true) {
       final acquired = _activeFocusCount > 0 || await session.setActive(true);
       _hasFocus = acquired;
       if (acquired) _activeFocusCount++;

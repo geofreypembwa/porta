@@ -215,21 +215,23 @@ void main() {
     final h = Harness(duration: const Duration(seconds: 60));
     await h.controller.playTracks(tracks);
     await settle();
+    // Near the end the next track is prepared, so keep hold of this one.
+    final playing = h.player;
     for (var i = 0; i < 9; i++) {
-      h.player.advance(const Duration(seconds: 1));
+      playing.advance(const Duration(seconds: 1));
     }
     await settle();
     expect(h.store.history, isEmpty);
-    h.player.advance(const Duration(seconds: 1));
-    h.player.advance(const Duration(seconds: 1));
+    playing.advance(const Duration(seconds: 1));
+    playing.advance(const Duration(seconds: 1));
     await settle();
     expect(h.store.history.single.file.reference, tracks[0].reference);
     // A seek is a jump and does not count as listening.
     await h.controller.seek(const Duration(seconds: 55));
-    h.player.advance(const Duration(seconds: 1));
+    playing.advance(const Duration(seconds: 1));
     expect(h.store.entry(tracks[0].reference)?.plays ?? 0, 0);
     for (var i = 0; i < 20; i++) {
-      h.player.advance(const Duration(seconds: 1));
+      playing.advance(const Duration(seconds: 1));
     }
     expect(h.store.entry(tracks[0].reference)!.plays, 1);
   });
