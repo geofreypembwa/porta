@@ -4,11 +4,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../shared/brisk_library.dart';
 import '../../../shared/dock_insets.dart';
+import '../../files/file_sharing.dart' show canShareFiles, shareFiles;
 import '../audio_services.dart';
 import '../domain/audio_groups.dart';
 import '../domain/audio_track.dart';
 import '../playback/audio_controller.dart';
 import 'audio_common.dart';
+import 'track_file_actions.dart' show deleteTrackFiles;
 import 'now_playing_screen.dart' show showTrackInfo;
 
 enum TrackSort {
@@ -637,6 +639,21 @@ class _TrackListViewState extends State<TrackListView> {
         'Remove from Favorites',
         (tracks) => setFavorite(context, tracks, favorite: false),
       ),
+      if (canShareFiles)
+        TrackBatchAction(Icons.share_outlined, 'Share', (tracks) async {
+          final shared = await shareFiles([
+            for (final track in tracks) track.reference,
+          ]);
+          if (!shared && context.mounted) {
+            showAudioMessage(
+              context,
+              'This device could not open the share sheet.',
+            );
+          }
+        }),
+      TrackBatchAction(Icons.delete_outline, 'Delete…', (tracks) async {
+        await deleteTrackFiles(context, tracks);
+      }),
       ...widget.batchActions,
     ];
     return Material(
@@ -686,7 +703,13 @@ class _TrackListViewState extends State<TrackListView> {
                       children: [
                         Icon(action.icon),
                         const SizedBox(width: 12),
-                        Text(action.label),
+                        Flexible(
+                          child: Text(
+                            action.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
                       ],
                     ),
                   ),

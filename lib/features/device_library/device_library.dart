@@ -295,6 +295,14 @@ class DeviceLibrary extends ChangeNotifier {
   Future<void> include(String path) =>
       _command('deviceIndexExclude', {'path': path, 'exclude': false});
 
+  /// Drops files PORTA renamed, moved or deleted from the index right away.
+  /// A [refresh] afterwards finds the ones that now live somewhere else.
+  Future<void> forget(Iterable<String> paths) {
+    final list = paths.toList();
+    if (list.isEmpty) return Future.value();
+    return _command('deviceIndexForget', {'paths': list});
+  }
+
   Future<void> setHidden(bool include) =>
       _command('deviceIndexHidden', {'include': include});
 

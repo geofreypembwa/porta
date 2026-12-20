@@ -371,6 +371,21 @@ class AudioController extends ChangeNotifier {
     }
   }
 
+  /// Takes every copy of the file at [reference] out of the queue, for example
+  /// after it was moved to the bin. When it is playing, the next song starts.
+  Future<void> removeTrack(Uri reference) async {
+    for (var i = queue.length - 1; i >= 0; i--) {
+      if (queue.entries[i].track.reference == reference) await removeAt(i);
+    }
+  }
+
+  /// Points queued copies of a renamed file at its new name and place. What is
+  /// playing keeps playing.
+  void renameTrack(Uri from, AudioTrack renamed) {
+    queue.replaceWhere((track) => track.reference == from, renamed);
+    _notify();
+  }
+
   void move(int from, int to) {
     queue.move(from, to);
     _notify();

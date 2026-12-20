@@ -15,6 +15,29 @@ void main() {
   tearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
   test(
+    'forget sends the paths PORTA changed and nothing when there are none',
+    () async {
+      final sent = <List<Object?>>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'deviceIndexForget') {
+          sent.add(
+            (call.arguments as Map<Object?, Object?>)['paths']!
+                as List<Object?>,
+          );
+          return null;
+        }
+        return {'access': 'granted', 'counts': <String, int>{}};
+      });
+      final library = DeviceLibrary(android: true, channel: channel);
+      addTearDown(library.dispose);
+      await library.forget(const []);
+      expect(sent, isEmpty);
+      await library.forget(['/storage/emulated/0/Music/a.mp3']);
+      expect(sent.single, ['/storage/emulated/0/Music/a.mp3']);
+    },
+  );
+
+  test(
     'limited access does not trigger a scan and returning with a grant does',
     () async {
       var access = 'limited';

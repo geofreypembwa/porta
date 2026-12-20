@@ -198,6 +198,10 @@ class AudioStore extends ChangeNotifier {
   static const maxPlaylistEntries = 5000;
   static const maxHistory = 500;
   static const maxHiddenTracks = 2000;
+  static const maxBinned = 1000;
+
+  /// Songs stay in the bin this long before PORTA removes them for good.
+  static const binKeepDays = 30;
   static const maxAlbumCovers = 500;
   static const maxCoverBytes = 8 << 20;
   static const maxPositions = 1000;
@@ -222,6 +226,7 @@ class AudioStore extends ChangeNotifier {
   final _musicFolders = <String>[];
   final _excludedMusicFolders = <String>[];
   final _hiddenTracks = <Uri, HiddenTrack>{};
+  final _bin = <BinnedTrack>[];
   final CoverFiles _coverFiles;
 
   /// Album key to the name of its chosen cover file.
@@ -315,6 +320,12 @@ class AudioStore extends ChangeNotifier {
       List.unmodifiable(_hiddenTracks.values.toList().reversed);
 
   bool isHidden(Uri reference) => _hiddenTracks.containsKey(reference);
+
+  /// Songs moved to PORTA's bin, newest first. The files wait in a hidden
+  /// folder on the same storage until they are restored or removed for good.
+  List<BinnedTrack> get bin => List.unmodifiable(_bin.reversed);
+
+  bool isBinned(Uri original) => _bin.any((item) => item.original == original);
 
   /// Whether the listener chose a cover for the album with [albumKey].
   bool hasAlbumCover(String albumKey) => _albumCovers.containsKey(albumKey);
@@ -477,6 +488,12 @@ class AudioStore extends ChangeNotifier {
         }
       }
     }
+    _bin.clear();
+    if (data['bin'] case final List binned) {
+      for (final value in binned.take(maxBinned)) {
+        if (BinnedTrack.decode(value) case final item?) _bin.add(item);
+      }
+    }
     // Fields added after the first release default safely when missing.
     _sorts.clear();
     if (data['sorts'] case final Map<String, dynamic> sorts) {
@@ -633,6 +650,7 @@ class AudioStore extends ChangeNotifier {
     'excludedFolders': [..._excludedMusicFolders],
     if (_albumCovers.isNotEmpty) 'covers': {..._albumCovers},
     'hidden': [for (final track in _hiddenTracks.values) track.encode()],
+    if (_bin.isNotEmpty) 'bin': [for (final item in _bin) item.toJson()],
     'sorts': {
       for (final MapEntry(:key, :value) in _sorts.entries)
         key: [value.$1, value.$2],
@@ -914,6 +932,100 @@ class AudioStore extends ChangeNotifier {
       _save(() => _hiddenTracks.remove(reference));
 
   Future<void> unhideAll() => _save(_hiddenTracks.clear);
+
+  /// Records that [item] was moved to the bin.
+  Future<void> addToBin(BinnedTrack item) async {
+    if (_bin.length >= maxBinned) {
+      throw const AudioStoreLimit(
+        'The bin is full. Empty it, or remove some songs from it first.',
+      );
+    }
+    await _save(() => _bin.add(item));
+  }
+
+  /// Forgets bin records whose files were restored or removed.
+  Future<void> removeFromBin(Iterable<Uri> stored) {
+    final gone = stored.toSet();
+    return _save(() => _bin.removeWhere((item) => gone.contains(item.stored)));
+  }
+
+  /// Moves everything PORTA remembers about [from] to [to] after the file was
+  /// renamed: where the listener stopped, bookmarks, play counts, edits,
+  /// lyrics settings, playlist places and history. [name] is the new file
+  /// name.
+  Future<void> moveTrack(Uri from, Uri to, String name) async {
+    await _save(() => _rekey(from, to, name));
+    _moveCatalog(from, to);
+  }
+
+  /// Forgets everything PORTA remembers about [reference], after the file was
+  /// deleted for good.
+  Future<void> forgetTrack(Uri reference) async {
+    await _save(() => _rekey(reference, null, null));
+    if (_entries.remove(reference) != null) _scheduleCatalog();
+  }
+
+  void _moveCatalog(Uri from, Uri to) {
+    final entry = _entries.remove(from);
+    if (entry == null) return;
+    _entries[to] = entry;
+    _scheduleCatalog();
+  }
+
+  void _rekey(Uri from, Uri? to, String? name) {
+    void move<V>(Map<Uri, V> map) {
+      final value = map.remove(from);
+      if (value != null && to != null) map[to] = value;
+    }
+
+    void moveText<V>(Map<String, V> map) {
+      final value = map.remove(from.toString());
+      if (value != null && to != null) map[to.toString()] = value;
+    }
+
+    move(_positions);
+    move(_positionTimes);
+    move(_bookmarks);
+    final wasHidden = _hiddenTracks.remove(from);
+    if (wasHidden != null && to != null) {
+      _hiddenTracks[to] = HiddenTrack(to, name ?? wasHidden.name);
+    }
+    moveText(_lyricsOffsets);
+    moveText(_lyricsRates);
+    moveText(_addedLyrics);
+    moveText(_overrides);
+    for (final playlist in _playlists) {
+      for (var i = playlist.entries.length - 1; i >= 0; i--) {
+        final entry = playlist.entries[i];
+        if (entry.reference != from) continue;
+        if (to == null) {
+          playlist.entries.removeAt(i);
+        } else {
+          playlist.entries[i] = LibraryFile(
+            to,
+            name == null ? entry.details : entry.details.copyWithName(name),
+          );
+        }
+      }
+    }
+    for (var i = _history.length - 1; i >= 0; i--) {
+      final entry = _history[i];
+      if (entry.file.reference != from) continue;
+      if (to == null) {
+        _history.removeAt(i);
+      } else {
+        _history[i] = HistoryEntry(
+          LibraryFile(
+            to,
+            name == null
+                ? entry.file.details
+                : entry.file.details.copyWithName(name),
+          ),
+          entry.playedAt,
+        );
+      }
+    }
+  }
 
   /// Whether [path] is in an excluded folder. Path separators are normalized
   /// so a root such as `/Music` does not accidentally hide `/Music Archive`.
@@ -1247,6 +1359,63 @@ class HiddenTrack {
     if (uri is! String || name is! String) return null;
     final parsed = Uri.tryParse(uri);
     return parsed == null ? null : HiddenTrack(parsed, name);
+  }
+}
+
+/// A song moved to PORTA's bin. [original] is where it was, [stored] is the
+/// file in the bin folder, and [name] is its file name for display.
+class BinnedTrack {
+  const BinnedTrack({
+    required this.original,
+    required this.stored,
+    required this.name,
+    required this.deletedAt,
+    this.bytes,
+    this.title,
+    this.artist,
+  });
+
+  final Uri original;
+  final Uri stored;
+  final String name;
+  final DateTime deletedAt;
+  final int? bytes;
+  final String? title;
+  final String? artist;
+
+  /// When PORTA removes the song for good.
+  DateTime get expires =>
+      deletedAt.add(const Duration(days: AudioStore.binKeepDays));
+
+  Map<String, Object?> toJson() => {
+    'from': original.toString(),
+    'to': stored.toString(),
+    'name': name,
+    'at': deletedAt.millisecondsSinceEpoch,
+    if (bytes != null) 'size': bytes,
+    if (title != null) 'title': title,
+    if (artist != null) 'artist': artist,
+  };
+
+  static BinnedTrack? decode(Object? value) {
+    if (value is! Map<String, dynamic>) return null;
+    final from = value['from'] is String ? Uri.tryParse(value['from']) : null;
+    final to = value['to'] is String ? Uri.tryParse(value['to']) : null;
+    final name = value['name'];
+    final at = value['at'];
+    if (from == null || to == null || name is! String || at is! int) {
+      return null;
+    }
+    if (from.scheme != 'file' || to.scheme != 'file') return null;
+    return BinnedTrack(
+      original: from,
+      stored: to,
+      name: name,
+      deletedAt: DateTime.fromMillisecondsSinceEpoch(at),
+      bytes: value['size'] is int ? value['size'] as int : null,
+      title: value['title'] is String ? value['title'] as String : null,
+      artist: value['artist'] is String ? value['artist'] as String : null,
+    );
   }
 }
 

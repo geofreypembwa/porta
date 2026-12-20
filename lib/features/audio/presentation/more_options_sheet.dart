@@ -5,9 +5,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/porta_theme.dart';
 import '../audio_services.dart';
+import '../../files/file_sharing.dart' show canShareFiles;
+import '../data/track_files.dart';
 import '../domain/audio_track.dart';
 import 'audio_common.dart';
 import 'now_playing_sheets.dart';
+import 'track_details_editor.dart';
+import 'track_file_actions.dart';
 
 /// Frosted 3-dot options sheet (Lark-style): track header plus grouped rows.
 class MoreOptionsSheet extends StatelessWidget {
@@ -99,11 +103,11 @@ class MoreOptionsSheet extends StatelessWidget {
                           ),
                         ),
                         IconButton(
-                          tooltip: 'Edit tags',
+                          tooltip: 'Edit track details',
                           icon: const Icon(Icons.edit_outlined),
                           onPressed: () {
                             onClose();
-                            unawaited(showTrackInfo(context, track));
+                            unawaited(editTrackDetails(context, track));
                           },
                         ),
                       ],
@@ -141,6 +145,37 @@ class MoreOptionsSheet extends StatelessWidget {
                       'Add to playlist',
                       onTap: () => unawaited(addToPlaylist(context, [track])),
                     ),
+                  if (canShareFiles) ...[
+                    _row(
+                      context,
+                      Icons.share_outlined,
+                      'Share',
+                      onTap: () => unawaited(shareTrack(context, track)),
+                    ),
+                    _row(
+                      context,
+                      Icons.open_in_new,
+                      'Open with…',
+                      onTap: () => unawaited(openTrackWith(context, track)),
+                    ),
+                  ],
+                  if (TrackFiles.canChange(track) &&
+                      audio.loadedLibrary != null) ...[
+                    _row(
+                      context,
+                      Icons.drive_file_rename_outline,
+                      'Rename file',
+                      onTap: () => unawaited(renameTrackDialog(context, track)),
+                    ),
+                    _row(
+                      context,
+                      Icons.delete_outline,
+                      'Delete…',
+                      color: colors.error,
+                      onTap: () =>
+                          unawaited(deleteTrackFiles(context, [track])),
+                    ),
+                  ],
                   const Divider(height: 24),
                   _row(
                     context,

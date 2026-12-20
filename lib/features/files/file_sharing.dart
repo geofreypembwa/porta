@@ -23,3 +23,21 @@ Future<bool> shareFiles(List<Uri> files) async {
     return false;
   }
 }
+
+/// Offers the file at [file] to other apps that can open it, through the
+/// system "Open with" list. Returns false when there is no such list or no
+/// app can open it.
+Future<bool> openFileWith(Uri file, {String? mimeType}) async {
+  if (!canShareFiles) return false;
+  try {
+    final opened = await _channel.invokeMethod<bool>('openWith', {
+      'uri': file.toString(),
+      'mimeType': ?mimeType,
+    });
+    return opened == true;
+  } on PlatformException {
+    return false;
+  } on MissingPluginException {
+    return false;
+  }
+}

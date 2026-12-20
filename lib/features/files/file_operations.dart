@@ -106,28 +106,35 @@ class FileOperations {
     }
   });
 
-  /// Moves the file into [folder]. A name already used there is an error.
-  static Future<Uri> move(Uri reference, String folder) => _guard(() async {
-    final source = _source(reference);
-    if (!await source.exists()) {
-      throw const FileOperationException(FileOperationFailure.missing);
-    }
-    final target = File(_join(folder, _nameOf(source.path)));
-    if (target.path == source.path) return reference;
-    await _reserve(target);
-    try {
-      try {
-        return (await source.rename(target.path)).uri;
-      } on FileSystemException {
-        await _copyChecked(source, target);
-        await source.delete();
-        return target.uri;
-      }
-    } on Exception {
-      await _discard(target);
-      rethrow;
-    }
-  });
+  /// Moves the file into [folder], optionally under a different [name]. A name
+  /// already used there is an error. The folder is created when it is missing.
+  static Future<Uri> move(Uri reference, String folder, {String? name}) =>
+      _guard(() async {
+        final source = _source(reference);
+        if (!await source.exists()) {
+          throw const FileOperationException(FileOperationFailure.missing);
+        }
+        if (name != null) {
+          final problem = checkName(name);
+          if (problem != null) throw FileOperationException(problem);
+        }
+        await Directory(folder).create(recursive: true);
+        final target = File(_join(folder, name ?? _nameOf(source.path)));
+        if (target.path == source.path) return reference;
+        await _reserve(target);
+        try {
+          try {
+            return (await source.rename(target.path)).uri;
+          } on FileSystemException {
+            await _copyChecked(source, target);
+            await source.delete();
+            return target.uri;
+          }
+        } on Exception {
+          await _discard(target);
+          rethrow;
+        }
+      });
 
   /// Deletes the file. This cannot be undone.
   static Future<void> delete(Uri reference) => _guard(() async {

@@ -77,6 +77,7 @@ class MainActivity : AudioServiceActivity() {
             )
             "pickFolder" -> openTree(result, call.argument<String>("volume"))
             "shareFiles" -> shareFiles(call, result)
+            "openWith" -> openWith(call, result)
             "takeSharedFile" -> takeSharedFile(result, channel)
             else -> Companion.handleEngineCall(appContext, sharedStorage, channel, call, result)
         }
@@ -95,7 +96,7 @@ class MainActivity : AudioServiceActivity() {
         channel?.setMethodCallHandler { call, result ->
             when (call.method) {
                 "sharedStorageSettings", "pickFile", "pickFiles",
-                "createTextFile", "pickFolder", "shareFiles" ->
+                "createTextFile", "pickFolder", "shareFiles", "openWith" ->
                     result.error("activity_unavailable", "PORTA is currently in the background.", null)
                 "takeSharedFile" -> result.success(null)
                 else -> Companion.handleEngineCall(appContext, detachedStorage, channel, call, result)
@@ -169,6 +170,45 @@ class MainActivity : AudioServiceActivity() {
             shared.drop(1).forEach { clip.addItem(ClipData.Item(it)) }
             intent.clipData = clip
             startActivity(Intent.createChooser(intent, null))
+            result.success(true)
+        } catch (error: ActivityNotFoundException) {
+            result.success(false)
+        } catch (error: IllegalArgumentException) {
+            result.success(false)
+        } catch (error: SecurityException) {
+            result.success(false)
+        } catch (error: java.io.IOException) {
+            result.success(false)
+        }
+    }
+
+    /** Offers a file to other apps that can play or show it, with the chooser. */
+    private fun openWith(call: MethodCall, result: MethodChannel.Result) {
+        val text = call.argument<String>("uri")
+        val hint = call.argument<String>("mimeType")
+        if (text.isNullOrEmpty()) {
+            result.success(false)
+            return
+        }
+        try {
+            val uri = Uri.parse(text)
+            val target = when (uri.scheme) {
+                "content" -> uri
+                "file" -> shareLocalFile(uri)
+                else -> throw IllegalArgumentException("Unsupported reference")
+            }
+            val type = hint ?: contentResolver.getType(target) ?: "audio/*"
+            val intent = Intent(Intent.ACTION_VIEW)
+                .setDataAndType(target, type)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            intent.clipData = ClipData.newUri(contentResolver, "PORTA", target)
+            val chooser = Intent.createChooser(intent, null)
+            // PORTA is also a viewer for audio; leave it out of its own list.
+            chooser.putExtra(
+                Intent.EXTRA_EXCLUDE_COMPONENTS,
+                arrayOf(android.content.ComponentName(this, MainActivity::class.java)),
+            )
+            startActivity(chooser)
             result.success(true)
         } catch (error: ActivityNotFoundException) {
             result.success(false)
@@ -500,7 +540,8 @@ class MainActivity : AudioServiceActivity() {
         ) {
             when (call.method) {
                 "deviceIndexStatus", "deviceIndexPage", "deviceIndexStart",
-                "deviceIndexCancel", "deviceIndexClear", "deviceIndexHidden", "deviceIndexExclude" ->
+                "deviceIndexCancel", "deviceIndexClear", "deviceIndexHidden", "deviceIndexExclude",
+                "deviceIndexForget" ->
                     DeviceIndex.get(context).handle(call, result)
                 "sharedStorageStatus", "sharedStorageRoots",
                 "sharedStorageDownloads", "sharedStorageFolder" -> storage.handle(call, result)

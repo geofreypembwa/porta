@@ -5,6 +5,7 @@ import '../data/audio_library.dart';
 import '../data/audio_store.dart';
 import '../playback/audio_controller.dart';
 import 'audio_common.dart';
+import 'bin_screen.dart';
 import 'duplicates_screen.dart';
 import 'hidden_tracks_screen.dart';
 import 'audio_workspace.dart' show addMusicFolder;
@@ -333,6 +334,17 @@ class AudioSettingsScreen extends StatelessWidget {
                 ),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => openHiddenTracks(context),
+              ),
+              ListTile(
+                leading: const Icon(Icons.delete_outline),
+                title: const Text('Bin'),
+                subtitle: Text(
+                  store.bin.isEmpty
+                      ? 'Songs you delete wait here before they are removed.'
+                      : countLabel(store.bin.length, 'song in the bin'),
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => openBin(context),
               ),
               ListTile(
                 leading: const Icon(Icons.image_not_supported_outlined),

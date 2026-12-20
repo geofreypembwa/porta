@@ -95,6 +95,43 @@ class AudioLibrary extends ChangeNotifier {
         : track.withTags(track.tags.overriddenBy(override));
   }
 
+  /// Takes a song out of every list at once, after its file was moved to the
+  /// bin or deleted, without waiting for a rescan.
+  void removeNow(Uri reference) {
+    _byReference.remove(reference);
+    _tracks = [
+      for (final track in _tracks)
+        if (track.reference != reference) track,
+    ];
+    _publish();
+  }
+
+  /// Shows a renamed song under its new name in every list at once.
+  AudioTrack? renameNow(Uri from, Uri to, String name) {
+    final old = _byReference.remove(from);
+    if (old == null) return null;
+    final renamed = AudioTrack(
+      reference: to,
+      details: FileDetails(
+        name: name,
+        byteLength: old.details.byteLength,
+        mimeType: old.details.mimeType,
+      ),
+      folder: old.folder,
+      volume: old.volume,
+      modified: old.modified,
+      tags: old.tags,
+      duration: old.duration,
+    );
+    _byReference[to] = renamed;
+    _tracks = [
+      for (final track in _tracks)
+        if (track.reference == from) renamed else track,
+    ];
+    _publish();
+    return _shown(renamed);
+  }
+
   /// Applies edited details after they change.
   void refreshOverrides() => _publish();
 
@@ -233,6 +270,9 @@ class AudioLibrary extends ChangeNotifier {
     var truncated = false;
     void add(AudioTrack track) {
       if (store.isHidden(track.reference)) return;
+      // Songs waiting in PORTA's bin are not part of the library, even when
+      // "Include hidden files" lets the index see that folder.
+      if (isInBin(track.reference)) return;
       if (found.length >= maxTracks) {
         truncated = true;
         return;
@@ -632,6 +672,10 @@ Stream<AudioTrack> _listMusicFolder(String folder) async* {
     );
   }
 }
+
+/// Whether [reference] is a file inside PORTA's bin folder.
+bool isInBin(Uri reference) =>
+    reference.scheme == 'file' && reference.pathSegments.contains('.porta-bin');
 
 class _ArtworkCache {
   _ArtworkCache({required this.maxEntries, required this.maxBytes});

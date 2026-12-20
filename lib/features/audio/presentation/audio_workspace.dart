@@ -20,6 +20,7 @@ import 'audio_settings_screen.dart';
 import 'collection_screens.dart';
 import 'mini_player.dart';
 import 'now_playing_screen.dart';
+import 'track_file_actions.dart' show purgeExpiredBin;
 import 'track_list_view.dart';
 
 /// Opens the Audio workspace. [onDeviceSettings] opens PORTA's Library &
@@ -87,6 +88,8 @@ class _AudioWorkspaceScreenState extends State<AudioWorkspaceScreen> {
       _audio = AudioScope.of(context);
       _audio!.workspaceChanges.addListener(_external);
       unawaited(_audio!.loadedLibrary?.ensureLoaded());
+      // Songs deleted more than a month ago leave the bin for good.
+      unawaited(purgeExpiredBin(_audio!));
     }
   }
 

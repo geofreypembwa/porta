@@ -271,6 +271,16 @@ class PlayQueue<T> {
     return repeat == QueueRepeat.off ? null : _order.length - 1;
   }
 
+  /// Swaps every entry for which [matches] is true with [replacement], keeping
+  /// its place and its "queued next" mark. Used when a file was renamed.
+  void replaceWhere(bool Function(T track) matches, T replacement) {
+    QueueEntry<T> swap(QueueEntry<T> entry) => matches(entry.track)
+        ? QueueEntry<T>(entry.id, replacement, queued: entry.queued)
+        : entry;
+    _order = _order.map(swap).toList();
+    _original = _original?.map(swap).toList();
+  }
+
   /// Replaces every queued copy of a track, for example after tags load.
   void updateTrack(T track) {
     QueueEntry<T> swap(QueueEntry<T> entry) => entry.track == track

@@ -82,6 +82,21 @@ internal class DeviceIndex private constructor(context: Context) {
                     null
                 }
             }
+            "deviceIndexForget" -> {
+                // Files PORTA itself renamed, moved or deleted leave the index at
+                // once, instead of waiting for the next scan to notice.
+                val paths = call.argument<List<String>>("paths").orEmpty().take(1000)
+                respond(worker, result) {
+                    val db = store.writableDatabase
+                    transaction(db) {
+                        for (path in paths) {
+                            db.delete("files", "path = ?", arrayOf(path))
+                            db.delete("pending", "path = ?", arrayOf(path))
+                        }
+                    }
+                    null
+                }
+            }
             "deviceIndexExclude" -> {
                 val folder = call.argument<String>("path")?.trim()?.trimEnd('/')
                 val exclude = call.argument<Boolean>("exclude") == true

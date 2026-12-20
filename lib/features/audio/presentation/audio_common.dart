@@ -6,13 +6,16 @@ import 'package:material_ui/material_ui.dart';
 import '../../../shared/porta_page_route.dart';
 import '../../../shared/text_prompt_dialog.dart';
 
+import '../../files/file_sharing.dart' show canShareFiles;
 import '../../library/local_library.dart';
 import '../../media/media_format.dart' show playbackTime;
 import '../audio_services.dart';
 import '../data/audio_store.dart';
+import '../data/track_files.dart';
 import '../domain/audio_track.dart';
 import '../playback/audio_controller.dart';
 import 'track_details_editor.dart';
+import 'track_file_actions.dart';
 import 'now_playing_screen.dart' show LyricsScreen, pickAndSaveOfflineLyrics;
 import 'audio_workspace.dart' show locateInExplore;
 
@@ -781,6 +784,38 @@ Future<void> showTrackActions(
                   ),
                   onTap: () => act(() => editTrackDetails(context, track)),
                 ),
+              if (canShareFiles) ...[
+                ListTile(
+                  leading: const Icon(Icons.share_outlined),
+                  title: const Text('Share'),
+                  onTap: () => act(() => unawaited(shareTrack(context, track))),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.open_in_new),
+                  title: const Text('Open with…'),
+                  onTap: () =>
+                      act(() => unawaited(openTrackWith(context, track))),
+                ),
+              ],
+              if (TrackFiles.canChange(track) &&
+                  audio.loadedLibrary != null) ...[
+                ListTile(
+                  leading: const Icon(Icons.drive_file_rename_outline),
+                  title: const Text('Rename file'),
+                  onTap: () =>
+                      act(() => unawaited(renameTrackDialog(context, track))),
+                ),
+                ListTile(
+                  leading: Icon(
+                    Icons.delete_outline,
+                    color: Theme.of(sheet).colorScheme.error,
+                  ),
+                  title: const Text('Delete…'),
+                  subtitle: const Text('Move to the bin, or delete for good.'),
+                  onTap: () =>
+                      act(() => unawaited(deleteTrackFiles(context, [track]))),
+                ),
+              ],
               if (audio.loadedLibrary != null)
                 ListTile(
                   leading: const Icon(Icons.visibility_off_outlined),
