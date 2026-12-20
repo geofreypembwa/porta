@@ -30,6 +30,21 @@ enum TrackSort {
 
   const TrackSort(this.label);
   final String label;
+
+  /// Whether the usual way to read this order is the big end first: newest,
+  /// most played. Picking it starts there.
+  bool get startsDescending =>
+      this == added || this == modified || this == plays;
+
+  /// What ascending and descending mean for this order, in plain words.
+  (String, String) get directions => switch (this) {
+    added || modified => ('Oldest first', 'Newest first'),
+    year => ('Oldest first', 'Newest first'),
+    size || duration => ('Smallest first', 'Largest first'),
+    plays => ('Fewest first', 'Most first'),
+    trackNumber || original => ('First to last', 'Last to first'),
+    _ => ('A to Z', 'Z to A'),
+  };
 }
 
 /// Sorts [tracks] by [sort]. Missing values sort last in either direction.
@@ -100,19 +115,63 @@ class TrackFilter {
     this.formats = const {},
     this.favoritesOnly = false,
     this.longFormOnly = false,
+    this.unplayedOnly = false,
+    this.recentOnly = false,
   });
+
+  /// How far back "new" reaches.
+  static const recentDays = 30;
 
   final Set<String> formats;
   final bool favoritesOnly;
   final bool longFormOnly;
 
-  bool get active => formats.isNotEmpty || favoritesOnly || longFormOnly;
+  /// Tracks PORTA has not counted a listen for.
+  final bool unplayedOnly;
 
-  bool accepts(AudioTrack track, AudioServices audio) =>
+  /// Tracks whose file changed in the last [recentDays] days.
+  final bool recentOnly;
+
+  bool get active =>
+      formats.isNotEmpty ||
+      favoritesOnly ||
+      longFormOnly ||
+      unplayedOnly ||
+      recentOnly;
+
+  /// How many separate filters are on, for the badge on the filter button.
+  int get count =>
+      (formats.isEmpty ? 0 : 1) +
+      (favoritesOnly ? 1 : 0) +
+      (longFormOnly ? 1 : 0) +
+      (unplayedOnly ? 1 : 0) +
+      (recentOnly ? 1 : 0);
+
+  TrackFilter copyWith({
+    Set<String>? formats,
+    bool? favoritesOnly,
+    bool? longFormOnly,
+    bool? unplayedOnly,
+    bool? recentOnly,
+  }) => TrackFilter(
+    formats: formats ?? this.formats,
+    favoritesOnly: favoritesOnly ?? this.favoritesOnly,
+    longFormOnly: longFormOnly ?? this.longFormOnly,
+    unplayedOnly: unplayedOnly ?? this.unplayedOnly,
+    recentOnly: recentOnly ?? this.recentOnly,
+  );
+
+  bool accepts(AudioTrack track, AudioServices audio, {DateTime? now}) =>
       (formats.isEmpty || formats.contains(track.format)) &&
       (!favoritesOnly || isFavorite(audio, track)) &&
       (!longFormOnly ||
-          (track.duration != null && track.duration! >= longFormDuration));
+          (track.duration != null && track.duration! >= longFormDuration)) &&
+      (!unplayedOnly ||
+          (audio.store.entry(track.reference)?.plays ?? 0) == 0) &&
+      (!recentOnly ||
+          (track.modified != null &&
+              (now ?? DateTime.now()).difference(track.modified!) <=
+                  const Duration(days: recentDays)));
 }
 
 /// Actions available for a selection of tracks.
@@ -528,7 +587,10 @@ class _TrackListViewState extends State<TrackListView> {
     final (sort, descending) = _currentSort(audio);
     const compact = VisualDensity.compact;
     return BriskLibraryListControls(
-      title: countLabel(visible.length, 'track'),
+      // With a filter on, the count says how much of the list is showing.
+      title: _filter.active
+          ? '${visible.length} of ${countLabel(widget.tracks.length, 'track')}'
+          : countLabel(visible.length, 'track'),
       actions: [
         FilledButton.icon(
           onPressed: visible.isEmpty
@@ -560,16 +622,25 @@ class _TrackListViewState extends State<TrackListView> {
           IconButton(
             tooltip: 'Sort: ${sort.label}${descending ? ', descending' : ''}',
             visualDensity: compact,
+            // A list in another order than its own default is marked, like
+            // a filter that is on.
+            isSelected:
+                sort != widget.initialSort ||
+                descending != widget.initialDescending,
             icon: const Icon(Icons.sort),
+            selectedIcon: Icon(Icons.sort, color: colors.primary),
             onPressed: () => _chooseSort(context, audio, sort, descending),
           ),
         if (widget.filterable)
           IconButton(
-            tooltip: _filter.active ? 'Filters on' : 'Filter',
+            tooltip: _filter.active ? 'Filter: ${_filter.count} on' : 'Filter',
             visualDensity: compact,
             isSelected: _filter.active,
             icon: const Icon(Icons.filter_list),
-            selectedIcon: Icon(Icons.filter_list_alt, color: colors.primary),
+            selectedIcon: Badge.count(
+              count: _filter.count,
+              child: Icon(Icons.filter_list_alt, color: colors.primary),
+            ),
             onPressed: () => _chooseFilter(context, audio),
           ),
         IconButton(
@@ -727,49 +798,105 @@ class _TrackListViewState extends State<TrackListView> {
     TrackSort current,
     bool descending,
   ) async {
-    final result = await showModalBottomSheet<(TrackSort, bool)>(
+    var sort = current;
+    var down = descending;
+    await showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
-      builder: (sheet) => SafeArea(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(sheet).height * 0.8,
-          ),
-          child: ListView(
-            shrinkWrap: true,
-            children: [
-              ListTile(
-                title: Text(
-                  'Sort by',
-                  style: Theme.of(sheet).textTheme.titleMedium,
-                ),
+      builder: (sheet) => StatefulBuilder(
+        builder: (sheet, setSheet) {
+          void choose(TrackSort next, bool nextDown) {
+            setSheet(() {
+              sort = next;
+              down = nextDown;
+            });
+            unawaited(_setSort(audio, next, nextDown));
+          }
+
+          final (ascending, descendingLabel) = sort.directions;
+          return SafeArea(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.sizeOf(sheet).height * 0.85,
               ),
-              for (final sort in {widget.initialSort, ...widget.sorts})
-                ListTile(
-                  title: Text(sort.label),
-                  leading: Icon(
-                    sort == current
-                        ? Icons.radio_button_checked
-                        : Icons.radio_button_unchecked,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 0, 12, 4),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Sort by',
+                            style: Theme.of(sheet).textTheme.titleMedium,
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () => Navigator.pop(sheet),
+                          child: const Text('Done'),
+                        ),
+                      ],
+                    ),
                   ),
-                  selected: sort == current,
-                  onTap: () => Navigator.pop(sheet, (sort, descending)),
-                ),
-              const Divider(),
-              SwitchListTile(
-                title: const Text('Descending'),
-                value: descending,
-                onChanged: (value) => Navigator.pop(sheet, (current, value)),
+                  Flexible(
+                    child: ListView(
+                      shrinkWrap: true,
+                      children: [
+                        for (final option in {
+                          widget.initialSort,
+                          ...widget.sorts,
+                        })
+                          ListTile(
+                            dense: true,
+                            title: Text(option.label),
+                            leading: Icon(
+                              option == sort
+                                  ? Icons.radio_button_checked
+                                  : Icons.radio_button_unchecked,
+                            ),
+                            selected: option == sort,
+                            // The chosen one says which way it runs; tapping
+                            // it again turns it around.
+                            trailing: option == sort
+                                ? Text(down ? descendingLabel : ascending)
+                                : null,
+                            onTap: () => option == sort
+                                ? choose(option, !down)
+                                : choose(option, option.startsDescending),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const Divider(height: 1),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                    child: SegmentedButton<bool>(
+                      showSelectedIcon: false,
+                      segments: [
+                        ButtonSegment(
+                          value: false,
+                          icon: const Icon(Icons.arrow_upward, size: 18),
+                          label: Text(ascending),
+                        ),
+                        ButtonSegment(
+                          value: true,
+                          icon: const Icon(Icons.arrow_downward, size: 18),
+                          label: Text(descendingLabel),
+                        ),
+                      ],
+                      selected: {down},
+                      onSelectionChanged: (value) => choose(sort, value.first),
+                    ),
+                  ),
+                ],
               ),
-            ],
-          ),
-        ),
+            ),
+          );
+        },
       ),
     );
-    if (result != null && mounted) {
-      await _setSort(audio, result.$1, result.$2);
-    }
   }
 
   Future<void> _chooseFilter(BuildContext context, AudioServices audio) async {
@@ -781,83 +908,124 @@ class _TrackListViewState extends State<TrackListView> {
       showDragHandle: true,
       isScrollControlled: true,
       builder: (sheet) => StatefulBuilder(
-        builder: (sheet, setSheet) => SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text('Filter', style: Theme.of(sheet).textTheme.titleMedium),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Favorites only'),
-                  value: draft.favoritesOnly,
-                  onChanged: (value) => setSheet(
-                    () => draft = TrackFilter(
-                      formats: draft.formats,
-                      favoritesOnly: value,
-                      longFormOnly: draft.longFormOnly,
+        builder: (sheet, setSheet) {
+          final matching = widget.tracks
+              .where((track) => draft.accepts(track, audio))
+              .length;
+          Widget toggle(
+            String title,
+            bool value,
+            TrackFilter Function(bool) apply, {
+            String? subtitle,
+          }) => SwitchListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            title: Text(title),
+            subtitle: subtitle == null ? null : Text(subtitle),
+            value: value,
+            onChanged: (next) => setSheet(() => draft = apply(next)),
+          );
+
+          return SafeArea(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.sizeOf(sheet).height * 0.9,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
+                    child: Text(
+                      'Filter',
+                      style: Theme.of(sheet).textTheme.titleMedium,
                     ),
                   ),
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Long recordings only'),
-                  subtitle: const Text('10 minutes or longer'),
-                  value: draft.longFormOnly,
-                  onChanged: (value) => setSheet(
-                    () => draft = TrackFilter(
-                      formats: draft.formats,
-                      favoritesOnly: draft.favoritesOnly,
-                      longFormOnly: value,
-                    ),
-                  ),
-                ),
-                if (formats.length > 1) ...[
-                  const SizedBox(height: 8),
-                  const Text('Formats'),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final format in formats)
-                        FilterChip(
-                          label: Text(format),
-                          selected: draft.formats.contains(format),
-                          onSelected: (selected) => setSheet(() {
-                            final next = {...draft.formats};
-                            selected ? next.add(format) : next.remove(format);
-                            draft = TrackFilter(
-                              formats: next,
-                              favoritesOnly: draft.favoritesOnly,
-                              longFormOnly: draft.longFormOnly,
-                            );
-                          }),
+                  Flexible(
+                    child: ListView(
+                      shrinkWrap: true,
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                      children: [
+                        toggle(
+                          'Favorites only',
+                          draft.favoritesOnly,
+                          (v) => draft.copyWith(favoritesOnly: v),
                         ),
-                    ],
+                        toggle(
+                          'Not played yet',
+                          draft.unplayedOnly,
+                          (v) => draft.copyWith(unplayedOnly: v),
+                          subtitle: 'No listen counted by PORTA',
+                        ),
+                        toggle(
+                          'New in the last ${TrackFilter.recentDays} days',
+                          draft.recentOnly,
+                          (v) => draft.copyWith(recentOnly: v),
+                          subtitle: 'By the date the file changed',
+                        ),
+                        toggle(
+                          'Long recordings only',
+                          draft.longFormOnly,
+                          (v) => draft.copyWith(longFormOnly: v),
+                          subtitle: '10 minutes or longer',
+                        ),
+                        if (formats.length > 1) ...[
+                          const SizedBox(height: 8),
+                          const Text('Formats'),
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              for (final format in formats)
+                                FilterChip(
+                                  label: Text(format),
+                                  selected: draft.formats.contains(format),
+                                  onSelected: (selected) => setSheet(() {
+                                    final next = {...draft.formats};
+                                    selected
+                                        ? next.add(format)
+                                        : next.remove(format);
+                                    draft = draft.copyWith(formats: next);
+                                  }),
+                                ),
+                            ],
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
+                    child: Row(
+                      children: [
+                        TextButton(
+                          onPressed: draft.active
+                              ? () =>
+                                    setSheet(() => draft = const TrackFilter())
+                              : null,
+                          child: const Text('Clear'),
+                        ),
+                        const Spacer(),
+                        FilledButton(
+                          // The count follows every change, so the effect is
+                          // known before the sheet closes.
+                          onPressed: () => Navigator.pop(sheet, draft),
+                          child: Text(
+                            draft.active
+                                ? 'Show ${countLabel(matching, 'track')}'
+                                : 'Show all',
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    TextButton(
-                      onPressed: () =>
-                          Navigator.pop(sheet, const TrackFilter()),
-                      child: const Text('Clear'),
-                    ),
-                    const Spacer(),
-                    FilledButton(
-                      onPressed: () => Navigator.pop(sheet, draft),
-                      child: const Text('Apply'),
-                    ),
-                  ],
-                ),
-              ],
+              ),
             ),
-          ),
-        ),
+          );
+        },
       ),
     );
     if (result != null && mounted) setState(() => _filter = result);

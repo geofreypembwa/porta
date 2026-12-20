@@ -224,10 +224,8 @@ void main() {
     ) async {
       final audio = await _services();
       await _show(tester, audio, const AudioSearchScreen());
-      expect(
-        find.text('Search your local audio. Nothing leaves your device.'),
-        findsOneWidget,
-      );
+      expect(find.text('Search your local audio.'), findsOneWidget);
+      expect(find.textContaining('Nothing leaves your device'), findsOneWidget);
 
       await search(tester, 'harbor');
       expect(find.text('Harbor Lights'), findsWidgets);
@@ -260,10 +258,8 @@ void main() {
       await tester.tap(find.byTooltip('Clear search'));
       await tester.pump(const Duration(milliseconds: 300));
       await tester.pumpAndSettle();
-      expect(
-        find.text('Search your local audio. Nothing leaves your device.'),
-        findsOneWidget,
-      );
+      expect(find.text('Search your local audio.'), findsOneWidget);
+      expect(find.textContaining('Nothing leaves your device'), findsOneWidget);
     });
   });
 

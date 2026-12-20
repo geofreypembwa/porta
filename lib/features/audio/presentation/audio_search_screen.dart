@@ -6,9 +6,11 @@ import '../../../shared/porta_page_route.dart';
 
 import '../audio_services.dart';
 import '../domain/audio_track.dart';
+import '../domain/search_rank.dart';
 import 'audio_common.dart';
 import 'collection_screens.dart';
 import 'mini_player.dart';
+import 'track_list_view.dart' show TrackSort, sortTracks;
 import '../../../shared/scroll_peek.dart';
 
 Future<void> openAudioSearch(BuildContext context) =>
@@ -30,6 +32,11 @@ class _AudioSearchScreenState extends State<AudioSearchScreen> {
   Timer? _debounce;
   String _query = '';
   String? _format;
+  _Scope _scope = _Scope.all;
+
+  /// Null means best match first.
+  TrackSort? _sort;
+  bool _descending = false;
   int _shown = 50;
 
   @override
@@ -108,13 +115,44 @@ class _AudioSearchScreenState extends State<AudioSearchScreen> {
     );
   }
 
+  void _useSearch(AudioServices audio, String search) {
+    _debounce?.cancel();
+    _field.value = TextEditingValue(
+      text: search,
+      selection: TextSelection.collapsed(offset: search.length),
+    );
+    setState(() {
+      _query = search;
+      _shown = 50;
+    });
+    _remember(audio);
+  }
+
   Widget _history(AudioServices audio) {
     final searches = audio.recentSearches;
+    final colors = Theme.of(context).colorScheme;
     if (searches.isEmpty) {
-      return const Center(
+      return Center(
         child: Padding(
-          padding: EdgeInsets.all(24),
-          child: Text('Search your local audio. Nothing leaves your device.'),
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.search, size: 40, color: colors.onSurfaceVariant),
+              const SizedBox(height: 12),
+              const Text(
+                'Search your local audio.',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Try a title, artist, album, genre, composer or folder. '
+                'Nothing leaves your device.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: colors.onSurfaceVariant),
+              ),
+            ],
+          ),
         ),
       );
     }
@@ -127,17 +165,21 @@ class _AudioSearchScreenState extends State<AudioSearchScreen> {
           title: const Text('Recent searches'),
           trailing: TextButton(
             onPressed: () => setState(searches.clear),
-            child: const Text('Clear'),
+            child: const Text('Clear all'),
           ),
         ),
-        for (final search in searches)
+        for (final search in searches.toList())
           ListTile(
             leading: const Icon(Icons.history),
-            title: Text(search),
-            onTap: () {
-              _field.text = search;
-              setState(() => _query = search);
-            },
+            title: Text(search, maxLines: 1, overflow: TextOverflow.ellipsis),
+            // Tapping runs the search again with the cursor at the end of the
+            // text, so it can be changed straight away.
+            onTap: () => _useSearch(audio, search),
+            trailing: IconButton(
+              tooltip: 'Remove "$search" from recent searches',
+              icon: const Icon(Icons.close, size: 20),
+              onPressed: () => setState(() => searches.remove(search)),
+            ),
           ),
       ],
     );
@@ -146,14 +188,18 @@ class _AudioSearchScreenState extends State<AudioSearchScreen> {
   Widget _results(BuildContext context, AudioServices audio) {
     final library = audio.loadedLibrary!;
     final folded = _query.toLowerCase();
+    final terms = searchTerms(_query);
     final all = library.search(_query);
     final formats = {for (final track in all) ?track.format}.toList()..sort();
-    final tracks = _format == null
+    final byFormat = _format == null
         ? all
         : [
             for (final track in all)
               if (track.format == _format) track,
           ];
+    final tracks = _sort == null
+        ? rankSearchResults(byFormat, _query)
+        : sortTracks(byFormat, _sort!, descending: _descending, audio: audio);
     final albums = [
       for (final album in library.albums)
         if (!album.unknown &&
@@ -165,6 +211,10 @@ class _AudioSearchScreenState extends State<AudioSearchScreen> {
       for (final artist in library.artists)
         if (!artist.unknown && artist.name.toLowerCase().contains(folded))
           artist,
+    ];
+    final genres = [
+      for (final genre in library.genres)
+        if (!genre.unknown && genre.name.toLowerCase().contains(folded)) genre,
     ];
     final incomplete =
         library.loading ||
@@ -182,6 +232,35 @@ class _AudioSearchScreenState extends State<AudioSearchScreen> {
       );
     }
 
+    final counts = {
+      _Scope.tracks: all.length,
+      _Scope.albums: albums.length,
+      _Scope.artists: artists.length,
+      _Scope.genres: genres.length,
+    };
+    // A scope with nothing in it is left out, so every chip leads somewhere.
+    final scopes = [
+      _Scope.all,
+      for (final scope in _Scope.values)
+        if (scope != _Scope.all && counts[scope]! > 0) scope,
+    ];
+    final scope = scopes.contains(_scope) ? _scope : _Scope.all;
+    final showTracks = scope == _Scope.all || scope == _Scope.tracks;
+    final limit = scope == _Scope.all ? 5 : 200;
+    final nothing =
+        all.isEmpty && albums.isEmpty && artists.isEmpty && genres.isEmpty;
+
+    Widget more(String label, _Scope target) => Align(
+      alignment: Alignment.centerLeft,
+      child: Padding(
+        padding: const EdgeInsets.only(left: 12),
+        child: TextButton(
+          onPressed: () => setState(() => _scope = target),
+          child: Text(label),
+        ),
+      ),
+    );
+
     return ListView(
       padding: EdgeInsets.only(
         bottom: 24 + MediaQuery.paddingOf(context).bottom,
@@ -195,7 +274,35 @@ class _AudioSearchScreenState extends State<AudioSearchScreen> {
               style: TextStyle(color: colors.onSurfaceVariant),
             ),
           ),
-        if (formats.length > 1)
+        if (!nothing && scopes.length > 2)
+          ScrollPeek(
+            peekId: 'audio search scopes',
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+              child: Row(
+                children: [
+                  for (final item in scopes)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                        label: Text(
+                          item == _Scope.all
+                              ? 'All'
+                              : '${item.label} ${counts[item]}',
+                        ),
+                        selected: scope == item,
+                        onSelected: (_) => setState(() {
+                          _scope = item;
+                          _shown = 50;
+                        }),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        if (showTracks && formats.length > 1)
           ScrollPeek(
             peekId: 'audio search formats',
             child: SingleChildScrollView(
@@ -209,24 +316,55 @@ class _AudioSearchScreenState extends State<AudioSearchScreen> {
                       child: ChoiceChip(
                         label: Text(format ?? 'All formats'),
                         selected: _format == format,
-                        onSelected: (_) => setState(() => _format = format),
+                        onSelected: (_) => setState(() {
+                          _format = format;
+                          _shown = 50;
+                        }),
                       ),
                     ),
                 ],
               ),
             ),
           ),
-        if (tracks.isEmpty && albums.isEmpty && artists.isEmpty)
+        if (nothing)
           Padding(
             padding: const EdgeInsets.all(32),
-            child: Text(
-              'No audio matches “$_query”.',
-              textAlign: TextAlign.center,
+            child: Column(
+              children: [
+                Text(
+                  'No audio matches “$_query”.',
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Check the spelling, or try fewer words.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: colors.onSurfaceVariant),
+                ),
+              ],
             ),
           ),
-        if (artists.isNotEmpty) ...[
+        if (!nothing &&
+            showTracks &&
+            tracks.isEmpty &&
+            byFormat.isEmpty &&
+            _format != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+            child: Row(
+              children: [
+                Expanded(child: Text('No $_format tracks match.')),
+                TextButton(
+                  onPressed: () => setState(() => _format = null),
+                  child: const Text('Show all formats'),
+                ),
+              ],
+            ),
+          ),
+        if ((scope == _Scope.all || scope == _Scope.artists) &&
+            artists.isNotEmpty) ...[
           _heading(context, 'Artists'),
-          for (final artist in artists.take(5))
+          for (final artist in artists.take(limit))
             ListTile(
               leading: const Icon(Icons.person_outline),
               title: Text(artist.name),
@@ -236,10 +374,13 @@ class _AudioSearchScreenState extends State<AudioSearchScreen> {
                 openArtist(context, artist.name);
               },
             ),
+          if (scope == _Scope.all && artists.length > limit)
+            more('See all ${artists.length} artists', _Scope.artists),
         ],
-        if (albums.isNotEmpty) ...[
+        if ((scope == _Scope.all || scope == _Scope.albums) &&
+            albums.isNotEmpty) ...[
           _heading(context, 'Albums'),
-          for (final album in albums.take(5))
+          for (final album in albums.take(limit))
             ListTile(
               leading: AudioArtwork(
                 albumKey: album.key,
@@ -252,12 +393,75 @@ class _AudioSearchScreenState extends State<AudioSearchScreen> {
                 openAlbum(context, album);
               },
             ),
+          if (scope == _Scope.all && albums.length > limit)
+            more('See all ${albums.length} albums', _Scope.albums),
         ],
-        if (tracks.isNotEmpty) ...[
-          _heading(context, countLabel(tracks.length, 'track')),
+        if ((scope == _Scope.all || scope == _Scope.genres) &&
+            genres.isNotEmpty) ...[
+          _heading(context, 'Genres'),
+          for (final genre in genres.take(limit))
+            ListTile(
+              leading: const Icon(Icons.category_outlined),
+              title: Text(genre.name),
+              subtitle: Text(countLabel(genre.tracks.length, 'track')),
+              onTap: () {
+                _remember(audio);
+                unawaited(
+                  Navigator.of(context).push<void>(
+                    PortaPageRoute(
+                      builder: (_) => GenreScreen(name: genre.name),
+                    ),
+                  ),
+                );
+              },
+            ),
+          if (scope == _Scope.all && genres.length > limit)
+            more('See all ${genres.length} genres', _Scope.genres),
+        ],
+        if (showTracks && tracks.isNotEmpty) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 8, 0),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    countLabel(tracks.length, 'track'),
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+                PopupMenuButton<TrackSort?>(
+                  tooltip: 'Sort results',
+                  icon: const Icon(Icons.sort),
+                  onSelected: (value) => setState(() {
+                    if (value == _sort && value != null) {
+                      _descending = !_descending;
+                    } else {
+                      _sort = value;
+                      _descending = value == TrackSort.added;
+                    }
+                  }),
+                  itemBuilder: (_) => [
+                    for (final option in _searchSorts)
+                      CheckedPopupMenuItem<TrackSort?>(
+                        value: option,
+                        checked: _sort == option,
+                        child: Text(
+                          option == null
+                              ? 'Best match'
+                              : _sort == option
+                              ? '${option.label} (${_descending ? 'descending' : 'ascending'})'
+                              : option.label,
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
           for (final track in tracks.take(_shown))
             TrackTile(
               track: track,
+              detail: searchMatchNote(track, terms),
               onTap: () => play(track),
               onMenu: () => showTrackActions(
                 context,
@@ -283,3 +487,24 @@ class _AudioSearchScreenState extends State<AudioSearchScreen> {
     child: Text(text, style: Theme.of(context).textTheme.titleMedium),
   );
 }
+
+enum _Scope {
+  all('All'),
+  tracks('Tracks'),
+  albums('Albums'),
+  artists('Artists'),
+  genres('Genres');
+
+  const _Scope(this.label);
+  final String label;
+}
+
+/// The orders offered for results. Null is best match first.
+const _searchSorts = <TrackSort?>[
+  null,
+  TrackSort.title,
+  TrackSort.artist,
+  TrackSort.album,
+  TrackSort.duration,
+  TrackSort.added,
+];
