@@ -2,31 +2,31 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
+import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:material_ui/material_ui.dart';
 
-/// Where the progress arc starts and ends on the right of the record, in
-/// degrees from the three o'clock position (positive is downwards).
-const vinylArcStart = -38.0;
-const vinylArcEnd = 38.0;
-
 /// The record of the landscape player: a tinted disc with grooves, the cover
-/// as its label, a tonearm that rests on it while playing and swings off when
-/// paused, and an arc on the rim that shows how far the song has played and
-/// can be dragged to seek.
+/// as its label, and a tonearm that rests on it while playing and swings off
+/// when paused.
+///
+/// Turning the record with a finger seeks: clockwise goes forward, the other
+/// way goes back, and the record follows the finger. The widget reports how
+/// many turns the finger has made ([onTurn], clockwise positive); the player
+/// decides how much time a turn is worth.
 ///
 /// The widget is laid out in a box of [diameter] plus room all round for the
-/// arc and the tonearm; its centre is the disc's centre. The label turns while
-/// [playing], unless the system asks for no animation.
+/// tonearm and the shadow; its centre is the disc's centre. The label turns
+/// while [playing], unless the system asks for no animation.
 class VinylRecord extends StatefulWidget {
   const VinylRecord({
     super.key,
     required this.diameter,
     required this.label,
     required this.playing,
-    required this.progress,
     required this.disc,
-    required this.accent,
-    this.onSeek,
+    this.onTurnStart,
+    this.onTurn,
+    this.onTurnEnd,
     this.onTap,
   });
 
@@ -39,24 +39,25 @@ class VinylRecord extends StatefulWidget {
 
   final bool playing;
 
-  /// How far the song has played, 0 to 1.
-  final double progress;
-
   /// The colour of the disc, tinted from the cover.
   final Color disc;
 
-  /// The colour of the arc's played part.
-  final Color accent;
+  /// A finger started turning the record.
+  final VoidCallback? onTurnStart;
 
-  /// Called with the fraction (0 to 1) a finger chose on the arc.
-  final ValueChanged<double>? onSeek;
+  /// How far the finger has turned the record since it started, in whole and
+  /// part turns: clockwise is positive. Null turns nothing.
+  final ValueChanged<double>? onTurn;
+
+  /// The finger lifted.
+  final VoidCallback? onTurnEnd;
 
   /// Called when the record itself is tapped.
   final VoidCallback? onTap;
 
-  /// Room around the disc for the arc and the tonearm, on every side, as a
+  /// Room around the disc for the tonearm and the shadow, on every side, as a
   /// share of its diameter.
-  static const margin = 0.34;
+  static const margin = 0.16;
 
   @override
   State<VinylRecord> createState() => _VinylRecordState();
@@ -73,7 +74,11 @@ class _VinylRecordState extends State<VinylRecord>
     vsync: this,
     duration: const Duration(milliseconds: 650),
   );
-  double? _dragging;
+  // The turn a finger has given the record, on top of its own spin.
+  double _extra = 0;
+  double _lastAngle = 0;
+  double _turned = 0;
+  bool _turning = false;
 
   @override
   void initState() {
@@ -95,7 +100,7 @@ class _VinylRecordState extends State<VinylRecord>
 
   void _apply() {
     final still = MediaQuery.disableAnimationsOf(context);
-    if (widget.playing && !still) {
+    if (widget.playing && !still && !_turning) {
       if (!_spin.isAnimating) _spin.repeat();
     } else {
       _spin.stop();
@@ -115,21 +120,42 @@ class _VinylRecordState extends State<VinylRecord>
     super.dispose();
   }
 
-  /// The arc fraction under [local], or null when it is not on the arc.
-  double? _fractionAt(Offset local, Size size, {required bool strict}) {
-    final radius = widget.diameter / 2;
-    final centre = size.center(Offset.zero);
-    final delta = local - centre;
-    final distance = delta.distance;
-    if (strict && (distance < radius * 0.9 || distance > radius * 1.3)) {
-      return null;
-    }
-    final degrees = math.atan2(delta.dy, delta.dx) * 180 / math.pi;
-    if (strict && degrees.abs() > vinylArcEnd + 14) return null;
-    return ((degrees - vinylArcStart) / (vinylArcEnd - vinylArcStart)).clamp(
-      0.0,
-      1.0,
-    );
+  double _angleAt(Offset local, Size size) {
+    final delta = local - size.center(Offset.zero);
+    return math.atan2(delta.dy, delta.dx);
+  }
+
+  void _turnStart(Offset local, Size size) {
+    // Too near the middle, an angle means nothing.
+    final delta = local - size.center(Offset.zero);
+    if (delta.distance < widget.diameter * 0.05) return;
+    _lastAngle = _angleAt(local, size);
+    _turned = 0;
+    setState(() => _turning = true);
+    _spin.stop();
+    widget.onTurnStart?.call();
+  }
+
+  void _turnUpdate(Offset local, Size size) {
+    if (!_turning) return;
+    final delta = local - size.center(Offset.zero);
+    if (delta.distance < widget.diameter * 0.05) return;
+    final angle = _angleAt(local, size);
+    var step = angle - _lastAngle;
+    // Across the half-turn mark the angle jumps by a whole turn.
+    if (step > math.pi) step -= 2 * math.pi;
+    if (step < -math.pi) step += 2 * math.pi;
+    _lastAngle = angle;
+    _turned += step;
+    setState(() => _extra += step);
+    widget.onTurn?.call(_turned / (2 * math.pi));
+  }
+
+  void _turnEnd() {
+    if (!_turning) return;
+    setState(() => _turning = false);
+    widget.onTurnEnd?.call();
+    _apply();
   }
 
   @override
@@ -137,7 +163,6 @@ class _VinylRecordState extends State<VinylRecord>
     final radius = widget.diameter / 2;
     final side = widget.diameter * (1 + VinylRecord.margin * 2);
     final labelDiameter = radius * 0.92;
-    final progress = (_dragging ?? widget.progress).clamp(0.0, 1.0);
     return SizedBox(
       width: side,
       height: side,
@@ -147,33 +172,16 @@ class _VinylRecordState extends State<VinylRecord>
           return GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: widget.onTap,
-            onPanStart: widget.onSeek == null
+            // Count the turn from where the finger came down.
+            dragStartBehavior: DragStartBehavior.down,
+            onPanStart: widget.onTurn == null
                 ? null
-                : (details) {
-                    final fraction = _fractionAt(
-                      details.localPosition,
-                      size,
-                      strict: true,
-                    );
-                    if (fraction != null) setState(() => _dragging = fraction);
-                  },
-            onPanUpdate: widget.onSeek == null
+                : (details) => _turnStart(details.localPosition, size),
+            onPanUpdate: widget.onTurn == null
                 ? null
-                : (details) {
-                    if (_dragging == null) return;
-                    final fraction = _fractionAt(
-                      details.localPosition,
-                      size,
-                      strict: false,
-                    );
-                    if (fraction != null) setState(() => _dragging = fraction);
-                  },
-            onPanEnd: (_) {
-              final fraction = _dragging;
-              setState(() => _dragging = null);
-              if (fraction != null) widget.onSeek?.call(fraction);
-            },
-            onPanCancel: () => setState(() => _dragging = null),
+                : (details) => _turnUpdate(details.localPosition, size),
+            onPanEnd: (_) => _turnEnd(),
+            onPanCancel: _turnEnd,
             child: Stack(
               alignment: Alignment.center,
               children: [
@@ -183,30 +191,35 @@ class _VinylRecordState extends State<VinylRecord>
                     painter: _DiscPainter(radius: radius, disc: widget.disc),
                   ),
                 ),
-                // The label turns; the disc's grooves are rings, so turning
-                // them would show nothing.
+                // The label and the light on the grooves turn; the grooves are
+                // rings, so turning them would show nothing.
                 RepaintBoundary(
                   child: AnimatedBuilder(
                     animation: _spin,
                     builder: (context, child) => Transform.rotate(
-                      angle: _spin.value * 2 * math.pi,
+                      angle: _spin.value * 2 * math.pi + _extra,
                       child: child,
                     ),
-                    child: ClipOval(
-                      child: SizedBox.square(
-                        dimension: labelDiameter,
-                        child: widget.label(labelDiameter),
-                      ),
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        // The light on the grooves turns with the record, so
+                        // the turning shows on the whole disc.
+                        CustomPaint(
+                          size: size,
+                          painter: _SheenPainter(
+                            radius: radius,
+                            disc: widget.disc,
+                          ),
+                        ),
+                        ClipOval(
+                          child: SizedBox.square(
+                            dimension: labelDiameter,
+                            child: widget.label(labelDiameter),
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                ),
-                CustomPaint(
-                  size: size,
-                  painter: VinylArcPainter(
-                    radius: radius,
-                    progress: progress,
-                    accent: widget.accent,
-                    dragging: _dragging != null,
                   ),
                 ),
                 AnimatedBuilder(
@@ -268,25 +281,6 @@ class _DiscPainter extends CustomPainter {
       groove.color = Color(strong ? 0x22FFFFFF : 0x0DFFFFFF);
       canvas.drawCircle(centre, r, groove);
     }
-    // Two soft highlights across the grooves, like light on vinyl.
-    canvas.drawCircle(
-      centre,
-      radius * 0.97,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = radius * 0.34
-        ..shader = SweepGradient(
-          colors: const [
-            Color(0x00FFFFFF),
-            Color(0x1AFFFFFF),
-            Color(0x00FFFFFF),
-            Color(0x00FFFFFF),
-            Color(0x14FFFFFF),
-            Color(0x00FFFFFF),
-          ],
-          stops: const [0.0, 0.08, 0.16, 0.5, 0.58, 0.66],
-        ).createShader(rect),
-    );
     // The rim, and the lighter ring that carries the label.
     canvas.drawCircle(
       centre,
@@ -316,60 +310,42 @@ class _DiscPainter extends CustomPainter {
       old.radius != radius || old.disc != disc;
 }
 
-class VinylArcPainter extends CustomPainter {
-  const VinylArcPainter({
-    required this.radius,
-    required this.progress,
-    required this.accent,
-    required this.dragging,
-  });
+/// The soft highlights across the grooves, like light on vinyl. They turn with
+/// the record.
+class _SheenPainter extends CustomPainter {
+  const _SheenPainter({required this.radius, required this.disc});
 
   final double radius;
-  final double progress;
-  final Color accent;
-  final bool dragging;
+  final Color disc;
 
   @override
   void paint(Canvas canvas, Size size) {
     final centre = size.center(Offset.zero);
-    final arcRadius = radius * 1.07;
-    final rect = Rect.fromCircle(center: centre, radius: arcRadius);
-    const start = vinylArcStart * math.pi / 180;
-    const sweep = (vinylArcEnd - vinylArcStart) * math.pi / 180;
-    final stroke = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round
-      ..strokeWidth = dragging ? 5 : 3.5;
-    canvas.drawArc(
-      rect,
-      start,
-      sweep,
-      false,
-      stroke..color = const Color(0x40FFFFFF),
-    );
-    if (progress > 0) {
-      canvas.drawArc(
-        rect,
-        start,
-        sweep * progress,
-        false,
-        stroke..color = accent,
-      );
-    }
-    final angle = start + sweep * progress;
+    final rect = Rect.fromCircle(center: centre, radius: radius);
+    // Two soft highlights across the grooves, like light on vinyl.
     canvas.drawCircle(
-      centre + Offset(math.cos(angle), math.sin(angle)) * arcRadius,
-      dragging ? 7 : 5,
-      Paint()..color = accent,
+      centre,
+      radius * 0.97,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = radius * 0.34
+        ..shader = SweepGradient(
+          colors: const [
+            Color(0x00FFFFFF),
+            Color(0x1AFFFFFF),
+            Color(0x00FFFFFF),
+            Color(0x00FFFFFF),
+            Color(0x14FFFFFF),
+            Color(0x00FFFFFF),
+          ],
+          stops: const [0.0, 0.08, 0.16, 0.5, 0.58, 0.66],
+        ).createShader(rect),
     );
   }
 
   @override
-  bool shouldRepaint(VinylArcPainter old) =>
-      old.radius != radius ||
-      old.progress != progress ||
-      old.accent != accent ||
-      old.dragging != dragging;
+  bool shouldRepaint(_SheenPainter old) =>
+      old.radius != radius || old.disc != disc;
 }
 
 /// Paints the tonearm. [down] is 0 when it is swung away from the record and 1

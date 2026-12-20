@@ -88,8 +88,20 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
   NowPlayingRoute? _dismissRoute;
   bool _draggingDismiss = false;
 
-  /// The destination open in the landscape layout's side pane, if any.
+  /// The destination open in the landscape layout's sheet, if any. It stays
+  /// set while the sheet sinks away.
   NowPlayingSheetKind? _landscapeDestination;
+
+  /// How far the landscape sheet has risen, 0 to 1.
+  late final AnimationController _landscapeSheet = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 320),
+    reverseDuration: const Duration(milliseconds: 240),
+  );
+  double _landscapeSheetHeight = 300;
+
+  /// The position, in milliseconds, a record turn started from.
+  double _turnFrom = 0;
 
   bool _immersionInitialised = false;
 
@@ -113,6 +125,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
   void dispose() {
     _scrollController.dispose();
     _sheetAnim.dispose();
+    _landscapeSheet.dispose();
     _immersion.dispose();
     super.dispose();
   }
@@ -200,6 +213,73 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
     if (MediaQuery.disableAnimationsOf(context)) return Duration.zero;
     return Duration(milliseconds: reverse ? 240 : 320);
   }
+
+  Duration _landscapeDuration({bool reverse = false}) =>
+      MediaQuery.disableAnimationsOf(context)
+      ? Duration.zero
+      : Duration(milliseconds: reverse ? 240 : 320);
+
+  /// Opens [kind] in the landscape sheet, switches to it when another is open,
+  /// or closes the sheet when [kind] is already the open one.
+  void _selectLandscape(NowPlayingSheetKind kind) {
+    if (_landscapeDestination == kind) {
+      _closeLandscape();
+      return;
+    }
+    final wasOpen = _landscapeDestination != null;
+    setState(() => _landscapeDestination = kind);
+    if (!wasOpen) {
+      unawaited(
+        _landscapeSheet.animateTo(
+          1,
+          duration: _landscapeDuration(),
+          curve: Curves.easeOutCubic,
+        ),
+      );
+    }
+  }
+
+  void _closeLandscape() {
+    if (_landscapeDestination == null) return;
+    unawaited(
+      _landscapeSheet
+          .animateTo(
+            0,
+            duration: _landscapeDuration(reverse: true),
+            curve: Curves.easeInCubic,
+          )
+          .whenComplete(() {
+            if (mounted && _landscapeSheet.value == 0) {
+              setState(() => _landscapeDestination = null);
+            }
+          }),
+    );
+  }
+
+  void _landscapeSheetDrag(double dy) {
+    _landscapeSheet.stop();
+    _landscapeSheet.value = (_landscapeSheet.value - dy / _landscapeSheetHeight)
+        .clamp(0.0, 1.0);
+  }
+
+  void _landscapeSheetDragEnd(double velocity) {
+    if (velocity > 600 || (velocity >= -600 && _landscapeSheet.value < 0.55)) {
+      _closeLandscape();
+    } else {
+      unawaited(
+        _landscapeSheet.animateTo(
+          1,
+          duration: _landscapeDuration(),
+          curve: Curves.easeOutCubic,
+        ),
+      );
+    }
+  }
+
+  /// Seconds of the song one full turn of the record is worth: a song takes
+  /// about a dozen turns from end to end, at least 15 seconds a turn.
+  static double _secondsPerTurn(Duration duration) =>
+      (duration.inSeconds / 12).clamp(15.0, 180.0);
 
   /// Detent a destination opens to: half, for all three (Lyrics, Equalizer,
   /// Queue), so the content and the player stay on screen together; a second
@@ -1073,13 +1153,12 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
 
     final state = controller.state;
     final durationMs = state.duration.inMilliseconds.toDouble();
-    final fraction = durationMs > 0
-        ? ((_scrub ?? state.position.inMilliseconds.toDouble()) / durationMs)
-              .clamp(0.0, 1.0)
-        : 0.0;
+    final seekable = status == PlaybackStatus.ready && durationMs > 0;
+    final insets = MediaQuery.viewPaddingOf(context);
 
     final landscape = NowPlayingLandscape(
       key: const ValueKey('now-playing-landscape'),
+      insets: insets,
       artwork: track.isVideo ? videoPicture : null,
       label: track.isVideo
           ? null
@@ -1091,80 +1170,96 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
               decodeScale: 1,
             ),
       playing: controller.playing,
-      fraction: fraction,
       disc: Color.lerp(colors.surfaceContainerHigh, colors.primary, 0.30)!,
-      accent: colors.primary,
-      onSeekFraction: status == PlaybackStatus.ready && durationMs > 0
-          ? (value) => unawaited(
-              controller.seek(
-                Duration(milliseconds: (value * durationMs).round()),
-              ),
+      // Turning the record seeks: the seek bar and the times follow the
+      // finger, and one seek is made when it lifts.
+      onTurnStart: seekable
+          ? () => setState(
+              () => _turnFrom = state.position.inMilliseconds.toDouble(),
             )
           : null,
-      onTapRecord: () => unawaited(controller.togglePlay()),
-      lyrics: destination == null && !track.isVideo
-          ? _inlineLyrics(audio, track)
+      onTurn: seekable
+          ? (turns) => setState(
+              () => _scrub =
+                  (_turnFrom +
+                          turns *
+                              _secondsPerTurn(state.duration) *
+                              Duration.millisecondsPerSecond)
+                      .clamp(0.0, durationMs),
+            )
           : null,
+      onTurnEnd: seekable
+          ? () {
+              final to = _scrub;
+              setState(() => _scrub = null);
+              if (to != null) {
+                unawaited(controller.seek(Duration(milliseconds: to.round())));
+              }
+            }
+          : null,
+      onTapRecord: () => unawaited(controller.togglePlay()),
+      lyrics: !track.isVideo ? _inlineLyrics(audio, track) : null,
       details: details,
       progress: _progress(context, audio, controller, status),
       transport: _transport(context, audio, longForm),
       destination: destination,
-      onSelect: (kind) => setState(
-        () => _landscapeDestination = destination == kind ? null : kind,
-      ),
+      sheet: _landscapeSheet,
+      onSelect: _selectLandscape,
       onCollapse: () => unawaited(Navigator.of(context).maybePop()),
       pane: destination == null
           ? null
           : LayoutBuilder(
-              builder: (context, bounds) => NowPlayingDestinationContent(
-                kind: destination,
-                track: track,
-                lyricsFuture: _lyricsFuture,
-                onDone: () => setState(() => _landscapeDestination = null),
-                onOpenSpeed: () => unawaited(showSpeedSheet(context)),
-                onOpenSleep: () => unawaited(showSleepTimerSheet(context)),
-                onOpenFullLyrics: () => unawaited(
-                  Navigator.of(context).push<void>(
-                    MaterialPageRoute(
-                      builder: (_) => LyricsScreen(track: track),
+              builder: (context, bounds) {
+                _landscapeSheetHeight = math.max(bounds.maxHeight, 1);
+                return NowPlayingDestinationContent(
+                  kind: destination,
+                  track: track,
+                  lyricsFuture: _lyricsFuture,
+                  onDone: _closeLandscape,
+                  onOpenSpeed: () => unawaited(showSpeedSheet(context)),
+                  onOpenSleep: () => unawaited(showSleepTimerSheet(context)),
+                  onOpenFullLyrics: () => unawaited(
+                    Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => LyricsScreen(track: track),
+                      ),
                     ),
                   ),
-                ),
-                onAddOfflineLyrics: () => unawaited(
-                  pickAndSaveOfflineLyrics(context, track).then((parsed) {
-                    if (parsed != null && mounted) {
-                      _syncLyricsCache(audio, track);
-                    }
-                  }),
-                ),
-                onRemoveOfflineLyrics: () => unawaited(
-                  runAudioAction(
-                    context,
-                    () => audio.store.clearAddedLyrics(track.reference),
-                    success: 'Removed added offline lyrics.',
+                  onAddOfflineLyrics: () => unawaited(
+                    pickAndSaveOfflineLyrics(context, track).then((parsed) {
+                      if (parsed != null && mounted) {
+                        _syncLyricsCache(audio, track);
+                      }
+                    }),
                   ),
-                ),
-                sleepSummary: controller.sleepAfterTrack
-                    ? 'After track'
-                    : controller.sleepAt != null
-                    ? durationLabel(timeUntil(controller.sleepAt!))
-                    : 'Off',
-                // The pane is always at its full height.
-                progress: const AlwaysStoppedAnimation<double>(1),
-                sheetHeight: bounds.maxHeight,
-                onDragBy: (_) {},
-                onDragEnd: (_) {},
-                showHandle: false,
-                onSwitch: (kind) =>
-                    setState(() => _landscapeDestination = kind),
-              ),
+                  onRemoveOfflineLyrics: () => unawaited(
+                    runAudioAction(
+                      context,
+                      () => audio.store.clearAddedLyrics(track.reference),
+                      success: 'Removed added offline lyrics.',
+                    ),
+                  ),
+                  sleepSummary: controller.sleepAfterTrack
+                      ? 'After track'
+                      : controller.sleepAt != null
+                      ? durationLabel(timeUntil(controller.sleepAt!))
+                      : 'Off',
+                  progress: _landscapeSheet,
+                  sheetHeight: bounds.maxHeight,
+                  onDragBy: _landscapeSheetDrag,
+                  onDragEnd: _landscapeSheetDragEnd,
+                  showHandle: true,
+                  onSwitch: (kind) =>
+                      setState(() => _landscapeDestination = kind),
+                );
+              },
             ),
     );
 
     return PopScope(
       canPop: destination == null,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) setState(() => _landscapeDestination = null);
+        if (!didPop) _closeLandscape();
       },
       child: CallbackShortcuts(
         bindings: {
@@ -1198,10 +1293,9 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                     ),
                   ),
                 ),
-                Scaffold(
-                  backgroundColor: Colors.transparent,
-                  body: SafeArea(child: landscape),
-                ),
+                // The record and the backdrop fill the whole window, under the
+                // bars and the cutout; the controls keep clear of them.
+                Scaffold(backgroundColor: Colors.transparent, body: landscape),
               ],
             ),
           ),

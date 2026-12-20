@@ -10,8 +10,9 @@ const _size = 400.0;
 
 Widget _record({
   required bool playing,
-  double progress = 0.25,
-  ValueChanged<double>? onSeek,
+  ValueChanged<double>? onTurn,
+  VoidCallback? onTurnStart,
+  VoidCallback? onTurnEnd,
   VoidCallback? onTap,
   bool still = false,
 }) => MediaQuery(
@@ -27,10 +28,10 @@ Widget _record({
             child: const ColoredBox(color: Color(0xFF336699)),
           ),
           playing: playing,
-          progress: progress,
           disc: const Color(0xFF6B3A30),
-          accent: const Color(0xFFFFFFFF),
-          onSeek: onSeek,
+          onTurn: onTurn,
+          onTurnStart: onTurnStart,
+          onTurnEnd: onTurnEnd,
           onTap: onTap,
         ),
       ),
@@ -105,33 +106,80 @@ void main() {
     expect(_arm(tester), closeTo(0, 0.001));
   });
 
-  testWidgets('dragging along the arc on the rim seeks; elsewhere does not', (
-    tester,
-  ) async {
-    final chosen = <double>[];
-    await tester.pumpWidget(_record(playing: true, onSeek: chosen.add));
-    final centre = tester.getCenter(find.byKey(const ValueKey('record')));
-    Offset onArc(double degrees) {
-      final r = _size / 2 * 1.07;
+  group('turning the record with a finger', () {
+    Offset at(Offset centre, double degrees, [double r = 0.7]) {
       final a = degrees * math.pi / 180;
-      return centre + Offset(math.cos(a), math.sin(a)) * r;
+      return centre + Offset(math.cos(a), math.sin(a)) * (_size / 2 * r);
     }
 
-    // From the top of the arc to its middle.
-    final gesture = await tester.startGesture(onArc(vinylArcStart));
-    await gesture.moveTo(onArc(0));
-    await gesture.up();
-    await tester.pump();
-    expect(chosen, hasLength(1));
-    expect(chosen.single, closeTo(0.5, 0.03));
+    testWidgets('clockwise is forward, anticlockwise is back, and the label '
+        'follows the finger', (tester) async {
+      final turns = <double>[];
+      var started = 0;
+      var ended = 0;
+      await tester.pumpWidget(
+        _record(
+          playing: false,
+          onTurn: turns.add,
+          onTurnStart: () => started++,
+          onTurnEnd: () => ended++,
+        ),
+      );
+      final centre = tester.getCenter(find.byKey(const ValueKey('record')));
+      final before = _angle(tester);
 
-    // A drag that starts on the label is not a seek.
-    chosen.clear();
-    final inside = await tester.startGesture(centre);
-    await inside.moveTo(centre + const Offset(60, 20));
-    await inside.up();
-    await tester.pump();
-    expect(chosen, isEmpty);
+      // A quarter turn clockwise (on screen, angles grow clockwise).
+      var gesture = await tester.startGesture(at(centre, 0));
+      await gesture.moveTo(at(centre, 45));
+      await gesture.moveTo(at(centre, 90));
+      await tester.pump();
+      expect(started, 1);
+      expect(turns.last, closeTo(0.25, 0.01));
+      expect(_angle(tester) - before, closeTo(math.pi / 2, 0.05));
+      await gesture.up();
+      await tester.pump();
+      expect(ended, 1);
+
+      // Three quarters of a turn the other way, across the half-turn mark.
+      turns.clear();
+      gesture = await tester.startGesture(at(centre, 0));
+      for (final degrees in [-60, -120, -180, -240, -270]) {
+        await gesture.moveTo(at(centre, degrees.toDouble()));
+      }
+      await tester.pump();
+      expect(turns.last, closeTo(-0.75, 0.01));
+      await gesture.up();
+    });
+
+    testWidgets('the label rests while the finger is on it, then spins on', (
+      tester,
+    ) async {
+      await tester.pumpWidget(_record(playing: true, onTurn: (_) {}));
+      final centre = tester.getCenter(find.byKey(const ValueKey('record')));
+      final gesture = await tester.startGesture(at(centre, 0));
+      await gesture.moveTo(at(centre, 30));
+      await tester.pump();
+      final held = _angle(tester);
+      await tester.pump(const Duration(milliseconds: 900));
+      expect(_angle(tester), closeTo(held, 1e-6), reason: 'it stays under it');
+      await gesture.up();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 900));
+      expect(_angle(tester), isNot(closeTo(held, 0.2)), reason: 'spins again');
+    });
+
+    testWidgets('without a handler the record cannot be turned', (
+      tester,
+    ) async {
+      await tester.pumpWidget(_record(playing: false));
+      final centre = tester.getCenter(find.byKey(const ValueKey('record')));
+      final before = _angle(tester);
+      final gesture = await tester.startGesture(at(centre, 0));
+      await gesture.moveTo(at(centre, 90));
+      await gesture.up();
+      await tester.pump();
+      expect(_angle(tester), before);
+    });
   });
 
   testWidgets('tapping the record calls back', (tester) async {
@@ -157,7 +205,6 @@ void main() {
               body: NowPlayingLandscape(
                 label: (d) => SizedBox.square(dimension: d),
                 playing: true,
-                fraction: 0.4,
                 details: const Text('Title'),
                 progress: const Slider(value: 0.4, onChanged: null),
                 transport: const Text('transport'),
@@ -173,12 +220,12 @@ void main() {
       expect(tester.takeException(), isNull);
       final record = tester.getRect(find.byKey(const ValueKey('vinyl-record')));
       final radius = record.width / (1 + 2 * VinylRecord.margin) / 2;
-      final discRight = record.center.dx + radius * 1.07 + 4;
+      final discRight = record.center.dx + radius * 1.02 + 4;
       for (final text in ['Title', 'lyrics', 'transport']) {
         expect(
           tester.getRect(find.text(text)).left,
           greaterThan(discRight),
-          reason: '$text starts right of the record and its arc',
+          reason: '$text starts right of the record',
         );
       }
       // The title is above the lyrics, which sit above the transport.
@@ -195,18 +242,19 @@ void main() {
     });
   }
 
-  testWidgets('an open pane replaces the lyrics but keeps the transport', (
-    tester,
-  ) async {
+  testWidgets('the record and the pane fill the window under the bars, and '
+      'the controls keep clear of them', (tester) async {
     tester.view.physicalSize = const Size(1070, 494);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
+    const insets = EdgeInsets.only(left: 30, top: 24, bottom: 20);
     await tester.pumpWidget(
       MediaQuery(
         data: const MediaQueryData(disableAnimations: true),
         child: MaterialApp(
           home: Scaffold(
             body: NowPlayingLandscape(
+              insets: insets,
               label: (d) => SizedBox.square(dimension: d),
               details: const Text('Title'),
               progress: const SizedBox(),
@@ -221,9 +269,58 @@ void main() {
         ),
       ),
     );
+    final window = tester.getRect(find.byType(NowPlayingLandscape));
+    final record = tester.getRect(find.byKey(const ValueKey('vinyl-record')));
+    // The record reaches under the status bar and past the bottom bar.
+    expect(record.top, lessThan(insets.top));
+    expect(record.bottom, greaterThan(window.bottom - insets.bottom));
+    // The sheet reaches the bottom edge and the right edge; the title row
+    // stays above it and clear of the status bar.
+    final pane = tester.getRect(find.byKey(const ValueKey('landscape-pane')));
+    expect(pane.bottom, window.bottom);
+    expect(pane.right, window.right);
+    expect(tester.getRect(find.text('Title')).top, greaterThan(insets.top));
+    expect(tester.getRect(find.text('Title')).bottom, lessThan(pane.top));
+    // The sheet's own content keeps clear of the bottom bar.
+    expect(
+      tester.getRect(find.text('the queue')).bottom,
+      lessThanOrEqualTo(window.bottom - insets.bottom),
+    );
     expect(find.text('the queue'), findsOneWidget);
-    expect(find.text('transport'), findsOneWidget);
-    expect(find.text('lyrics'), findsNothing);
     expect(find.byKey(const ValueKey('vinyl-record')), findsOneWidget);
+  });
+
+  testWidgets('the Equalizer, Lyrics and Queue buttons are round icons, '
+      'without words', (tester) async {
+    tester.view.physicalSize = const Size(1070, 494);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    NowPlayingSheetKind? chosen;
+    await tester.pumpWidget(
+      MediaQuery(
+        data: const MediaQueryData(disableAnimations: true),
+        child: MaterialApp(
+          home: Scaffold(
+            body: NowPlayingLandscape(
+              label: (d) => SizedBox.square(dimension: d),
+              details: const Text('Title'),
+              progress: const SizedBox(),
+              transport: const SizedBox(),
+              destination: null,
+              onSelect: (kind) => chosen = kind,
+              onCollapse: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    for (final name in ['Equalizer', 'Lyrics', 'Queue']) {
+      final button = find.byKey(ValueKey('landscape-$name'));
+      expect(button, findsOneWidget);
+      expect(tester.getSize(button).width, lessThanOrEqualTo(48));
+      expect(find.text(name), findsNothing);
+    }
+    await tester.tap(find.byKey(const ValueKey('landscape-Queue')));
+    expect(chosen, NowPlayingSheetKind.queue);
   });
 }

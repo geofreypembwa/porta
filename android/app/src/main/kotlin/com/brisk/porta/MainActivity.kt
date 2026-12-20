@@ -9,6 +9,8 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
+import android.view.WindowManager
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
@@ -35,6 +37,19 @@ class MainActivity : AudioServiceActivity() {
     private var sharedUri: Uri? = null
     private var volumeCallback: StorageManager.StorageVolumeCallback? = null
     private var videoSupport: VideoSupport? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        // Draw into the display cutout of a phone held sideways instead of
+        // leaving a black bar beside it; the screens keep their content clear
+        // of the cutout with the insets Flutter reports.
+        if (Build.VERSION.SDK_INT >= 28) {
+            val attributes = window.attributes
+            attributes.layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            window.attributes = attributes
+        }
+        super.onCreate(savedInstanceState)
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
