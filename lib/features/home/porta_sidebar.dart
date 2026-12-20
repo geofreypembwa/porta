@@ -3,12 +3,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/porta_theme.dart';
 import '../../shared/porta_brand.dart';
 
-/// Below this window height the sidebar packs its tiles tighter.
-const briskSidebarCompactHeight = 560.0;
-
-/// Below this one it also drops the group headings.
-const briskSidebarBareHeight = 400.0;
-
 /// One place in the desktop sidebar.
 class SidebarItem {
   const SidebarItem(this.label, this.icon, this.selectedIcon, this.onTap);
@@ -40,11 +34,6 @@ class PortaSidebar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = PortaPalette.of(context);
-    // A short window (a phone turned sideways) packs the list tighter so the
-    // four libraries stay in view without scrolling the sidebar.
-    final height = MediaQuery.sizeOf(context).height;
-    final compact = height < briskSidebarCompactHeight;
-    final bare = height < briskSidebarBareHeight;
     return Semantics(
       container: true,
       label: 'Main navigation',
@@ -54,24 +43,22 @@ class PortaSidebar extends StatelessWidget {
           width: 232,
           child: FocusTraversalGroup(
             child: ListView(
-              padding: EdgeInsets.fromLTRB(12, compact ? 4 : 8, 12, 16),
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
               children: [
-                Padding(
-                  padding: compact
-                      ? const EdgeInsets.fromLTRB(10, 6, 10, 8)
-                      : const EdgeInsets.fromLTRB(10, 14, 10, 18),
-                  child: const Align(
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(10, 14, 10, 18),
+                  child: Align(
                     alignment: Alignment.centerLeft,
                     child: PortaBrand(),
                   ),
                 ),
                 for (var group = 0; group < groups.length; group++) ...[
                   if (group > 0)
-                    Padding(
-                      padding: EdgeInsets.symmetric(vertical: compact ? 4 : 8),
-                      child: const Divider(height: 1),
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 8),
+                      child: Divider(height: 1),
                     ),
-                  if (!bare && group < titles.length && titles[group] != null)
+                  if (group < titles.length && titles[group] != null)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(12, 4, 0, 4),
                       child: Semantics(
@@ -83,11 +70,7 @@ class PortaSidebar extends StatelessWidget {
                       ),
                     ),
                   for (final item in groups[group])
-                    _SidebarTile(
-                      item: item,
-                      selected: item.label == selected,
-                      compact: compact,
-                    ),
+                    _SidebarTile(item: item, selected: item.label == selected),
                 ],
               ],
             ),
@@ -99,28 +82,22 @@ class PortaSidebar extends StatelessWidget {
 }
 
 class _SidebarTile extends StatelessWidget {
-  const _SidebarTile({
-    required this.item,
-    required this.selected,
-    this.compact = false,
-  });
+  const _SidebarTile({required this.item, required this.selected});
 
   final SidebarItem item;
   final bool selected;
-  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final palette = PortaPalette.of(context);
     final colors = Theme.of(context).colorScheme;
     return Padding(
-      padding: EdgeInsets.symmetric(vertical: compact ? 0 : 1),
+      padding: const EdgeInsets.symmetric(vertical: 1),
       child: Semantics(
         selected: selected,
         button: true,
         child: ListTile(
           dense: true,
-          visualDensity: compact ? VisualDensity.compact : null,
           selected: selected,
           selectedTileColor: colors.primaryContainer,
           selectedColor: palette.accent,

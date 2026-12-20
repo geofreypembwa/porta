@@ -828,12 +828,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           autofocus: true,
           child: LayoutBuilder(
             builder: (context, bounds) {
-              final desktop = bounds.maxWidth >= 840;
+              final desktop = usesDesktopSidebar(bounds.biggest);
+              // A phone held sideways is wide but short: the bottom dock would
+              // take a fifth of its height, so the same four places sit in a
+              // slim rail on the left instead.
+              final rail = usesNavigationRail(bounds.biggest);
               // More exists only on phones; a window that grew past the
               // breakpoint falls back to Home.
               final tab = desktop && _tab == 3 ? 0 : _tab;
-              final dockInset = desktop ? 0.0 : dockReservedHeight(context);
-              final dockVisible = !desktop && (tab == 0 || _dockVisible);
+              final dockInset = desktop || rail
+                  ? 0.0
+                  : dockReservedHeight(context);
+              final dockVisible =
+                  !desktop && !rail && (tab == 0 || _dockVisible);
               final body = NotificationListener<ScrollNotification>(
                 onNotification: (notification) =>
                     _handleDockScroll(notification, tab),
@@ -870,8 +877,24 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 visible: dockVisible,
                 inset: dockInset,
                 child: Scaffold(
-                  extendBody: !desktop,
-                  body: desktop
+                  extendBody: !desktop && !rail,
+                  body: rail
+                      ? SafeArea(
+                          child: Row(
+                            children: [
+                              _HomeRail(
+                                selectedIndex: tab,
+                                onSelected: _selectTab,
+                              ),
+                              VerticalDivider(
+                                width: 1,
+                                color: theme.colorScheme.outlineVariant,
+                              ),
+                              Expanded(child: body),
+                            ],
+                          ),
+                        )
+                      : desktop
                       ? SafeArea(
                           child: Row(
                             children: [
@@ -1297,8 +1320,66 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 }
 
+/// Whether a window of [size] is big enough for the full sidebar: a desktop
+/// window or a large tablet. A phone held sideways is wide but short, so it is
+/// not.
+bool usesDesktopSidebar(Size size) => size.width >= 840 && size.height >= 600;
+
+/// Whether a window of [size] is a phone held sideways, which gets a slim rail
+/// on Home in place of the bottom dock.
+bool usesNavigationRail(Size size) =>
+    !usesDesktopSidebar(size) && size.width > size.height && size.height < 600;
+
+/// The slim navigation rail of a phone held sideways: the dock's four places,
+/// stacked on the left.
+class _HomeRail extends StatelessWidget {
+  const _HomeRail({required this.selectedIndex, required this.onSelected});
+
+  final int selectedIndex;
+  final ValueChanged<int> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final tall = MediaQuery.sizeOf(context).height >= 420;
+    return Semantics(
+      container: true,
+      label: 'Main navigation',
+      child: NavigationRail(
+        selectedIndex: selectedIndex.clamp(0, 3),
+        onDestinationSelected: onSelected,
+        labelType: tall
+            ? NavigationRailLabelType.all
+            : NavigationRailLabelType.none,
+        minWidth: 72,
+        destinations: const [
+          NavigationRailDestination(
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home),
+            label: Text('Home'),
+          ),
+          NavigationRailDestination(
+            icon: Icon(Icons.folder_outlined),
+            selectedIcon: Icon(Icons.folder),
+            label: Text('Browse'),
+          ),
+          NavigationRailDestination(
+            icon: Icon(Icons.schedule_outlined),
+            selectedIcon: Icon(Icons.schedule),
+            label: Text('Recent'),
+          ),
+          NavigationRailDestination(
+            icon: Icon(Icons.more_horiz),
+            selectedIcon: Icon(Icons.more_horiz),
+            label: Text('More'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Hosts a pushed library workspace. Phones show the workspace alone, with Back
-/// as the way out; wide windows keep the sidebar beside it.
+/// as the way out; a desktop-sized window keeps the sidebar beside it.
 class _LibrarySidebarShell extends StatelessWidget {
   const _LibrarySidebarShell({
     required this.category,
@@ -1315,7 +1396,9 @@ class _LibrarySidebarShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, bounds) {
-      final desktop = bounds.maxWidth >= 840;
+      // Only a desktop-sized window keeps the sidebar inside a library; on a
+      // phone, in either direction, Back is the way out.
+      final desktop = usesDesktopSidebar(bounds.biggest);
       final colors = Theme.of(context).colorScheme;
       // One Row in both layouts, with the workspace last: Flutter matches
       // children from the end, so the workspace keeps its state when a window
