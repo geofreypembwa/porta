@@ -25,6 +25,7 @@ import 'artwork_carousel.dart';
 import 'lyrics_screen.dart';
 import 'more_options_sheet.dart';
 import 'now_playing_controls.dart';
+import 'lyrics_view.dart' show SyncedLyricsView;
 import 'now_playing_landscape.dart';
 import 'now_playing_route.dart';
 import 'now_playing_sheets.dart';
@@ -945,6 +946,34 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
     );
   }
 
+  /// The synced lyrics shown beside the record, or nothing while they load or
+  /// when the song has none (the Lyrics button still opens the full pane).
+  Widget? _inlineLyrics(AudioServices audio, AudioTrack track) =>
+      FutureBuilder<Lyrics?>(
+        future: _lyricsFuture,
+        builder: (context, snapshot) {
+          final lyrics = snapshot.data;
+          if (lyrics == null || lyrics.isEmpty) return const SizedBox.shrink();
+          return ListenableBuilder(
+            listenable: audio.store,
+            builder: (context, _) => SyncedLyricsView(
+              lyrics: lyrics,
+              controller: audio.controller,
+              playingThis: audio.controller.track == track,
+              timing: audio.store.lyricsTiming(track.reference),
+              scale: audio.store.lyricsScale,
+              centered: false,
+              sweep: audio.store.lyricsSweep,
+              blur: audio.store.lyricsBlur,
+              autoFollow: audio.store.lyricsFollow,
+              tapToSeek: audio.store.lyricsTapToSeek,
+              spacing: audio.store.lyricsSpacing,
+              padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
+            ),
+          );
+        },
+      );
+
   Widget _buildLandscapeScreen(
     BuildContext context,
     AudioServices audio,
@@ -1013,62 +1042,69 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
       ],
     );
 
-    Widget artwork(double size) {
-      if (track.isVideo) {
-        final surface = switch (controller.player) {
-          final VideoSurfaceSource source => source.surface,
-          _ => null,
-        };
-        return GestureDetector(
-          onTap: controller.togglePlay,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(20),
-            child: surface == null
-                ? const ColoredBox(
-                    color: Color(0xFF111111),
-                    child: Center(
-                      child: CircularProgressIndicator(
-                        semanticsLabel: 'Opening music video',
-                      ),
+    // A music video keeps a square picture; every other song plays on the
+    // record, with its cover as the label.
+    Widget videoPicture(double size) {
+      final surface = switch (controller.player) {
+        final VideoSurfaceSource source => source.surface,
+        _ => null,
+      };
+      return GestureDetector(
+        onTap: controller.togglePlay,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(20),
+          child: surface == null
+              ? const ColoredBox(
+                  color: Color(0xFF111111),
+                  child: Center(
+                    child: CircularProgressIndicator(
+                      semanticsLabel: 'Opening music video',
                     ),
-                  )
-                : Video(
-                    controller: surface,
-                    controls: NoVideoControls,
-                    fit: BoxFit.contain,
                   ),
-          ),
-        );
-      }
-      final entries = controller.queue.entries;
-      final nextIdx = controller.queue.manualNext;
-      final prevIdx = controller.queue.manualPrevious;
-      return ArtworkCarousel(
-        track: track,
-        previousTrack: prevIdx != null && prevIdx < entries.length
-            ? entries[prevIdx].track
-            : null,
-        previousIndex: prevIdx,
-        nextTrack: nextIdx != null && nextIdx < entries.length
-            ? entries[nextIdx].track
-            : null,
-        size: size,
-        dark: theme.brightness == Brightness.dark,
-        clipToCard: true,
-        controller: controller,
-        skipBack: audio.store.skipBack,
-        skipForward: audio.store.skipForward,
-        radius: 24,
-        fade: 0,
-        visibleFraction: 1,
-        decodeScale: 1,
-        onTap: null,
+                )
+              : Video(
+                  controller: surface,
+                  controls: NoVideoControls,
+                  fit: BoxFit.contain,
+                ),
+        ),
       );
     }
 
+    final state = controller.state;
+    final durationMs = state.duration.inMilliseconds.toDouble();
+    final fraction = durationMs > 0
+        ? ((_scrub ?? state.position.inMilliseconds.toDouble()) / durationMs)
+              .clamp(0.0, 1.0)
+        : 0.0;
+
     final landscape = NowPlayingLandscape(
       key: const ValueKey('now-playing-landscape'),
-      artwork: artwork,
+      artwork: track.isVideo ? videoPicture : null,
+      label: track.isVideo
+          ? null
+          : (diameter) => AudioArtwork(
+              key: ValueKey(track.reference),
+              track: track,
+              size: diameter,
+              radius: 0,
+              decodeScale: 1,
+            ),
+      playing: controller.playing,
+      fraction: fraction,
+      disc: Color.lerp(colors.surfaceContainerHigh, colors.primary, 0.30)!,
+      accent: colors.primary,
+      onSeekFraction: status == PlaybackStatus.ready && durationMs > 0
+          ? (value) => unawaited(
+              controller.seek(
+                Duration(milliseconds: (value * durationMs).round()),
+              ),
+            )
+          : null,
+      onTapRecord: () => unawaited(controller.togglePlay()),
+      lyrics: destination == null && !track.isVideo
+          ? _inlineLyrics(audio, track)
+          : null,
       details: details,
       progress: _progress(context, audio, controller, status),
       transport: _transport(context, audio, longForm),

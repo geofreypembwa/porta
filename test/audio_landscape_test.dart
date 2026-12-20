@@ -63,14 +63,18 @@ Future<({AudioServices audio, List<FakePlayer> players})> openPlayer(
       matching: find.text('Morning Song'),
     ),
   );
-  await tester.pumpAndSettle();
+  // The record turns for as long as a song plays, so the screen never settles:
+  // let the route finish opening by time instead.
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 900));
   return (audio: audio, players: players);
 }
 
-/// Lets a pane open. `pumpAndSettle` never ends while the Lyrics spinner runs.
+/// Lets a pane or route finish moving. `pumpAndSettle` never ends here: the
+/// Lyrics spinner and the turning record both run for ever.
 Future<void> settle(WidgetTester tester) async {
   await tester.pump();
-  await tester.pump(const Duration(milliseconds: 500));
+  await tester.pump(const Duration(milliseconds: 800));
 }
 
 void main() {
@@ -126,14 +130,18 @@ void main() {
           );
           final transport = tester.getRect(find.bySemanticsLabel('Pause'));
           expect(pane.overlaps(transport), isFalse, reason: label);
+          // The record keeps its place beside the pane.
+          expect(find.byKey(const ValueKey('vinyl-record')), findsOneWidget);
+          // Back closes the pane, ready for the next one.
+          await tester.binding.handlePopRoute();
+          await settle(tester);
+          expect(find.byKey(const ValueKey('landscape-pane')), findsNothing);
         }
       });
     });
   }
 
-  testWidgets('the pane closes with the same button, Back and Done', (
-    tester,
-  ) async {
+  testWidgets('the pane closes with Back and with Done', (tester) async {
     await openPlayer(tester, const Size(1070, 494));
     final pane = find.byKey(const ValueKey('landscape-pane'));
     expect(pane, findsNothing);
@@ -142,35 +150,38 @@ void main() {
     await settle(tester);
     expect(pane, findsOneWidget);
     expect(find.text('AUDIO ENGINE'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('landscape-Equalizer')));
+    // The pane has its own switcher between destinations, so the three
+    // buttons give way to it while it is open.
+    expect(find.byKey(const ValueKey('landscape-Lyrics')), findsNothing);
+    await tester.binding.handlePopRoute();
     await settle(tester);
-    expect(pane, findsNothing, reason: 'the open one toggles it shut');
+    expect(pane, findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('landscape-Queue')));
     await settle(tester);
     expect(pane, findsOneWidget);
     // Back closes the pane first and stays in the player.
     await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
+    await settle(tester);
     expect(pane, findsNothing);
     expect(find.byKey(const ValueKey('now-playing-landscape')), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('landscape-Equalizer')));
     await settle(tester);
     await tester.tap(find.text('Done'));
-    await tester.pumpAndSettle();
+    await settle(tester);
     expect(pane, findsNothing);
 
     // Back again leaves the player.
     await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
+    await settle(tester);
     expect(find.byKey(const ValueKey('now-playing-landscape')), findsNothing);
   });
 
   testWidgets('the collapse button leaves the player', (tester) async {
     await openPlayer(tester, const Size(1070, 494));
     await tester.tap(find.byTooltip('Collapse'));
-    await tester.pumpAndSettle();
+    await settle(tester);
     expect(find.byKey(const ValueKey('now-playing-landscape')), findsNothing);
     expect(find.byType(MiniPlayer), findsOneWidget);
   });
@@ -180,13 +191,41 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('landscape-Equalizer')));
     await settle(tester);
     await tester.tap(find.byKey(const ValueKey('eq-category-Genres')));
-    await tester.pumpAndSettle();
+    await settle(tester);
     await tester.ensureVisible(find.byKey(const ValueKey('eq-preset-Rock')));
     await tester.pump(const Duration(milliseconds: 100));
     await tester.tap(find.byKey(const ValueKey('eq-preset-Rock')));
     await tester.pump(const Duration(milliseconds: 300));
     expect(audio.store.effects.preset, 'Rock');
     expect(players.last.properties['af'], contains('equalizer=f=31'));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a song with lyrics shows them beside the record, one without '
+      'does not', (tester) async {
+    final (:audio, :players) = await openPlayer(tester, const Size(1070, 494));
+    expect(find.text('Hold on to the morning'), findsNothing);
+    expect(find.byKey(const ValueKey('vinyl-record')), findsOneWidget);
+    await audio.store.setAddedLyrics(
+      song.reference,
+      '[00:01.00]Hold on to the morning\n[00:05.00]Sing it again',
+      sourceName: 'morning.lrc',
+    );
+    // The player resolves lyrics once per song: open it again.
+    await tester.tap(find.byTooltip('Collapse'));
+    await settle(tester);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(MiniPlayer),
+        matching: find.text('Morning Song'),
+      ),
+    );
+    await settle(tester);
+    expect(find.text('Hold on to the morning'), findsOneWidget);
+    // Opening the Equalizer swaps the lyrics for the pane.
+    await tester.tap(find.byKey(const ValueKey('landscape-Equalizer')));
+    await settle(tester);
+    expect(find.text('Hold on to the morning'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

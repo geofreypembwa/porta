@@ -240,6 +240,11 @@ void main() {
   testWidgets('an audio file opened from the picker keeps playing after Back', (
     tester,
   ) async {
+    // A tall screen: on a wide one the record turns for as long as a song
+    // plays, and these are about the portrait player's controls.
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
     final players = <FakePlayer>[];
     final audio = fakeAudio(players);
     final wav = File('test/fixtures/media/tone.wav').readAsBytesSync();
@@ -268,6 +273,11 @@ void main() {
   testWidgets('Now Playing reflects shuffle, repeat and the sleep timer', (
     tester,
   ) async {
+    // A tall screen: on a wide one the record turns for as long as a song
+    // plays, and these are about the portrait player's controls.
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
     final audio = fakeAudio([]);
     await tester.pumpWidget(PortaApp(pickFile: () async => null, audio: audio));
     unawaited(audio.controller.playTracks([song, song]));
