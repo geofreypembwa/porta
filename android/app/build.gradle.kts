@@ -7,7 +7,7 @@ plugins {
 }
 
 // The release key lives in android/key.properties, which is never committed
-// (see docs/RELEASING.md). Without it a release build is signed with the debug
+// (see docs/DEVELOPMENT.md, section Releasing). Without it a release build is signed with the debug
 // key so `flutter run --release` still works, but that APK must never be shared.
 val keyProperties = Properties().apply {
     val file = rootProject.file("key.properties")

@@ -1,6 +1,6 @@
 # PORTA Audio — design, playback architecture and capabilities
 
-Supporting phrase: *Your sound, in one place.* This document covers the decisions, the data flow, and what the engine can actually do. The screen-by-screen status is in the [screen matrix](#screen-matrix). Evidence and open gates are in the [Phase 1 baseline](../milestones/phase-1-baseline.md).
+Supporting phrase: *Your sound, in one place.* This document covers the decisions, the data flow, and what the engine can actually do. The screen-by-screen status is in the [screen matrix](#screen-matrix). Evidence and open gates are in the [Phase 1 baseline](MILESTONES.md#phase-1-baseline).
 
 ## Decision log
 
@@ -131,7 +131,7 @@ Everything above works offline. PORTA does not fetch artwork, lyrics, artist inf
 
 ## Screen matrix
 
-All Audio screens use PORTA's BRISK light and dark theme tokens ([Phase 1 baseline](../milestones/phase-1-baseline.md)). Device visual and equalizer checks remain tracked in [Release readiness](RELEASE-READINESS.md).
+All Audio screens use PORTA's BRISK light and dark theme tokens ([Phase 1 baseline](MILESTONES.md#phase-1-baseline)). Device visual and equalizer checks remain tracked in [Release readiness](PRODUCT.md#release-readiness).
 
 **Status key:**
 
@@ -140,7 +140,7 @@ All Audio screens use PORTA's BRISK light and dark theme tokens ([Phase 1 baseli
 - **Partial:** part of the specified behavior is missing, and the row says what.
 - **Not implemented:** no screen or control exists.
 
-Device and visual verification is tracked in [Release readiness](RELEASE-READINESS.md). Rows added or refined during Audio remediation are marked M16.
+Device and visual verification is tracked in [Release readiness](PRODUCT.md#release-readiness). Rows added or refined during Audio remediation are marked M16.
 
 | ID | Screen | Status | Implementation and wording | Empty / error states | Tests |
 | --- | --- | --- | --- | --- | --- |

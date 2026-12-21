@@ -34,7 +34,7 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 - The window draws edge to edge, including the notch side in landscape.
 
 ### Release tooling
-- The release build is signed from a git-ignored `android/key.properties`. A workflow (`.github/workflows/release.yml`) builds, checks and publishes signed APKs when a `v*` tag is pushed. See `docs/RELEASING.md`.
+- The release build is signed from a git-ignored `android/key.properties`. A workflow (`.github/workflows/release.yml`) builds, checks and publishes signed APKs when a `v*` tag is pushed. See the Releasing section of `docs/DEVELOPMENT.md`.
 
 ## [Earlier work] — Audio music videos & queue UX
 

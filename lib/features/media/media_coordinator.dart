@@ -11,7 +11,7 @@ enum MediaKind { audio, video }
 /// is ever resumed automatically unless the listener enabled it, because
 /// unexpected playback is worse than a paused track.
 ///
-/// Contract (see docs/design/MEDIA-INTEGRATION-CONTRACT.md):
+/// Contract (see docs/ARCHITECTURE.md, "Media integration contract"):
 /// - Video with sound pauses Audio and remembers that it did so.
 /// - Audio pauses Video; the video keeps its saved position.
 /// - When the video player closes, Audio resumes only if [resumeAudioAfterVideo]

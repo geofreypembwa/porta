@@ -2,7 +2,6 @@
 
 Setting up the tools, running and checking PORTA, and keeping the documents up to date.
 
-# Part 1 — Setup
 ## Fedora and VS Code
 
 Open the PORTA checkout in VS Code with the Dart and Flutter extensions. Flutter supplies the Dart SDK; Android Studio supports Android SDK and AVD management and provides the JDK.
@@ -29,15 +28,14 @@ See [Flutter platform setup](https://docs.flutter.dev/platform-integration) for 
 1. Select a connected Android phone, emulator, or `linux` desktop target.
 2. Run `flutter run -d <target>` (or press **F5** in VS Code).
 3. On first launch, tap **Get started** on the Welcome screen.
-4. Use **Open a file** (or copy samples from [test/fixtures/](../test/fixtures/) into **Downloads** on Android) to test viewers and reopen items from **Recent**.
+4. Use **Open a file** (or copy samples from [test/fixtures/](../test/fixtures) into **Downloads** on Android) to test viewers and reopen items from **Recent**.
 
 > **Emulator video diagnostic:** On some Android emulators, the default video surface can stay black while audio advances. Passing `--dart-define=PORTA_ANDROID_MEDIACODEC=true` enables the diagnostic MediaCodec fallback for testing.
 
-# Part 2 — Workflow
 ## Working on a feature
 
-1. Read [AGENTS.md](../AGENTS.md), [Progress](PROGRESS.md), and [Roadmap](ROADMAP.md) to confirm scope and constraints.
-2. Inspect the relevant feature module and its design doc (`docs/design/`) before modifying code.
+1. Read [AGENTS.md](../AGENTS.md), [Progress](PROGRESS.md), and [Roadmap](PRODUCT.md#roadmap) to confirm scope and constraints.
+2. Inspect the relevant feature module and its design document (`docs/AUDIO.md`, `VIDEO.md` or `DOCUMENTS.md`) before modifying code.
 3. Keep changes small and focused; reuse shared helpers (`lib/shared/`, `lib/features/media/`, `lib/features/files/`) rather than duplicating UI or state logic.
 4. Run formatting, static analysis, and automated tests after edits, and distinguish automated test results from native builds and device checks.
 5. Check `git status` and `git diff` before staging or committing; keep secrets, signing material, and disposable caches out of Git.
@@ -67,11 +65,58 @@ flutter test
 
 ## Releasing
 
-See [Releasing](RELEASING.md): signing key, GitHub secrets, tags, the over-install test and rollback.
+PORTA is shared as a signed APK on GitHub Releases. A release is made by
+pushing a version tag; nothing ships from an ordinary push.
+
+### One time: create the release key
+
+Do this yourself and keep the key. **If it is lost or replaced, every user has
+to uninstall PORTA (and lose its data) before they can install an update.**
+
+```bash
+keytool -genkey -v -keystore porta-release.jks -keyalg RSA -keysize 2048 \
+  -validity 10000 -alias porta
+```
+
+1. Back up `porta-release.jks` and its passwords in two safe places (for
+   example a password manager and an offline drive). Never commit them.
+2. In GitHub, Settings, Secrets and variables, Actions, add:
+   - `ANDROID_KEYSTORE_BASE64`: the output of `base64 -w 0 porta-release.jks`
+   - `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` (`porta`), `ANDROID_KEY_PASSWORD`
+3. To build a release on your own computer, create `android/key.properties`
+   (git-ignored) with `storeFile=app/release.jks` (copy the key to
+   `android/app/release.jks`, also git-ignored), `storePassword`, `keyAlias`
+   and `keyPassword`. Without it, a release build is signed with the debug key
+   and must never be shared.
+
+### Every release
+
+1. Change `version:` in `pubspec.yaml` to the new name, for example `1.1.0+2`.
+   Only the name (`1.1.0`) matters to the workflow; the build number comes
+   from the CI run.
+2. `flutter analyze` and the full `flutter test` pass.
+3. **Update test:** install the previous release on a phone that has real
+   data, then install the new release over it without uninstalling. Check that
+   playlists, favorites, history and settings are still there.
+4. Commit, then tag and push: `git tag v1.1.0 && git push origin v1.1.0`.
+   The workflow checks the tag against `pubspec.yaml`, runs the checks,
+   builds, confirms the APKs are not debug-signed, and creates the release.
+5. Share the link `https://github.com/geofreypembwa/porta/releases/latest`.
+
+### If a release is bad
+
+Android cannot go back to an older build over a newer one. Delete the bad
+release on GitHub so the `latest` link points at the previous one, fix the
+problem, and ship a new, higher version. Keep old APKs.
+
+### Changing saved data
+
+New settings must default sensibly when an old file lacks them. If a change
+cannot be read by older code, bump the file's version and write a converter.
 
 ## Developer Scripts (`tool/`)
 
-The repository retains four standalone developer utilities in [tool/](../tool/):
+The repository retains four standalone developer utilities in [tool/](../tool):
 
 | Script | Purpose |
 | --- | --- |
@@ -85,7 +130,7 @@ The repository retains four standalone developer utilities in [tool/](../tool/):
 | Change | Update |
 | --- | --- |
 | Product scope or user guarantees | [Product](PRODUCT.md). |
-| Module boundaries or native contracts | [Architecture](ARCHITECTURE.md) and a record in [Decisions](DECISIONS.md). |
-| Milestone status or open release gates | [Progress](PROGRESS.md), [Roadmap](ROADMAP.md), and the active milestone report in `docs/milestones/`. |
+| Module boundaries or native contracts | [Architecture](ARCHITECTURE.md) and a record in [Decisions](ARCHITECTURE.md#decisions). |
+| Milestone status or open release gates | [Progress](PROGRESS.md), [Roadmap](PRODUCT.md#roadmap), and the matching report in [Milestones](MILESTONES.md). |
 | Contributor setup or tool scripts | This guide. |
 | User- or contributor-visible changes | [Changelog](../CHANGELOG.md) and [README](../README.md). |

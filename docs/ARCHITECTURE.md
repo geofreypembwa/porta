@@ -2,7 +2,7 @@
 
 ## Overview
 
-PORTA is a single Flutter application organized as a feature-first modular monolith (`porta`, application/bundle ID `com.brisk.porta`). Feature modules under `lib/features/` own their domain logic, persistence, and UI, while platform integrations stay behind narrow Dart interfaces and Android Kotlin adapters. See [ADR-002](DECISIONS.md).
+PORTA is a single Flutter application organized as a feature-first modular monolith (`porta`, application/bundle ID `com.brisk.porta`). Feature modules under `lib/features/` own their domain logic, persistence, and UI, while platform integrations stay behind narrow Dart interfaces and Android Kotlin adapters. See [ADR-002](#decisions).
 
 ```
 lib/
@@ -64,3 +64,139 @@ Every open path—system picker, saved reference, folder browser, or Android *Op
 - **Spreadsheets:** `XLSX`, `XLSM`, `CSV`, and `TSV` open in `SpreadsheetScreen` backed by sparse isolate readers (`xlsx_reader.dart`, `delimited_reader.dart`) and `SpreadsheetGrid` without materializing dense empty cells.
 - **Word & Presentations:** `DOCX` and `PPTX` validate OOXML archives (`office_package.dart`, safely stripping unsupported `/embeddings/` chart blobs, media, and embedded fonts with a user notice) and render via the vendored `third_party/office_viewer_engine_dart` package.
 - **HTML & Text:** `StaticHtmlView` parses a restricted static HTML subset with scripts and external requests disabled; `TextDocumentView` handles UTF-8, UTF-16, and Latin-1 fallback within a 512 KiB budget.
+
+## Media integration contract
+
+Audio and Video are separate features with their own controllers, queues, histories and screens. They share a small set of media infrastructure under `lib/features/media/`. This document records what is shared, who owns what, and how one affects the other. Change it before changing any shared file.
+
+### Shared components
+
+| Component | File | Owner | Used by |
+| --- | --- | --- | --- |
+| Playback engine wrapper | `media/playback_session.dart` | Shared | Audio (`AudioController`, `MusicVideoSession`), Video (`EngineVideoSession`) |
+| Inline video surface contract | `media/video_surface.dart` (`VideoSurfaceSource`) | Shared | Audio Now Playing (`MusicVideoSession`), any future video-backed player |
+| Queue logic | `media/play_queue.dart` (`PlayQueue<T>`) | Shared | `PlayQueue<AudioTrack>`, `PlayQueue<VideoItem>` |
+| Playback arbitration | `media/media_coordinator.dart` | Shared | Both controllers |
+| Folder trees | `media/folder_tree.dart` | Shared | Video Explore (Audio keeps its earlier copy in `audio/domain/audio_groups.dart`) |
+| Atomic JSON storage | `audio/data/json_file.dart` | Audio, reused | Video store |
+| Tag and duration reader | `audio/domain/tag_reader.dart` | Audio, reused | Video reads MP4/MOV duration on desktop |
+| Offline video thumbnails | `video/data/video_platform.dart` | Video, reused | Audio falls back to a cached thumbnail for music videos without embedded artwork |
+| M3U parsing | `audio/domain/m3u.dart` | Audio, reused | Video playlist import |
+| Device index | `device_library/` + `DeviceIndex.kt` | PORTA | Both libraries page it by kind; neither scans on its own |
+| Favorites and collections | `library/local_library.dart` | PORTA | Both, filtered by file category |
+| Android media session | `audio/playback/android_media_session.dart` | Audio | Audio only (see below) |
+
+### Arbitration rules
+
+`MediaCoordinator` decides which session may be audible. Each controller registers `isPlaying`, `pause` and `resume`, and calls `claim` before it makes sound.
+
+1. **Audio to Video.** Starting a video with sound pauses Audio and records that Video paused it. The Audio queue, position and history are untouched.
+2. **Video ends or closes.** Audio resumes only when the viewer turned on *Resume music after a video* (off by default) and Audio was paused by that video. PORTA never starts loud playback unexpectedly.
+3. **Video to Audio.** Starting Audio pauses Video. Video saves its position, so Continue watching is correct.
+4. **Resuming by hand** clears the "paused by" record, so a later video close never resumes something the viewer already controlled.
+5. **Muted video.** Muting a video does not release its claim. Music stays paused while a video is the active session. Letting music continue under a muted video is not implemented.
+6. **Images, PDFs and documents** never claim and never pause anything.
+7. **Sleep timers** belong to one controller. A Video sleep timer never pauses Audio, and the reverse.
+
+#### Music videos opened from Audio
+
+A standalone video file listed in Audio is Audio-owned. It plays through `AudioController` and `MusicVideoSession`, appears in the Audio queue, and uses Audio's history and media session. `MusicVideoSession` is a `PlaybackSession(video: true)` that also implements `VideoSurfaceSource`, so Now Playing can draw the inline 16:9 surface without involving Video's controller.
+
+Opening the same file from Video remains Video-owned: it uses Video's controller, queue, history and full-screen player. Neither path copies the other's queue. Crossfade is skipped when either side of a transition is a video.
+
+### Android media controls
+
+The notification, lock screen, headset and Bluetooth controls are published by `PortaMediaSession` ([android_media_session.dart](../lib/features/media/android_media_session.dart)) and follow whichever controller holds the active claim in `MediaCoordinator` (`Audio` or `Video`):
+
+- When Video takes focus, the notification updates to the active video (title, `'PORTA Video'` label, cached thumbnail artwork when available, duration and transport actions: play, pause, next, previous, seek, stop).
+- Stopping Video or letting Audio reclaim focus returns controls cleanly to the Audio queue if still active.
+- For a music video opened from Audio, the session belongs to Audio and falls back from embedded artwork to the Video thumbnail cache through `AudioServices.artworkFor`, staying completely offline.
+
+### Background behavior
+
+- Audio continues in the background through the foreground service. A music video opened from Audio follows the same rule: its audio keeps playing while PORTA is in the background.
+- Video pauses about 0.6 s after PORTA leaves the screen unless **Continue video audio in background** (`backgroundPlay`) or Android picture-in-picture is active. Closing picture-in-picture while in the background pauses when `backgroundPlay` is off.
+
+### Data compatibility
+
+- Audio data files (`porta-audio-v1.json`, `porta-audio-catalog-v1.json`) keep their version. `musicVideos` is a new optional Audio setting; missing data means `true`, so existing libraries include music videos after upgrading.
+- Video uses its own files (`porta-video-v1.json`, `porta-video-catalog-v1.json`).
+- `PlayQueue` became generic and moved from `audio/domain/` to `media/`. It is not persisted, so no data migration is needed.
+
+## Decisions
+
+Project decisions, oldest first. Each record says what was decided and why. New decisions are added at the end.
+
+### ADR-001 — Technology stack
+
+**Status:** Accepted (Phase 1 baseline)  
+**Recorded:** 20 November 2026 · Updated: 2 December 2026
+
+#### Context
+
+PORTA needs one maintainable application codebase across Android, Linux, Windows, macOS, and iOS. Android is the first release platform, with early Linux testing to validate portability and modular native boundaries. Local file viewing requires offline rendering and native engines without external network dependencies.
+
+#### Decision
+
+Use Dart and Flutter (`porta`) as a feature-first modular monolith, developed primarily on Fedora with VS Code, Android Studio for SDK/device tooling, and Git for version control. Retain all five runners (Android, Linux, Windows, macOS, iOS) using the application/bundle identifier `com.brisk.porta`. Defer the standalone Flutter web target while supporting local static HTML previews.
+
+Core Phase 1 rendering and playback libraries are encapsulated behind feature adapters (`media_kit` + `media_kit_video` + `audio_service` + `audio_session` for media, `pdfrx` for PDF, vendored `office_viewer_engine_dart` + `office_viewer` for DOCX/PPTX, `html` for static HTML, and custom sparse isolate readers for XLSX/XLSM/CSV/TSV).
+
+#### Consequences
+
+- Shared UI, routing, file-access policies, and offline stores work consistently across Android and Linux with high automated test coverage.
+- Platform-specific integrations (Android SAF/MediaStore/FileProvider/PiP, desktop folder pickers, native media/PDF toolchains) remain isolated in focused adapters, allowing engines to be replaced or upgraded independently in Phase 2.
+- Production release signing, complete third-party binary license notices, and 16 KiB ARM64 runtime verification remain release-gate prerequisites tracked in [Release readiness](PRODUCT.md#release-readiness).
+
+### ADR-002 — Feature-first modular monolith
+
+**Status:** Accepted for the project foundation  
+**Recorded:** 20 November 2026
+
+#### Context
+
+The initial viewer will need features with different dependencies and platform capabilities. Porta should preserve a common experience and keep the project easy to learn while allowing the app to grow into a workspace.
+
+#### Decision
+
+Organize one deployable Flutter application by feature. A feature owns its UI and behavior. Use shared contracts where multiple features need the same behavior, and isolate file access and native renderer integrations behind adapters. Keep core viewing independent of a backend and user account.
+
+A top-level layer-first structure would spread even a small viewer across many folders. Separate services or separately installed modules add deployment and coordination overhead. Feature-first organization gives each initial viewer a clear home while permitting internal layers when its size warrants them.
+
+#### Consequences and follow-up
+
+Feature boundaries and platform capabilities must remain explicit. Introduce shared abstractions when a second concrete use justifies them. The exact folders, file descriptor contract, session lifetime, routing, and persistence choices are proposed in [Architecture]() and will be refined against actual implementation. Renderer replacement and distinct platform adapters are supported by the design. Runtime plugins and a backend would require separate decisions.
+
+### ADR-003 · Local file library
+
+Status: accepted for the PORTA redesign. Release and migration checks remain open.
+
+The first viewer needs a small amount of state that survives restart. It does not need a database index of user storage. A bounded, versioned JSON snapshot in the application support directory stores onboarding, appearance, references and optional history. `LocalLibrary` queues writes and replaces the snapshot after the temporary file is flushed. The UI retains the previous saved state and shows a status message when a write fails. The app does not read the original document to save a reference.
+
+Use Flutter's `path_provider` 2.1.6 as a direct dependency. This is the same version already resolved in the repository. It supports Android, Linux, Windows, macOS and iOS and carries the BSD 3-Clause license. Existing Flutter listenables cover this state. SQLite or an external state-management framework would be justified if the product later needs a larger indexed library or concurrent writers. [Official package and license](https://pub.dev/packages/path_provider/versions/2.1.6).
+
+A desktop library entry carries a file URI. Standard access uses the normal operating-system permissions. Android stores a content URI only after obtaining a persistable read grant from the system picker. The native bridge checks current grants when reopening and uses existing readers and leases. After a successful snapshot replacement, the final reference can be removed from Android read grants. Cleanup failures are reported and retried on a later update or startup. Startup reconciles orphaned grants when the snapshot can be read. An Open with selection is temporary. No broader storage grants are requested. Android backup and device transfer exclude the library snapshot. Access on sandboxed Apple targets and restore behavior on OEM Android builds still need native tests.
+
+The gateway is a provisional vector reconstruction. Flutter paints the two paths using theme-derived foregrounds and Android renders equivalent vectors for launch. Inter and Plus Jakarta Sans are bundled with OFL texts from the official Google Fonts repository. They load from the installed bundle. [Inter source and license](https://github.com/google/fonts/tree/main/ofl/inter) · [Plus Jakarta Sans source and license](https://github.com/google/fonts/tree/main/ofl/plusjakartasans).
+
+### ADR-004 · Changing song files: bin, rename, share, open with
+
+Status: accepted. Implemented for Audio; the same rules would apply to other workspaces.
+
+PORTA's rule is to preserve originals. The listener asked for deleting songs (to a bin or for good), renaming them, sharing them and opening them in another app. Two of those change files, so this record states how far the rule bends and what keeps it safe.
+
+#### Decisions
+
+- **Only on request, only by path.** A file is changed only when the listener picks Rename or Delete and confirms. Songs PORTA reaches only through a content URI (a file from the system picker) are never renamed or deleted; their menus omit those rows. Share and Open with work for both kinds.
+- **Delete goes to a bin first.** "Delete…" offers Move to bin (the default button) or Delete for good. Moving is a rename into a hidden `.porta-bin` folder at the top of the same storage volume (shared storage, memory card), or beside the song elsewhere. It is atomic, instant and keeps the bytes. The bin folder holds a `.nomedia` file and the stored files start with a dot, so music scans and other apps skip them, and the library also ignores anything inside `.porta-bin` when "Include hidden files" is on.
+- **Delete for good asks twice** and cannot be undone. Moving to the bin shows an Undo.
+- **The bin empties itself** after 30 days (`AudioStore.binKeepDays`) when the Audio screen opens or the Bin screen opens. Restore puts the song back in its folder; a taken name becomes `name (restored)`, never an overwrite.
+- **PORTA keeps what it knows while a song is binned** (playlists, play counts, saved position, edits, lyric timing) so Restore is complete, and forgets it when the song is removed for good. A rename moves all of it to the new name. Favorites and Recent drop a binned song (they would otherwise show a missing file).
+- **Edit track details is unchanged:** it stores titles and artists in PORTA and never rewrites the file's tags. Writing tags into MP3, MP4 and FLAC files is a separate, riskier feature and is not built. Rename changes the file name only; the message says so when a title tag exists.
+- **The file index is told.** After a rename, bin or delete, the Android index forgets the old path immediately (`deviceIndexForget`) and, for a rename or a restore, a refresh finds the new one. Without this the old name stayed in lists until the next manual scan. A leftover entry for a file that is already gone is removed instead of reported as a failure.
+- **Share and Open with** use the existing `FileProvider` (`<id>.shares`). Open with excludes PORTA from its own chooser. PORTA does not read the people or apps in the system chooser.
+
+#### What was not done
+
+- No tag writing, no per-song rename of title, no trash on content-URI files, no cross-volume bin (a bin per volume avoids slow copies).
+- A rename shows the new name at once in the open lists, but the library re-reads the index a moment later, so the song can flicker out of a list for a few seconds on a very large library.

@@ -1,6 +1,6 @@
 # PORTA Documents — design, rendering architecture, capabilities and security
 
-Supporting phrase: *Your documents, within reach.* Screen-by-screen status is in the [screen matrix](#screen-matrix). Evidence and open gates are in the [Phase 1 baseline](../milestones/phase-1-baseline.md) and [Release readiness](RELEASE-READINESS.md).
+Supporting phrase: *Your documents, within reach.* Screen-by-screen status is in the [screen matrix](#screen-matrix). Evidence and open gates are in the [Phase 1 baseline](MILESTONES.md#phase-1-baseline) and [Release readiness](PRODUCT.md#release-readiness).
 
 ## Decision log
 
@@ -67,7 +67,7 @@ No reference renders or authoring application were available, so **no comparison
 - **Lost content and too few pages.** Paragraphs and tables were never split across pages. On a test document the original engine drew 27 of 70 table rows inside the page; the fixed one draws all 70.
 - **Line height.** Single spacing was the font size itself, and layout measured with a different font than painting. Fixed: Word rules, with one builder for measuring and painting.
 - **Slides.** Text frames ignored anchor, insets, autofit and spacing. Fixed.
-- Details are in `third_party/office_viewer_engine_dart/PORTA_CHANGES.md` and the [Phase 1 baseline](../milestones/phase-1-baseline.md).
+- Details are in `third_party/office_viewer_engine_dart/PORTA_CHANGES.md` and the [Phase 1 baseline](MILESTONES.md#phase-1-baseline).
 
 Earlier opening findings:
 
@@ -104,7 +104,7 @@ The full suite is 249 passed, 15 skipped (opt-in native). It runs on the substit
 
 ## Screen matrix
 
-Status words ([Phase 1 baseline](../milestones/phase-1-baseline.md)): **Implemented, tested** (connected to real behaviour and covered by a named automated test), **Implemented** (no dedicated test), **Partial** (the row says what is missing), **Not implemented** (nothing is shown). Device accessibility and layout-fidelity checks remain tracked in [Release readiness](RELEASE-READINESS.md).
+Status words ([Phase 1 baseline](MILESTONES.md#phase-1-baseline)): **Implemented, tested** (connected to real behaviour and covered by a named automated test), **Implemented** (no dedicated test), **Partial** (the row says what is missing), **Not implemented** (nothing is shown). Device accessibility and layout-fidelity checks remain tracked in [Release readiness](PRODUCT.md#release-readiness).
 
 | ID | Surface | Status | Implementation and wording | Tests |
 | --- | --- | --- | --- | --- |

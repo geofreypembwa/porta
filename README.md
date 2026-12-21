@@ -46,20 +46,19 @@ flutter build apk --debug
 adb install -r build/app/outputs/flutter-apk/app-debug.apk
 ```
 
-Sample test files are located in [test/fixtures/](test/fixtures/).
+Sample test files are located in [test/fixtures/](test/fixtures).
 
 ## Releasing
 
-PORTA is shared as a signed APK on GitHub Releases, built by a workflow when a version tag is pushed. See [Releasing](docs/RELEASING.md) for creating the signing key, the secrets, the over-install test and rollback.
+PORTA is shared as a signed APK on GitHub Releases, built by a workflow when a version tag is pushed. See [Releasing](docs/DEVELOPMENT.md#releasing) for creating the signing key, the secrets, the over-install test and rollback.
 
 ## Documentation
 
-- [AGENTS.md](AGENTS.md): engineering rules for contributors and AI agents
-- [Development](docs/DEVELOPMENT.md): setup, workflow, testing tips, phone checks and developer scripts
-- [Architecture](docs/ARCHITECTURE.md): module boundaries, native adapters and data flows
-- [Releasing](docs/RELEASING.md): signing, tags, GitHub Releases and updates
-- [Progress](docs/PROGRESS.md) and [Roadmap](docs/ROADMAP.md): what is done, what was checked, what is next
-- [Product](docs/PRODUCT.md): vision and requirements
-- [Decisions](docs/DECISIONS.md): why the project is built the way it is
-- [Documentation index](docs/README.md): every design record, decision and milestone report
+- [AGENTS.md](AGENTS.md): engineering rules for contributors and AI assistants
+- [Development](docs/DEVELOPMENT.md): setup, workflow, testing, phone checks, developer scripts and releasing (signing, tags, GitHub Releases)
+- [Architecture](docs/ARCHITECTURE.md): module boundaries, data flows, the media contract and the decisions behind them
+- [Product and roadmap](docs/PRODUCT.md): vision, requirements, what comes next and the checks open before a release
+- [Progress](docs/PROGRESS.md): what is finished, what was checked and what is still open
+- [Audio](docs/AUDIO.md), [Video](docs/VIDEO.md) and [Documents](docs/DOCUMENTS.md): design, capabilities and a screen-by-screen matrix for each workspace
+- [Milestones](docs/MILESTONES.md): evidence reports for finished phases
 - [Changelog](CHANGELOG.md): changes in plain language

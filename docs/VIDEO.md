@@ -1,6 +1,6 @@
 # PORTA Video — design, playback architecture and capabilities
 
-Supporting phrase: *Your videos, within reach.* The screen-by-screen status is in the [screen matrix](#screen-matrix). How Video and Audio share resources is in the [media integration contract](MEDIA-INTEGRATION-CONTRACT.md). Evidence and open checks are in the [Phase 1 baseline](../milestones/phase-1-baseline.md) and [Release readiness](RELEASE-READINESS.md).
+Supporting phrase: *Your videos, within reach.* The screen-by-screen status is in the [screen matrix](#screen-matrix). How Video and Audio share resources is in the [media integration contract](ARCHITECTURE.md#media-integration-contract). Evidence and open checks are in the [Phase 1 baseline](MILESTONES.md#phase-1-baseline) and [Release readiness](PRODUCT.md#release-readiness).
 
 ## Decision log
 
@@ -149,7 +149,7 @@ This is still open. Milestone 12 traced it to the default mpv GPU/EGL output on 
 
 ## Screen matrix
 
-All Video surfaces use PORTA's BRISK light and dark theme tokens ([Phase 1 baseline](../milestones/phase-1-baseline.md)); the playback stage stays black. Screen-reader, large-text, and wider hardware codec checks are tracked in [Release readiness](RELEASE-READINESS.md).
+All Video surfaces use PORTA's BRISK light and dark theme tokens ([Phase 1 baseline](MILESTONES.md#phase-1-baseline)); the playback stage stays black. Screen-reader, large-text, and wider hardware codec checks are tracked in [Release readiness](PRODUCT.md#release-readiness).
 
 **Status key:**
 
