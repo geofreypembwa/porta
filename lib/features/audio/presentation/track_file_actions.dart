@@ -416,6 +416,48 @@ Future<void> shareTrack(BuildContext context, AudioTrack track) async {
   }
 }
 
+/// The text shared by "Share track info": what the song is, never where the
+/// file is kept on this device.
+///
+/// Example: `Antenna\nZuchu · Album name\n2021 · Afrobeats\n4:05 · MP3`.
+String trackInfoText(AudioTrack track, {Duration? duration}) {
+  final tags = track.tags;
+  final lines = <String>[
+    track.title,
+    [
+      if (tags.artist case final value? when value.isNotEmpty) value,
+      if (tags.album case final value? when value.isNotEmpty) value,
+    ].join(' · '),
+    [
+      if (tags.year case final value?) '$value',
+      if (tags.genre case final value? when value.isNotEmpty) value,
+    ].join(' · '),
+    [
+      if ((duration ?? track.duration) case final value?
+          when value > Duration.zero)
+        durationLabel(value),
+      ?track.format,
+    ].join(' · '),
+  ];
+  return lines.where((line) => line.isNotEmpty).join('\n');
+}
+
+/// Shares a song's title, artist, album and length as plain text.
+Future<void> shareTrackInfo(BuildContext context, AudioTrack track) async {
+  final audio = AudioScope.of(context);
+  final resolved = audio.loadedLibrary?.resolve(track) ?? track;
+  final current = audio.controller.track?.reference == track.reference;
+  final shared = await shareText(
+    trackInfoText(
+      resolved,
+      duration: current ? audio.controller.state.duration : null,
+    ),
+  );
+  if (!shared && context.mounted) {
+    showAudioMessage(context, 'This device could not open the share sheet.');
+  }
+}
+
 /// Offers one song to other apps through the system "Open with" list.
 Future<void> openTrackWith(BuildContext context, AudioTrack track) async {
   final opened = await openFileWith(

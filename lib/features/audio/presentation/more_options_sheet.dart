@@ -32,7 +32,9 @@ class MoreOptionsSheet extends StatelessWidget {
     String label, {
     VoidCallback? onTap,
     Color? color,
+    Key? key,
   }) => ListTile(
+    key: key,
     leading: Icon(icon, color: color),
     title: Text(label, style: TextStyle(color: color)),
     onTap: () {
@@ -178,6 +180,14 @@ class MoreOptionsSheet extends StatelessWidget {
                               'Share',
                               onTap: () =>
                                   unawaited(shareTrack(context, track)),
+                            ),
+                            _row(
+                              context,
+                              Icons.short_text,
+                              'Share track info',
+                              key: const ValueKey('share-info'),
+                              onTap: () =>
+                                  unawaited(shareTrackInfo(context, track)),
                             ),
                             _row(
                               context,

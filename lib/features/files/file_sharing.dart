@@ -24,6 +24,22 @@ Future<bool> shareFiles(List<Uri> files) async {
   }
 }
 
+/// Opens the system share sheet with [text]. Returns false when nothing could
+/// be shared.
+Future<bool> shareText(String text) async {
+  if (!canShareFiles || text.trim().isEmpty) return false;
+  try {
+    final shared = await _channel.invokeMethod<bool>('shareText', {
+      'text': text.length > 4000 ? text.substring(0, 4000) : text,
+    });
+    return shared == true;
+  } on PlatformException {
+    return false;
+  } on MissingPluginException {
+    return false;
+  }
+}
+
 /// Offers the file at [file] to other apps that can open it, through the
 /// system "Open with" list. Returns false when there is no such list or no
 /// app can open it.

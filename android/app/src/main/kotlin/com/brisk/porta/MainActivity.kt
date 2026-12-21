@@ -92,6 +92,7 @@ class MainActivity : AudioServiceActivity() {
             )
             "pickFolder" -> openTree(result, call.argument<String>("volume"))
             "shareFiles" -> shareFiles(call, result)
+            "shareText" -> shareText(call, result)
             "openWith" -> openWith(call, result)
             "takeSharedFile" -> takeSharedFile(result, channel)
             else -> Companion.handleEngineCall(appContext, sharedStorage, channel, call, result)
@@ -111,7 +112,7 @@ class MainActivity : AudioServiceActivity() {
         channel?.setMethodCallHandler { call, result ->
             when (call.method) {
                 "sharedStorageSettings", "pickFile", "pickFiles",
-                "createTextFile", "pickFolder", "shareFiles", "openWith" ->
+                "createTextFile", "pickFolder", "shareFiles", "shareText", "openWith" ->
                     result.error("activity_unavailable", "PORTA is currently in the background.", null)
                 "takeSharedFile" -> result.success(null)
                 else -> Companion.handleEngineCall(appContext, detachedStorage, channel, call, result)
@@ -193,6 +194,22 @@ class MainActivity : AudioServiceActivity() {
         } catch (error: SecurityException) {
             result.success(false)
         } catch (error: java.io.IOException) {
+            result.success(false)
+        }
+    }
+
+    /** Offers plain text to other apps, with the chooser. */
+    private fun shareText(call: MethodCall, result: MethodChannel.Result) {
+        val text = call.argument<String>("text")
+        if (text.isNullOrBlank()) {
+            result.success(false)
+            return
+        }
+        try {
+            val intent = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+            startActivity(Intent.createChooser(intent, null))
+            result.success(true)
+        } catch (error: ActivityNotFoundException) {
             result.success(false)
         }
     }
