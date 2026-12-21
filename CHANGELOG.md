@@ -2,7 +2,41 @@
 
 All notable user- and contributor-facing capabilities in PORTA are summarized here.
 
-## [Unreleased] — Audio music videos & queue UX
+## [Unreleased] — Audio overhaul and release tooling
+
+### Now Playing
+- One unified Now Playing screen: cover, title block, progress, transport, and Lyrics, Equalizer and Queue in a single rising sheet with three heights. Dots and a swipe on the heading switch between them; the half-height layout keeps the details and the star and menu buttons clear of each other.
+- **Landscape Now Playing** fills the whole screen, including behind the display notch, around a turning vinyl record. Turning the record in either direction seeks (clockwise forward); there is one progress bar. Round Equalizer, Lyrics and Queue buttons open a sheet that rises from the bottom, like the portrait one.
+- Lyrics: one shared view with follow, sweep, distance fade and blur, a source pill, a settings sheet, and two-point timing calibration. Lyrics timing is remembered per song.
+- Artwork-coloured backdrop; tracks without a cover get a curated palette.
+
+### Sound
+- A professional **Equalizer** inside Now Playing: 10 bands, more presets in groups, saved presets, bass, treble, preamp, balance, width, mono, night mode and limiter, with a live response curve.
+- **Volume boost** from 100% to 200% with an automatic limiter. It works with the equalizer off.
+- **Gapless playback** (on by default): the next track is opened shortly before the current one ends. Crossfade still has priority when it is on.
+- **Play together with other apps** (off by default): PORTA stops asking Android for audio focus, so it neither pauses nor is paused by other apps.
+
+### Listening tools
+- **Sleep timer** with hour/minute/second wheels and quick buttons (15, 30, 45, 60 minutes), plus **Stop after this track** for any track in the queue.
+- **Jump to time** and **A-B repeat** in the Now Playing menu.
+- **Listening recap** in Audio settings: time listened, plays, top tracks and artists and a month-by-month chart for each year. It is built on the device only and only while Count plays is on.
+
+### Your files
+- Share, Open with, Rename, **Copy to** and **Move to** another folder, and **Delete to a bin** with restore and delete for good, from the song menu and the Now Playing menu. Nothing is ever overwritten. **Share track info** sends title, artist, album and length as text, never the file's location.
+- Fixed: in the Now Playing menu, actions that ask a question first (Rename, Delete) did nothing after the answer.
+- Names with `%` or `#` now work with file actions.
+
+### Audio library
+- Ranked search with highlighting, per-list sort and filters, pull to refresh, a peek of what is hidden in scrolling tab rows, a swipeable folder pager and a visible Bin shortcut. The header follows the finger.
+
+### Navigation and layout
+- The full sidebar is for desktop-sized windows only. A phone held sideways gets a slim rail on Home and nothing inside a library. The whole app was checked in landscape.
+- The window draws edge to edge, including the notch side in landscape.
+
+### Release tooling
+- The release build is signed from a git-ignored `android/key.properties`. A workflow (`.github/workflows/release.yml`) builds, checks and publishes signed APKs when a `v*` tag is pushed. See `docs/RELEASING.md`.
+
+## [Earlier work] — Audio music videos & queue UX
 
 ### PORTA Audio
 - Music videos are listed and played inside Audio, with an **Include music videos in Audio** setting (on by default) and an Android rule that includes videos from folders that already contain audio.

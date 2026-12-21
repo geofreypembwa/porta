@@ -45,6 +45,11 @@ Every open path—system picker, saved reference, folder browser, or Android *Op
 
 - **Single audible session:** `MediaCoordinator` in `lib/features/media/` coordinates `AudioController` and `VideoPlayback` so starting video pauses music (with optional resume after).
 - **Audio:** `AudioController` owns the `PlayQueue` and at most one `PlaybackSession` via `TrackPlayer`, attaching `PortaMediaSession` (`com.brisk.porta.playback`) on Android for notification, lock-screen, and headset/Bluetooth controls, plus FFmpeg `af` filter chains for the 10-band equalizer.
+- **Gapless:** while a track plays, `AudioController` opens the next track's player about eight seconds before the end (`_prepareNext`), applies the sound settings, and starts it the moment the current one ends (`_handOver`). It is dropped when the queue changes, the user skips, a sleep stop is set, or crossfade is on. Crossfade keeps its own overlapping-players path.
+- **Audio focus:** `PlaybackSession` asks Android for focus when it starts playing unless `shareAudioFocus` (the "Play together with other apps" setting) says not to.
+- **Sound chain:** the equalizer, volume boost and limiter are one mpv `af` filter chain built by `effectsChain` in `domain/equalizer.dart`. A boost above 100% adds gain and always a limiter.
+- **Listening data:** `AudioStore` keeps settings in `porta-audio-v1.json` and the play counts and the per-month listening recap in the catalog file, which is written after a short delay. Every stored number and string is clamped when read.
+- **Song files:** `TrackFiles` and `FileOperations` rename, copy, move, bin and delete files reachable by path, and `AudioStore.moveTrack` carries playlists, favorites, bookmarks and the queue to the new location.
 - **Video:** `EngineVideoSession` pairs a `PlaybackSession` with `media_kit`'s texture controller so portrait, fullscreen, Android PiP, and the floating mini-player share one video surface without restarting playback.
 
 ## Window and system bars

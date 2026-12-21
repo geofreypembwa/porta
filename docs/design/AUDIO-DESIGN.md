@@ -109,8 +109,15 @@ Music videos are decoded by the same libmpv/FFmpeg engine, so their container an
 | M3U/M3U8 import and export | Implemented (Android SAF document/create picker & Desktop file selector) | Implemented | Implemented | Remote entries are skipped, never fetched. Relative entries without a local path on Android SAF imports are counted and skipped. |
 | 10-band equalizer, presets, custom presets, bass boost, balance, mono | Implemented, engine support not verified | Implemented, engine support not verified | Implemented, not verified | FFmpeg `equalizer`, `bass`, `pan` and `stereotools` with automatic headroom. Unit tests with a fake engine; opt-in native test for Linux. The screen says when the engine rejects the filters. |
 | ReplayGain & crossfade | Implemented | Implemented | Implemented | Track/Album/Off + Preamp (-6..+6 dB) via `libmpv` options + ID3v2 `TXXX` / Vorbis / MP4 tag reading; dual-session crossfade (2–12 s) with shared audio-focus handoff. Crossfade is skipped when the current or next track is a music video. |
+| Volume boost to 200% | Implemented | Implemented | Implemented | Gain plus an always-on limiter in the same `af` chain, so it works with the equalizer off. Slider in the Equalizer panel. |
+| Jump to time, A-B repeat | Implemented | Implemented | Implemented | Now Playing menu. Setting B seeks back to A so the loop is heard at once. Tested by `audio_jump_loop_test.dart`. |
+| Stop after this track | Implemented | Implemented | Implemented | Any queue track can carry the stop. Independent of the sleep timer. |
+| Play together with other apps | Implemented | n/a | n/a | Off by default. When on, PORTA does not request Android audio focus. |
+| Listening recap | Implemented | Implemented | Implemented | Month-by-month time and plays, top tracks and artists, per year, stored on the device only and only while Count plays is on. Cleared with the statistics. |
+| Share track info | Implemented | Implemented | Implemented | Sends title, artist, album, length and format as text, never the file location. |
+| Copy to, Move to | Implemented | Implemented | Implemented | Folders PORTA can write to. Never overwrites. Playlists, favorites, bookmarks and the queue follow a moved file. |
 | Virtualizer | Not implemented | Not implemented | Not implemented | Named as unavailable on the Equalizer screen. |
-| Gapless playback | Not supported | Not supported | Not supported | Overlapping crossfade handles seamless track transitions when enabled. |
+| Gapless playback | Implemented | Implemented | Implemented | On by default. The next track is opened about 8 s before the end and started the moment the current one ends (measured about 0.16 s on the test phone). Skipped when crossfade is on, a sleep stop is set, or the next track is a music video. Tested by `audio_gapless_test.dart`. |
 | In-file tag editing | Not implemented | Not implemented | Not implemented | Needs a safe, format-aware writer. M16 adds PORTA-only edits of track details (files untouched). |
 | Output device selection | Not implemented | Not implemented | Not implemented | Android routes audio through the system output switcher. |
 

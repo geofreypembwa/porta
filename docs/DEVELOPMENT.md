@@ -26,6 +26,23 @@ flutter build apk --debug
 adb install -r build/app/outputs/flutter-apk/app-debug.apk
 ```
 
+## Testing tips
+
+- The full suite takes about three minutes. Run one file while you work, for example `NO_PROXY=127.0.0.1,localhost flutter test --no-pub test/audio_gapless_test.dart`, and the whole suite before a commit.
+- Prove a new test can fail: change the code it protects (for example remove a guard), see the test fail, then restore the code.
+- Widget tests with a spinning record (landscape Now Playing) never settle: use `pump(Duration)` instead of `pumpAndSettle`. Bottom sheets and popup menus need `pumpAndSettle`, because one short `pump` leaves the route mid-animation and taps hit the barrier.
+- Real file work inside `testWidgets` must run in `tester.runAsync`.
+- `FakePlayer` in `test/support/fake_audio.dart` stands in for the engine; its `properties` map records engine settings such as `af` and `ab-loop-a`.
+
+## Checking on a phone
+
+- Build and install the debug APK (`flutter build apk --debug`, `adb install -r ...`), then use the feature on the device. Android edge-to-edge, notches, rotation and real audio focus only show up there.
+- If the phone is personal, only drive PORTA, use files you created yourself, and never delete the owner's files. Pause playback and restore rotation and screen-timeout settings afterwards.
+
+## Releasing
+
+See [Releasing](RELEASING.md): signing key, GitHub secrets, tags, the over-install test and rollback.
+
 ## Developer Scripts (`tool/`)
 
 The repository retains four standalone developer utilities in [tool/](../tool/):

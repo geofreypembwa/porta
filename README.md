@@ -4,20 +4,26 @@
 
 PORTA is a free, offline-first universal local file viewer and library workspace built with Flutter. It previews and plays your local files without accounts, ads, analytics, or unrequested network traffic, while keeping every original file untouched.
 
-## Phase 1 Capabilities
+## What PORTA does
 
-- **Adaptive BRISK interface:** Warm light (parchment) and dark (charcoal & ember) themes, offline Plus Jakarta Sans and Inter typography, grouped desktop sidebar, and floating mobile `PremiumDock` with **Home**, **Browse**, **Recent**, and **More**.
-- **Images:** Library & folder browsing, 320 px bounded thumbnails, gallery navigation, zoom/pan, view-only rotation, expanded mode, and EXIF metadata inspection (`JPEG`, `PNG`, `GIF`, `WebP`, `BMP`).
-- **Audio:** Library & Explore workspaces, pure-Dart tag/duration parsing (`MP3`, `FLAC`, `Ogg`, `Opus`, `M4A`, `WAV`, `AIFF`), app-wide queue, Android foreground media session, playlists (`M3U`/`M3U8` on desktop), synchronized `.lrc` lyrics, sleep timer, bookmarks, display-tag editor, and 10-band equalizer/effects.
-- **Video:** Library & Explore workspaces, shared playback across portrait/fullscreen/Android PiP/floating mini-player, touch & gesture controls, screen lock, embedded & sidecar `.srt`/`.vtt` subtitles, audio track switching, chapters, bookmarks, and A–B loop.
-- **Documents & Office:** Type tabs & Explore folders, saved reading positions, `PDF` viewer (`pdfrx` with outline, bookmarks, search, password prompt), custom sparse spreadsheet grid (`XLSX`, `XLSM`, `CSV`, `TSV` with formulas and Find), offline `DOCX`/`PPTX` preview (`office_viewer_engine_dart`), static safe `HTML`, and `TXT`/code/JSON/XML with Go to line and encoding detection.
-- **Browse, search & privacy:** Native file/folder pickers, optional Android debug device-index search with format/folder filters and session-only search history, Favorites, named collections, safe `FileProvider` sharing, and granular data clearing in Settings.
+- **Adaptive BRISK interface:** warm light (parchment) and dark (charcoal and ember) themes with bundled offline typography. A floating dock (**Home**, **Browse**, **Recent**, **More**) on a phone, a slim rail on a phone held sideways, and a full sidebar only on desktop-sized windows.
+- **Audio:** one app-wide player and queue with Android notification, lock-screen and headset controls.
+  - *Library:* Tracks, Albums, Artists, Playlists, Genres and Folders; ranked search with highlighting; pull to refresh; music videos in the list.
+  - *Now Playing:* a unified portrait screen with Lyrics, Equalizer and Queue in one rising sheet, and a landscape screen built around a turning record that you rotate to seek.
+  - *Sound:* 10-band equalizer with presets, bass, treble, balance, mono, night mode and limiter; **volume boost to 200%** with a limiter; ReplayGain; crossfade; **gapless playback**; speed 0.5x to 3x.
+  - *Listening tools:* synchronized `.lrc` lyrics with two-point timing calibration, sleep timer with wheels and **Stop after this track**, **Jump to time**, **A-B repeat**, bookmarks, display-tag editor.
+  - *Your files:* share, open with, rename, **copy to / move to** another folder, delete to a restorable bin, share track info as text.
+  - *Yours alone:* a **listening recap** for the year, kept on the device. An option to **play together with other apps**.
+- **Images:** library and folders, bounded thumbnails, gallery, zoom/pan, view-only rotation, EXIF (`JPEG`, `PNG`, `GIF`, `WebP`, `BMP`).
+- **Video:** library and folders, one player shared by portrait, fullscreen, picture-in-picture and a floating mini-player; gestures, subtitles, audio tracks, chapters, bookmarks, A-B loop.
+- **Documents and Office:** `PDF` (outline, bookmarks, search, passwords), spreadsheets (`XLSX`, `XLSM`, `CSV`, `TSV`), offline `DOCX`/`PPTX`, static `HTML`, text and code with Go to line.
+- **Browse, search and privacy:** native file and folder pickers, an optional device-wide index with filters, Favorites, named collections, and granular data clearing. No accounts, ads, analytics or network access, and original files are never changed unless you rename, move or delete them.
 
 ## Project Identifiers & Targets
 
 - **Dart package:** `porta`
 - **Application / bundle ID:** `com.brisk.porta`
-- **Primary release target:** Android (tested on Android 14 physical hardware)
+- **Primary release target:** Android (tested on an Android 14 phone, portrait and landscape)
 - **Secondary testing target:** Linux desktop (Fedora / GTK)
 - **Retained runners:** Windows, macOS, and iOS (standalone Flutter web is deferred; local static HTML viewing is supported)
 
@@ -25,6 +31,7 @@ PORTA is a free, offline-first universal local file viewer and library workspace
 
 ```bash
 flutter pub get
+dart format --output=none --set-exit-if-changed lib test
 flutter analyze
 flutter test
 flutter run -d linux
@@ -41,12 +48,18 @@ adb install -r build/app/outputs/flutter-apk/app-debug.apk
 
 Sample test files are located in [test/fixtures/](test/fixtures/).
 
+## Releasing
+
+PORTA is shared as a signed APK on GitHub Releases, built by a workflow when a version tag is pushed. See [Releasing](docs/RELEASING.md) for creating the signing key, the secrets, the over-install test and rollback.
+
 ## Documentation
 
-- [AGENTS.md](AGENTS.md) — Contributor & AI agent engineering rules
-- [Setup](docs/SETUP.md) — Fedora, Android SDK, VS Code, and runner setup
-- [Development](docs/DEVELOPMENT.md) — Workflow, `tool/` benchmarks/probes, and doc map
-- [Architecture](docs/ARCHITECTURE.md) — Module boundaries, native adapters, and data flows
-- [Phase 1 Baseline](docs/milestones/phase-1-baseline.md) — Consolidated Phase 1 summary and open gates
-- [Progress](docs/PROGRESS.md) & [Roadmap](docs/ROADMAP.md) — Status and Phase 2 direction
-- [Changelog](CHANGELOG.md) — Phase 1 feature summary
+- [AGENTS.md](AGENTS.md): engineering rules for contributors and AI agents
+- [Setup](docs/SETUP.md): Fedora, Android SDK, VS Code and runner setup
+- [Development](docs/DEVELOPMENT.md): workflow, testing tips, phone checks and developer scripts
+- [Architecture](docs/ARCHITECTURE.md): module boundaries, native adapters and data flows
+- [Releasing](docs/RELEASING.md): signing, tags, GitHub Releases and updates
+- [Progress](docs/PROGRESS.md) and [Roadmap](docs/ROADMAP.md): what is done, what was checked, what is next
+- [Requirements](docs/REQUIREMENTS.md) and [Vision](docs/VISION.md): product direction
+- [Documentation index](docs/README.md): every design record, decision and milestone report
+- [Changelog](CHANGELOG.md): changes in plain language
