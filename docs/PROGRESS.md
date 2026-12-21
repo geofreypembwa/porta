@@ -2,9 +2,11 @@
 
 ## Where things stand
 
-- **Verification (2026-12-21):** `dart format` and `flutter analyze` are clean and `flutter test` passes (710 passed, 16 skipped, the skips being opt-in native tests). The Audio work in the sections below was each seen working on the physical test phone (`A202SH`, Android 14) unless its row says otherwise.
+- **Verification (2026-12-21):** `dart format` and `flutter analyze` are clean and `flutter test` passes (710 passed, 16 skipped, the skips being opt-in native tests) on the last code change. Documentation-only commits since then were not followed by a test run. The Audio work below was each seen working on the physical test phone (`A202SH`, Android 14) unless its row says otherwise.
 - **Phase 1** (universal viewer and BRISK workspace) is complete.
 - **Phase 2** is mostly Audio: a unified player, lyrics, a full equalizer, landscape Now Playing, file actions with a bin, and eight "feature rounds" (seven done, Safe folder remaining). Release signing and a tag-driven release workflow are in place but have not run on GitHub yet.
+- **Repository:** `main` is ahead of GitHub (by 73 commits when this was written) and 5 behind, so a push is rejected until the two histories are merged (see the Housekeeping section). Nothing from this stretch has been pushed.
+- **Documentation:** reduced from 30 Markdown files to 11 of the project's own (see Housekeeping).
 - Rows are written when a stage is finished and record what was checked and what was not. A check is reported as passed only after it was seen to pass on the final edit.
 
 ## Phase 1 summary
@@ -67,13 +69,23 @@
 | Round 7: Copy to and Move to | Implemented. Mutations caught: move not carrying playlists, a copy that moves, the song's own folder offered, the menu losing its screen after the sheet closes, a moved song keeping its old folder. Seen on the phone with two files of my own: Move to moved the file on disk. **Copy to was tried only in the dialog on the phone**, and with real files in automated tests. | For songs PORTA can reach by path. Never overwrites; playlists, favourites, bookmarks and the queue follow a moved song. |
 | Round 8: Safe folder | **Not started, on purpose.** Needs its own stage. | Plan: a PORTA-private store for any file type; a PIN kept only as a salted hash with a wait after wrong tries, and fingerprint if a vetted package is found; hidden from search, Recent, Favorites, collections and every library; "Move to Safe" and "Move out" in the Audio, Images, Videos, Documents and Browse actions; locks when the app leaves the screen. It must say plainly that files rely on private storage and the lock, not encryption, unless encryption is added. |
 
+## Housekeeping and repository state
+
+| Area | Status and evidence | Notes |
+| --- | --- | --- |
+| Documentation consolidation | Done, committed locally (`11c6725`, `4ccb3d5`, `f37b986`, `c11f664`). A link checker over every document and anchor found 0 broken links. No test run followed, because only Markdown, two comments and a build-file comment changed. | 30 files became 11: `README`, `AGENTS`, `CHANGELOG` and `docs/` `DEVELOPMENT`, `ARCHITECTURE` (with the media contract and the decisions), `PRODUCT` (vision, requirements, roadmap, release readiness), `PROGRESS`, `MILESTONES`, `AUDIO`, `VIDEO`, `DOCUMENTS`. `PROGRESS.md` went from 92 KB to about 22 KB. Removed: the generic `CLAUDE.md`, `.windsurfrules` and `.cursor` prompt copies, `.superdesign`, two historical design studies, a merged local branch, and local `.freebuff` and `.kombai` folders. Kept: `third_party/` documents (the licence file must travel with the code). |
+| Claude attribution | **Partly done.** The 62 local commits that carried `Co-Authored-By: Claude` were rewritten (message only; the files are identical) and none of the local commits carries one now. A local branch `backup-before-trailer-removal` still has the old messages and must never be pushed. | **Still on GitHub:** 5 of the 7 commits on `main` and 24 of the 26 on `feature/audio-experience-upgrade` (all by `stanly-sys`, 2026-12-03) carry `Co-Authored-By: Claude Opus 5.5`. Removing it means rewriting those commits and force-pushing, which changes their IDs for everyone who has a copy. Not done: it needs explicit approval. |
+| Merge with the parallel Audio redesign | **Not done.** A trial merge conflicted in 13 files and was aborted at the owner's request; nothing was committed from it. | Chosen approach, if retried: keep our versions of the overlapping screens, keep their non-colliding new files, run the full suite and list what was dropped. Agree with `stanly-sys` first if their design is meant to ship. |
+| Push to GitHub | **Blocked** (rejected as non-fast-forward until the merge above is done). A force-push would erase the other contributor's five commits and is not an option without an explicit decision. | The rule in `AGENTS.md` stands: push directly to `main`, only with approval. |
+
 ## Open Gates for Release & Phase 2
 
 - **Physical Android media matrix:** Confirm wider video codecs/containers, hardware equalizer filter behavior, PiP, and lock-screen/Bluetooth controls across target devices. Keep `PORTA_ANDROID_MEDIACODEC=true` documented as an emulator diagnostic workaround. Check blurred bottom dock visuals across dark themes, end-to-end file-picker `.lrc` import persistence across cold restart, and inline music-video playback on a phone.
 - **16 KiB compatibility & production signing:** Validate release AAB/APK alignment and runtime startup on a 16 KiB ARM64 device, set up release signing outside Git, and confirm release manifests omit debug `MANAGE_EXTERNAL_STORAGE`.
 - **Third-party notices & accessibility:** Audit full release artifact notices (libmpv/FFmpeg, PDFium, bundled OFL fonts, `office_viewer_engine_dart`, `audio_service`) and run physical TalkBack, large-text, reduced-motion, and `tool/` performance checks.
-- **Phase 2 expansion:** Future workspace capabilities are tracked in [Roadmap](PRODUCT.md#roadmap) and [Workspace roadmap](PRODUCT.md#future-modules-the-digital-workspace).
-
+- **Phase 2 expansion:** future workspace capabilities are tracked in [Product and roadmap](PRODUCT.md#future-modules-the-digital-workspace).
 - **Safe folder (feature round 8):** not started. See its row above for the plan; build it as its own stage with a PIN lock and a clear statement of what is and is not encrypted.
 - **Release signing and updates:** create and back up the real signing key, add the four `ANDROID_KEYSTORE_*` / `ANDROID_KEY_*` secrets, run the release workflow once on a tag, and decide whether to build the opt-in in-app update check (needs the `INTERNET` permission). See [Releasing](DEVELOPMENT.md#releasing).
-- **Parallel Audio redesign on GitHub:** `origin/main` carries five commits from another contributor (2026-12-03) that redesign the same Audio screens. They have not been merged; see the notes in [Roadmap](PRODUCT.md#roadmap).
+- **Parallel Audio redesign on GitHub:** `origin/main` carries five commits from another contributor (2026-12-03) that redesign the same Audio screens. They are not merged, and they carry Claude co-author trailers. See Housekeeping above.
+- **Audio extras left out on purpose:** launcher shortcut and "Set as ringtone" (they change the personal test phone).
+- **Smaller open items:** the Equalizer showed Off on the test phone although a saved preset existed (not changed); a stale "Bin (1)" item remained on the phone; online lyrics and writing tags into files are not built; a folder swipe does not hand over to a neighbouring Audio tab; "play together with other apps" was read as the audio-focus switch, not two PORTA players at once.

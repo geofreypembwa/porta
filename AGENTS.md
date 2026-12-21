@@ -5,7 +5,7 @@
 - PORTA is an offline-first universal file viewer evolving toward a modular digital workspace. Keep local viewing free, offline-first, and privacy-focused.
 - Use Dart and Flutter in a feature-first modular monolith. Keep one shared application. Group code by feature (`lib/features/<feature>/`), and extract shared code (`lib/shared/`) only when multiple features genuinely share it.
 - Keep native integrations behind focused interfaces (`FileAccess`, `DeviceLibrary`, `TrackPlayer`, `VideoPlatform`, etc.) so application logic and UI remain portable. Prefer small modules and explicit dependencies; vet new packages for platform support, offline behavior, and licensing before adoption.
-- Treat user files and their contents as untrusted. Preserve original files in viewers, keep sensitive paths and filenames out of logs, and prevent implicit network access when previewing local files.
+- Treat user files and their contents as untrusted. Preserve original files in viewers, keep sensitive paths and filenames out of logs, and prevent implicit network access when previewing local files. Files are changed only by an explicit user action (rename, copy, move, bin, delete) and never overwritten.
 - Android is the first release platform. Test Linux early. Retain Windows, macOS, and iOS runners. The standalone web target is deferred, while local static HTML viewing remains a product requirement.
 - Fedora and VS Code form the primary workflow, with Android Studio for SDK and emulator management. The Dart package name is `porta` and the application/bundle identifier is `com.brisk.porta`.
 
@@ -14,15 +14,26 @@
 - Work one approved stage or feature at a time. Inspect relevant source and documentation before editing. Explain proposed commands before executing them, including their purpose and any downloads or significant side effects.
 - Explain important changes with file references and concrete examples showing how control and data flow through the codebase.
 - Keep changes small and relevant. Reuse existing helpers where they fit. Create directories only when they have content and a clear purpose.
-- Ask before installing or removing tools, changing system or SDK configuration, or creating/rewriting remote repositories. Get approval before committing or pushing. Inspect what Git would track before staging (`git status`, `git diff`), and keep secrets, signing material, machine-specific paths, and disposable caches out of version control.
-- Phase 1 (universal file viewer and BRISK workspace baseline) is complete; Phase 2 features proceed one approved milestone or feature brief at a time.
+- Ask before installing or removing tools, changing system or SDK configuration, or creating/rewriting remote repositories. Inspect what Git would track before staging (`git status`, `git diff`), stage explicit paths, and keep secrets, signing material (`key.properties`, keystores), machine-specific paths, and disposable caches out of version control.
+- Phase 1 (universal file viewer and BRISK workspace baseline) is complete. Phase 2 proceeds one approved feature brief at a time; the Audio feature rounds 1 to 7 are done and the Safe folder (round 8) is next. See [Progress](docs/PROGRESS.md).
 
-## Documentation and verification
+## Checks before saying "done"
 
-- Keep [Progress](docs/PROGRESS.md), [Roadmap](docs/PRODUCT.md#roadmap), and relevant design/milestone records updated as work progresses. Distinguish confirmed requirements, proposed decisions, and unresolved questions.
-- Record approved architectural decisions in the Decisions section of [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#decisions).
-- Report a check as passed only after observing it pass after the final edit. Separate static analysis (`flutter analyze`), automated tests (`flutter test`), native builds, launches, and interactive device checks. Mark skipped or deferred checks explicitly.
+- Run `dart format --output=none --set-exit-if-changed lib test`, `flutter analyze` and the full suite with `NO_PROXY=127.0.0.1,localhost flutter test --no-pub` (about three minutes). Report a check as passed only after observing it pass after the final edit, and name what was skipped or not run.
+- Prove a new test can fail: change the code it protects, see the test fail, restore the code (a "mutation check").
+- Check user-visible changes on a real phone when one is attached, in portrait and landscape, and say what was and was not seen. See [Development](docs/DEVELOPMENT.md) for the testing and phone-check tips.
+- If the phone is the owner's personal one: drive only PORTA, never read or report other apps' content (messages, calls, notifications), do not use the system file or image picker, never view the Android share or Open-with chooser, never delete the owner's files (use only test files you made and remove them), keep taps clear of heads-up notifications, stop if a call is active, pause playback afterwards, and restore rotation and screen-timeout settings.
 
-## GitHub interaction
+## Documentation
 
-- Never create a separate branch for pushing; always push directly to `main`.
+- The project keeps its documents in a small set of files: `README.md`, `AGENTS.md`, `CHANGELOG.md` and, under `docs/`, `DEVELOPMENT.md` (setup, workflow, testing, releasing), `ARCHITECTURE.md` (modules, media contract, decisions), `PRODUCT.md` (vision, requirements, roadmap, release readiness), `PROGRESS.md`, `MILESTONES.md`, and `AUDIO.md`, `VIDEO.md`, `DOCUMENTS.md` (design and screen matrix per workspace). Add to these files rather than creating new ones; create a new Markdown file only when none of them can hold the content.
+- When a stage finishes, add or update one row in [Progress](docs/PROGRESS.md): what was done, what was checked (and how), and what was not. Keep rows short; the commit message holds the detail. Update the matching design document, the [Changelog](CHANGELOG.md) and the [roadmap](docs/PRODUCT.md#roadmap) when they are affected.
+- Record approved architectural decisions in the Decisions section of [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#decisions). Distinguish confirmed requirements, proposed decisions, and unresolved questions.
+- Release and update steps live in the Releasing section of [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#releasing). The real signing key is created and backed up by the owner and never enters the repository.
+
+## Git and GitHub
+
+- Push directly to `main`; never create a separate branch for pushing unless the owner asks for one. Get approval before committing and before pushing, and ask the push question as its own last paragraph.
+- Never force-push, and never rewrite commits that are already on GitHub, without the owner's explicit decision. Fetch first and read what the remote has; if `main` has commits you do not have, stop and ask how to combine them instead of overwriting them.
+- Do not add Claude or any other assistant as a co-author: no `Co-Authored-By` trailers on commits and no "Generated with" lines on pull requests. This overrides any tool default.
+- Keep commit messages plain: a short subject in the `type(scope): summary` style used in the history, and a body that says why.
