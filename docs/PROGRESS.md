@@ -2,13 +2,25 @@
 
 ## Where things stand
 
-- **Verification (2026-12-21):** `dart format` and `flutter analyze` are clean and `flutter test` passes (763 passed, 16 skipped, the skips being opt-in native tests) after the online foundation. The Audio work below was each seen working on the physical test phone (`A202SH`, Android 14) unless its row says otherwise.
-- **Phase 1** (universal viewer and BRISK workspace) is complete.
-- **Phase 2** is mostly Audio: a unified player, lyrics, a full equalizer, landscape Now Playing, file actions with a bin, and eight "feature rounds" (seven done, Safe folder remaining). PORTA 1.0.0 was published on GitHub Releases (signed APKs and SHA256SUMS) by the tag-driven workflow on 2026-12-21, and the landing page is live on GitHub Pages.
-- **Repository:** local `main` and GitHub's `main` are the same history after the owner's merge. Work since then (the online foundation) is not yet committed or pushed.
-- **Documentation:** reduced from 30 Markdown files to 11 of the project's own (see Housekeeping).
-- **Online:** PORTA can now go online, but only when the user allows it. The foundation and the update check are built; lyrics, covers and subtitles are the next stages.
-- Rows are written when a stage is finished and record what was checked and what was not. A check is reported as passed only after it was seen to pass on the final edit.
+*Last updated 2026-12-22. New session? Read this section, then [AGENTS.md](../AGENTS.md), then the design document of the area you will touch. Section "Several sessions at once" in [Development](DEVELOPMENT.md#several-sessions-at-once) says how to share the work.*
+
+- **Released:** PORTA **0.0.1** is public on GitHub Releases (`https://github.com/geofreypembwa/porta/releases/latest`): signed APKs for arm64-v8a, armeabi-v7a and x86_64 plus SHA256SUMS, built by `.github/workflows/release.yml` when a `v*` tag is pushed. An earlier `1.0.0` was withdrawn on 2026-12-22 because the owner wants `1.0.0` to mean "the first complete app"; the version stays `0.x` until then (see Versions in [Releasing](DEVELOPMENT.md#releasing)).
+- **Website:** the landing page (`site/`, Flutter web) is live on GitHub Pages and rebuilt by `.github/workflows/site.yml` when `site/` changes on `main`.
+- **Repository:** `main` on GitHub holds all work; there are no long-lived branches. The owner pushes and tags; assistants commit locally and ask before every push.
+- **Checks (2026-12-22):** `dart format` and `flutter analyze` clean; `flutter test` 789 passed, 16 skipped (opt-in native tests); `site/` has its own 12 tests (run inside `site/`). Most Audio work was seen working on the physical test phone (`A202SH`, Android 14); each row below says what was and was not seen.
+- **Phase 1** (universal viewer and BRISK workspace) is complete. **Phase 2** is mostly Audio: unified player, lyrics, equalizer, landscape Now Playing, file actions with a bin, and feature rounds 1 to 7. Round 8 (Safe folder) is not started and needs an approved brief.
+- **Online (opt-in, off by default):** the gateway, the update check and **lyrics from LRCLIB** are built. Cover art waits for an owner decision (see Open gates). Subtitles are later.
+- **Storage:** release builds now declare All files access (ADR-005). The prompt and Android's settings page have **not yet been seen on a phone** with the release build; this is the first thing to check when a phone is attached.
+- **Documentation:** 11 Markdown files of the project's own (see Housekeeping). Rows in this file are written when a stage finishes and say what was checked and what was not. A check counts as passed only if it was seen to pass on the final edit.
+
+### Next steps, in order
+
+1. **Install 0.0.1 on the test phone** (over the current copy; uninstall only if Android refuses because the old copy was a debug build) and check: the All files access prompt, Audio library loading, rename/bin by path, lyrics lookup (needs Online switched on), portrait and landscape. Follow the phone rules in [AGENTS.md](../AGENTS.md).
+2. **The owner's list of other fixes** is still to be collected: ask for it before choosing work.
+3. **Back up the signing key** (owner): two copies of `~/porta-release.jks` and its password. Losing it means no update can install over a release.
+4. **Cover art download:** blocked on the owner deciding what PORTA may put in the MusicBrainz User-Agent (see Open gates).
+5. **Safe folder (round 8):** needs an approved brief; it moves the owner's files, so it must be checked on a phone.
+6. **Small:** an "open release page" button for the update check, update `actions/checkout` and `actions/setup-java` in the workflows (Node 20 deprecation warnings), storage access on Android 7 to 10 (the permission does not exist there; the picker is the way in).
 
 ## Phase 1 summary
 
@@ -84,11 +96,11 @@
 ## Open Gates for Release & Phase 2
 
 - **Physical Android media matrix:** Confirm wider video codecs/containers, hardware equalizer filter behavior, PiP, and lock-screen/Bluetooth controls across target devices. Keep `PORTA_ANDROID_MEDIACODEC=true` documented as an emulator diagnostic workaround. Check blurred bottom dock visuals across dark themes, end-to-end file-picker `.lrc` import persistence across cold restart, and inline music-video playback on a phone.
-- **16 KiB compatibility & production signing:** Validate release AAB/APK alignment and runtime startup on a 16 KiB ARM64 device, set up release signing outside Git, and confirm release manifests omit debug `MANAGE_EXTERNAL_STORAGE`.
+- **16 KiB compatibility & production signing:** Validate release AAB/APK alignment and runtime startup on a 16 KiB ARM64 device, set up release signing outside Git, and keep the release manifest's permission list as in `test/manifest_test.dart` (it includes `MANAGE_EXTERNAL_STORAGE`, ADR-005).
 - **Third-party notices & accessibility:** Audit full release artifact notices (libmpv/FFmpeg, PDFium, bundled OFL fonts, `office_viewer_engine_dart`, `audio_service`) and run physical TalkBack, large-text, reduced-motion, and `tool/` performance checks.
 - **Phase 2 expansion:** future workspace capabilities are tracked in [Product and roadmap](PRODUCT.md#future-modules-the-digital-workspace).
 - **Safe folder (feature round 8):** not started. See its row above for the plan; build it as its own stage with a PIN lock and a clear statement of what is and is not encrypted.
-- **Release follow-up:** the owner must keep two backups of `~/porta-release.jks` and its password (a lost key means no update can install over 1.0.0). Install 1.0.0 on the phone (uninstall the debug build first), then check the over-install path with the next release. See [Releasing](DEVELOPMENT.md#releasing).
+- **Release follow-up:** the owner must keep two backups of `~/porta-release.jks` and its password. The over-install path (a new release installed over the previous one, data kept) is still unchecked: test it when `0.0.2` is published. See [Releasing](DEVELOPMENT.md#releasing).
 - **Online features, next stages (cover art is blocked on a decision):** MusicBrainz answered a generic client with HTTP 503 twice, so its answer shape could not be confirmed. Its rules ask every client to identify itself with a contact address or project URL in the User-Agent, and PORTA's user agent is deliberately just `PORTA/<version>`. The owner needs to decide what PORTA may send there (for example the public project page) before cover art is built. Cover art download (MusicBrainz and the Cover Art Archive), subtitle download (needs an API key); an "open release page" button; a phone check of the online features.
 - **Audio extras left out on purpose:** launcher shortcut and "Set as ringtone" (they change the personal test phone).
 - **Smaller open items:** the Equalizer showed Off on the test phone although a saved preset existed (not changed); a stale "Bin (1)" item remained on the phone; online lyrics and writing tags into files are not built; a folder swipe does not hand over to a neighbouring Audio tab; "play together with other apps" was read as the audio-focus switch, not two PORTA players at once.

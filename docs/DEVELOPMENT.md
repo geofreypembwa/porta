@@ -40,6 +40,18 @@ See [Flutter platform setup](https://docs.flutter.dev/platform-integration) for 
 4. Run formatting, static analysis, and automated tests after edits, and distinguish automated test results from native builds and device checks.
 5. Check `git status` and `git diff` before staging or committing; keep secrets, signing material, and disposable caches out of Git.
 
+## Several sessions at once
+
+More than one assistant (or person) may work on PORTA at the same time, each in its own terminal. They share the files, git and these documents, but not their conversations, so everything a newcomer needs must be written down here and in [Progress](PROGRESS.md).
+
+- **Start:** read [Progress](PROGRESS.md) (Where things stand, Next steps), [AGENTS.md](../AGENTS.md) and the design document for your area. Run `git fetch origin` and `git status -sb` and look at `git log --oneline -10` before editing.
+- **One owner per area.** Give each session a separate part of the project and do not edit another session's files: for example `site/` (landing page), `lib/features/audio/`, `lib/features/online/`, `android/`, or `docs/`. Tell a new session its area and whether it may commit.
+- **Shared files need care:** `docs/PROGRESS.md`, `CHANGELOG.md`, `pubspec.yaml` and `lib/app/app_info.dart` are touched by every stage. Keep your edit small (one row, one line), re-read the file just before editing, and do not reformat it.
+- **Separate working copies are safer than one folder.** `git worktree add ../porta-<topic> -b work/<topic>` gives a session its own files; merge the branch into `main` locally when done and push only `main`. Do not push work branches.
+- **One session commits, tests and pushes** at a time. The full suite takes about three minutes and loads the machine; a second one in parallel doubles that. Only one session drives the phone.
+- **Never commit** `android/key.properties`, keystores, tokens or `.env` files, or `site/build`, `build/`, `.dart_tool/`. Stage explicit paths.
+- **Hand over in writing:** when you stop, add or update a row in [Progress](PROGRESS.md) with what was done, how it was checked and what was not, and say what you were about to do next.
+
 ## Verification Commands
 
 ```bash
@@ -56,10 +68,15 @@ flutter test
 - Prove a new test can fail: change the code it protects (for example remove a guard), see the test fail, then restore the code.
 - Widget tests with a spinning record (landscape Now Playing) never settle: use `pump(Duration)` instead of `pumpAndSettle`. Bottom sheets and popup menus need `pumpAndSettle`, because one short `pump` leaves the route mid-animation and taps hit the barrier.
 - Real file work inside `testWidgets` must run in `tester.runAsync`.
+- The default widget-test window is 800x600, which counts as landscape. A portrait test must set `tester.view.physicalSize` to 412x915 with `devicePixelRatio = 1` and reset it afterwards.
+- Online code is tested with `FakeTransport` in `test/support/fake_online.dart`; no test touches the network. `test/online_boundary_test.dart` fails if network code appears outside `lib/features/online/`, and `test/manifest_test.dart` pins the release permission list.
+- The landing page (`site/`) is its own project: run `flutter analyze` and `flutter test` inside `site/`. The app's analysis excludes `site/`.
+- Toolchain at the time of writing: Flutter 3.50.0 (stable), Dart ^3.14, Gradle 9.5, Android Gradle Plugin 9.3.1. The owner's machine builds on JDK 25; CI uses Java 21 (Android lint needs 21 or newer).
 - `FakePlayer` in `test/support/fake_audio.dart` stands in for the engine; its `properties` map records engine settings such as `af` and `ab-loop-a`.
 
 ## Checking on a phone
 
+- The test phone reports 1260x2730 px but has its density overridden, so its real logical size is about 494x1070 dp (1070x494 in landscape), not the usual 412x915. Check `adb devices` first; no phone attached is normal, and then say so instead of claiming a device check.
 - Build and install the debug APK (`flutter build apk --debug`, `adb install -r ...`), then use the feature on the device. Android edge-to-edge, notches, rotation and real audio focus only show up there.
 - If the phone is personal, only drive PORTA, use files you created yourself, and never delete the owner's files. Pause playback and restore rotation and screen-timeout settings afterwards.
 
@@ -88,6 +105,14 @@ keytool -genkey -v -keystore porta-release.jks -keyalg RSA -keysize 2048 \
    `android/app/release.jks`, also git-ignored), `storePassword`, `keyAlias`
    and `keyPassword`. Without it, a release build is signed with the debug key
    and must never be shared.
+
+### Versions
+
+- The version is `MAJOR.MINOR.PATCH` in `pubspec.yaml` and, identically, `portaVersion` in `lib/app/app_info.dart` (a test fails if they differ). The tag is `v` plus that version.
+- It is `0.x` while PORTA is being built. The owner decides when it is the first complete app and calls that `1.0.0`. Until then: `0.0.2`, `0.0.3` for fixes, `0.1.0` for larger steps.
+- A published version is never reused. (`1.0.0` was withdrawn once, with the owner's decision, because almost nobody had installed it.)
+- Android's build number comes from the GitHub run number of `release.yml`, so it only rises. **Never delete or rename `.github/workflows/release.yml`:** a new workflow starts counting at 1 and Android refuses to install a lower build number over a higher one. Never change the signing key.
+- The update check compares version names, so a higher version is what tells users an update exists.
 
 ### Every release
 

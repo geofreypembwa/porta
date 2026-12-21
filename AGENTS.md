@@ -19,7 +19,8 @@ All pushes, pull and commit and other related actions are done and signed by ssh
 - Explain important changes with file references and concrete examples showing how control and data flow through the codebase.
 - Keep changes small and relevant. Reuse existing helpers where they fit. Create directories only when they have content and a clear purpose.
 - Ask before installing or removing tools, changing system or SDK configuration, or creating/rewriting remote repositories. Inspect what Git would track before staging (`git status`, `git diff`), stage explicit paths, and keep secrets, signing material (`key.properties`, keystores), machine-specific paths, and disposable caches out of version control.
-- Phase 1 (universal file viewer and BRISK workspace baseline) is complete. Phase 2 proceeds one approved feature brief at a time; the Audio feature rounds 1 to 7 are done and the Safe folder (round 8) is next. See [Progress](docs/PROGRESS.md).
+- Phase 1 (universal file viewer and BRISK workspace baseline) is complete. Phase 2 proceeds one approved feature brief at a time; the Audio feature rounds 1 to 7 are done and the Safe folder (round 8) is next. PORTA 0.0.1 is released. Current state and next steps: [Progress](docs/PROGRESS.md#where-things-stand).
+- Starting a session: read Progress (Where things stand), this file and the design document of your area; run `git fetch origin` and `git status -sb`. Several sessions may be working at once: stay in your assigned area, keep edits to shared files small, and follow [Several sessions at once](docs/DEVELOPMENT.md#several-sessions-at-once). Before you stop, leave a Progress row saying what was done, how it was checked and what comes next.
 
 ## Checks before saying "done"
 
