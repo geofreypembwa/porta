@@ -28,7 +28,7 @@ PORTA remains in release preparation following the [Phase 1 baseline](../milesto
 | Android playback | `media_kit_libs_android_video` 1.3.8 pins upstream Android libmpv build v1.1.7. Map exact artifacts and inspect mpv, FFmpeg and bundled codec dependency notices and build options. [Native build release](https://github.com/media-kit/libmpv-android-video-build/releases/tag/v1.1.7) |
 | PDF and Linux native runtime | `pdfium_dart` 0.4.4 pins PDFium Chromium 8125. Include PDFium and bundled third-party notices beyond the Flutter wrapper. If Linux distribution ships libmpv or other native libraries, audit that distribution payload separately. [PDFium binaries upstream](https://github.com/bblanchon/pdfium-binaries) |
 
-The [workspace roadmap](WORKSPACE-ROADMAP.md) tracks advanced modules after the viewer release checks.
+The [roadmap](../ROADMAP.md#future-modules-the-digital-workspace) tracks advanced modules after the viewer release checks.
 
 ## Follow-up Gates from Phase 1 Development
 

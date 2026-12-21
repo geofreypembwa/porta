@@ -2,7 +2,7 @@
 
 ## Overview
 
-PORTA is a single Flutter application organized as a feature-first modular monolith (`porta`, application/bundle ID `com.brisk.porta`). Feature modules under `lib/features/` own their domain logic, persistence, and UI, while platform integrations stay behind narrow Dart interfaces and Android Kotlin adapters. See [ADR-002](decisions/ADR-002-architecture.md).
+PORTA is a single Flutter application organized as a feature-first modular monolith (`porta`, application/bundle ID `com.brisk.porta`). Feature modules under `lib/features/` own their domain logic, persistence, and UI, while platform integrations stay behind narrow Dart interfaces and Android Kotlin adapters. See [ADR-002](DECISIONS.md).
 
 ```
 lib/

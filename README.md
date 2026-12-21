@@ -55,11 +55,11 @@ PORTA is shared as a signed APK on GitHub Releases, built by a workflow when a v
 ## Documentation
 
 - [AGENTS.md](AGENTS.md): engineering rules for contributors and AI agents
-- [Setup](docs/SETUP.md): Fedora, Android SDK, VS Code and runner setup
-- [Development](docs/DEVELOPMENT.md): workflow, testing tips, phone checks and developer scripts
+- [Development](docs/DEVELOPMENT.md): setup, workflow, testing tips, phone checks and developer scripts
 - [Architecture](docs/ARCHITECTURE.md): module boundaries, native adapters and data flows
 - [Releasing](docs/RELEASING.md): signing, tags, GitHub Releases and updates
 - [Progress](docs/PROGRESS.md) and [Roadmap](docs/ROADMAP.md): what is done, what was checked, what is next
-- [Requirements](docs/REQUIREMENTS.md) and [Vision](docs/VISION.md): product direction
+- [Product](docs/PRODUCT.md): vision and requirements
+- [Decisions](docs/DECISIONS.md): why the project is built the way it is
 - [Documentation index](docs/README.md): every design record, decision and milestone report
 - [Changelog](CHANGELOG.md): changes in plain language

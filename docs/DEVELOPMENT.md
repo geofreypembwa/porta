@@ -1,6 +1,40 @@
-# Development workflow
+# Development
 
-## Working on Phase 2 Features
+Setting up the tools, running and checking PORTA, and keeping the documents up to date.
+
+# Part 1 — Setup
+## Fedora and VS Code
+
+Open the PORTA checkout in VS Code with the Dart and Flutter extensions. Flutter supplies the Dart SDK; Android Studio supports Android SDK and AVD management and provides the JDK.
+
+- **Android:** Requires the Android SDK, accepted licenses, JDK 17+, and a physical device or emulator. The project pins Gradle 9.5.0 with Android Gradle Plugin 9.3.1 (`android/gradlew` is executable and wrapper verification hashes are tracked).
+- **Linux desktop:** Requires Clang, CMake, Ninja, pkg-config, GTK development headers, and `libmpv` runtime/development libraries (`mpv-libs-devel` on Fedora) for `media_kit` media playback.
+- **Windows / macOS / iOS:** Native runners (`com.brisk.porta`) are retained and require their respective host toolchains (Visual Studio C++ tools on Windows, Xcode on macOS).
+
+See [Flutter platform setup](https://docs.flutter.dev/platform-integration) for OS package prerequisites.
+
+## Common Commands
+
+| Command | Purpose |
+| --- | --- |
+| `flutter doctor -v` | Verify Flutter, Android SDK, Java, and Linux toolchains. |
+| `flutter pub get` | Resolve dependencies against `pubspec.lock`. |
+| `flutter devices` | List connected physical devices, emulators, and desktop targets. |
+| `flutter emulators --launch Pixel_7_Pro_API_35` | Boot the local Android emulator when no phone is attached. |
+| `flutter run -d <device-id>` | Build and run interactively on Android or Linux (`-d linux`). |
+| `flutter build apk --debug` | Build `build/app/outputs/flutter-apk/app-debug.apk` (`com.brisk.porta`). |
+
+## Running PORTA on a device
+
+1. Select a connected Android phone, emulator, or `linux` desktop target.
+2. Run `flutter run -d <target>` (or press **F5** in VS Code).
+3. On first launch, tap **Get started** on the Welcome screen.
+4. Use **Open a file** (or copy samples from [test/fixtures/](../test/fixtures/) into **Downloads** on Android) to test viewers and reopen items from **Recent**.
+
+> **Emulator video diagnostic:** On some Android emulators, the default video surface can stay black while audio advances. Passing `--dart-define=PORTA_ANDROID_MEDIACODEC=true` enables the diagnostic MediaCodec fallback for testing.
+
+# Part 2 — Workflow
+## Working on a feature
 
 1. Read [AGENTS.md](../AGENTS.md), [Progress](PROGRESS.md), and [Roadmap](ROADMAP.md) to confirm scope and constraints.
 2. Inspect the relevant feature module and its design doc (`docs/design/`) before modifying code.
@@ -17,14 +51,6 @@ flutter test
 ```
 
 > **Proxy note:** If `HTTP_PROXY` / `HTTPS_PROXY` is set without `NO_PROXY`, run tests with `NO_PROXY=127.0.0.1,localhost flutter test --no-pub` so `flutter_tester` loopback WebSockets are not sent through the proxy.
-
-For native targets:
-
-```bash
-flutter run -d linux
-flutter build apk --debug
-adb install -r build/app/outputs/flutter-apk/app-debug.apk
-```
 
 ## Testing tips
 
@@ -58,8 +84,8 @@ The repository retains four standalone developer utilities in [tool/](../tool/):
 
 | Change | Update |
 | --- | --- |
-| Product scope or user guarantees | [Vision](VISION.md) and [Requirements](REQUIREMENTS.md). |
-| Module boundaries or native contracts | [Architecture](ARCHITECTURE.md) and an ADR in `docs/decisions/`. |
-| Milestone status or open release gates | [Progress](PROGRESS.md), [Roadmap](ROADMAP.md), and the active milestone doc in `docs/milestones/`. |
-| Contributor setup or tool scripts | [Setup](SETUP.md) or this guide. |
+| Product scope or user guarantees | [Product](PRODUCT.md). |
+| Module boundaries or native contracts | [Architecture](ARCHITECTURE.md) and a record in [Decisions](DECISIONS.md). |
+| Milestone status or open release gates | [Progress](PROGRESS.md), [Roadmap](ROADMAP.md), and the active milestone report in `docs/milestones/`. |
+| Contributor setup or tool scripts | This guide. |
 | User- or contributor-visible changes | [Changelog](../CHANGELOG.md) and [README](../README.md). |

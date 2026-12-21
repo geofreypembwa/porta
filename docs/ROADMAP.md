@@ -26,5 +26,18 @@ Each approved Phase 2 milestone receives its own focused report under `docs/mile
 | Release and updates | Signed APK on GitHub Releases built from a version tag ([Releasing](RELEASING.md)); then an opt-in in-app "Check for updates" that verifies the download | Real signing key created and backed up, secrets added, workflow run once on a tag, and an over-install test on a phone with real data. The update check needs the `INTERNET` permission and a public release page. |
 | Audio track extras (remainder) | Launcher shortcut for a song or playlist and Set as ringtone | Each needs a check on a phone that can be changed (home screen, ringtone); Set as ringtone also needs the "Modify system settings" permission. |
 | Merge the parallel Audio redesign | `origin/main` holds five commits from another contributor (2026-12-03) redesigning Now Playing, the mini-player, the queue and the dock | Agree with that contributor which design stays, merge once, rerun the full suite. A trial merge conflicts in 13 files. |
-| Phase 2 feature modules | New user-facing tools and workspace features (scoped per approved brief; see candidates in [Workspace roadmap](design/WORKSPACE-ROADMAP.md)) | Clean `flutter analyze`, automated test coverage, and verified device/desktop smoke checks per module. |
+| Phase 2 feature modules | New user-facing tools and workspace features (scoped per approved brief; see candidates under Future modules below) | Clean `flutter analyze`, automated test coverage, and verified device/desktop smoke checks per module. |
 | Additional desktop & Apple runners | Validate native builds, file-access adapters, and packaging on Windows, macOS, and iOS | Native build, file-open smoke check, and platform-specific compatibility matrix recorded per target. |
+
+## Future modules (the digital workspace)
+
+The next release work belongs to the universal viewer. Fix or formally scope Android video on physical hardware, write a supported-format and platform matrix, complete notices and signing, and verify native memory and 16 KiB compatibility. The BRISK workspace roadmap follows those gates.
+
+| Future module | Required decisions and prerequisites | First measurable increment |
+| --- | --- | --- |
+| Local conversion | Choose a narrowly supported, redistributable offline engine. Design save-as and cancellation. | Convert a fixture locally and verify the input stays byte-identical. |
+| Metadata editing | Agree on writable formats and permissions. Require explicit edits, previews and safe export. | Round-trip a representative file with the requested metadata change and no payload damage. |
+| Downloading | Set an explicit user-requested network and save policy. Design cancellation, progress and a permission review. | Download a known test file to a user-selected location with visible progress and cancel behavior. |
+| Private Space | Review the threat model, key storage and recovery, locking, migration and deletion. | Independently verify a prototype on physical devices before describing the feature as protected. |
+| Network locations and cloud | Define opt-in credentials and sync boundaries, conflict behavior, and offline fallback. | Validate one provider on test data after explicit authorization and privacy review. |
+| Document editing | Select a supported format and engine. Assess fidelity, undo, and exports before modifying originals. | Open, edit and save a copy of a test document while preserving the source. |

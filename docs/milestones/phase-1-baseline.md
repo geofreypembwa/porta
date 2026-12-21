@@ -35,18 +35,18 @@ This document replaces the fragmented Milestone 00–18 logs as the single, auth
   - Gallery previous/next navigation, zoom/pan, view-only rotation, expanded mode, and EXIF metadata inspection (`exif_info.dart`).
 
 ### PORTA Audio
-- See [Audio design](../design/AUDIO-DESIGN.md) and [Audio screen matrix](../design/AUDIO-SCREEN-MATRIX.md).
+- See [Audio design](../design/AUDIO-DESIGN.md) and [Audio screen matrix](../design/AUDIO-DESIGN.md#screen-matrix).
 - App-wide queue and playback (`AudioController` + `PlaybackSession` + `MediaCoordinator`), Android foreground media service (`PortaMediaSession` on `com.brisk.porta.playback`), and persistent `MiniPlayer`.
 - **Player & Explore:** Tracks, Albums, Artists, Playlists (M3U/M3U8 import/export on desktop), Genres, Folders, Favorites, Recently played, Most played (30s / half-track play counting), and Recently added.
 - **Now Playing & Tools:** Pure-Dart ID3/FLAC/Vorbis/Opus/MP4/WAV/AIFF tag and duration reader (`tag_reader.dart`), synchronized LRC lyrics with timing adjustment, playback speed (`0.5×–3×`), sleep timer countdown, bookmarks, in-app display-tag editor (`track_details_editor.dart`), and 10-band equalizer + effects (`equalizer_screen.dart`).
 
 ### PORTA Video
-- See [Video design](../design/VIDEO-DESIGN.md), [Video screen matrix](../design/VIDEO-SCREEN-MATRIX.md), and [Media integration contract](../design/MEDIA-INTEGRATION-CONTRACT.md).
+- See [Video design](../design/VIDEO-DESIGN.md), [Video screen matrix](../design/VIDEO-DESIGN.md#screen-matrix), and [Media integration contract](../design/MEDIA-INTEGRATION-CONTRACT.md).
 - Shared `VideoPlayback` / `EngineVideoSession` texture across portrait player, fullscreen, Android picture-in-picture (`VideoSupport.kt`), and in-app floating mini-player; automatically pauses Audio when starting.
 - Gesture controls (double-tap skip, seek, volume/brightness swipes, pinch-to-zoom, screen lock), embedded + auto-matched `.srt`/`.vtt` subtitles with delay/style controls, audio track selection, chapters, bookmarks, A–B loop, frame stepping, speed (`0.25×–3×`), and resume prompts.
 
 ### PORTA Documents & Offline Office Previews
-- See [Documents design](../design/DOCUMENTS-DESIGN.md) and [Documents screen matrix](../design/DOCUMENTS-SCREEN-MATRIX.md).
+- See [Documents design](../design/DOCUMENTS-DESIGN.md) and [Documents screen matrix](../design/DOCUMENTS-DESIGN.md#screen-matrix).
 - **Documents workspace:** Type tabs (All, PDF, Word, Spreadsheets, Presentations, Text & code, Web, Other, Folders), Explore storage trees, Continue reading, Recently opened, and Recently added.
 - **Viewers:**
   - **PDF (`pdfrx`):** Offline rasterization, zoom/pan/fit, Go to page, bookmarks, outline/TOC, search, and encrypted-PDF password prompts.
@@ -77,7 +77,7 @@ Before sealing the Phase 1 baseline commit, the codebase underwent a cleanup pas
 
 ## 5. Open Release & Phase 2 Gates
 
-Detailed release checklists live in [Release readiness](../design/RELEASE-READINESS.md) and Phase 2 module proposals in [Workspace roadmap](../design/WORKSPACE-ROADMAP.md). Remaining open gates before public production release:
+Detailed release checklists live in [Release readiness](../design/RELEASE-READINESS.md) and Phase 2 module proposals in [Workspace roadmap](../ROADMAP.md#future-modules-the-digital-workspace). Remaining open gates before public production release:
 - **Android video renderer & physical media matrix:** Verify wider codecs/containers, hardware equalizer filter availability, PiP, and Bluetooth/lock-screen controls across target Android devices (and keep the emulator `PORTA_ANDROID_MEDIACODEC` workaround documented).
 - **16 KiB page-size runtime verification:** Confirm production AAB/APK splits and test on a 16 KiB ARM64 device (`getconf PAGE_SIZE == 16384`).
 - **Signing, permissions & notices:** Configure production release signing outside Git, verify release manifest excludes `MANAGE_EXTERNAL_STORAGE`, and bundle complete third-party notices (FFmpeg/libmpv, PDFium, bundled OFL fonts, `office_viewer_engine_dart`, `audio_service`).

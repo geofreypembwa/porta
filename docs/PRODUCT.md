@@ -1,6 +1,28 @@
-# Product requirements
+# Product
 
-## Confirmed direction
+What PORTA is for, and the requirements a release claim has to meet.
+
+# Vision
+PORTA’s product identity is “Everything you keep, within reach.” BRISK attribution appears in About. The initial app keeps the local viewer and the file library close together.
+
+### First product — Universal file viewer
+
+Porta gives people a consistent way to open and read the files they already have. A student should be able to select a local file, see a readable preview for a supported format, and return to their files without sending the document to a server. When the format or a particular capability is unavailable, Porta should explain the limitation so the user can decide what to do next.
+
+Local viewing will be free and work offline without a required account. The viewer will preserve originals, use the access the user grants, and minimize local history and diagnostics. Extensible modules let Porta add formats while keeping a shared user experience. The requirements below define the product checks.
+
+Android is the first release platform, and Linux is the secondary testing platform. Windows, macOS, and iOS remain delivery targets. Support claims will be based on evidence for each format and platform.
+
+### Long-term direction — Digital workspace
+
+Once the viewer is reliable, possible additions include conversion, extraction, annotation, editing, and workspace tabs. Each needs its own requirements, licensing review, and portability checks. Optional online tools would need explicit user action and a clear privacy model. Module boundaries allow these possibilities to be investigated incrementally.
+
+### Open product decisions
+
+The release name and identifier, licensing, minimum supported OS versions, initial format list, and distribution channels are open. Office compatibility is an early feasibility question because layout fidelity and fully offline rendering can determine release scope. See the [roadmap](ROADMAP.md).
+
+# Requirements
+### Confirmed direction
 
 | ID | Requirement | Evidence expected before a release claim |
 | --- | --- | --- |
@@ -11,7 +33,7 @@
 | R5 | Release Android first, test on Linux early, and preserve Windows, macOS, and iOS as targets. | Keep the runners and record platform-specific build and format checks as each target is exercised. |
 | R6 | Use a modular implementation with shared UI and explicit platform boundaries. | Review each feature’s dependencies and document platform gaps and fallbacks. |
 
-## Recommended release candidates
+### Recommended release candidates
 
 These are planning candidates from the implementation proposal. Support is verified at the level of format, relevant variants, platform, and viewer action.
 
@@ -29,4 +51,4 @@ These are planning candidates from the implementation proposal. Support is verif
 | Recents, favorites and named collections work offline | Confirm a restart retains saved references, receipt of a URI grant where supported, and removal of unreferenced grants after clearing history. |
 | Safe search and onboarding | Search only files known to PORTA. Verify first-launch completion, theme persistence, keyboard use and mobile navigation. |
 
-Exact format coverage, encrypted-file handling, permitted HTML behavior, performance budgets, accessibility targets, and minimum OS versions remain release decisions. Advanced conversion, editing, downloading and connected services belong to future product work. See the [workspace roadmap](design/WORKSPACE-ROADMAP.md).
+Exact format coverage, encrypted-file handling, permitted HTML behavior, performance budgets, accessibility targets, and minimum OS versions remain release decisions. Advanced conversion, editing, downloading and connected services belong to future product work. See the [roadmap](ROADMAP.md).

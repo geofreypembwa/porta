@@ -20,7 +20,7 @@
 ## Documentation and verification
 
 - Keep [Progress](docs/PROGRESS.md), [Roadmap](docs/ROADMAP.md), and relevant design/milestone records updated as work progresses. Distinguish confirmed requirements, proposed decisions, and unresolved questions.
-- Record architectural decisions in `docs/decisions/` ADRs once approved.
+- Record approved architectural decisions in [docs/DECISIONS.md](docs/DECISIONS.md).
 - Report a check as passed only after observing it pass after the final edit. Separate static analysis (`flutter analyze`), automated tests (`flutter test`), native builds, launches, and interactive device checks. Mark skipped or deferred checks explicitly.
 
 ## GitHub interaction
