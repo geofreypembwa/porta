@@ -48,6 +48,10 @@ adb install -r build/app/outputs/flutter-apk/app-debug.apk
 
 Sample test files are located in [test/fixtures/](test/fixtures).
 
+## Landing page
+
+`site/` holds PORTA's one-page website, a small Flutter web project that uses the same colours and fonts. See the Landing page section of [Development](docs/DEVELOPMENT.md).
+
 ## Releasing
 
 PORTA is shared as a signed APK on GitHub Releases, built by a workflow when a version tag is pushed. See [Releasing](docs/DEVELOPMENT.md#releasing) for creating the signing key, the secrets, the over-install test and rollback.

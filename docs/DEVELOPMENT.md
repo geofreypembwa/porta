@@ -114,6 +114,16 @@ problem, and ship a new, higher version. Keep old APKs.
 New settings must default sensibly when an old file lacks them. If a change
 cannot be read by older code, bump the file's version and write a converter.
 
+## Landing page (`site/`)
+
+A one-page website for PORTA, built with Flutter web as its own small project (`site/pubspec.yaml`), so the app's media, PDF and file plugins never enter a web build. The app itself still has no web target.
+
+- Run: `cd site && flutter run -d chrome`. Check: `flutter analyze` and `flutter test` (inside `site/`).
+- Build: `flutter build web --release --no-web-resources-cdn --pwa-strategy=none --base-href /porta/`. `--no-web-resources-cdn` keeps the page from loading anything from Google's servers.
+- Look and feel: the same BRISK palette, Inter and Plus Jakarta Sans fonts, artwork and gateway mark as the app, copied into `site/` because Flutter cannot read assets outside a project. `site/test/landing_test.dart` fails if a palette colour differs from `lib/app/porta_theme.dart`. It also fails on overflow at phone widths, when reduced motion is ignored, and when `index.html` asks another site for anything.
+- Motion is only a gentle fade and rise as a section comes into view; it is off when the visitor asks for reduced motion. There is no sound, video or autoplay.
+- Publishing: `.github/workflows/site.yml` builds and deploys to GitHub Pages when `site/` changes on `main`. One-time setting in the repository: Settings, Pages, Source = GitHub Actions. The page links to `releases/latest`.
+
 ## Developer Scripts (`tool/`)
 
 The repository retains four standalone developer utilities in [tool/](../tool):

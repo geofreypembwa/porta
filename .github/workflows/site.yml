@@ -1,0 +1,60 @@
+name: Landing page
+
+# Builds the landing page in site/ and publishes it with GitHub Pages at
+# https://<owner>.github.io/porta/. It runs when the page (or the artwork it
+# copies) changes on main, and by hand from the Actions tab.
+#
+# One-time setting: Settings, Pages, Source = "GitHub Actions".
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'site/**'
+      - 'assets/brisk/**'
+      - 'lib/app/porta_theme.dart'
+      - '.github/workflows/site.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: site
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Check, test and build
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test
+          flutter build web --release --no-web-resources-cdn --pwa-strategy=none --base-href /porta/
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site/build/web
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
