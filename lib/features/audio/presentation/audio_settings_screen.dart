@@ -8,6 +8,7 @@ import 'audio_common.dart';
 import 'bin_screen.dart';
 import 'duplicates_screen.dart';
 import 'hidden_tracks_screen.dart';
+import 'recap_screen.dart';
 import 'audio_workspace.dart' show addMusicFolder;
 
 import 'package:file_selector/file_selector.dart';
@@ -403,6 +404,18 @@ class AudioSettingsScreen extends StatelessWidget {
               ),
             ),
             ListTile(
+              key: const ValueKey('open-recap'),
+              leading: const Icon(Icons.insights_outlined),
+              title: const Text('Listening recap'),
+              subtitle: Text(
+                store.recapYears.isEmpty && !store.countStatistics
+                    ? 'Turn on Count plays to build your recap.'
+                    : 'Your year in music, kept on this device.',
+              ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => openRecap(context),
+            ),
+            ListTile(
               leading: const Icon(Icons.history),
               title: const Text('Clear listening history'),
               subtitle: const Text('Keeps PORTA’s Recent files.'),
@@ -416,11 +429,13 @@ class AudioSettingsScreen extends StatelessWidget {
             ListTile(
               leading: const Icon(Icons.bar_chart),
               title: const Text('Clear playback statistics'),
-              subtitle: const Text('Resets Most played.'),
+              subtitle: const Text(
+                'Resets Most played and the listening recap.',
+              ),
               onTap: () => _confirmed(
                 context,
                 'Clear playback statistics?',
-                'All play counts are reset.',
+                'All play counts and the listening recap are reset.',
                 () async => store.clearStatistics(),
               ),
             ),

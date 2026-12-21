@@ -728,6 +728,7 @@ class AudioController extends ChangeNotifier {
         _counted = true;
         if (_isLibraryTrack(currentTrack)) {
           store.countPlay(currentTrack.reference);
+          store.addListening(currentTrack, Duration.zero, play: true);
         }
       }
       if (_isLibraryTrack(currentTrack) &&
@@ -829,12 +830,16 @@ class AudioController extends ChangeNotifier {
     _listened += delta;
     final current = track;
     if (current == null) return;
+    if (_isLibraryTrack(current)) store.addListening(current, delta);
     if (!_recorded && _listened >= const Duration(seconds: 10)) {
       _recordHistory(current);
     }
     if (!_counted && _listened >= playThreshold(state.duration)) {
       _counted = true;
-      if (_isLibraryTrack(current)) store.countPlay(current.reference);
+      if (_isLibraryTrack(current)) {
+        store.countPlay(current.reference);
+        store.addListening(current, Duration.zero, play: true);
+      }
     }
     _savePosition();
   }
@@ -971,7 +976,10 @@ class AudioController extends ChangeNotifier {
     if (!_recorded) _recordHistory(current);
     if (!_counted && _listened > Duration.zero) {
       _counted = true;
-      if (_isLibraryTrack(current)) store.countPlay(current.reference);
+      if (_isLibraryTrack(current)) {
+        store.countPlay(current.reference);
+        store.addListening(current, Duration.zero, play: true);
+      }
     }
     if (_isLibraryTrack(current) && store.position(current.reference) != null) {
       unawaited(

@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import '../../library/local_library.dart';
 import '../domain/audio_track.dart';
 import '../domain/equalizer.dart';
+import '../domain/listening_recap.dart';
 import '../domain/lyrics.dart';
 import 'album_covers.dart';
 import 'json_file.dart';
@@ -261,6 +262,7 @@ class AudioStore extends ChangeNotifier {
   int _crossfadeSeconds = 0;
   int _volumeBoost = 100;
   bool _gapless = true;
+  final _recap = <String, RecapMonth>{};
   bool _mixWithOthers = false;
 
   /// True when the last read or write failed. The previous state is kept.
@@ -421,6 +423,44 @@ class AudioStore extends ChangeNotifier {
   /// albums that flow from one track into the next play without a pause.
   bool get gapless => _gapless;
 
+  /// Years that have listening in the Recap, newest first.
+  List<int> get recapYears {
+    final years = <int>{
+      for (final key in _recap.keys) ?int.tryParse(key.split('-').first),
+    };
+    return years.toList()..sort((a, b) => b.compareTo(a));
+  }
+
+  /// The listening of [year], month by month.
+  RecapYear recapFor(int year) => RecapYear(year, _recap);
+
+  /// Adds [time] listened to [track], and one play when [play], to this
+  /// month's Recap. Does nothing while Count plays is off.
+  void addListening(
+    AudioTrack track,
+    Duration time, {
+    bool play = false,
+    DateTime? now,
+  }) {
+    if (!_countStatistics || (time <= Duration.zero && !play)) return;
+    final at = now ?? DateTime.now();
+    final key = '${at.year}-${at.month.toString().padLeft(2, '0')}';
+    _recap
+        .putIfAbsent(key, RecapMonth.new)
+        .add(
+          track.reference.toString(),
+          track.title,
+          track.tags.artist ?? '',
+          time.inMilliseconds,
+          play,
+        );
+    if (_recap.length > 120) {
+      final oldest = _recap.keys.reduce((a, b) => a.compareTo(b) <= 0 ? a : b);
+      _recap.remove(oldest);
+    }
+    _scheduleCatalog();
+  }
+
   /// Whether PORTA plays without taking audio focus, so other apps keep
   /// playing at the same time.
   bool get mixWithOthers => _mixWithOthers;
@@ -451,6 +491,13 @@ class AudioStore extends ChangeNotifier {
           final reference = Uri.tryParse(key);
           final entry = CatalogEntry.decode(value);
           if (reference != null && entry != null) _entries[reference] = entry;
+        }
+      }
+      _recap.clear();
+      if (catalog['recap'] case final Map recap) {
+        for (final MapEntry(:key, :value) in recap.entries.take(120)) {
+          final month = RecapMonth.decode(value);
+          if (key is String && month != null) _recap[key] = month;
         }
       }
       storageFailed = false;
@@ -765,6 +812,11 @@ class AudioStore extends ChangeNotifier {
           for (final MapEntry(:key, :value) in _entries.entries)
             key.toString(): value.toJson(),
         },
+        if (_recap.isNotEmpty)
+          'recap': {
+            for (final MapEntry(:key, :value) in _recap.entries)
+              key: value.toJson(),
+          },
       });
     } on Exception {
       storageFailed = true;
@@ -1241,6 +1293,7 @@ class AudioStore extends ChangeNotifier {
   Future<void> clearHistory() => _save(_history.clear);
 
   void clearStatistics() {
+    _recap.clear();
     for (final entry in _entries.values) {
       entry.plays = 0;
       entry.lastPlayed = null;
