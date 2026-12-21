@@ -29,7 +29,9 @@ import io.flutter.plugin.common.MethodChannel
 import java.io.File
 
 class MainActivity : AudioServiceActivity() {
-    private val sharedStorage by lazy { SharedStorage(applicationContext) }
+    // The Activity itself, not the application context: opening Android's All files
+    // access page is a startActivity call, which needs an Activity to start from.
+    private val sharedStorage by lazy { SharedStorage(this) }
     private var fileChannel: MethodChannel? = null
     private var pendingSelection: MethodChannel.Result? = null
     private var pendingNotificationResult: MethodChannel.Result? = null

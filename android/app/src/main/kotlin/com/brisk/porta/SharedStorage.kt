@@ -1,8 +1,9 @@
 package com.brisk.porta
 
 import android.Manifest
-import android.content.Context
+import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -213,13 +214,19 @@ internal class SharedStorage(private val activity: Context) {
     }
 
     private fun settings() {
+        // From an Activity the page opens on top of PORTA and Back returns here.
+        // Any other context needs a new task or Android refuses to start it.
+        fun open(intent: Intent) {
+            if (activity !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            activity.startActivity(intent)
+        }
         try {
-            activity.startActivity(Intent(
+            open(Intent(
                 Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
                 Uri.fromParts("package", activity.packageName, null),
             ))
         } catch (_: ActivityNotFoundException) {
-            activity.startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+            open(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
         }
     }
 
@@ -236,8 +243,13 @@ internal class SharedStorage(private val activity: Context) {
                 try {
                     settings()
                     result.success(null)
-                } catch (_: Exception) {
-                    result.error("settings_unavailable", "Android storage settings could not be opened.", null)
+                } catch (error: Exception) {
+                    // The class name only (no paths or file names) so a failure can be told apart.
+                    result.error(
+                        "settings_unavailable",
+                        "Android storage settings could not be opened.",
+                        error.javaClass.simpleName,
+                    )
                 }
             }
             else -> Thread {

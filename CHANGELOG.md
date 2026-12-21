@@ -6,6 +6,7 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 
 ### Storage access fix
 - The release app can now ask for **All files access** (Android 11 and newer). Before, only debug builds declared it, so an installed release reported storage as unavailable and never showed a way to turn it on. PORTA explains why in its prompts and opens Android's own settings page, where the person switches it on. Without it, the system picker and authorized folders still work. See ADR-005 in `docs/ARCHITECTURE.md`.
+- Fixed: the button that opens Android's All files access page failed with "Android storage settings could not be opened" because it was started from the wrong context. It now opens the page, and PORTA picks the permission up when you come back.
 - The version is now `0.0.1` while PORTA is still being built.
 
 ### Now Playing
