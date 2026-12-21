@@ -33,6 +33,13 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 - The full sidebar is for desktop-sized windows only. A phone held sideways gets a slim rail on Home and nothing inside a library. The whole app was checked in landscape.
 - The window draws edge to edge, including the notch side in landscape.
 
+### Online features (opt-in)
+- New **Settings, Online features** screen and a question on the welcome screen. Everything is off until you turn it on; PORTA makes no network requests otherwise, and previewing a file never uses the network.
+- **Update check:** asks GitHub for the newest PORTA release (once a day when PORTA opens, or on demand), shows the release page link and downloads nothing.
+- All online access goes through one gateway: HTTPS only, a fixed list of hosts per feature, redirects re-checked, answers size-capped, no cookies or device details, never a file name or path. A **Network activity** list shows what was sent to which host, with a Clear button.
+- Android now declares the `INTERNET` permission (cleartext traffic stays off) for these features only.
+- Lyrics, cover art and subtitle downloads are planned on the same gateway.
+
 ### Release tooling
 - The release build is signed from a git-ignored `android/key.properties`. A workflow (`.github/workflows/release.yml`) builds, checks and publishes signed APKs when a `v*` tag is pushed. See the Releasing section of `docs/DEVELOPMENT.md`.
 

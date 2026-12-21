@@ -127,7 +127,7 @@ Audio continues when PORTA is minimized, another app opens, the screen locks, or
 
 ## Privacy
 
-Everything above works offline. PORTA does not fetch artwork, lyrics, artist information or playlist URLs. Music videos and their thumbnails stay local; a thumbnail is only loaded from the Video thumbnail cache when the music file has no embedded artwork. Library data, playlists, history and positions stay in app-private storage, which is excluded from Android backup by the existing data-extraction rules. Metadata, artwork, playlist and lyric files are treated as untrusted. Reads are bounded: tags up to 16 MiB, artwork 8 MiB, lyrics files 512 KiB, playlists 4 MiB. Malformed structures produce empty fields rather than errors. Original files are never modified.
+Everything above works offline. Today PORTA does not fetch artwork, lyrics, artist information or playlist URLs. Lyrics and cover downloads are planned as opt-in Online features through the gateway described in [Architecture](ARCHITECTURE.md#online-access); remote playlist entries stay skipped. Music videos and their thumbnails stay local; a thumbnail is only loaded from the Video thumbnail cache when the music file has no embedded artwork. Library data, playlists, history and positions stay in app-private storage, which is excluded from Android backup by the existing data-extraction rules. Metadata, artwork, playlist and lyric files are treated as untrusted. Reads are bounded: tags up to 16 MiB, artwork 8 MiB, lyrics files 512 KiB, playlists 4 MiB. Malformed structures produce empty fields rather than errors. Original files are never modified.
 
 ## Screen matrix
 

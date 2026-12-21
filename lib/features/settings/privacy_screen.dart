@@ -50,7 +50,7 @@ class PrivacyScreen extends StatelessWidget {
                 leading: Icon(Icons.shield_outlined),
                 title: Text('Everything stays on this device'),
                 subtitle: Text(
-                  'PORTA has no account, ads or analytics, and previews local files without using the network. Clearing data here never deletes your original files, Favorites, collections or playlists.',
+                  'PORTA has no account, ads or analytics, and previews local files without using the network. Online features are off unless you turn them on in Settings. Clearing data here never deletes your original files, Favorites, collections or playlists.',
                 ),
               ),
               const _Section('Recent files'),

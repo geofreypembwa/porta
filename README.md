@@ -2,7 +2,7 @@
 
 **Everything you keep, within reach.**
 
-PORTA is a free, offline-first universal local file viewer and library workspace built with Flutter. It previews and plays your local files without accounts, ads, analytics, or unrequested network traffic, while keeping every original file untouched.
+PORTA is a free, offline-first universal local file viewer and library workspace built with Flutter. It previews and plays your local files without accounts, ads or analytics, and keeps every original file untouched. It makes no network requests unless you turn on **Online features**, which start with update checks.
 
 ## What PORTA does
 
@@ -17,7 +17,7 @@ PORTA is a free, offline-first universal local file viewer and library workspace
 - **Images:** library and folders, bounded thumbnails, gallery, zoom/pan, view-only rotation, EXIF (`JPEG`, `PNG`, `GIF`, `WebP`, `BMP`).
 - **Video:** library and folders, one player shared by portrait, fullscreen, picture-in-picture and a floating mini-player; gestures, subtitles, audio tracks, chapters, bookmarks, A-B loop.
 - **Documents and Office:** `PDF` (outline, bookmarks, search, passwords), spreadsheets (`XLSX`, `XLSM`, `CSV`, `TSV`), offline `DOCX`/`PPTX`, static `HTML`, text and code with Go to line.
-- **Browse, search and privacy:** native file and folder pickers, an optional device-wide index with filters, Favorites, named collections, and granular data clearing. No accounts, ads, analytics or network access, and original files are never changed unless you rename, move or delete them.
+- **Browse, search and privacy:** native file and folder pickers, an optional device-wide index with filters, Favorites, named collections, and granular data clearing. No accounts, ads or analytics. No network access unless you opt in under Settings, Online features. Original files are never changed unless you rename, move or delete them.
 
 ## Project Identifiers & Targets
 

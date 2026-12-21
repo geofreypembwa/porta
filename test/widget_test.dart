@@ -275,6 +275,7 @@ void main() {
       PortaApp(library: library, pickFile: () async => null),
     );
     expect(find.text('Welcome to PORTA'), findsOneWidget);
+    await tester.ensureVisible(find.text('Get started'));
     await tester.tap(find.text('Get started'));
     await tester.pumpAndSettle();
     expect(library.onboarded, isTrue);

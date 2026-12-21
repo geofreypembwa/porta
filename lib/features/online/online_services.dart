@@ -1,0 +1,76 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../../app/app_info.dart';
+import 'network_gateway.dart';
+import 'online_store.dart';
+import 'update_checker.dart';
+
+/// The application-wide online objects: what the user allowed, the one gateway
+/// to the internet and the features built on it.
+class OnlineServices {
+  OnlineServices({
+    required this.store,
+    NetworkGateway? gateway,
+    UpdateChecker? updates,
+  }) : gateway = gateway ?? NetworkGateway(store: store) {
+    this.updates =
+        updates ??
+        UpdateChecker(
+          gateway: this.gateway,
+          store: store,
+          currentVersion: portaVersion,
+          repository: portaRepository,
+        );
+  }
+
+  static Future<OnlineServices> start() async {
+    final store = OnlineStore.persistent();
+    await store.load();
+    return OnlineServices(store: store);
+  }
+
+  /// Services without persistence, for tests and fallback start-up. They start
+  /// with everything off, so they never touch the network.
+  factory OnlineServices.inMemory({HttpTransport? transport}) {
+    final store = OnlineStore();
+    return OnlineServices(
+      store: store,
+      gateway: NetworkGateway(store: store, transport: transport),
+    );
+  }
+
+  final OnlineStore store;
+  final NetworkGateway gateway;
+  late final UpdateChecker updates;
+
+  /// Runs the daily update check when it is allowed and due. It never throws:
+  /// a failed automatic check just waits for the next start.
+  Future<void> checkForUpdateIfDue() async {
+    if (!updates.due) return;
+    try {
+      await updates.check();
+    } on OnlineFailure {
+      // Shown, if at all, in the network activity list.
+    }
+  }
+
+  void dispose() => store.dispose();
+}
+
+class OnlineScope extends InheritedWidget {
+  const OnlineScope({super.key, required this.services, required super.child});
+
+  final OnlineServices services;
+
+  static OnlineServices of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<OnlineScope>()!.services;
+
+  static OnlineServices? read(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<OnlineScope>()?.services;
+
+  @override
+  bool updateShouldNotify(OnlineScope oldWidget) =>
+      services != oldWidget.services;
+}

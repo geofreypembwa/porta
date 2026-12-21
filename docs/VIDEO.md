@@ -139,7 +139,7 @@ This is still open. Milestone 12 traced it to the default mpv GPU/EGL output on 
 
 ## Privacy
 
-- Everything works offline. No posters, titles, subtitles or metadata are fetched.
+- Everything works offline. No posters, titles, subtitles or metadata are fetched. Subtitle download is planned as an opt-in Online feature ([Architecture](ARCHITECTURE.md#online-access)).
 - History, positions, bookmarks, playlists and preferences stay in app-private storage.
 - Thumbnails live in the app cache, are capped at 150 MB, and can be cleared.
 - Subtitle files are validated: UTF-8 only, at most 1 MiB, with cue structure checked. Playlists are capped at 4 MiB, and remote playlist entries are skipped.

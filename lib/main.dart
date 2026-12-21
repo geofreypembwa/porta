@@ -11,6 +11,7 @@ import 'features/audio/audio_services.dart';
 import 'features/documents/document_services.dart';
 import 'features/images/image_services.dart';
 import 'features/media/media_coordinator.dart';
+import 'features/online/online_services.dart';
 import 'features/video/video_services.dart';
 
 Future<void> main() async {
@@ -57,6 +58,7 @@ Future<void> main() async {
   );
   final documents = await DocumentServices.start();
   final images = await ImageServices.start();
+  final online = await OnlineServices.start();
   runApp(
     PortaApp(
       library: library,
@@ -64,6 +66,7 @@ Future<void> main() async {
       video: video,
       documents: documents,
       images: images,
+      online: online,
     ),
   );
 }

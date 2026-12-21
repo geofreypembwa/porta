@@ -4,19 +4,28 @@ import '../shared/porta_brand.dart';
 import '../shared/brisk_artwork.dart';
 import 'porta_theme.dart';
 
-class WelcomeScreen extends StatelessWidget {
+class WelcomeScreen extends StatefulWidget {
   const WelcomeScreen({
     super.key,
     required this.onStart,
     this.storageUnavailable = false,
   });
 
-  final VoidCallback onStart;
+  /// Called with the answer to "Allow online features", which starts off.
+  final void Function(bool allowOnline) onStart;
   final bool storageUnavailable;
+
+  @override
+  State<WelcomeScreen> createState() => _WelcomeScreenState();
+}
+
+class _WelcomeScreenState extends State<WelcomeScreen> {
+  bool _online = false;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final widget = this.widget;
     return Scaffold(
       body: SafeArea(
         child: LayoutBuilder(
@@ -67,16 +76,27 @@ class WelcomeScreen extends StatelessWidget {
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
                       ),
-                      const SizedBox(height: 32),
+                      const SizedBox(height: 24),
+                      SwitchListTile(
+                        key: const Key('welcome-online'),
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Allow online features'),
+                        subtitle: const Text(
+                          'Update checks now; lyrics and cover lookups later. Off by default. You can change this any time in Settings.',
+                        ),
+                        value: _online,
+                        onChanged: (value) => setState(() => _online = value),
+                      ),
+                      const SizedBox(height: 16),
                       SizedBox(
                         width: double.infinity,
                         child: FilledButton(
                           style: portaActionStyle,
-                          onPressed: onStart,
+                          onPressed: () => widget.onStart(_online),
                           child: const Text('Get started'),
                         ),
                       ),
-                      if (storageUnavailable)
+                      if (widget.storageUnavailable)
                         Padding(
                           padding: const EdgeInsets.only(top: 12),
                           child: Semantics(

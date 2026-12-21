@@ -12,6 +12,7 @@ import '../features/images/image_services.dart';
 import '../features/home/home_screen.dart';
 import '../features/library/local_library.dart';
 import '../features/media/media_coordinator.dart';
+import '../features/online/online_services.dart';
 import '../features/video/video_services.dart';
 import 'porta_theme.dart';
 import 'welcome_screen.dart';
@@ -27,6 +28,7 @@ class PortaApp extends StatefulWidget {
     this.video,
     this.documents,
     this.images,
+    this.online,
   });
 
   final Future<SelectedFile?> Function() pickFile;
@@ -37,6 +39,7 @@ class PortaApp extends StatefulWidget {
   final VideoServices? video;
   final DocumentServices? documents;
   final ImageServices? images;
+  final OnlineServices? online;
 
   @override
   State<PortaApp> createState() => _PortaAppState();
@@ -54,12 +57,16 @@ class _PortaAppState extends State<PortaApp> with WidgetsBindingObserver {
   late final DocumentServices _documents =
       widget.documents ?? DocumentServices.inMemory();
   late final ImageServices _images = widget.images ?? ImageServices.inMemory();
+  late final OnlineServices _online =
+      widget.online ?? OnlineServices.inMemory();
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      // Only when the user allowed it, at most once a day.
+      unawaited(_online.checkForUpdateIfDue());
       if (!Platform.isAndroid) return;
       unawaited(
         requestNotificationPermission().onError((error, stackTrace) {
@@ -101,6 +108,7 @@ class _PortaAppState extends State<PortaApp> with WidgetsBindingObserver {
     if (widget.video == null) _video.dispose();
     if (widget.documents == null) _documents.dispose();
     if (widget.images == null) _images.dispose();
+    if (widget.online == null) _online.dispose();
     super.dispose();
   }
 
@@ -111,7 +119,10 @@ class _PortaAppState extends State<PortaApp> with WidgetsBindingObserver {
       services: _video,
       child: DocumentScope(
         services: _documents,
-        child: ImageScope(services: _images, child: _app()),
+        child: ImageScope(
+          services: _images,
+          child: OnlineScope(services: _online, child: _app()),
+        ),
       ),
     ),
   );
@@ -139,9 +150,14 @@ class _PortaAppState extends State<PortaApp> with WidgetsBindingObserver {
             )
           : WelcomeScreen(
               storageUnavailable: _library.storageUnavailable,
-              onStart: () async {
+              onStart: (allowOnline) async {
                 try {
                   await _library.finishOnboarding();
+                  try {
+                    await _online.store.answer(enabled: allowOnline);
+                  } on Exception {
+                    // Online features stay off; Settings can turn them on.
+                  }
                 } on LibraryFailure {
                   // The welcome screen shows a retryable save error.
                 }

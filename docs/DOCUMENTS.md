@@ -82,7 +82,7 @@ Earlier opening findings:
 - **Text.** At most 512 KiB, as before.
 - **Office (DOCX/PPTX).** The existing admission checks are unchanged, apart from the omissions above. Macro content types and ActiveX are refused. Formulas, macros, links and data connections are never evaluated or followed.
 - **Storage.** The store holds names, references, positions and bookmarks, never document text or passwords. It uses two bounded JSON files written atomically in app-private storage.
-- **No network.** Documents makes no network request.
+- **No network.** Documents makes no network request, and Online features never apply to a document preview.
 
 ## Tests
 

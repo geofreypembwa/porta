@@ -52,6 +52,17 @@ Every open path—system picker, saved reference, folder browser, or Android *Op
 - **Song files:** `TrackFiles` and `FileOperations` rename, copy, move, bin and delete files reachable by path, and `AudioStore.moveTrack` carries playlists, favorites, bookmarks and the queue to the new location.
 - **Video:** `EngineVideoSession` pairs a `PlaybackSession` with `media_kit`'s texture controller so portrait, fullscreen, Android PiP, and the floating mini-player share one video surface without restarting playback.
 
+## Online access
+
+PORTA is offline by default. Online features live in `lib/features/online/` and are opt-in.
+
+- **The user's choice:** `OnlineStore` holds a master switch (off until the user turns it on, asked once on the welcome screen), one switch per feature and a daily-check switch. `allows(feature)` is true only when the master and the feature are both on.
+- **One gateway:** `NetworkGateway.get(feature, uri)` is the only code that reaches the network. It refuses a request when the feature is off, the address is not HTTPS, the host is not listed for that feature in `OnlineFeature`, or the port or user info is unusual. It follows at most three redirects and checks each one against the same rules, caps the size of the answer, sends only a `PORTA/<version>` user agent (no cookies, no device identifiers) and writes one line per request to the network activity list: which feature, which host, what kind of data. The transport (`HttpTransport`) is replaceable, so tests never touch the network.
+- **Reserved features:** `OnlineFeature` already names lyrics (LRCLIB), covers (MusicBrainz and the Cover Art Archive) and subtitles, with their hosts decided or empty, but only the update check is built.
+- **Update check:** `UpdateChecker` reads the latest release of the public repository from the GitHub API, compares it with the running version and remembers the result. It downloads and installs nothing and shows a link that must be a page of this repository on github.com. With the switch on it runs at most once a day when PORTA opens.
+- **Boundary:** `test/online_boundary_test.dart` fails when any file outside `lib/features/online/` uses `HttpClient`, `package:http`, `Image.network` or similar, and when the main manifest asks for `INTERNET` more than once or allows cleartext traffic.
+- **Android:** `INTERNET` is in the main manifest for this feature only, and `usesCleartextTraffic` is false. Previewing a file, including static HTML, never uses the network.
+
 ## Window and system bars
 
 - **Edge to edge:** `main.dart` asks for `SystemUiMode.edgeToEdge` and the app supplies the bar styling itself. Both system bars are transparent, icons follow the running theme, and the contrast scrim is off (`portaSystemBars` in `porta_theme.dart`, applied through `MaterialApp.builder` so it tracks light, dark and system). Without this the operating system keeps the app out of the insets and paints its own band underneath, which shows as a strip below the last surface on every screen.

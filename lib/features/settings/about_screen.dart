@@ -29,7 +29,7 @@ class AboutScreen extends StatelessWidget {
         const ListTile(
           title: Text('Privacy'),
           subtitle: Text(
-            'PORTA opens files you choose. Local previews need no account and nothing is uploaded. PORTA has no ads or analytics and makes no network requests of its own. History, favorites and collections stay on this device.',
+            'PORTA opens files you choose. Local previews need no account and nothing is uploaded. PORTA has no ads or analytics. It makes no network requests unless you turn on Online features in Settings, and then only to the hosts listed there. History, favorites and collections stay on this device.',
           ),
         ),
         ListTile(

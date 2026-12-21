@@ -5,6 +5,8 @@ import '../audio/presentation/audio_settings_screen.dart';
 import '../documents/presentation/documents_workspace.dart'
     show DocumentSettingsScreen;
 import '../images/presentation/image_settings_screen.dart';
+import '../online/online_services.dart';
+import '../online/presentation/online_settings_screen.dart';
 import '../video/presentation/video_settings_screen.dart';
 import 'about_screen.dart';
 import 'library_folders_screen.dart';
@@ -164,6 +166,27 @@ class PortaSettingsScreen extends StatelessWidget {
                 ),
               ],
             ),
+            if (OnlineScope.read(context) case final online?)
+              _SettingsSection(
+                title: 'Online',
+                children: [
+                  ListenableBuilder(
+                    listenable: online.store,
+                    builder: (context, _) => ListTile(
+                      key: const Key('open-online'),
+                      leading: const Icon(Icons.public),
+                      title: const Text('Online features'),
+                      subtitle: Text(
+                        online.store.enabled
+                            ? 'On: update checks. Lyrics, covers and subtitles are planned.'
+                            : 'Off: PORTA makes no network requests.',
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => _open(context, const OnlineSettingsScreen()),
+                    ),
+                  ),
+                ],
+              ),
             _SettingsSection(
               title: 'History and privacy',
               children: [
