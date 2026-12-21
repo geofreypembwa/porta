@@ -5,6 +5,8 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 ## [Unreleased] — Audio overhaul and release tooling
 
 ### Storage access fix
+- PORTA now **asks for All files access itself**, in the same way as the notification question: once Home opens, a dialog "Let PORTA find your files?" says what it is for and offers **Allow** (opens Android's page for PORTA directly) or **Not now**. "Not now" is remembered, so it does not ask again at every start; the "Allow access" line on Home and Settings stay for later. Closing the dialog without answering asks again next time.
+- The name under the launcher icon (and in the recent-apps list) is now **Porta**, not all capitals.
 - The release app can now ask for **All files access** (Android 11 and newer). Before, only debug builds declared it, so an installed release reported storage as unavailable and never showed a way to turn it on. PORTA explains why in its prompts and opens Android's own settings page, where the person switches it on. Without it, the system picker and authorized folders still work. See ADR-005 in `docs/ARCHITECTURE.md`.
 - Fixed: the button that opens Android's All files access page failed with "Android storage settings could not be opened" because it was started from the wrong context. It now opens the page, and PORTA picks the permission up when you come back.
 - The version is now `0.0.1` while PORTA is still being built.

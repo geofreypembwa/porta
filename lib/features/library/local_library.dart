@@ -72,6 +72,10 @@ class LocalLibrary extends ChangeNotifier {
   bool _cleanupFailed = false;
 
   bool get onboarded => _state.onboarded;
+
+  /// Whether the person answered "Not now" to PORTA's own question about
+  /// All files access, so it is not asked again at every start.
+  bool get storagePromptDeclined => _state.storagePromptDeclined;
   bool get rememberRecent => _state.rememberRecent;
   bool get storageUnavailable => _storageUnavailable;
   bool get grantCleanupFailed => _cleanupFailed;
@@ -97,6 +101,7 @@ class LocalLibrary extends ChangeNotifier {
       final data = await _readSnapshot(file);
       final snapshot = _LibrarySnapshot(
         onboarded: data['onboarded'] == true,
+        storagePromptDeclined: data['storagePromptDeclined'] == true,
         rememberRecent: data['rememberRecent'] != false,
         mode: ThemeMode.values.asNameMap()[data['theme']] ?? ThemeMode.system,
         recent: _entries(data['recent'], _maxRecent),
@@ -156,6 +161,9 @@ class LocalLibrary extends ChangeNotifier {
   });
 
   Future<void> finishOnboarding() => _update((next) => next.onboarded = true);
+
+  Future<void> setStoragePromptDeclined(bool value) =>
+      _update((next) => next.storagePromptDeclined = value);
 
   Future<void> changeTheme(ThemeMode value) =>
       _update((next) => next.mode = value);
@@ -386,6 +394,7 @@ class LocalLibrary extends ChangeNotifier {
 class _LibrarySnapshot {
   _LibrarySnapshot({
     required this.onboarded,
+    this.storagePromptDeclined = false,
     this.rememberRecent = true,
     this.mode = ThemeMode.system,
     List<LibraryFile>? recent,
@@ -396,6 +405,7 @@ class _LibrarySnapshot {
        collections = collections ?? {};
 
   bool onboarded;
+  bool storagePromptDeclined;
   bool rememberRecent;
   ThemeMode mode;
   final List<LibraryFile> recent;
@@ -417,6 +427,7 @@ class _LibrarySnapshot {
 
   _LibrarySnapshot copy() => _LibrarySnapshot(
     onboarded: onboarded,
+    storagePromptDeclined: storagePromptDeclined,
     rememberRecent: rememberRecent,
     mode: mode,
     recent: [...recent],
@@ -428,6 +439,7 @@ class _LibrarySnapshot {
 
   Map<String, Object?> toJson() => {
     'onboarded': onboarded,
+    'storagePromptDeclined': storagePromptDeclined,
     'rememberRecent': rememberRecent,
     'theme': mode.name,
     'recent': recent.map((entry) => entry.toJson()).toList(),

@@ -9,11 +9,65 @@ import '../library/local_library.dart';
 import '../search/search_history.dart';
 import 'device_library.dart';
 
-Future<void> requestDeviceStorage(
+/// PORTA's own question about All files access, asked once at start-up like
+/// the notification question. Android has no pop-up for this permission, so
+/// "Allow" opens Android's page for PORTA, where the person switches it on.
+///
+/// Nothing is asked when access is already on or not available, when the
+/// person said "Not now" before, or off Android. "Not now" is remembered; the
+/// "Allow access" line on Home and Settings stay for later.
+Future<void> askForStorageAccess(
   BuildContext context,
   DeviceLibrary library,
+  LocalLibrary saved,
 ) async {
-  if (library.access == DeviceAccess.limited) {
+  if (!library.android ||
+      library.access != DeviceAccess.limited ||
+      saved.storagePromptDeclined) {
+    return;
+  }
+  final allow = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      key: const Key('storage-access-prompt'),
+      title: const Text('Let PORTA find your files?'),
+      content: const Text(
+        'PORTA uses Android’s All files access to list your photos, music, '
+        'videos and documents in one place, and to rename, move or bin a '
+        'file when you ask. File details stay on this device and nothing is '
+        'uploaded.\n\n'
+        'Android will open a page where you switch it on. You can say no '
+        'and still open files with the system picker.',
+      ),
+      actions: [
+        TextButton(
+          key: const Key('storage-access-not-now'),
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('Not now'),
+        ),
+        FilledButton(
+          key: const Key('storage-access-allow'),
+          onPressed: () => Navigator.pop(context, true),
+          child: const Text('Allow'),
+        ),
+      ],
+    ),
+  );
+  if (allow == null) return;
+  if (!allow) {
+    await saved.setStoragePromptDeclined(true);
+    return;
+  }
+  if (!context.mounted) return;
+  await requestDeviceStorage(context, library, explain: false);
+}
+
+Future<void> requestDeviceStorage(
+  BuildContext context,
+  DeviceLibrary library, {
+  bool explain = true,
+}) async {
+  if (explain && library.access == DeviceAccess.limited) {
     final proceed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(

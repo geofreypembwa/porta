@@ -130,7 +130,7 @@ class _PortaAppState extends State<PortaApp> with WidgetsBindingObserver {
   Widget _app() => ListenableBuilder(
     listenable: _library,
     builder: (context, _) => MaterialApp(
-      title: 'PORTA',
+      title: 'Porta',
       debugShowCheckedModeBanner: false,
       theme: portaTheme(Brightness.light),
       darkTheme: portaTheme(Brightness.dark),

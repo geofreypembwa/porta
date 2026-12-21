@@ -22,6 +22,10 @@ void main() {
     ]);
   });
 
+  test('the name under the launcher icon is "Porta", not all capitals', () {
+    expect(manifest, contains('android:label="Porta"'));
+  });
+
   test('All files access is in the release build, so it can be requested', () {
     // The app only offers its storage prompts when the manifest declares it;
     // without it a release build reports storage as unavailable.

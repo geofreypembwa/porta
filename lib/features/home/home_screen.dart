@@ -64,6 +64,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   late final _deviceLibrary = DeviceLibrary(android: Platform.isAndroid);
   StreamSubscription<void>? _volumeChanges;
   bool _opening = false;
+  bool _askedStorage = false;
 
   bool _sharedWaiting = false;
   bool _choosingBatch = false;
@@ -259,11 +260,21 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _volumeChanges = storageVolumeChanges.listen((_) {
         unawaited(_deviceLibrary.sync(autoStart: true));
       });
-      unawaited(_deviceLibrary.sync(autoStart: true));
+      // Once Android has said what access PORTA has, ask for All files access
+      // in PORTA's own words if it is not on yet (once per start).
+      unawaited(
+        _deviceLibrary.sync(autoStart: true).then((_) => _askStorage()),
+      );
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _openShared();
     });
+  }
+
+  Future<void> _askStorage() async {
+    if (!mounted || _askedStorage) return;
+    _askedStorage = true;
+    await askForStorageAccess(context, _deviceLibrary, widget.library);
   }
 
   @override
