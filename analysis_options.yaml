@@ -18,6 +18,9 @@ analyzer:
     - macos/**
     - linux/**
     - third_party/**
+    # The landing page is its own project with its own pubspec; it is
+    # analyzed from inside site/ (see its workflow).
+    - site/**
 
 linter:
   # The lint rules applied to this project can be customized in the
