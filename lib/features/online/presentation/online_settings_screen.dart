@@ -86,7 +86,10 @@ class _OnlineSettingsScreenState extends State<OnlineSettingsScreen> {
               onChanged: (value) => _save(store.setEnabled(value)),
             ),
             for (final feature in OnlineFeature.values.where((f) => f.built))
-              ..._featureTiles(context, online, feature),
+              if (feature == OnlineFeature.updates)
+                ..._featureTiles(context, online, feature)
+              else
+                ..._simpleTiles(online, feature),
             const Divider(),
             ListTile(
               title: const Text('Network activity'),
@@ -120,6 +123,35 @@ class _OnlineSettingsScreenState extends State<OnlineSettingsScreen> {
         ),
       ),
     );
+  }
+
+  /// A feature that has only a switch: a heading, the switch and what it
+  /// sends. It runs when the user asks for it somewhere in the app.
+  List<Widget> _simpleTiles(OnlineServices online, OnlineFeature feature) {
+    final store = online.store;
+    return [
+      _Heading(switch (feature) {
+        OnlineFeature.lyrics => 'Lyrics',
+        _ => feature.label,
+      }),
+      SwitchListTile(
+        key: Key('online-${feature.name}'),
+        secondary: Icon(switch (feature) {
+          OnlineFeature.lyrics => Icons.lyrics_outlined,
+          _ => Icons.cloud_outlined,
+        }),
+        title: Text(feature.label),
+        subtitle: Text(
+          '${feature.summary} Only when you ask, from a song’s lyrics page. '
+          'Talks to ${feature.hosts.join(', ')}. Sends ${feature.sends}, '
+          'never a file name.',
+        ),
+        value: store.featureOn(feature),
+        onChanged: store.enabled
+            ? (v) => _save(store.setFeature(feature, v))
+            : null,
+      ),
+    ];
   }
 
   List<Widget> _featureTiles(

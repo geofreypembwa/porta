@@ -8,6 +8,7 @@ import '../../../app/porta_theme.dart';
 import '../audio_services.dart';
 import '../domain/audio_track.dart';
 import '../domain/lyrics.dart';
+import 'find_lyrics_online.dart';
 import 'lyrics_settings_sheet.dart';
 import 'lyrics_view.dart';
 import 'now_playing_scroll_handoff.dart';
@@ -66,6 +67,8 @@ class LyricsSheetBody extends StatelessWidget {
                   label: const Text('Add offline lyrics'),
                   onPressed: onAddOfflineLyrics,
                 ),
+                const SizedBox(height: 8),
+                FindLyricsOnlineButton(track: track),
               ],
             ),
           );

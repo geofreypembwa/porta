@@ -38,7 +38,8 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 - **Update check:** asks GitHub for the newest PORTA release (once a day when PORTA opens, or on demand), shows the release page link and downloads nothing.
 - All online access goes through one gateway: HTTPS only, a fixed list of hosts per feature, redirects re-checked, answers size-capped, no cookies or device details, never a file name or path. A **Network activity** list shows what was sent to which host, with a Clear button.
 - Android now declares the `INTERNET` permission (cleartext traffic stays off) for these features only.
-- Lyrics, cover art and subtitle downloads are planned on the same gateway.
+- **Lyrics download:** a **Find lyrics online** button where a song has no lyrics (the Lyrics screen and the Now Playing lyrics sheet) looks the song up on LRCLIB, a free public lyrics database, and saves what it finds in PORTA like added offline lyrics (synced when available). It sends only the song's title, artist, album and length, never a file name, and only after you tap the button. The first tap asks you to allow it; a song without a title and artist in its details is not looked up. Switch it off in Settings, Online features. The audio file is never changed.
+- Cover art and subtitle downloads are planned on the same gateway.
 
 ### Release tooling
 - The release build is signed from a git-ignored `android/key.properties`. A workflow (`.github/workflows/release.yml`) builds, checks and publishes signed APKs when a `v*` tag is pushed. See the Releasing section of `docs/DEVELOPMENT.md`.

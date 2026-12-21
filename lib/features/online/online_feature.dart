@@ -17,7 +17,7 @@ enum OnlineFeature {
     summary: 'Finds synchronized lyrics for a song you choose.',
     sends: 'the song’s title, artist, album and length',
     hosts: ['lrclib.net'],
-    built: false,
+    built: true,
   ),
   covers(
     label: 'Cover art download',

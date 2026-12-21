@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:porta/app/porta_app.dart';
 import 'package:porta/features/library/local_library.dart';
 import 'package:porta/features/online/network_gateway.dart';
+import 'package:porta/features/online/online_feature.dart';
 import 'package:porta/features/online/online_services.dart';
 import 'package:porta/features/online/presentation/online_settings_screen.dart';
 
@@ -34,6 +35,25 @@ void main() {
         find.byKey(const Key('online-updates')),
       );
       expect(updates.onChanged, isNull);
+    });
+
+    testWidgets('has a lyrics switch that names its host and what it sends', (
+      tester,
+    ) async {
+      final online = OnlineServices.inMemory();
+      addTearDown(online.dispose);
+      await tester.pumpWidget(_screen(online));
+      final tile = find.byKey(const Key('online-lyrics'));
+      await tester.scrollUntilVisible(tile, 200);
+      expect(find.textContaining('lrclib.net'), findsOneWidget);
+      expect(find.textContaining('never a file name'), findsOneWidget);
+      expect(tester.widget<SwitchListTile>(tile).onChanged, isNull);
+      await online.store.setEnabled(true);
+      await tester.pump();
+      expect(tester.widget<SwitchListTile>(tile).onChanged, isNotNull);
+      await tester.tap(tile);
+      await tester.pump();
+      expect(online.store.featureOn(OnlineFeature.lyrics), isFalse);
     });
 
     testWidgets('names the host and what is sent', (tester) async {

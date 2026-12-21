@@ -11,6 +11,7 @@ import '../domain/audio_track.dart';
 import '../domain/lyrics.dart';
 import '../playback/audio_controller.dart';
 import 'audio_common.dart';
+import 'find_lyrics_online.dart';
 import 'lyrics_view.dart';
 
 /// Picks an offline `.lrc` or text lyrics file, validates it, and persists
@@ -56,7 +57,8 @@ Future<Lyrics?> pickAndSaveOfflineLyrics(
 }
 
 /// Offline lyrics from a matching `.lrc` file, embedded tags, or a lyrics file
-/// the listener opens. PORTA never downloads lyrics and never changes them.
+/// the listener opens, or, only when the listener asks and has switched it
+/// on, lyrics found online. PORTA never changes the audio file.
 ///
 /// Opened for the playing track, the screen follows track changes. Results
 /// of a lookup that finishes after the track changed are ignored.
@@ -260,7 +262,7 @@ class _LyricsScreenState extends State<LyricsScreen> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       const Text(
-                        'No lyrics found for this track.\n\nPORTA reads offline lyrics added here, embedded lyrics in the file, or a .lrc file with the same name in the same folder.',
+                        'No lyrics found for this track.\n\nPORTA reads lyrics you add here, embedded lyrics in the file, or a .lrc file with the same name in the same folder. You can also look them up online if you turn that on.',
                         textAlign: TextAlign.center,
                       ),
                       const SizedBox(height: 12),
@@ -268,6 +270,16 @@ class _LyricsScreenState extends State<LyricsScreen> {
                         icon: const Icon(Icons.file_open_outlined),
                         label: const Text('Add offline lyrics'),
                         onPressed: _openFile,
+                      ),
+                      const SizedBox(height: 8),
+                      FindLyricsOnlineButton(
+                        track: _track,
+                        onFound: (parsed) {
+                          if (!mounted) return;
+                          setState(() {
+                            _lyrics = Future.value(parsed);
+                          });
+                        },
                       ),
                     ],
                   ),
