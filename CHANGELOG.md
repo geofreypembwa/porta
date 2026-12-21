@@ -4,6 +4,10 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 
 ## [Unreleased] — Audio overhaul and release tooling
 
+### Storage access fix
+- The release app can now ask for **All files access** (Android 11 and newer). Before, only debug builds declared it, so an installed release reported storage as unavailable and never showed a way to turn it on. PORTA explains why in its prompts and opens Android's own settings page, where the person switches it on. Without it, the system picker and authorized folders still work. See ADR-005 in `docs/ARCHITECTURE.md`.
+- The version is now `0.0.1` while PORTA is still being built.
+
 ### Now Playing
 - One unified Now Playing screen: cover, title block, progress, transport, and Lyrics, Equalizer and Queue in a single rising sheet with three heights. Dots and a swipe on the heading switch between them; the half-height layout keeps the details and the star and menu buttons clear of each other.
 - **Landscape Now Playing** fills the whole screen, including behind the display notch, around a turning vinyl record. Turning the record in either direction seeks (clockwise forward); there is one progress bar. Round Equalizer, Lyrics and Queue buttons open a sheet that rises from the bottom, like the portrait one.

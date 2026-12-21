@@ -12,7 +12,7 @@ import '../domain/document_item.dart';
 import 'document_store.dart';
 
 enum DocumentLibrarySource {
-  /// Android's shared-storage index (debug builds with All files access).
+  /// Android's shared-storage index (when All files access is on).
   deviceIndex,
 
   /// Folders added on desktop.

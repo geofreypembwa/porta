@@ -14,7 +14,7 @@ import 'audio_store.dart';
 
 /// Where the audio library comes from on this platform.
 enum AudioLibrarySource {
-  /// Android's shared-storage index (debug builds with All files access).
+  /// Android's shared-storage index (when All files access is on).
   deviceIndex,
 
   /// Folders the listener adds on desktop.

@@ -26,7 +26,7 @@ lib/
 android/app/src/main/kotlin/com/brisk/porta/
   MainActivity.kt           SAF picker/trees, FileProvider sharing, media descriptors, lifecycle hooks
   DocumentReader.kt         Bounded prefix reads & 24 MiB / PDF staging cache with orphan cleanup
-  SharedStorage.kt          Optional debug mounted-volume discovery & scoped path validation
+  SharedStorage.kt          Mounted-volume discovery & scoped path validation, active once All files access is on
   DeviceIndex.kt            SQLite background media/document indexer & folder exclusions
   VideoSupport.kt           MediaMetadataRetriever thumbnails/details & Android Picture-in-Picture
 ```
@@ -212,3 +212,12 @@ PORTA's rule is to preserve originals. The listener asked for deleting songs (to
 
 - No tag writing, no per-song rename of title, no trash on content-URI files, no cross-volume bin (a bin per volume avoids slow copies).
 - A rename shows the new name at once in the open lists, but the library re-reads the index a moment later, so the song can flicker out of a list for a few seconds on a very large library.
+
+### ADR-005 · All files access in release builds
+
+**Status:** Accepted on the owner's request, 2026-12-22. Replaces the earlier plan to keep `MANAGE_EXTERNAL_STORAGE` in debug builds only.
+
+- **Why:** the shared-storage code (the Android file index, music-folder scans, and rename, copy, move and bin by path) switches on only when the manifest declares All files access. The first release build declared nothing, so it reported storage as "unavailable" and never offered a way to grant access. Android has no pop-up for this permission; the person turns it on in Android's own settings page, which PORTA opens from its prompts.
+- **What it allows and what PORTA still promises:** PORTA can read the files on shared storage to find them by name and open them, and change files only when the person renames, copies, moves, bins or deletes. Nothing is uploaded; online features are separate, opt-in and never send file names or paths.
+- **Limits:** Android 11 and newer only. On Android 7 to 10 the system picker and authorized folders remain the way in. Google Play restricts this permission; PORTA is shared through GitHub Releases, so this is not a store issue today but would need a justification if a store release is ever planned.
+- **Kept honest by:** `test/manifest_test.dart` lists the exact permissions of the release manifest, so adding or removing one is a decision. Revert by deleting the one `uses-permission` line; the picker-based flow still works.

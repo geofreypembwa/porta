@@ -24,7 +24,7 @@ import java.nio.file.Path
 import java.nio.file.Paths
 import java.nio.file.attribute.BasicFileAttributes
 
-/** Bounded, read-only views of mounted shared volumes in the opt-in debug app. */
+/** Bounded, read-only views of mounted shared volumes, available once the person turns on All files access. */
 internal class SharedStorage(private val activity: Context) {
     private val available by lazy {
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&

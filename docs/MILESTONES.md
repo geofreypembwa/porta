@@ -84,7 +84,7 @@ Before sealing the Phase 1 baseline commit, the codebase underwent a cleanup pas
 Detailed release checklists live in [Release readiness](PRODUCT.md#release-readiness) and Phase 2 module proposals in [Workspace roadmap](PRODUCT.md#future-modules-the-digital-workspace). Remaining open gates before public production release:
 - **Android video renderer & physical media matrix:** Verify wider codecs/containers, hardware equalizer filter availability, PiP, and Bluetooth/lock-screen controls across target Android devices (and keep the emulator `PORTA_ANDROID_MEDIACODEC` workaround documented).
 - **16 KiB page-size runtime verification:** Confirm production AAB/APK splits and test on a 16 KiB ARM64 device (`getconf PAGE_SIZE == 16384`).
-- **Signing, permissions & notices:** Configure production release signing outside Git, verify release manifest excludes `MANAGE_EXTERNAL_STORAGE`, and bundle complete third-party notices (FFmpeg/libmpv, PDFium, bundled OFL fonts, `office_viewer_engine_dart`, `audio_service`).
+- **Signing, permissions & notices:** Configure production release signing outside Git, keep the release manifest's permission list under test (`test/manifest_test.dart`; it includes `MANAGE_EXTERNAL_STORAGE`, see Decisions in Architecture), and bundle complete third-party notices (FFmpeg/libmpv, PDFium, bundled OFL fonts, `office_viewer_engine_dart`, `audio_service`).
 - **Accessibility & performance profiling:** Run physical-device TalkBack/screen-reader, large-text, reduced-motion, and large-library startup/scroll profiles (`tool/`).
 
 ## Phase 2 storage and media

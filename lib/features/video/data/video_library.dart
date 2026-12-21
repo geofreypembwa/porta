@@ -13,7 +13,7 @@ import 'video_platform.dart';
 import 'video_store.dart';
 
 enum VideoLibrarySource {
-  /// Android's shared-storage index (debug builds with All files access).
+  /// Android's shared-storage index (when All files access is on).
   deviceIndex,
 
   /// Folders the viewer adds on desktop.
