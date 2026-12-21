@@ -19,7 +19,8 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          # The Android build tools' lint needs Java 21 or newer (it crashes on 17).
+          java-version: '21'
 
       - uses: subosito/flutter-action@v2
         with:
@@ -68,11 +69,14 @@ jobs:
       - name: Check the signature and name the files
         run: |
           mkdir out
+          # Runners carry several build-tools versions; use the newest.
+          apksigner="$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
+          echo "Using $apksigner"
           for apk in build/app/outputs/flutter-apk/app-*-release.apk; do
             abi="$(basename "$apk" | sed 's/app-\(.*\)-release.apk/\1/')"
             out="out/PORTA-$VERSION-$abi.apk"
             cp "$apk" "$out"
-            certs="$("$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs "$out")"
+            certs="$("$apksigner" verify --print-certs "$out")"
             echo "$certs"
             if echo "$certs" | grep -qi "Android Debug"; then
               echo "$out is signed with the debug key"; exit 1
