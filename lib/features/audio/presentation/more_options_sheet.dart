@@ -20,11 +20,16 @@ class MoreOptionsSheet extends StatelessWidget {
     required this.audio,
     required this.track,
     required this.onClose,
+    required this.host,
   });
 
   final AudioServices audio;
   final AudioTrack track;
   final VoidCallback onClose;
+
+  /// The screen that opened this sheet. It outlives the sheet, so actions that
+  /// ask a question first (rename, delete, copy, move) can still finish.
+  final BuildContext host;
 
   Widget _row(
     BuildContext context,
@@ -109,7 +114,7 @@ class MoreOptionsSheet extends StatelessWidget {
                           icon: const Icon(Icons.edit_outlined),
                           onPressed: () {
                             onClose();
-                            unawaited(editTrackDetails(context, track));
+                            unawaited(editTrackDetails(host, track));
                           },
                         ),
                       ],
@@ -126,14 +131,13 @@ class MoreOptionsSheet extends StatelessWidget {
                             Icons.bookmarks_outlined,
                             'Bookmarks',
                             onTap: () =>
-                                unawaited(showBookmarksSheet(context, track)),
+                                unawaited(showBookmarksSheet(host, track)),
                           ),
                           _row(
                             context,
                             Icons.more_time,
                             'Jump to time',
-                            onTap: () =>
-                                unawaited(showJumpToTimeSheet(context)),
+                            onTap: () => unawaited(showJumpToTimeSheet(host)),
                           ),
                           _row(
                             context,
@@ -143,27 +147,25 @@ class MoreOptionsSheet extends StatelessWidget {
                                 : audio.controller.loopA != null
                                 ? 'A–B repeat (set the end)'
                                 : 'A–B repeat',
-                            onTap: () => unawaited(showLoopSheet(context)),
+                            onTap: () => unawaited(showLoopSheet(host)),
                           ),
                           _row(
                             context,
                             Icons.speed,
                             'Playback speed',
-                            onTap: () => unawaited(showSpeedSheet(context)),
+                            onTap: () => unawaited(showSpeedSheet(host)),
                           ),
                           _row(
                             context,
                             Icons.bedtime_outlined,
                             'Sleep timer',
-                            onTap: () =>
-                                unawaited(showSleepTimerSheet(context)),
+                            onTap: () => unawaited(showSleepTimerSheet(host)),
                           ),
                           _row(
                             context,
                             Icons.info_outline,
                             'File information',
-                            onTap: () =>
-                                unawaited(showTrackInfo(context, track)),
+                            onTap: () => unawaited(showTrackInfo(host, track)),
                           ),
                           if (canFavorite(track))
                             _row(
@@ -171,15 +173,14 @@ class MoreOptionsSheet extends StatelessWidget {
                               Icons.playlist_add,
                               'Add to playlist',
                               onTap: () =>
-                                  unawaited(addToPlaylist(context, [track])),
+                                  unawaited(addToPlaylist(host, [track])),
                             ),
                           if (canShareFiles) ...[
                             _row(
                               context,
                               Icons.share_outlined,
                               'Share',
-                              onTap: () =>
-                                  unawaited(shareTrack(context, track)),
+                              onTap: () => unawaited(shareTrack(host, track)),
                             ),
                             _row(
                               context,
@@ -187,24 +188,42 @@ class MoreOptionsSheet extends StatelessWidget {
                               'Share track info',
                               key: const ValueKey('share-info'),
                               onTap: () =>
-                                  unawaited(shareTrackInfo(context, track)),
+                                  unawaited(shareTrackInfo(host, track)),
                             ),
                             _row(
                               context,
                               Icons.open_in_new,
                               'Open with…',
                               onTap: () =>
-                                  unawaited(openTrackWith(context, track)),
+                                  unawaited(openTrackWith(host, track)),
                             ),
                           ],
                           if (TrackFiles.canChange(track) &&
                               audio.loadedLibrary != null) ...[
                             _row(
                               context,
+                              Icons.file_copy_outlined,
+                              'Copy to…',
+                              key: const ValueKey('copy-to'),
+                              onTap: () => unawaited(
+                                copyOrMoveTrackDialog(host, track, move: false),
+                              ),
+                            ),
+                            _row(
+                              context,
+                              Icons.drive_file_move_outlined,
+                              'Move to…',
+                              key: const ValueKey('move-to'),
+                              onTap: () => unawaited(
+                                copyOrMoveTrackDialog(host, track, move: true),
+                              ),
+                            ),
+                            _row(
+                              context,
                               Icons.drive_file_rename_outline,
                               'Rename file',
                               onTap: () =>
-                                  unawaited(renameTrackDialog(context, track)),
+                                  unawaited(renameTrackDialog(host, track)),
                             ),
                             _row(
                               context,
@@ -212,7 +231,7 @@ class MoreOptionsSheet extends StatelessWidget {
                               'Delete…',
                               color: colors.error,
                               onTap: () =>
-                                  unawaited(deleteTrackFiles(context, [track])),
+                                  unawaited(deleteTrackFiles(host, [track])),
                             ),
                           ],
                           const Divider(height: 24),

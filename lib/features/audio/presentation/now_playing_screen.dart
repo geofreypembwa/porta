@@ -2089,6 +2089,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
       builder: (sheetContext) => MoreOptionsSheet(
         audio: audio,
         track: track,
+        host: context,
         onClose: () => Navigator.of(sheetContext).pop(),
       ),
     );

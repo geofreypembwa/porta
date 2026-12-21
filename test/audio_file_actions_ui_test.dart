@@ -14,6 +14,7 @@ import 'package:porta/features/audio/domain/tag_reader.dart';
 import 'package:porta/features/audio/playback/audio_controller.dart';
 import 'package:porta/features/audio/presentation/audio_workspace.dart';
 import 'package:porta/features/audio/presentation/bin_screen.dart';
+import 'package:porta/features/audio/presentation/more_options_sheet.dart';
 import 'package:porta/features/files/file_access.dart';
 import 'package:porta/features/files/file_details.dart';
 import 'package:porta/features/library/local_library.dart';
@@ -252,6 +253,111 @@ void main() {
       expect(find.text('Bravo'), findsNothing);
     },
   );
+
+  /// Adds a song that lives in a second music folder, so there is somewhere
+  /// to copy or move to.
+  Future<String> addSecondFolder(WidgetTester tester) async {
+    final other = '${root.path}/Gospel';
+    songs.add(
+      (await tester.runAsync(() async {
+        final directory = Directory(other)..createSync();
+        final file = File('${directory.path}/Delta.mp3')
+          ..writeAsBytesSync(List.filled(2048, 1));
+        return AudioTrack(
+          reference: file.absolute.uri,
+          details: FileDetails(name: 'Delta.mp3', byteLength: 2048),
+          folder: directory.path,
+          tags: const AudioTags(title: 'Delta', artist: 'The Band'),
+        );
+      }))!,
+    );
+    await tester.runAsync(() => audio.loadedLibrary!.reload());
+    await io(tester);
+    return other;
+  }
+
+  testWidgets('Move to puts the song in another folder and says so', (
+    tester,
+  ) async {
+    await start(tester, () => const AudioWorkspaceScreen());
+    final other = await addSecondFolder(tester);
+    await openSongMenu(tester, 'Bravo');
+    await reveal(tester, 'Move to…');
+    await tester.tap(find.text('Move to…'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(ValueKey('destination-$other')), findsOneWidget);
+    expect(
+      find.byKey(ValueKey('destination-${root.path}/Music')),
+      findsNothing,
+      reason: 'the song is already there',
+    );
+    await tester.tap(find.byKey(ValueKey('destination-$other')));
+    await io(tester);
+    expect(exists(songs[1]), isFalse);
+    expect(File('$other/Bravo.mp3').existsSync(), isTrue);
+    expect(find.text('Moved to Gospel.'), findsOneWidget);
+  });
+
+  testWidgets('Copy to keeps the original', (tester) async {
+    await start(tester, () => const AudioWorkspaceScreen());
+    final other = await addSecondFolder(tester);
+    await openSongMenu(tester, 'Charlie');
+    await reveal(tester, 'Copy to…');
+    await tester.tap(find.text('Copy to…'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(ValueKey('destination-$other')));
+    await io(tester);
+    expect(exists(songs[2]), isTrue);
+    expect(File('$other/Charlie.mp3').existsSync(), isTrue);
+    expect(find.text('Copied to Gospel.'), findsOneWidget);
+    // A song moved to another folder is listed there at once, before the
+    // library has been read again.
+    final listed = audio.loadedLibrary!.renameNow(
+      songs[2].reference,
+      songs[2].reference,
+      'Charlie.mp3',
+      folder: other,
+    );
+    expect(listed!.folder, other);
+  });
+
+  testWidgets('the Now Playing menu can move a song after its sheet has gone', (
+    tester,
+  ) async {
+    late BuildContext host;
+    await start(
+      tester,
+      () => Scaffold(
+        body: Builder(
+          builder: (context) {
+            host = context;
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
+    final other = await addSecondFolder(tester);
+    unawaited(
+      showModalBottomSheet<void>(
+        context: host,
+        isScrollControlled: true,
+        builder: (sheet) => MoreOptionsSheet(
+          audio: audio,
+          track: songs[1],
+          host: host,
+          onClose: () => Navigator.of(sheet).pop(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await reveal(tester, 'Move to…');
+    await tester.tap(find.text('Move to…'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(ValueKey('destination-$other')));
+    await io(tester);
+    expect(exists(songs[1]), isFalse);
+    expect(File('$other/Bravo.mp3').existsSync(), isTrue);
+  });
 
   testWidgets('selecting songs offers Delete… for all of them', (tester) async {
     await start(tester, () => const AudioWorkspaceScreen());

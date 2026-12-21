@@ -803,6 +803,24 @@ Future<void> showTrackActions(
               if (TrackFiles.canChange(track) &&
                   audio.loadedLibrary != null) ...[
                 ListTile(
+                  leading: const Icon(Icons.file_copy_outlined),
+                  title: const Text('Copy to…'),
+                  onTap: () => act(
+                    () => unawaited(
+                      copyOrMoveTrackDialog(context, track, move: false),
+                    ),
+                  ),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.drive_file_move_outlined),
+                  title: const Text('Move to…'),
+                  onTap: () => act(
+                    () => unawaited(
+                      copyOrMoveTrackDialog(context, track, move: true),
+                    ),
+                  ),
+                ),
+                ListTile(
                   leading: const Icon(Icons.drive_file_rename_outline),
                   title: const Text('Rename file'),
                   onTap: () =>

@@ -107,7 +107,7 @@ class AudioLibrary extends ChangeNotifier {
   }
 
   /// Shows a renamed song under its new name in every list at once.
-  AudioTrack? renameNow(Uri from, Uri to, String name) {
+  AudioTrack? renameNow(Uri from, Uri to, String name, {String? folder}) {
     final old = _byReference.remove(from);
     if (old == null) return null;
     final renamed = AudioTrack(
@@ -117,7 +117,7 @@ class AudioLibrary extends ChangeNotifier {
         byteLength: old.details.byteLength,
         mimeType: old.details.mimeType,
       ),
-      folder: old.folder,
+      folder: folder ?? old.folder,
       volume: old.volume,
       modified: old.modified,
       tags: old.tags,

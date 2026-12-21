@@ -9,6 +9,7 @@ import '../../files/file_sharing.dart';
 import '../audio_services.dart';
 import '../data/audio_store.dart';
 import '../data/track_files.dart';
+import '../domain/audio_groups.dart' show splitPath;
 import '../domain/audio_track.dart';
 import 'audio_common.dart';
 
@@ -171,12 +172,24 @@ Future<Uri> renameTrackFile(
   String name,
 ) async {
   final moved = await TrackFiles.rename(track, name);
+  await _trackMoved(audio, track, moved);
+  return moved;
+}
+
+/// Moves everything PORTA knows about [track] to its new place at [moved].
+Future<void> _trackMoved(
+  AudioServices audio,
+  AudioTrack track,
+  Uri moved, {
+  String? folder,
+}) async {
   final newName = moved.pathSegments.last;
   await audio.store.moveTrack(track.reference, moved, newName);
   final renamed = audio.loadedLibrary?.renameNow(
     track.reference,
     moved,
     newName,
+    folder: folder,
   );
   if (renamed != null) audio.controller.renameTrack(track.reference, renamed);
   await _syncIndex(audio, gone: [track.reference], find: true);
@@ -187,9 +200,114 @@ Future<Uri> renameTrackFile(
           LibraryFile(moved, track.details.copyWithName(newName)),
     );
   } on Exception {
-    // Favorites and Recent keep the old name until they are next saved.
+    // Favorites and Recent keep the old place until they are next saved.
   }
+}
+
+/// Moves the song's file into [folder], keeping playlists, favorites,
+/// bookmarks and the queue pointing at it. Never overwrites a file there.
+/// Returns the new location, or throws a [FileOperationException].
+Future<Uri> moveTrackFile(
+  AudioServices audio,
+  AudioTrack track,
+  String folder,
+) async {
+  final moved = await FileOperations.move(track.reference, folder);
+  await _trackMoved(audio, track, moved, folder: folder);
+  // The song now belongs to another folder in every grouping.
+  unawaited(audio.loadedLibrary?.reload());
   return moved;
+}
+
+/// Copies the song's file into [folder] under a name that is free there. The
+/// original stays where it is. Returns the copy.
+Future<Uri> copyTrackFile(
+  AudioServices audio,
+  AudioTrack track,
+  String folder,
+) async {
+  final copy = await FileOperations.copy(track.reference, folder);
+  await _syncIndex(audio, find: true);
+  unawaited(audio.loadedLibrary?.reload());
+  return copy;
+}
+
+/// The folders a song can be copied or moved to: every folder PORTA lists
+/// music from, by path, without [except]. Sorted by name.
+List<String> destinationFolders(Iterable<AudioTrack> tracks, {String? except}) {
+  final folders = <String>{
+    for (final track in tracks)
+      if (track.reference.scheme == 'file' && track.folder != null)
+        track.folder!,
+  }..remove(except);
+  return folders.toList()
+    ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+}
+
+/// Asks where to put [track], then copies or moves it there.
+Future<bool> copyOrMoveTrackDialog(
+  BuildContext context,
+  AudioTrack track, {
+  required bool move,
+}) async {
+  final audio = AudioScope.of(context);
+  final folders = destinationFolders(
+    audio.loadedLibrary?.tracks ?? [track],
+    except:
+        track.folder ??
+        (track.reference.scheme == 'file'
+            ? splitPath(track.reference.toFilePath()).$1
+            : null),
+  );
+  final folder = await showDialog<String>(
+    context: context,
+    builder: (dialog) => SimpleDialog(
+      title: Text(move ? 'Move to' : 'Copy to'),
+      children: [
+        SizedBox(
+          width: double.maxFinite,
+          height: 320,
+          child: folders.isEmpty
+              ? const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Text('No other music folder to choose from.'),
+                )
+              : ListView(
+                  children: [
+                    for (final path in folders)
+                      ListTile(
+                        key: ValueKey('destination-$path'),
+                        leading: const Icon(Icons.folder_outlined),
+                        title: Text(splitPath(path).$2, maxLines: 1),
+                        subtitle: Text(path, maxLines: 1),
+                        onTap: () => Navigator.of(dialog).pop(path),
+                      ),
+                  ],
+                ),
+        ),
+      ],
+    ),
+  );
+  if (folder == null || !context.mounted) return false;
+  try {
+    if (move) {
+      await moveTrackFile(audio, track, folder);
+    } else {
+      await copyTrackFile(audio, track, folder);
+    }
+    if (context.mounted) {
+      showAudioMessage(
+        context,
+        '${move ? 'Moved' : 'Copied'} to ${splitPath(folder).$2}.',
+      );
+    }
+    return true;
+  } on FileOperationException catch (error) {
+    if (context.mounted) showAudioMessage(context, error.message);
+  } on AudioStoreFailure catch (error) {
+    if (context.mounted) showAudioMessage(context, error.message);
+  }
+  return false;
 }
 
 /// Puts a binned song back and returns where it landed.
