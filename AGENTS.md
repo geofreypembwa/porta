@@ -1,3 +1,6 @@
+
+All pushes, pull and commit and other related actions are done and signed by ssh key
+
 # PORTA development instructions
 
 ## Product and architecture
