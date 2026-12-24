@@ -74,7 +74,7 @@ void main() {
     expect(find.byType(DocumentsWorkspaceScreen), findsNothing);
   });
 
-  testWidgets('Explore keeps its own Back, whatever tab the library was on', (
+  testWidgets('Back in Explore goes to Library first, then through its tabs', (
     tester,
   ) async {
     final documents = await open(tester);
@@ -84,10 +84,28 @@ void main() {
     expect(documents.workspace, DocumentWorkspace.explore);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(
-      find.byType(DocumentsWorkspaceScreen),
-      findsNothing,
-      reason: 'Back in Explore does not turn into a jump to All',
-    );
+    expect(find.byType(DocumentsWorkspaceScreen), findsOneWidget);
+    expect(documents.workspace, DocumentWorkspace.library);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(DocumentsWorkspaceScreen), findsOneWidget);
+    expect(documents.libraryTab, 0, reason: 'Slides goes back to All');
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(DocumentsWorkspaceScreen), findsNothing);
+  });
+
+  testWidgets('a new visit to Documents starts on Library, not Explore', (
+    tester,
+  ) async {
+    final documents = await open(tester);
+    await tester.tap(find.text('Explore'));
+    await tester.pumpAndSettle();
+    expect(documents.workspace, DocumentWorkspace.explore);
+    // Closed from outside, as the app does when it switches screens.
+    Navigator.of(tester.element(find.byType(DocumentsWorkspaceScreen))).pop();
+    await tester.pumpAndSettle();
+    expect(find.byType(DocumentsWorkspaceScreen), findsNothing);
+    expect(documents.workspace, DocumentWorkspace.library);
   });
 }

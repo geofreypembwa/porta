@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
+import '../bin/bin.dart';
 import '../device_library/device_library.dart';
 import '../library/local_library.dart';
 import 'data/image_library.dart';
+import 'data/image_platform.dart';
 import 'data/image_store.dart';
 
 enum ImageWorkspace { library, explore }
@@ -19,18 +23,29 @@ class ImageGallery {
 /// library. Workspace choice, tab and Explore folder are remembered only in
 /// memory, so every new session opens Images on Library.
 class ImageServices {
-  ImageServices({required this.store});
+  ImageServices({required this.store, Bin? bin, ImagePlatform? platform})
+    : bin = bin ?? Bin(),
+      platform = platform ?? ImagePlatform() {
+    this.bin.follow(
+      BinFollower(onRestored: (_, _) async => unawaited(_library?.reload())),
+    );
+  }
 
-  static Future<ImageServices> start() async {
+  static Future<ImageServices> start({Bin? bin}) async {
     final store = ImageStore.persistent();
     await store.load();
-    return ImageServices(store: store);
+    return ImageServices(store: store, bin: bin);
   }
 
   /// Services without persistence, for tests and fallback start-up.
-  factory ImageServices.inMemory() => ImageServices(store: ImageStore());
+  factory ImageServices.inMemory({Bin? bin}) =>
+      ImageServices(store: ImageStore(), bin: bin);
 
   final ImageStore store;
+  final ImagePlatform platform;
+
+  /// Where deleted files wait, shared by every workspace.
+  final Bin bin;
   ImageLibrary? _library;
 
   /// Session-only state.
@@ -42,8 +57,12 @@ class ImageServices {
   ImageLibrary library({
     required LocalLibrary library,
     DeviceLibrary? device,
-  }) =>
-      _library ??= ImageLibrary(store: store, library: library, device: device);
+  }) => _library ??= ImageLibrary(
+    store: store,
+    library: library,
+    device: device,
+    platform: platform,
+  );
 
   ImageLibrary? get loadedLibrary => _library;
 

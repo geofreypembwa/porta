@@ -1,5 +1,6 @@
 import '../../files/file_details.dart';
 import '../../library/local_library.dart';
+import '../exif_info.dart';
 
 /// Extensions PORTA lists as images. Some are listed but not yet viewable;
 /// the viewer says so when one is opened.
@@ -33,6 +34,7 @@ class ImageItem {
     this.folder,
     this.volume,
     this.modified,
+    this.taken,
   });
 
   factory ImageItem.fromLibraryFile(LibraryFile file) => ImageItem(
@@ -49,6 +51,22 @@ class ImageItem {
   final String? folder;
   final String? volume;
   final DateTime? modified;
+
+  /// When the camera says the picture was taken, once PORTA has read it.
+  final DateTime? taken;
+
+  /// The best date known: the camera's, then one in the name, then when the
+  /// file last changed. Copying a photo changes the last one, not the others.
+  DateTime? get date => taken ?? dateFromName(name) ?? modified;
+
+  ImageItem withTaken(DateTime? value) => ImageItem(
+    reference: reference,
+    details: details,
+    folder: folder,
+    volume: volume,
+    modified: modified,
+    taken: value,
+  );
 
   String get name => details.name;
   String? get extension => details.extension;

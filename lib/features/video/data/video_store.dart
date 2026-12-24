@@ -490,9 +490,20 @@ class VideoStore extends ChangeNotifier {
   List<VideoPlaylist> get playlists => List.unmodifiable(_playlists);
   VideoPlaylist? playlist(String id) =>
       _playlists.where((playlist) => playlist.id == id).firstOrNull;
-  List<HistoryEntry> get history => List.unmodifiable(_history);
+
+  /// Whether a video is in PORTA's bin. Its place and history are kept for
+  /// Restore, but no list shows it meanwhile.
+  bool Function(Uri reference) isAway = (_) => false;
+
+  List<HistoryEntry> get history => List.unmodifiable([
+    for (final entry in _history)
+      if (!isAway(entry.file.reference)) entry,
+  ]);
   SavedPosition? position(Uri reference) => _positions[reference];
-  Map<Uri, SavedPosition> get positions => Map.unmodifiable(_positions);
+  Map<Uri, SavedPosition> get positions => Map.unmodifiable({
+    for (final MapEntry(:key, :value) in _positions.entries)
+      if (!isAway(key)) key: value,
+  });
   List<VideoBookmark> bookmarks(Uri reference) =>
       List.unmodifiable(_bookmarks[reference] ?? const []);
   VideoRecord? record(Uri reference) => _records[reference];
@@ -686,6 +697,54 @@ class VideoStore extends ChangeNotifier {
     await _catalog?.idle;
     await _data?.idle;
   }
+
+  /// Moves everything kept about a video from [from] to [to], where its file
+  /// now is.
+  Future<void> replaceReference(Uri from, Uri to) async {
+    if (_records.remove(from) case final record?) {
+      _records[to] = record;
+      _scheduleCatalog();
+    }
+    await _rekey(from, to);
+  }
+
+  /// Forgets everything kept about a video that was removed for good.
+  Future<void> forgetReference(Uri reference) async {
+    if (_records.remove(reference) != null) _scheduleCatalog();
+    await _rekey(reference, null);
+  }
+
+  Future<void> _rekey(Uri from, Uri? to) => _save(() {
+    void move<V>(Map<Uri, V> map) {
+      final value = map.remove(from);
+      if (value != null && to != null) map[to] = value;
+    }
+
+    LibraryFile renamed(LibraryFile file) =>
+        LibraryFile(to!, file.details.copyWithName(to.pathSegments.last));
+
+    move(_positions);
+    move(_bookmarks);
+    for (final entries in _playlists.map((playlist) => playlist.entries)) {
+      for (var i = entries.length - 1; i >= 0; i--) {
+        if (entries[i].reference != from) continue;
+        if (to == null) {
+          entries.removeAt(i);
+        } else {
+          entries[i] = renamed(entries[i]);
+        }
+      }
+    }
+    for (var i = _history.length - 1; i >= 0; i--) {
+      final entry = _history[i];
+      if (entry.file.reference != from) continue;
+      if (to == null) {
+        _history.removeAt(i);
+      } else {
+        _history[i] = HistoryEntry(renamed(entry.file), entry.watchedAt);
+      }
+    }
+  });
 
   // Settings and list preferences ----------------------------------------------
 

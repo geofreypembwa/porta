@@ -108,7 +108,14 @@ class DocumentStore extends ChangeNotifier {
     return _save();
   }
 
-  List<OpenedDocument> get history => List.unmodifiable(_history);
+  /// Whether a document is in PORTA's bin. Its place and history are kept for
+  /// Restore, but no list shows it meanwhile.
+  bool Function(Uri reference) isAway = (_) => false;
+
+  List<OpenedDocument> get history => List.unmodifiable([
+    for (final entry in _history)
+      if (!isAway(entry.reference)) entry,
+  ]);
   int get positionCount => _positions.length;
   int get bookmarkCount =>
       _bookmarks.values.fold(0, (total, list) => total + list.length);
@@ -235,7 +242,8 @@ class DocumentStore extends ChangeNotifier {
   List<(Uri, ReadingPosition)> get continueReading {
     final entries = [
       for (final MapEntry(:key, :value) in _positions.entries)
-        if (value.meaningful) (Uri.parse(key), value),
+        if (value.meaningful && !isAway(Uri.parse(key)))
+          (Uri.parse(key), value),
     ];
     entries.sort((a, b) => b.$2.updated.compareTo(a.$2.updated));
     return entries;
@@ -257,6 +265,53 @@ class DocumentStore extends ChangeNotifier {
     while (_positions.length > maxPositions) {
       _positions.remove(_positions.keys.first);
     }
+    return _save();
+  }
+
+  /// Moves everything kept about a document to its new path after PORTA
+  /// renamed or moved the file: reading position, bookmarks, Recently opened
+  /// and the date it was first seen. [name] is the new file name.
+  Future<void> replaceReference(Uri from, Uri to, {String? name}) {
+    final oldKey = from.toString();
+    final newKey = to.toString();
+    final position = _positions.remove(oldKey);
+    if (position != null) {
+      _positions[newKey] = name == null ? position : position.withName(name);
+    }
+    final bookmarks = _bookmarks.remove(oldKey);
+    if (bookmarks != null) _bookmarks[newKey] = bookmarks;
+    final seen = _seen.remove(oldKey);
+    if (seen != null) {
+      _seen[newKey] = seen;
+      _scheduleCatalog();
+    }
+    final kept = <OpenedDocument>[];
+    final taken = <Uri>{};
+    for (final entry in _history) {
+      final moved = entry.reference == from
+          ? OpenedDocument(
+              to,
+              name ?? entry.name,
+              entry.opened,
+              byteLength: entry.byteLength,
+            )
+          : entry;
+      if (taken.add(moved.reference)) kept.add(moved);
+    }
+    _history = kept;
+    return _save();
+  }
+
+  /// Forgets everything kept about a document that PORTA deleted.
+  Future<void> forgetReference(Uri reference) {
+    final key = reference.toString();
+    _positions.remove(key);
+    _bookmarks.remove(key);
+    if (_seen.remove(key) != null) _scheduleCatalog();
+    _history = [
+      for (final entry in _history)
+        if (entry.reference != reference) entry,
+    ];
     return _save();
   }
 

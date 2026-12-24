@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../bin/bin_files.dart';
 import '../device_library/device_library.dart';
 import '../device_library/device_library_screen.dart';
 import '../files/file_details.dart';
@@ -604,15 +605,24 @@ class _BrowserFolderPageState extends State<BrowserFolderPage>
   }) async {
     final folder = widget.path.last;
     if (!_directAndroid) {
-      return (entries: await widget.list(folder), nextOffset: null);
+      return (
+        entries: _withoutBin(await widget.list(folder)),
+        nextOffset: null,
+      );
     }
     final page = await _listShared(folder.file.reference, offset: offset);
     final merged = {
-      for (final item in [...previous, ...page.entries])
+      for (final item in [...previous, ..._withoutBin(page.entries)])
         item.file.reference: item,
     };
     return (entries: merged.values.toList(), nextOffset: page.nextOffset);
   }
+
+  /// PORTA's bin folder is reached through the Bin screen, never as a folder.
+  static List<BrowserEntry> _withoutBin(List<BrowserEntry> entries) => [
+    for (final entry in entries)
+      if (entry.file.details.name != BinFiles.folderName) entry,
+  ];
 
   void _loadMore(_FolderListing page) {
     final offset = page.nextOffset;
@@ -661,7 +671,10 @@ class _BrowserFolderPageState extends State<BrowserFolderPage>
   Future<void> _apply() async {
     setState(() => _updating = true);
     try {
-      if (await widget.onBatch(_selected.values.toList()) && mounted) _cancel();
+      // The files may have moved or gone, so the folder is read again.
+      if (await widget.onBatch(_selected.values.toList()) && mounted) {
+        _refreshFolder();
+      }
     } finally {
       if (mounted) setState(() => _updating = false);
     }

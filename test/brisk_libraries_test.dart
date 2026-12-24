@@ -72,12 +72,15 @@ void main() {
       await tester.tap(find.text('Images').first);
       await tester.pumpAndSettle();
 
-      expect(find.text('sample.png'), findsOneWidget);
+      // Pictures start as a grid without names.
+      expect(find.byType(SliverGrid), findsOneWidget);
+      expect(find.text('sample.png'), findsNothing);
       expect(find.byType(PremiumDock), findsNothing);
       expect(find.text('Browse'), findsOneWidget);
-      await tester.tap(find.byTooltip('Grid view'));
+      await tester.tap(find.byTooltip('List view'));
       await tester.pumpAndSettle();
-      expect(find.byType(SliverGrid), findsOneWidget);
+      expect(find.byType(SliverGrid), findsNothing);
+      expect(find.text('sample.png'), findsOneWidget);
       await tester.tap(find.byTooltip('Images settings'));
       await tester.pumpAndSettle();
       expect(find.text('Reset sort and view choices'), findsOneWidget);
@@ -85,8 +88,9 @@ void main() {
       await tester.pumpAndSettle();
       await tester.pageBack();
       await tester.pumpAndSettle();
-      expect(find.byTooltip('Grid view'), findsOneWidget);
-      expect(find.byType(SliverGrid), findsNothing);
+      expect(find.byType(SliverGrid), findsOneWidget);
+      await tester.tap(find.byTooltip('List view'));
+      await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(ActionChip, 'Favorites'));
       await tester.pumpAndSettle();
       expect(find.text('Favorite images'), findsOneWidget);

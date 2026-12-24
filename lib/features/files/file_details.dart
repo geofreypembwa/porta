@@ -19,7 +19,8 @@ enum FileCategory {
     'webp' ||
     'bmp' ||
     'svg' ||
-    'heic' => images,
+    'heic' ||
+    'heif' => images,
     'mp4' ||
     'm4v' ||
     'mkv' ||

@@ -5,7 +5,7 @@ import '../data/audio_library.dart';
 import '../data/audio_store.dart';
 import '../playback/audio_controller.dart';
 import 'audio_common.dart';
-import 'bin_screen.dart';
+import '../../bin/bin_screen.dart';
 import 'duplicates_screen.dart';
 import 'hidden_tracks_screen.dart';
 import 'recap_screen.dart';
@@ -28,7 +28,7 @@ class AudioSettingsScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Audio settings')),
       body: ListenableBuilder(
-        listenable: Listenable.merge([store, ?library]),
+        listenable: Listenable.merge([store, audio.bin, ?library]),
         builder: (context, _) => ListView(
           padding: EdgeInsets.only(
             bottom: 32 + MediaQuery.paddingOf(context).bottom,
@@ -362,12 +362,12 @@ class AudioSettingsScreen extends StatelessWidget {
                 leading: const Icon(Icons.delete_outline),
                 title: const Text('Bin'),
                 subtitle: Text(
-                  store.bin.isEmpty
-                      ? 'Songs you delete wait here before they are removed.'
-                      : countLabel(store.bin.length, 'song in the bin'),
+                  audio.bin.items.isEmpty
+                      ? 'Files you delete wait here before they are removed.'
+                      : '${countLabel(audio.bin.items.length, 'file')} in the bin',
                 ),
                 trailing: const Icon(Icons.chevron_right),
-                onTap: () => openBin(context),
+                onTap: () => openBin(context, audio.bin),
               ),
               ListTile(
                 leading: const Icon(Icons.image_not_supported_outlined),

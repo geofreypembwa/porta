@@ -1,19 +1,28 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/porta_theme.dart';
+import '../bin/delete_files.dart';
 import '../files/file_access.dart';
+import '../files/file_details.dart';
+import '../files/file_operations.dart';
 import '../files/file_router.dart';
+import '../files/file_sharing.dart';
 import '../files/system_file_picker.dart' show reopenFile;
+import '../library/local_library.dart';
 import '../viewers/viewer_chrome.dart';
 import 'image_services.dart';
+import 'image_thumbnail.dart';
 import 'viewer_image.dart';
+import 'zoomable_image.dart';
 
-/// Shows one image and, when it was opened from a list, lets the person step
-/// through that list. Rotation is a view setting only: the file is never
-/// written to.
+/// Shows one image and, when it was opened from a list, the others of that
+/// list as pages beside it. Rotation is a view setting only: the file is
+/// never written to.
 class ImageViewerScreen extends StatefulWidget {
   const ImageViewerScreen({
     super.key,
@@ -33,432 +42,657 @@ class ImageViewerScreen extends StatefulWidget {
   State<ImageViewerScreen> createState() => _ImageViewerScreenState();
 }
 
+/// One page: the file, and what is known once it has been opened.
+class _Entry {
+  _Entry(this.details, this.reference, {this.opened, this.format});
+
+  final FileDetails details;
+  final Uri? reference;
+
+  /// The first picture arrives already open; its caller releases it.
+  final SelectedFile? opened;
+  ImageFormat? format;
+  ViewerImage? loaded;
+  final view = GlobalKey<ZoomableImageState>();
+
+  LibraryFile? get file => switch (reference) {
+    final reference? => LibraryFile(reference, details),
+    null => null,
+  };
+}
+
 class _ImageViewerScreenState extends State<ImageViewerScreen> {
-  static const _minScale = 1.0;
-  static const _maxScale = 8.0;
+  static final _dark = portaTheme(Brightness.dark);
+  static const _shade = Color(0x99000000);
 
-  final _transform = TransformationController();
-  final _canvasKey = GlobalKey();
   final _focus = FocusNode();
-  Offset? _doubleTapAnchor;
-  int _quarterTurns = 0;
-  bool _expanded = false;
+  final _entries = <_Entry>[];
+  late final PageController _pages;
 
-  late SelectedFile _file = widget.file;
-  late ImageFormat _format = widget.format;
-  late Future<ViewerImage> _image = _load(_file, _format);
-  ImageGallery? _gallery;
+  /// Goes up when the current page's zoom, turn or picture changed.
+  final _viewChanged = ValueNotifier<int>(0);
   int _index = 0;
-  bool _navigating = false;
-  ViewerImage? _loaded;
-  ImageProvider? _resolvedProvider;
-  Offset? _pointerStart;
+  bool _controls = true;
+  bool _zoomed = false;
   int _pointers = 0;
+  double _drag = 0;
+  bool _dragging = false;
 
-  /// Selections this screen opened itself; each is released when replaced.
-  final _opened = <SelectedFile>[];
+  _Entry get _entry => _entries[_index];
+  ZoomableImageState? get _view => _entry.view.currentState;
 
   @override
   void initState() {
     super.initState();
-    _gallery =
+    final gallery =
         widget.gallery ??
         ImageScope.read(context)?.takeGallery(widget.file.reference ?? Uri());
-    _index = _gallery?.index ?? 0;
-  }
-
-  Future<ViewerImage> _load(SelectedFile file, ImageFormat format) async {
-    final image = await loadViewerImage(file, format);
-    if (mounted && file == _file) {
-      _resolvedProvider = image.provider;
-      setState(() => _loaded = image);
-    }
-    return image;
+    final first = _Entry(
+      widget.file.details,
+      widget.file.reference,
+      opened: widget.file,
+      format: widget.format,
+    );
+    _index = gallery?.index ?? 0;
+    _entries.addAll([
+      if (gallery == null)
+        first
+      else
+        for (final (index, file) in gallery.files.indexed)
+          index == gallery.index ? first : _Entry(file.details, file.reference),
+    ]);
+    _pages = PageController(initialPage: _index);
   }
 
   @override
   void dispose() {
-    unawaited(_resolvedProvider?.evict());
-    _transform.dispose();
+    if (!_controls) _systemBars(shown: true);
+    _pages.dispose();
     _focus.dispose();
-    for (final selection in _opened) {
-      unawaited(_release(selection));
-    }
+    _viewChanged.dispose();
     super.dispose();
   }
 
-  Future<void> _release(SelectedFile selection) async {
-    try {
-      await selection.releaseSelection?.call();
-    } on Exception {
-      // The file may already be gone; nothing else holds it.
-    }
-  }
-
-  double get _scale => _transform.value.getMaxScaleOnAxis();
-
-  void _fit() => _transform.value = Matrix4.identity();
-
-  void _toggleExpanded() => setState(() {
-    _expanded = !_expanded;
-    _fit();
-  });
-
-  void _zoom(double target, Offset anchor, Size viewport) {
-    final scale = target.clamp(_minScale, _maxScale);
-    if (scale == _minScale) {
-      _fit();
-      return;
-    }
-    final point = _transform.toScene(anchor);
-    final x = (anchor.dx - point.dx * scale).clamp(
-      viewport.width * (1 - scale),
-      0.0,
+  void _systemBars({required bool shown}) {
+    if (!Platform.isAndroid && !Platform.isIOS) return;
+    unawaited(
+      SystemChrome.setEnabledSystemUIMode(
+        shown ? SystemUiMode.edgeToEdge : SystemUiMode.immersiveSticky,
+      ),
     );
-    final y = (anchor.dy - point.dy * scale).clamp(
-      viewport.height * (1 - scale),
-      0.0,
+  }
+
+  void _toggleControls() {
+    setState(() => _controls = !_controls);
+    _systemBars(shown: _controls);
+  }
+
+  void _changed(_Entry entry) {
+    if (!mounted || entry != _entry) return;
+    _viewChanged.value++;
+    final zoomed = _view?.zoomed ?? false;
+    if (zoomed != _zoomed) setState(() => _zoomed = zoomed);
+  }
+
+  void _step(int direction) {
+    final next = _index + direction;
+    if (next < 0 || next >= _entries.length) return;
+    unawaited(
+      _pages.animateToPage(
+        next,
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? const Duration(milliseconds: 1)
+            : const Duration(milliseconds: 260),
+        curve: Curves.easeOutCubic,
+      ),
     );
-    _transform.value = Matrix4.diagonal3Values(scale, scale, 1)
-      ..setTranslationRaw(x, y, 0);
-  }
-
-  void _zoomAtCenter(double target) {
-    final renderBox =
-        _canvasKey.currentContext?.findRenderObject() as RenderBox?;
-    if (renderBox == null || !renderBox.hasSize) return;
-    final size = renderBox.size;
-    _zoom(target, size.center(Offset.zero), size);
-  }
-
-  void _rotate(int turns) => setState(() {
-    _quarterTurns = (_quarterTurns + turns) % 4;
-    if (_quarterTurns < 0) _quarterTurns += 4;
-    _fit();
-  });
-
-  bool get _hasPrevious => _gallery != null && _index > 0;
-  bool get _hasNext => _gallery != null && _index < _gallery!.files.length - 1;
-
-  /// Moves through the gallery, skipping files that no longer open as images.
-  Future<void> _step(int direction) async {
-    final gallery = _gallery;
-    if (gallery == null || _navigating) return;
-    setState(() => _navigating = true);
-    var skipped = 0;
-    try {
-      for (
-        var next = _index + direction;
-        next >= 0 && next < gallery.files.length;
-        next += direction
-      ) {
-        final candidate = gallery.files[next];
-        SelectedFile? selected;
-        try {
-          selected = await reopenFile(candidate.reference, candidate.details);
-        } on Exception {
-          selected = null;
-        }
-        if (!mounted) {
-          if (selected != null) unawaited(_release(selected));
-          return;
-        }
-        final route = selected == null ? null : await routeFile(selected);
-        if (!mounted) {
-          if (selected != null) unawaited(_release(selected));
-          return;
-        }
-        if (selected != null && route is ImageRoute) {
-          final previous = _file;
-          unawaited(_resolvedProvider?.evict());
-          setState(() {
-            _file = selected!;
-            _format = route.format;
-            _index = next;
-            _quarterTurns = 0;
-            _loaded = null;
-            _resolvedProvider = null;
-            _fit();
-            _image = _load(selected, route.format);
-          });
-          _opened.add(selected);
-          if (_opened.contains(previous)) {
-            _opened.remove(previous);
-            unawaited(_release(previous));
-          }
-          return;
-        }
-        if (selected != null) unawaited(_release(selected));
-        skipped++;
-      }
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            SnackBar(
-              content: Text(
-                skipped == 0
-                    ? 'This is the ${direction > 0 ? 'last' : 'first'} image.'
-                    : 'No other image in this list could be opened.',
-              ),
-            ),
-          );
-      }
-    } finally {
-      if (mounted) setState(() => _navigating = false);
-    }
-  }
-
-  /// A swipe across a picture that is not zoomed steps through the gallery.
-  /// Raw pointer events are used so this never competes with pinch and pan.
-  void _pointerDown(PointerDownEvent event) {
-    _pointers++;
-    _pointerStart = _pointers == 1 ? event.position : null;
-  }
-
-  void _pointerUp(PointerUpEvent event) {
-    final start = _pointerStart;
-    _pointers = (_pointers - 1).clamp(0, 10);
-    _pointerStart = null;
-    if (start == null ||
-        _scale > 1.02 ||
-        event.kind == PointerDeviceKind.mouse) {
-      return;
-    }
-    final delta = event.position - start;
-    if (delta.dx.abs() > 90 && delta.dx.abs() > delta.dy.abs() * 2) {
-      unawaited(_step(delta.dx < 0 ? 1 : -1));
-    }
   }
 
   KeyEventResult _key(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
     final key = event.logicalKey;
     if (key == LogicalKeyboardKey.arrowRight) {
-      unawaited(_step(1));
+      _step(1);
     } else if (key == LogicalKeyboardKey.arrowLeft) {
-      unawaited(_step(-1));
+      _step(-1);
     } else if (key == LogicalKeyboardKey.equal ||
         key == LogicalKeyboardKey.add ||
         key == LogicalKeyboardKey.numpadAdd) {
-      _zoomAtCenter(_scale * 1.5);
+      _view?.zoomBy(1.5);
     } else if (key == LogicalKeyboardKey.minus ||
         key == LogicalKeyboardKey.numpadSubtract) {
-      _zoomAtCenter(_scale / 1.5);
+      _view?.zoomBy(1 / 1.5);
     } else if (key == LogicalKeyboardKey.keyR) {
-      _rotate(1);
+      _view?.rotate(1);
     } else if (key == LogicalKeyboardKey.digit0) {
-      _fit();
+      _view?.fit();
+    } else if (key == LogicalKeyboardKey.escape) {
+      unawaited(Navigator.of(context).maybePop());
     } else {
       return KeyEventResult.ignored;
     }
     return KeyEventResult.handled;
   }
 
-  List<(String, String)> get _facts {
-    final image = _loaded;
-    if (image == null) return const [];
-    final exif = image.exif;
-    return [
-      ('Dimensions', '${image.width} × ${image.height} pixels'),
-      if (image.reduced) ('Display', 'Shown at reduced resolution'),
-      if (exif.orientationLabel case final label?)
-        ('Orientation', '$label (EXIF, shown upright)'),
-      if (exif.dateLabel case final date?) ('Camera date', date),
-      (
-        'Rotation',
-        _quarterTurns == 0
-            ? 'None. Rotating only changes the view, never the file.'
-            : '${_quarterTurns * 90}° in this view only; the file is unchanged.',
-      ),
-    ];
+  void _say(String message) => ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(message)));
+
+  // Actions -------------------------------------------------------------------
+
+  Future<void> _share(LibraryFile file) async {
+    final shared = await shareFiles([file.reference]);
+    if (!shared && mounted) _say('PORTA couldn’t open the share sheet.');
   }
 
-  Widget _controls() => ValueListenableBuilder(
-    valueListenable: _transform,
-    builder: (context, matrix, _) {
-      final scale = matrix.getMaxScaleOnAxis();
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        child: Wrap(
-          alignment: WrapAlignment.center,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            if (_gallery != null)
-              IconButton(
-                tooltip: 'Previous image',
-                onPressed: _hasPrevious && !_navigating
-                    ? () => _step(-1)
-                    : null,
-                icon: const Icon(Icons.chevron_left),
-              ),
-            IconButton(
-              tooltip: 'Zoom out',
-              onPressed: scale <= _minScale
-                  ? null
-                  : () => _zoomAtCenter(scale / 1.5),
-              icon: const Icon(Icons.remove),
-            ),
-            Text('${(scale * 100).round()}%'),
-            IconButton(
-              tooltip: 'Zoom in',
-              onPressed: scale >= _maxScale
-                  ? null
-                  : () => _zoomAtCenter(scale * 1.5),
-              icon: const Icon(Icons.add),
-            ),
-            IconButton(
-              tooltip: 'Rotate clockwise',
-              onPressed: () => _rotate(1),
-              icon: const Icon(Icons.rotate_right),
-            ),
-            IconButton(
-              tooltip: _expanded ? 'Exit expanded image' : 'Expand image',
-              onPressed: _toggleExpanded,
-              icon: Icon(_expanded ? Icons.fullscreen_exit : Icons.fullscreen),
-            ),
-            TextButton.icon(
-              onPressed: _fit,
-              icon: const Icon(Icons.fit_screen_outlined),
-              label: const Text('Fit to screen'),
-            ),
-            if (_gallery != null)
-              IconButton(
-                tooltip: 'Next image',
-                onPressed: _hasNext && !_navigating ? () => _step(1) : null,
-                icon: const Icon(Icons.chevron_right),
-              ),
+  Future<void> _openWith(LibraryFile file) async {
+    final opened = await openFileWith(file.reference);
+    if (!opened && mounted) _say('No other app can open this picture.');
+  }
+
+  Future<void> _favorite(LocalLibrary library, LibraryFile file) async {
+    try {
+      await library.toggleFavorite(file);
+    } on Exception {
+      if (mounted) _say('Couldn’t update Favorites.');
+    }
+  }
+
+  Future<void> _delete(ImageServices images, _Entry entry) async {
+    final gone = await confirmAndDelete(
+      context,
+      bin: images.bin,
+      library: images.loadedLibrary?.library,
+      files: [FileToDelete.of(entry.file!)],
+      noun: 'image',
+      onChanged: () => unawaited(images.loadedLibrary?.reload()),
+    );
+    if (!gone || !mounted) return;
+    if (_entries.length == 1) {
+      Navigator.of(context).pop();
+      return;
+    }
+    // The next picture takes its place, or the one before when it was last.
+    final last = _index == _entries.length - 1;
+    setState(() {
+      _entries.remove(entry);
+      if (last) _index = _entries.length - 1;
+      _zoomed = false;
+    });
+  }
+
+  void _information() {
+    final entry = _entry;
+    final reference = entry.reference;
+    final taken = reference == null
+        ? null
+        : ImageScope.read(context)?.loadedLibrary?.item(reference)?.taken;
+    unawaited(
+      showFileInformation(
+        context,
+        entry.details,
+        format: entry.format?.label ?? 'Unknown',
+        facts: [
+          if (entry.loaded case final image?) ...[
+            ('Dimensions', '${image.width} × ${image.height} pixels'),
+            if (image.reduced) ('Display', 'Shown at reduced resolution'),
+            if (image.exif.orientationLabel case final label?)
+              ('Orientation', '$label (EXIF, shown upright)'),
+            if (image.exif.dateLabel case final date?)
+              ('Camera date', date)
+            else if (taken != null)
+              ('Camera date', _dateLabel(taken)),
           ],
+          (
+            'Rotation',
+            switch (entry.view.currentState?.quarterTurns ?? 0) {
+              0 => 'None. Rotating only changes the view, never the file.',
+              final turns =>
+                '${turns * 90}° in this view only; the file is unchanged.',
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  static String _dateLabel(DateTime date) {
+    String two(int value) => value.toString().padLeft(2, '0');
+    return '${date.year}-${two(date.month)}-${two(date.day)} '
+        '${two(date.hour)}:${two(date.minute)}';
+  }
+
+  // Closing by dragging -------------------------------------------------------
+
+  void _dragged(DragUpdateDetails details) {
+    if (_pointers > 1) return;
+    setState(() {
+      _dragging = true;
+      _drag += details.delta.dy;
+    });
+  }
+
+  void _dragEnded(DragEndDetails details) {
+    if (_drag > 110 ||
+        (_drag > 20 && details.velocity.pixelsPerSecond.dy > 900)) {
+      unawaited(Navigator.of(context).maybePop());
+      return;
+    }
+    _dragCancelled();
+  }
+
+  void _dragCancelled() {
+    if (_drag == 0 && !_dragging) return;
+    setState(() {
+      _dragging = false;
+      _drag = 0;
+    });
+  }
+
+  // Layout --------------------------------------------------------------------
+
+  Widget _stage() => Listener(
+    onPointerDown: (_) => _countPointers(1),
+    onPointerUp: (_) => _countPointers(-1),
+    onPointerCancel: (_) => _countPointers(-1),
+    child: GestureDetector(
+      supportedDevices: const {PointerDeviceKind.touch},
+      onVerticalDragUpdate: _zoomed ? null : _dragged,
+      onVerticalDragEnd: _zoomed ? null : _dragEnded,
+      onVerticalDragCancel: _zoomed ? null : _dragCancelled,
+      child: AnimatedSlide(
+        // Follows the finger at once and eases back when let go.
+        duration: _dragging ? Duration.zero : const Duration(milliseconds: 180),
+        offset: Offset(
+          0,
+          _drag.clamp(0, double.infinity) / MediaQuery.sizeOf(context).height,
         ),
-      );
-    },
+        child: PageView.builder(
+          controller: _pages,
+          // While zoomed or pinching, movement belongs to the picture.
+          physics: _zoomed || _pointers > 1
+              ? const NeverScrollableScrollPhysics()
+              : null,
+          // Keeps one page ready on each side; the others are let go.
+          allowImplicitScrolling: true,
+          itemCount: _entries.length,
+          onPageChanged: (index) => setState(() {
+            _index = index;
+            _zoomed = false;
+          }),
+          itemBuilder: (context, index) {
+            final entry = _entries[index];
+            return _ImagePage(
+              key: ObjectKey(entry),
+              entry: entry,
+              current: index == _index,
+              onTap: _toggleControls,
+              onChanged: () => _changed(entry),
+            );
+          },
+        ),
+      ),
+    ),
   );
 
-  Widget _render(ViewerImage image) {
-    final colors = Theme.of(context).colorScheme;
-    final details = _file.details;
-    return Image(
-      key: ValueKey(_file),
-      image: image.provider,
-      fit: BoxFit.contain,
-      filterQuality: FilterQuality.medium,
-      semanticLabel: details.name,
-      errorBuilder: (_, _, _) =>
-          ViewerStatus.error(ImageOpenProblem.corrupt.message),
-      frameBuilder: (context, child, frame, sync) {
-        if (!sync && frame == null) {
-          return const ViewerStatus.loading('Loading image…');
-        }
-        return Column(
-          children: [
-            if (!_expanded)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
-                child: Text(
-                  '${_format.label}  ·  ${image.width} × ${image.height}  ·  ${details.sizeLabel}',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: colors.onSurfaceVariant),
+  void _countPointers(int change) {
+    final before = _pointers;
+    _pointers = (_pointers + change).clamp(0, 10);
+    if ((before > 1) != (_pointers > 1)) setState(() {});
+  }
+
+  Widget _topBar() {
+    final entry = _entry;
+    return Material(
+      color: _shade,
+      child: SafeArea(
+        bottom: false,
+        child: SizedBox(
+          height: kToolbarHeight,
+          child: Row(
+            children: [
+              const BackButton(),
+              Expanded(
+                child: ValueListenableBuilder(
+                  valueListenable: _viewChanged,
+                  builder: (context, _, _) => Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        entry.details.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      Text(
+                        [
+                          if (_entries.length > 1)
+                            '${_index + 1} of ${_entries.length}',
+                          ?entry.format?.label,
+                          if (entry.loaded case final image?)
+                            '${image.width} × ${image.height}',
+                          if (entry.details.byteLength != null)
+                            entry.details.sizeLabel,
+                        ].join('  ·  '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            Expanded(
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final size = constraints.biggest;
-                  final center = size.center(Offset.zero);
-                  return ColoredBox(
-                    key: _canvasKey,
-                    color: colors.surfaceContainerLow,
-                    child: Listener(
-                      onPointerDown: _pointerDown,
-                      onPointerUp: _pointerUp,
-                      onPointerCancel: (_) {
-                        _pointers = (_pointers - 1).clamp(0, 10);
-                        _pointerStart = null;
-                      },
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onDoubleTapDown: (details) =>
-                            _doubleTapAnchor = details.localPosition,
-                        onDoubleTap: () => _zoom(
-                          _scale > 1.05 ? _minScale : 2.0,
-                          _doubleTapAnchor ?? center,
-                          size,
-                        ),
-                        child: InteractiveViewer(
-                          transformationController: _transform,
-                          minScale: _minScale,
-                          maxScale: _maxScale,
-                          child: SizedBox.expand(
-                            child: RotatedBox(
-                              quarterTurns: _quarterTurns,
-                              child: child,
-                            ),
-                          ),
-                        ),
-                      ),
+              const SizedBox(width: 12),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _bottomBar(BuildContext context) {
+    final images = ImageScope.of(context);
+    final library = images.loadedLibrary?.library;
+    final entry = _entry;
+    final file = entry.file;
+    final wide = MediaQuery.sizeOf(context).width >= 700;
+    return Material(
+      color: _shade,
+      child: SafeArea(
+        top: false,
+        child: ValueListenableBuilder(
+          valueListenable: _viewChanged,
+          builder: (context, _, _) {
+            final view = _view;
+            final scale = view?.scale ?? 1.0;
+            final shown = view != null;
+            final zoomOut = shown && scale > ZoomableImage.minScale
+                ? () => _view?.zoomBy(1 / 1.5)
+                : null;
+            final zoomIn = shown && scale < ZoomableImage.maxScale
+                ? () => _view?.zoomBy(1.5)
+                : null;
+            return Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [
+                if (file != null && canShareFiles)
+                  IconButton(
+                    tooltip: 'Share',
+                    icon: const Icon(Icons.share_outlined),
+                    onPressed: () => unawaited(_share(file)),
+                  ),
+                if (file != null && library != null)
+                  ListenableBuilder(
+                    listenable: library,
+                    builder: (context, _) {
+                      final marked = library.isFavorite(file);
+                      return IconButton(
+                        tooltip: marked
+                            ? 'Remove from Favorites'
+                            : 'Save to Favorites',
+                        icon: Icon(marked ? Icons.star : Icons.star_outline),
+                        onPressed: () => unawaited(_favorite(library, file)),
+                      );
+                    },
+                  ),
+                if (wide) ...[
+                  IconButton(
+                    tooltip: 'Zoom out',
+                    icon: const Icon(Icons.remove),
+                    onPressed: zoomOut,
+                  ),
+                  TextButton(
+                    onPressed: shown ? () => _view?.fit() : null,
+                    child: Text(
+                      '${(scale * 100).round()}%',
+                      semanticsLabel:
+                          'Fit to screen, now ${(scale * 100).round()} percent',
                     ),
-                  );
-                },
-              ),
-            ),
-            _controls(),
-          ],
-        );
-      },
+                  ),
+                  IconButton(
+                    tooltip: 'Zoom in',
+                    icon: const Icon(Icons.add),
+                    onPressed: zoomIn,
+                  ),
+                ],
+                IconButton(
+                  tooltip: 'Rotate clockwise',
+                  icon: const Icon(Icons.rotate_right),
+                  onPressed: shown ? () => _view?.rotate(1) : null,
+                ),
+                IconButton(
+                  tooltip: 'File information',
+                  icon: const Icon(Icons.info_outline),
+                  onPressed: _information,
+                ),
+                if (!wide || (file != null && canShareFiles))
+                  PopupMenuButton<VoidCallback>(
+                    tooltip: 'More options',
+                    icon: const Icon(Icons.more_horiz),
+                    onSelected: (action) => action(),
+                    itemBuilder: (_) => [
+                      if (!wide) ...[
+                        PopupMenuItem(
+                          enabled: zoomIn != null,
+                          value: () => _view?.zoomBy(1.5),
+                          child: const Text('Zoom in'),
+                        ),
+                        PopupMenuItem(
+                          enabled: zoomOut != null,
+                          value: () => _view?.zoomBy(1 / 1.5),
+                          child: const Text('Zoom out'),
+                        ),
+                        PopupMenuItem(
+                          enabled: zoomOut != null,
+                          value: () => _view?.fit(),
+                          child: const Text('Fit to screen'),
+                        ),
+                      ],
+                      if (file != null && canShareFiles)
+                        PopupMenuItem(
+                          value: () => unawaited(_openWith(file)),
+                          child: const Text('Open with…'),
+                        ),
+                    ],
+                  ),
+                if (file != null && FileOperations.canModify(file.reference))
+                  IconButton(
+                    tooltip: 'Delete…',
+                    icon: const Icon(Icons.delete_outline),
+                    onPressed: () => unawaited(_delete(images, entry)),
+                  ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _sideButton(int direction) {
+    final next = _index + direction;
+    if (next < 0 || next >= _entries.length) return const SizedBox.shrink();
+    return Align(
+      alignment: direction < 0 ? Alignment.centerLeft : Alignment.centerRight,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: IconButton.filledTonal(
+          tooltip: direction < 0 ? 'Previous image' : 'Next image',
+          onPressed: () => _step(direction),
+          icon: Icon(direction < 0 ? Icons.chevron_left : Icons.chevron_right),
+        ),
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final gallery = _gallery;
-    return PopScope(
-      canPop: !_expanded,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _expanded) _toggleExpanded();
-      },
-      child: Focus(
-        focusNode: _focus,
-        autofocus: true,
-        onKeyEvent: _key,
-        child: Scaffold(
-          appBar: _expanded
-              ? null
-              : ViewerAppBar(
-                  file: _file.details,
-                  format: _format.label,
-                  subtitle: gallery == null
-                      ? null
-                      : '${_index + 1} of ${gallery.files.length}',
-                  facts: _facts,
-                ),
-          body: SafeArea(
-            top: _expanded,
-            child: FutureBuilder<ViewerImage>(
-              future: _image,
-              builder: (context, snapshot) {
-                final error = snapshot.error;
-                if (error != null) {
-                  return Column(
-                    children: [
-                      Expanded(
-                        child: ViewerStatus.error(
-                          error is ImageOpenProblem
-                              ? error.message
-                              : ImageOpenProblem.corrupt.message,
-                        ),
-                      ),
-                      if (gallery != null) _controls(),
-                    ],
-                  );
-                }
-                final image = snapshot.data;
-                return image == null
-                    ? const ViewerStatus.loading('Loading image…')
-                    : _render(image);
-              },
+    final wide = MediaQuery.sizeOf(context).width >= 700;
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: portaSystemBars(Brightness.dark),
+      child: Theme(
+        data: _dark,
+        child: Focus(
+          focusNode: _focus,
+          autofocus: true,
+          onKeyEvent: _key,
+          child: Scaffold(
+            backgroundColor: Colors.black,
+            body: Stack(
+              fit: StackFit.expand,
+              children: [
+                _stage(),
+                if (_controls && !_dragging) ...[
+                  if (wide) ...[_sideButton(-1), _sideButton(1)],
+                  Align(alignment: Alignment.topCenter, child: _topBar()),
+                  Align(
+                    alignment: Alignment.bottomCenter,
+                    child: Builder(builder: _bottomBar),
+                  ),
+                ],
+              ],
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Opens one file while its page is near the screen, and lets it go after.
+class _ImagePage extends StatefulWidget {
+  const _ImagePage({
+    super.key,
+    required this.entry,
+    required this.current,
+    required this.onTap,
+    required this.onChanged,
+  });
+
+  final _Entry entry;
+  final bool current;
+  final VoidCallback onTap;
+  final VoidCallback onChanged;
+
+  @override
+  State<_ImagePage> createState() => _ImagePageState();
+}
+
+class _ImagePageState extends State<_ImagePage> {
+  SelectedFile? _opened;
+  ViewerImage? _image;
+  ImageOpenProblem? _problem;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  @override
+  void didUpdateWidget(_ImagePage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Back beside the current page, the full-size picture is let go.
+    if (oldWidget.current && !widget.current) {
+      final image = _image;
+      if (image != null && image.preview != image.provider) {
+        unawaited(image.provider.evict());
+      }
+    }
+  }
+
+  Future<void> _load() async {
+    final entry = widget.entry;
+    try {
+      var file = entry.opened;
+      if (file == null) {
+        final reference = entry.reference;
+        final opened = reference == null
+            ? null
+            : await reopenFile(reference, entry.details);
+        if (!mounted) {
+          await _release(opened);
+          return;
+        }
+        file = _opened = opened;
+        if (file == null) throw ImageOpenProblem.inaccessible;
+      }
+      var format = entry.format;
+      if (format == null) {
+        final route = await routeFile(file);
+        if (!mounted) return;
+        if (route is! ImageRoute) {
+          throw route is MetadataRoute && route.issue == FileIssue.inaccessible
+              ? ImageOpenProblem.inaccessible
+              : route is MetadataRoute && route.issue == FileIssue.empty
+              ? ImageOpenProblem.empty
+              : ImageOpenProblem.unknown;
+        }
+        entry.format = format = route.format;
+      }
+      final image = await loadViewerImage(file, format);
+      if (!mounted) return;
+      entry.loaded = image;
+      setState(() => _image = image);
+    } on ImageOpenProblem catch (problem) {
+      if (mounted) setState(() => _problem = problem);
+    } on Exception {
+      if (mounted) setState(() => _problem = ImageOpenProblem.inaccessible);
+    }
+    // The bars read this page's state once it has been built.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.onChanged();
+    });
+  }
+
+  static Future<void> _release(SelectedFile? file) async {
+    try {
+      await file?.releaseSelection?.call();
+    } on Exception {
+      // The file may already be gone; nothing else holds it.
+    }
+  }
+
+  @override
+  void dispose() {
+    final image = _image;
+    if (image != null) {
+      unawaited(image.provider.evict());
+      unawaited(image.preview.evict());
+    }
+    widget.entry.loaded = null;
+    unawaited(_release(_opened));
+    super.dispose();
+  }
+
+  Widget _error(ImageOpenProblem problem) => GestureDetector(
+    behavior: HitTestBehavior.opaque,
+    onTap: widget.onTap,
+    child: ViewerStatus.error(problem.message),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final entry = widget.entry;
+    if (_problem case final problem?) return _error(problem);
+    final file = entry.file;
+    final waiting = file == null
+        ? const ViewerStatus.loading('Loading image…')
+        : ImageThumbnail(file: file, fit: BoxFit.contain, plain: true);
+    final image = _image;
+    if (image == null) return waiting;
+    return ZoomableImage(
+      key: entry.view,
+      image: widget.current ? image.provider : image.preview,
+      semanticLabel: entry.details.name,
+      placeholder: waiting,
+      onTap: widget.onTap,
+      onChanged: widget.onChanged,
+      errorBuilder: (_, _, _) => _error(
+        entry.format == ImageFormat.heic
+            ? ImageOpenProblem.unsupported
+            : ImageOpenProblem.corrupt,
       ),
     );
   }

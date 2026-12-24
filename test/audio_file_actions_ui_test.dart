@@ -8,12 +8,11 @@ import 'package:porta/app/porta_theme.dart';
 import 'package:porta/features/audio/audio_services.dart';
 import 'package:porta/features/audio/data/audio_library.dart';
 import 'package:porta/features/audio/data/audio_store.dart';
-import 'package:porta/features/audio/data/track_files.dart';
 import 'package:porta/features/audio/domain/audio_track.dart';
 import 'package:porta/features/audio/domain/tag_reader.dart';
 import 'package:porta/features/audio/playback/audio_controller.dart';
 import 'package:porta/features/audio/presentation/audio_workspace.dart';
-import 'package:porta/features/audio/presentation/bin_screen.dart';
+import 'package:porta/features/bin/bin_screen.dart';
 import 'package:porta/features/audio/presentation/more_options_sheet.dart';
 import 'package:porta/features/files/file_access.dart';
 import 'package:porta/features/files/file_details.dart';
@@ -142,7 +141,7 @@ void main() {
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
       expect(exists(songs[1]), isTrue);
-      expect(audio.store.bin, isEmpty);
+      expect(audio.bin.items, isEmpty);
       expect(find.text('Bravo'), findsOneWidget);
     },
   );
@@ -161,13 +160,13 @@ void main() {
       expect(find.text('Moved 1 song to the bin.'), findsOneWidget);
       expect(find.text('Bravo'), findsNothing);
       expect(exists(songs[1]), isFalse);
-      expect(audio.store.bin.single.name, 'Bravo.mp3');
+      expect(audio.bin.items.single.name, 'Bravo.mp3');
 
       await tester.tap(find.text('Undo'));
       await io(tester);
       await io(tester);
       expect(exists(songs[1]), isTrue);
-      expect(audio.store.bin, isEmpty);
+      expect(audio.bin.items, isEmpty);
       expect(find.text('Bravo'), findsOneWidget);
     },
   );
@@ -198,7 +197,7 @@ void main() {
       await tester.tap(find.widgetWithText(FilledButton, 'Delete for good'));
       await io(tester);
       expect(exists(songs[2]), isFalse);
-      expect(audio.store.bin, isEmpty);
+      expect(audio.bin.items, isEmpty);
       expect(find.text('Charlie'), findsNothing);
       expect(find.text('Deleted 1 song.'), findsOneWidget);
     },
@@ -374,7 +373,7 @@ void main() {
     await tester.tap(find.text('Move to bin'));
     await io(tester);
     expect(
-      audio.store.bin.map((i) => i.name),
+      audio.bin.items.map((i) => i.name),
       containsAll(['Alpha.mp3', 'Bravo.mp3']),
     );
     expect(exists(songs[2]), isTrue);
@@ -383,10 +382,14 @@ void main() {
 
   group('the Bin screen', () {
     Future<void> binTwo(WidgetTester tester) async {
-      await start(tester, () => const BinScreen());
+      await start(tester, () => BinScreen(bin: audio.bin));
       await tester.runAsync(() async {
         for (final song in songs.take(2)) {
-          await audio.store.addToBin(await TrackFiles.moveToBin(song));
+          await audio.bin.moveIn(
+            song.reference,
+            title: song.tags.title,
+            artist: song.tags.artist,
+          );
         }
       });
       await tester.pump();
@@ -397,7 +400,8 @@ void main() {
       await binTwo(tester);
       expect(find.text('Alpha'), findsOneWidget);
       expect(find.text('Bravo'), findsOneWidget);
-      expect(find.textContaining('Removed in 30 days'), findsNWidgets(2));
+      expect(find.text('Today'), findsOneWidget);
+      expect(find.text('30 days left'), findsOneWidget);
       expect(exists(songs[0]), isFalse);
 
       await tester.tap(find.byTooltip('Restore Alpha'));
@@ -413,13 +417,13 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
-      expect(audio.store.bin, hasLength(2));
+      expect(audio.bin.items, hasLength(2));
 
       await tester.tap(find.byTooltip('Delete Bravo for good'));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, 'Delete for good'));
       await io(tester);
-      expect(audio.store.bin.single.name, 'Alpha.mp3');
+      expect(audio.bin.items.single.name, 'Alpha.mp3');
       expect(exists(songs[1]), isFalse);
     });
 
@@ -431,7 +435,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, 'Empty bin'));
       await io(tester);
-      expect(audio.store.bin, isEmpty);
+      expect(audio.bin.items, isEmpty);
       expect(find.textContaining('The bin is empty'), findsWidgets);
       expect(exists(songs[0]), isFalse);
       expect(exists(songs[1]), isFalse);
@@ -453,10 +457,10 @@ void main() {
         expect(tester.takeException(), isNull);
         await tester.tap(find.text('Move to bin'));
         await io(tester);
-        expect(audio.store.bin.single.name, 'Alpha.mp3');
+        expect(audio.bin.items.single.name, 'Alpha.mp3');
 
         final navigator = tester.state<NavigatorState>(find.byType(Navigator));
-        unawaited(openBin(navigator.context));
+        unawaited(openBin(navigator.context, audio.bin));
         await tester.pumpAndSettle();
         expect(find.text('Bin'), findsWidgets);
         expect(find.byTooltip('Restore Alpha.mp3'), findsOneWidget);

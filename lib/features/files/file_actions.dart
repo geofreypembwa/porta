@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:file_selector/file_selector.dart' show getDirectoryPath;
 import 'package:material_ui/material_ui.dart';
 
+import '../bin/bin.dart';
+import '../bin/delete_files.dart';
 import '../library/local_library.dart';
 import 'file_operations.dart';
 import 'file_sharing.dart';
@@ -12,12 +14,19 @@ import 'file_sharing.dart';
 class FileActionHost {
   const FileActionHost({
     required this.library,
+    required this.bin,
     required this.onOpen,
     this.onLocate,
     this.onChanged,
+    this.onMoved,
+    this.chooseFolder,
   });
 
   final LocalLibrary library;
+
+  /// Where deleted files wait. Whatever else is kept about a file follows it
+  /// through a [BinFollower].
+  final Bin bin;
   final ValueChanged<LibraryFile> onOpen;
 
   /// Shows the file's folder in Explore or Browse, when the screen can.
@@ -25,6 +34,14 @@ class FileActionHost {
 
   /// Called after a rename, move, copy or delete, so lists reload.
   final VoidCallback? onChanged;
+
+  /// Called for each file PORTA renamed or moved, so whatever else is keyed by
+  /// the file's path (reading positions, marks) can follow it to [to].
+  final void Function(Uri from, Uri to)? onMoved;
+
+  /// Asks where to copy or move to. The system's own chooser when null;
+  /// tests give a fixed answer.
+  final Future<String?> Function(BuildContext context)? chooseFolder;
 }
 
 void _tell(BuildContext context, String message) {
@@ -452,6 +469,7 @@ Future<void> renameFile(
       file.reference,
       LibraryFile(moved, file.details.copyWithName(name.trim())),
     );
+    host.onMoved?.call(file.reference, moved);
     host.onChanged?.call();
     if (context.mounted) _tell(context, 'Renamed to ${name.trim()}.');
   } on FileOperationException catch (error) {
@@ -469,10 +487,13 @@ Future<bool> transferFiles(
   required bool move,
 }) async {
   if (files.isEmpty) return false;
-  final folder = await chooseDestinationFolder(
-    context,
-    suggestions: _foldersOf(host.library),
-  );
+  final chooser = host.chooseFolder;
+  final folder = chooser != null
+      ? await chooser(context)
+      : await chooseDestinationFolder(
+          context,
+          suggestions: _foldersOf(host.library),
+        );
   if (folder == null || !context.mounted) return false;
   var done = 0;
   String? problem;
@@ -484,6 +505,7 @@ Future<bool> transferFiles(
           file.reference,
           LibraryFile(target, file.details),
         );
+        host.onMoved?.call(file.reference, target);
       } else {
         await FileOperations.copy(file.reference, folder);
       }
@@ -507,66 +529,18 @@ Future<bool> transferFiles(
   return done > 0;
 }
 
+/// Asks how to delete [files]: to PORTA's bin, with an Undo, or for good.
 Future<bool> deleteFiles(
   BuildContext context,
   List<LibraryFile> files,
   FileActionHost host,
-) async {
-  if (files.isEmpty) return false;
-  final confirmed = await showDialog<bool>(
-    context: context,
-    builder: (dialog) => AlertDialog(
-      title: Text(
-        files.length == 1
-            ? 'Delete this file?'
-            : 'Delete ${files.length} files?',
-      ),
-      content: Text(
-        files.length == 1
-            ? '“${files.single.details.name}” will be removed from this device. This cannot be undone.'
-            : 'These files will be removed from this device. This cannot be undone.',
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(dialog, false),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          style: FilledButton.styleFrom(
-            backgroundColor: Theme.of(dialog).colorScheme.error,
-            foregroundColor: Theme.of(dialog).colorScheme.onError,
-          ),
-          onPressed: () => Navigator.pop(dialog, true),
-          child: const Text('Delete'),
-        ),
-      ],
-    ),
-  );
-  if (confirmed != true || !context.mounted) return false;
-  var done = 0;
-  String? problem;
-  for (final file in files) {
-    try {
-      await FileOperations.delete(file.reference);
-      await host.library.removeReference(file.reference);
-      done++;
-    } on FileOperationException catch (error) {
-      problem = error.message;
-    } on Exception {
-      problem = FileOperationFailure.failed.message;
-    }
-  }
-  host.onChanged?.call();
-  if (context.mounted) {
-    _tell(
-      context,
-      done == files.length
-          ? 'Deleted $done ${done == 1 ? 'file' : 'files'}.'
-          : 'Deleted $done of ${files.length}. $problem',
-    );
-  }
-  return done > 0;
-}
+) => confirmAndDelete(
+  context,
+  bin: host.bin,
+  library: host.library,
+  files: [for (final file in files) FileToDelete.of(file)],
+  onChanged: host.onChanged,
+);
 
 List<String> _foldersOf(LocalLibrary library) {
   final folders = <String>{};

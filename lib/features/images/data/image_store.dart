@@ -10,7 +10,12 @@ import '../../audio/data/json_file.dart';
 /// when each image was first found. Favorites and collections stay in
 /// PORTA's shared library. Image contents are never stored.
 class ImageStore extends ChangeNotifier {
-  ImageStore({this._data, this._catalog, this.catalogDelay = Duration.zero});
+  ImageStore({
+    this._data,
+    this._catalog,
+    this._dates,
+    this.catalogDelay = Duration.zero,
+  });
 
   factory ImageStore.persistent() {
     Future<File> Function() locate(String name) => () async {
@@ -23,6 +28,7 @@ class ImageStore extends ChangeNotifier {
         locate('porta-images-catalog-v1.json'),
         maxBytes: 8 << 20,
       ),
+      dates: JsonFile(locate('porta-images-dates-v1.json'), maxBytes: 16 << 20),
       catalogDelay: const Duration(seconds: 3),
     );
   }
@@ -31,6 +37,7 @@ class ImageStore extends ChangeNotifier {
 
   final JsonFile? _data;
   final JsonFile? _catalog;
+  final JsonFile? _dates;
   final Duration catalogDelay;
   Timer? _catalogTimer;
   bool _disposed = false;
@@ -40,6 +47,11 @@ class ImageStore extends ChangeNotifier {
   final _grid = <String, bool>{};
   final _folders = <String>[];
   final _seen = <String, int>{};
+
+  /// What the camera wrote, by file: the file's signature and the date text,
+  /// which is empty when a picture has none. Kept as text because a camera
+  /// records its own wall clock, not a moment in a time zone.
+  final _taken = <Uri, (String, String)>{};
 
   /// Folders added on desktop. Android uses the device index instead.
   List<String> get folders => List.unmodifiable(_folders);
@@ -90,6 +102,20 @@ class ImageStore extends ChangeNotifier {
       // something is saved.
       storageFailed = true;
     }
+    try {
+      final dates = await _dates?.read() ?? const <String, dynamic>{};
+      if (dates['taken'] case final Map<String, dynamic> taken) {
+        for (final MapEntry(:key, :value) in taken.entries.take(maxSeen)) {
+          final reference = Uri.tryParse(key);
+          if (reference == null) continue;
+          if (value case [final String signature, final String date]) {
+            _taken[reference] = (signature, date);
+          }
+        }
+      }
+    } on Exception {
+      // Only a cache: the dates are read from the pictures again.
+    }
     _notify();
   }
 
@@ -103,8 +129,8 @@ class ImageStore extends ChangeNotifier {
     return _save();
   }
 
-  /// Whether a list shows thumbnails in a grid. Lists default to rows.
-  bool gridFor(String context) => _grid[context] ?? false;
+  /// Whether a list shows thumbnails in a grid. Pictures default to one.
+  bool gridFor(String context) => _grid[context] ?? true;
 
   Future<void> setGrid(String context, bool grid) {
     _grid[context] = grid;
@@ -137,6 +163,32 @@ class ImageStore extends ChangeNotifier {
       }
     }
     if (added) _scheduleCatalog();
+  }
+
+  // Dates -------------------------------------------------------------------
+
+  /// The camera's date text for the file as it is now: null when it has not
+  /// been read, empty when the picture has none.
+  String? takenFor(Uri reference, String? signature) {
+    final known = _taken[reference];
+    return known != null && known.$1 == signature ? known.$2 : null;
+  }
+
+  void saveTaken(Map<Uri, (String, String)> dates) => _taken.addAll(dates);
+
+  /// Writes the dates, keeping only files that are still in the library.
+  Future<void> writeTaken(bool Function(Uri reference) keep) async {
+    _taken.removeWhere((reference, _) => !keep(reference));
+    try {
+      await _dates?.write({
+        'taken': {
+          for (final MapEntry(:key, :value) in _taken.entries)
+            key.toString(): [value.$1, value.$2],
+        },
+      });
+    } on Exception {
+      // Only a cache.
+    }
   }
 
   // Persistence -------------------------------------------------------------

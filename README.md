@@ -12,7 +12,7 @@ PORTA is a free, offline-first universal local file viewer and library workspace
   - *Now Playing:* a unified portrait screen with Lyrics, Equalizer and Queue in one rising sheet, and a landscape screen built around a turning record that you rotate to seek.
   - *Sound:* 10-band equalizer with presets, bass, treble, balance, mono, night mode and limiter; **volume boost to 200%** with a limiter; ReplayGain; crossfade; **gapless playback**; speed 0.5x to 3x.
   - *Listening tools:* synchronized `.lrc` lyrics with two-point timing calibration, sleep timer with wheels and **Stop after this track**, **Jump to time**, **A-B repeat**, bookmarks, display-tag editor.
-  - *Your files:* share, open with, rename, **copy to / move to** another folder, delete to a restorable bin, share track info as text.
+  - *Your files:* share, open with, rename, **copy to / move to** another folder, delete to a restorable bin shared by every file type, share track info as text.
   - *Yours alone:* a **listening recap** for the year, kept on the device. An option to **play together with other apps**.
 - **Images:** library and folders, bounded thumbnails, gallery, zoom/pan, view-only rotation, EXIF (`JPEG`, `PNG`, `GIF`, `WebP`, `BMP`).
 - **Video:** library and folders, one player shared by portrait, fullscreen, picture-in-picture and a floating mini-player; gestures, subtitles, audio tracks, chapters, bookmarks, A-B loop.
@@ -63,6 +63,6 @@ PORTA is shared as a signed APK on GitHub Releases, built by a workflow when a v
 - [Architecture](docs/ARCHITECTURE.md): module boundaries, data flows, the media contract and the decisions behind them
 - [Product and roadmap](docs/PRODUCT.md): vision, requirements, what comes next and the checks open before a release
 - [Progress](docs/PROGRESS.md): what is finished, what was checked and what is still open
-- [Audio](docs/AUDIO.md), [Video](docs/VIDEO.md) and [Documents](docs/DOCUMENTS.md): design, capabilities and a screen-by-screen matrix for each workspace
+- [Audio](docs/AUDIO.md), [Video](docs/VIDEO.md), [Documents](docs/DOCUMENTS.md) and [Images](docs/IMAGES.md): design, capabilities and a screen-by-screen matrix for each workspace
 - [Milestones](docs/MILESTONES.md): evidence reports for finished phases
 - [Changelog](CHANGELOG.md): changes in plain language

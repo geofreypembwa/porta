@@ -39,6 +39,7 @@ class MainActivity : AudioServiceActivity() {
     private var sharedUri: Uri? = null
     private var volumeCallback: StorageManager.StorageVolumeCallback? = null
     private var videoSupport: VideoSupport? = null
+    private var imageSupport: ImageSupport? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // Draw into the display cutout of a phone held sideways instead of
@@ -61,6 +62,7 @@ class MainActivity : AudioServiceActivity() {
         fileChannel = channel
         Companion.setActiveChannel(channel)
         videoSupport = VideoSupport(this, flutterEngine.dartExecutor.binaryMessenger, sharedStorage)
+        imageSupport = ImageSupport(this, flutterEngine.dartExecutor.binaryMessenger, sharedStorage)
         if (Build.VERSION.SDK_INT >= 30 && volumeCallback == null) {
             val callback = object : StorageManager.StorageVolumeCallback() {
                 override fun onStateChanged(volume: StorageVolume) {
@@ -123,6 +125,8 @@ class MainActivity : AudioServiceActivity() {
         fileChannel = null
         videoSupport?.dispose()
         videoSupport = null
+        imageSupport?.dispose()
+        imageSupport = null
         pendingSelection = null
         pendingNotificationResult = null
         pendingCreateContents = null

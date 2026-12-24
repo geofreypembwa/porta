@@ -86,8 +86,6 @@ void main() {
       await tester.pump(const Duration(milliseconds: 350));
       expect(find.byType(ImageViewerScreen), findsOneWidget);
 
-      final bar = find.byType(ViewerAppBar);
-      expect(Theme.of(tester.element(bar)).brightness, Brightness.dark);
       await tester.tap(find.byTooltip('File information'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
@@ -96,7 +94,7 @@ void main() {
       await tester.tap(find.text('Close'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
-      expect(bar, findsOneWidget);
+      expect(find.text('renamed.mp4'), findsOneWidget);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 450));
@@ -113,7 +111,8 @@ void main() {
       await tester.tap(find.text('Open a file'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
-      expect(find.byType(ViewerAppBar), findsOneWidget);
+      final bar = find.byType(ViewerAppBar);
+      expect(Theme.of(tester.element(bar)).brightness, Brightness.dark);
       await tester.tap(find.byTooltip('Back'));
       await tester.pumpAndSettle();
       expect(find.text('Open a file'), findsOneWidget);

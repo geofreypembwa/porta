@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../features/audio/audio_services.dart';
+import '../features/bin/bin.dart';
 import '../features/documents/document_services.dart';
 import '../features/files/file_access.dart';
 import '../features/files/system_file_picker.dart';
@@ -50,13 +51,19 @@ class _PortaAppState extends State<PortaApp> with WidgetsBindingObserver {
   // Services created here share one coordinator, so Audio and Video never
   // play at the same time. main.dart passes services that share one too.
   late final _coordinator = MediaCoordinator();
+  // One bin for every workspace. main.dart passes services that share one.
+  late final Bin _bin =
+      widget.audio?.bin ?? widget.video?.bin ?? widget.documents?.bin ?? Bin();
   late final AudioServices _audio =
-      widget.audio ?? AudioServices.inMemory(coordinator: _coordinator);
+      widget.audio ??
+      AudioServices.inMemory(coordinator: _coordinator, bin: _bin);
   late final VideoServices _video =
-      widget.video ?? VideoServices.inMemory(coordinator: _coordinator);
+      widget.video ??
+      VideoServices.inMemory(coordinator: _coordinator, bin: _bin);
   late final DocumentServices _documents =
-      widget.documents ?? DocumentServices.inMemory();
-  late final ImageServices _images = widget.images ?? ImageServices.inMemory();
+      widget.documents ?? DocumentServices.inMemory(bin: _bin);
+  late final ImageServices _images =
+      widget.images ?? ImageServices.inMemory(bin: _bin);
   late final OnlineServices _online =
       widget.online ?? OnlineServices.inMemory();
 

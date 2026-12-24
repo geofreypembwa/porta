@@ -239,7 +239,8 @@ internal class DeviceIndex private constructor(context: Context) {
                 while (scanned++ < BATCH_SIZE && iterator.hasNext()) {
                     val child = iterator.next()
                     val name = child.fileName.toString()
-                    if ((!hidden && name.startsWith('.')) || !storage.inScope(child, volume.root)) continue
+                    // Files waiting in PORTA's bin are deleted as far as lists go.
+                    if (name == BIN_FOLDER || (!hidden && name.startsWith('.')) || !storage.inScope(child, volume.root)) continue
                     val attributes = try {
                         Files.readAttributes(child, BasicFileAttributes::class.java, NOFOLLOW_LINKS)
                     } catch (_: IOException) {
@@ -333,7 +334,8 @@ internal class DeviceIndex private constructor(context: Context) {
         val db = store.readableDatabase
         val arguments = ids.toMutableList()
         val constraints = mutableListOf("volume IN (${ids.joinToString(",") { "?" }})")
-        activeGeneration(db)?.let {
+        val generation = activeGeneration(db)
+        generation?.let {
             constraints.add("generation = ?")
             arguments.add(it)
         }
@@ -363,7 +365,8 @@ internal class DeviceIndex private constructor(context: Context) {
             "type" -> "extension,folded,path"
             else -> "folded,path"
         }
-        arguments.add((PAGE_SIZE + 1).toString())
+        val limit = (call.argument<Int>("limit") ?: PAGE_SIZE).coerceIn(1, MAX_PAGE_SIZE)
+        arguments.add((limit + 1).toString())
         arguments.add((call.argument<Int>("offset") ?: 0).coerceAtLeast(0).toString())
         val entries = ArrayList<Map<String, Any?>>()
         db.rawQuery(
@@ -384,7 +387,13 @@ internal class DeviceIndex private constructor(context: Context) {
             }
         }
         if (!storage.granted()) return empty
-        return mapOf("items" to entries.take(PAGE_SIZE), "hasMore" to (entries.size > PAGE_SIZE), "pageSize" to PAGE_SIZE)
+        return mapOf(
+            "items" to entries.take(limit),
+            "hasMore" to (entries.size > limit),
+            "pageSize" to limit,
+            // Only what the unfinished scan has reached so far.
+            "partial" to (generation != null),
+        )
     }
 
     private fun activeGeneration(db: SQLiteDatabase): String? =
@@ -433,8 +442,12 @@ internal class DeviceIndex private constructor(context: Context) {
 
     companion object {
         private const val NEWLINE = "\n"
+
+        /** The same name as `BinFiles.folderName` in Dart. */
+        private const val BIN_FOLDER = ".porta-bin"
         private const val BATCH_SIZE = 256
         private const val PAGE_SIZE = 60
+        private const val MAX_PAGE_SIZE = 500
         private val images = setOf("jpg", "jpeg", "png", "gif", "webp", "bmp", "svg", "heic", "heif", "avif", "tiff", "tif")
         private val video = setOf("mp4", "mov", "m4v", "mkv", "avi", "webm", "3gp", "mpeg", "mpg", "ts", "mts", "m2ts", "flv", "wmv", "asf", "ogv")
         private val audio = setOf("wav", "mp3", "aac", "ogg", "oga", "opus", "flac", "m4a", "m4b", "wma", "aiff", "aif", "aifc", "amr", "3ga", "mka", "wv", "ape")

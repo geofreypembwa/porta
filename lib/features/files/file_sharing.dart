@@ -1,11 +1,16 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
 
 const _channel = MethodChannel('porta/file_picker');
 
 /// Whether this platform has a system share sheet PORTA can reach.
-bool get canShareFiles => Platform.isAndroid;
+bool get canShareFiles => debugShareAvailable ?? Platform.isAndroid;
+
+/// Lets tests pretend the share sheet exists on this platform.
+@visibleForTesting
+bool? debugShareAvailable;
 
 /// Opens the system share sheet for [files]. The files stay where they are;
 /// only the apps the person picks receive read access. Returns false when

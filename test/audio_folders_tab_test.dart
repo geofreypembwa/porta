@@ -11,7 +11,8 @@ import 'package:porta/features/audio/domain/tag_reader.dart';
 import 'package:porta/features/audio/playback/audio_controller.dart';
 import 'package:porta/features/audio/presentation/audio_folders_screen.dart';
 import 'package:porta/features/audio/presentation/audio_workspace.dart';
-import 'package:porta/features/audio/presentation/bin_screen.dart';
+import 'package:porta/features/bin/bin_item.dart';
+import 'package:porta/features/bin/bin_screen.dart';
 import 'package:porta/features/files/file_access.dart';
 import 'package:porta/features/files/file_details.dart';
 import 'package:porta/features/library/local_library.dart';
@@ -228,14 +229,16 @@ void main() {
     await tester.drag(find.byType(TabBarView).first, const Offset(0, 600));
     await tester.pumpAndSettle();
     expect(find.textContaining('Bin ('), findsNothing, reason: 'empty bin');
-    await audio.store.addToBin(
-      BinnedTrack(
-        original: Uri.file('/music/Gone.mp3'),
-        stored: Uri.file('/music/.porta-bin/.1-Gone.mp3'),
-        name: 'Gone.mp3',
-        deletedAt: DateTime.now(),
-        title: 'Gone',
-      ),
+    await tester.runAsync(
+      () => audio.bin.adopt([
+        BinItem(
+          original: Uri.file('/music/Gone.mp3'),
+          stored: Uri.file('/music/.porta-bin/.1-Gone.mp3'),
+          name: 'Gone.mp3',
+          deletedAt: DateTime.now(),
+          title: 'Gone',
+        ),
+      ]),
     );
     await tester.pumpAndSettle();
     final chip = find.widgetWithText(ActionChip, 'Bin (1)');

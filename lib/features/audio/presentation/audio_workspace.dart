@@ -18,11 +18,10 @@ import 'audio_common.dart';
 import 'audio_folders_screen.dart';
 import 'audio_search_screen.dart';
 import 'audio_settings_screen.dart';
-import 'bin_screen.dart';
+import '../../bin/bin_screen.dart';
 import 'collection_screens.dart';
 import 'mini_player.dart';
 import 'now_playing_screen.dart';
-import 'track_file_actions.dart' show purgeExpiredBin;
 import 'track_list_view.dart';
 
 /// Opens the Audio workspace. [onDeviceSettings] opens PORTA's Library &
@@ -90,8 +89,6 @@ class _AudioWorkspaceScreenState extends State<AudioWorkspaceScreen> {
       _audio = AudioScope.of(context);
       _audio!.workspaceChanges.addListener(_external);
       unawaited(_audio!.loadedLibrary?.ensureLoaded());
-      // Songs deleted more than a month ago leave the bin for good.
-      unawaited(purgeExpiredBin(_audio!));
     }
   }
 
@@ -442,6 +439,7 @@ class _PlayerViewState extends State<_PlayerView>
       listenable: Listenable.merge([
         library,
         audio.store,
+        audio.bin,
         library.library,
         ?library.device,
       ]),
@@ -490,13 +488,14 @@ class _PlayerViewState extends State<_PlayerView>
                             onPressed: () =>
                                 openCollection(context, collection),
                           ),
-                        // Deleted songs wait here, so the way back to them is
+                        // Deleted files wait here, so the way back to them is
                         // on the screen while there are any.
-                        if (audio.store.bin.isNotEmpty)
+                        if (audio.bin.items.isNotEmpty)
                           ActionChip(
                             avatar: const Icon(Icons.delete_outline, size: 18),
-                            label: Text('Bin (${audio.store.bin.length})'),
-                            onPressed: () => unawaited(openBin(context)),
+                            label: Text('Bin (${audio.bin.items.length})'),
+                            onPressed: () =>
+                                unawaited(openBin(context, audio.bin)),
                           ),
                       ],
                     ),

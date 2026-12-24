@@ -4,10 +4,32 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 
 ## [Unreleased] — Audio overhaul and release tooling
 
+### One bin for every file
+- Deleting a **document, picture, video or any other file** now offers **Move to bin** (with **Undo**) or **Delete for good**, as songs already did. Files wait 30 days in one shared **Bin**, found under **More** on a phone and in the sidebar on a wide screen. It lists every type together, grouped by the day they were deleted with the days left for each, can show one type at a time, and restores or removes files one by one or all at once.
+- A binned file keeps what PORTA knows about it (playlists, reading places, bookmarks, notes, watch positions) for Restore, and is left out of Continue and history lists meanwhile. Favorites and collections drop it, and Restore does not put it back in them.
+- **Videos** gained **Delete…** in their menu and in the selection menu.
+- Songs already in Audio's own bin move to the shared one by themselves.
+- Files on a memory card that is not inserted stay in the bin past 30 days instead of being lost track of.
+- PORTA's bin folder no longer shows up when browsing storage or with "Include hidden files" on.
+
+### Images: thumbnails, dates and a new viewer
+- **Large photos have thumbnails.** Pictures over 2 MB showed a plain icon before. On Android thumbnails are now kept, so they come back at once.
+- Images opens as a **grid, newest first, by month**. The date is when the camera took the picture, so photos copied from an old phone sort where they belong. Sort by Date, Name or Size, in either direction. "Load more" is gone: every picture is there.
+- **Selecting** works in the grid too (press and hold), with Share, Favorites, collections, Copy, Move and Delete.
+- A new **viewer**: the next picture follows your finger, a tap hides the bars, dragging down closes it, and Share, Favorites and Delete are one tap away.
+- **HEIC photos** open on Android 9 and later.
+
 ### Documents: PDF reading comfort
 - A new **Reading options** button in the PDF viewer sets the **page tone** (Original, Warm, Dim or Night, which turns pages dark with light text) and the **scroll direction** (Vertical, or Horizontal one page at a time). Both are remembered for every PDF. They only change how pages are drawn; the file is not changed.
 - A new **Page thumbnails** button opens a grid of every page; tap one to jump to it. The page you are on is outlined.
 - A **progress slider** under the page number moves through a PDF; the page changes when you let go.
+
+### Documents: file actions
+- A document's **⋮ menu** now offers **Add to a collection**, **Share**, **Open with…**, **Copy to…**, **Move to…**, **Rename** and **Delete**, next to Favorites and Document information. Selecting several documents shows the same actions under ⋮ in the selection bar.
+- Rename, Copy and Move never overwrite a file that has the name; Delete goes to the shared bin, or removes the file for good after a second question. They work on files PORTA can reach by path, and are greyed out for files opened through the system picker.
+- Your reading place, bookmarks, Recently opened entry, highlights and notes **follow a renamed or moved document**, and are dropped when you delete it for good. Android's file index is told, so lists and counts update at once.
+- In the selection bar, **Select all** is now an icon (its tooltip still says "Select all N" or "Deselect all"), so the bar's ⋮, Favorites and Merge buttons fit on a narrow phone.
+- **Open with…** tells the other app the document's type (PDF, Word, Excel and so on) so the right apps are offered.
 
 ### Documents: library
 - The **Folders** tab now works like Audio's: folders are grouped by storage (Internal storage, SD card, connected drives), each folder is a card showing how many documents it holds and where it is, and opening one lets you swipe across the other folders. **Show in Explore** opens the folder in Explore. Explore's home also gained the Storage heading and a storage icon per volume.
@@ -15,7 +37,8 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 - A **grid view** shows each document as a card. The choice is remembered.
 - Documents no longer count **skimming** as reading: a place is saved, and a document is added to Recently opened, only after you stay on it for 8 seconds. Closing a document never replaces the place you had reached with one you only scrolled past.
 - The **Resume reading** card at the top of Documents is now off by default, because Home already shows where you left off. **Show Resume reading on Documents home** in Documents settings brings it back; the **Continue reading** chip still lists everything.
-- Documents' **banner, tabs and chips** now move with the list exactly as Audio's do: they scroll away as you scroll down, and come back by the distance you scroll back up, never on their own. Pulling a list down at the top **refreshes** the library.
+- Documents' **banner** is the start of the list: it scrolls away as you scroll down and comes back only when the list is back at its top, however far you scroll up before that. The **tabs and chips** slide away with the list and slide back in smoothly, by exactly as far as your finger moves, as soon as you scroll up, wherever in the list you are. The **count and the sort, view and select buttons** move on their own, as in Audio: on the way up they come out from under the tabs once the tabs are back, so a selection can start from any point of a long list; on the way down they leave after the tabs. While selecting, the selection bar stays at the top. Pulling a list down at the top **refreshes** the library.
+- Documents **always opens on Library**, even if you left it in Explore. **Back** in Explore goes up a folder, then to Library, then (as before) through the tabs to All and out.
 - Document names take **one line**, in bold, and the type, size and date line under them is smaller and faded.
 - Messages with an action (such as "Choose file", "Resume" or "Undo") now **hide by themselves** after a few seconds instead of staying on screen.
 - The **Presentations** tab in Documents is now called **Slides** (the same files: PPT, PPTX and the rest).

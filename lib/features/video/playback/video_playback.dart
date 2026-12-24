@@ -390,6 +390,14 @@ class VideoPlayback extends ChangeNotifier {
     }
   }
 
+  /// Takes every copy of the file at [reference] out of the queue, after it
+  /// was deleted. When it is playing, the next video starts.
+  Future<void> removeVideo(Uri reference) async {
+    for (var i = queue.length - 1; i >= 0; i--) {
+      if (queue.entries[i].track.reference == reference) await removeAt(i);
+    }
+  }
+
   void move(int from, int to) {
     queue.move(from, to);
     _notify();

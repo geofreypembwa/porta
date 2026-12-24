@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
+import '../bin/bin.dart';
 import '../device_library/device_library.dart';
 import '../files/system_file_picker.dart';
 import '../library/local_library.dart';
@@ -17,12 +20,30 @@ class VideoServices {
     required this.store,
     required this.playback,
     required this.platform,
-  });
+    Bin? bin,
+  }) : bin = bin ?? Bin() {
+    store.isAway = this.bin.isBinned;
+    this.bin.follow(
+      BinFollower(
+        onLeft: playback.removeVideo,
+        onForgotten: store.forgetReference,
+        onRestored: (original, restored) async {
+          if (restored != original) {
+            await store.replaceReference(original, restored);
+          }
+          unawaited(_library?.reload());
+        },
+      ),
+    );
+  }
 
-  static Future<VideoServices> start({MediaCoordinator? coordinator}) async {
+  static Future<VideoServices> start({
+    MediaCoordinator? coordinator,
+    Bin? bin,
+  }) async {
     final store = VideoStore.persistent();
     await store.load();
-    return VideoServices._create(store, VideoPlatform(), coordinator);
+    return VideoServices._create(store, VideoPlatform(), coordinator, bin: bin);
   }
 
   /// Services without persistence, for tests and fallback start-up.
@@ -30,11 +51,13 @@ class VideoServices {
     MediaCoordinator? coordinator,
     VideoPlatform? platform,
     VideoSessionFactory? createSession,
+    Bin? bin,
   }) => VideoServices._create(
     VideoStore(),
     platform ?? VideoPlatform(android: false),
     coordinator,
     createSession: createSession,
+    bin: bin,
   );
 
   factory VideoServices._create(
@@ -42,6 +65,7 @@ class VideoServices {
     VideoPlatform platform,
     MediaCoordinator? coordinator, {
     VideoSessionFactory? createSession,
+    Bin? bin,
   }) {
     late final VideoServices services;
     final playback = VideoPlayback(
@@ -62,23 +86,27 @@ class VideoServices {
       store: store,
       playback: playback,
       platform: platform,
+      bin: bin,
     );
   }
 
   final VideoStore store;
   final VideoPlayback playback;
   final VideoPlatform platform;
+
+  /// Where deleted files wait, shared by every workspace.
+  final Bin bin;
   VideoLibrary? _library;
 
-  VideoLibrary library({
-    required LocalLibrary library,
-    DeviceLibrary? device,
-  }) => _library ??= VideoLibrary(
-    store: store,
-    library: library,
-    platform: platform,
-    device: device,
-  );
+  VideoLibrary library({required LocalLibrary library, DeviceLibrary? device}) {
+    bin.device ??= device;
+    return _library ??= VideoLibrary(
+      store: store,
+      library: library,
+      platform: platform,
+      device: device,
+    );
+  }
 
   VideoLibrary? get loadedLibrary => _library;
   LocalLibrary? get localLibrary => _library?.library;

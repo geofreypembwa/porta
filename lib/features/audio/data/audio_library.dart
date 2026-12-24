@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
+import '../../bin/bin_files.dart';
 import '../../device_library/device_library.dart';
 import '../../files/file_details.dart';
 import '../../library/local_library.dart';
@@ -272,7 +273,7 @@ class AudioLibrary extends ChangeNotifier {
       if (store.isHidden(track.reference)) return;
       // Songs waiting in PORTA's bin are not part of the library, even when
       // "Include hidden files" lets the index see that folder.
-      if (isInBin(track.reference)) return;
+      if (BinFiles.holds(track.reference)) return;
       if (found.length >= maxTracks) {
         truncated = true;
         return;
@@ -672,10 +673,6 @@ Stream<AudioTrack> _listMusicFolder(String folder) async* {
     );
   }
 }
-
-/// Whether [reference] is a file inside PORTA's bin folder.
-bool isInBin(Uri reference) =>
-    reference.scheme == 'file' && reference.pathSegments.contains('.porta-bin');
 
 class _ArtworkCache {
   _ArtworkCache({required this.maxEntries, required this.maxBytes});

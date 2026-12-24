@@ -11,7 +11,11 @@ enum ImageFormat {
   png('PNG'),
   gif('GIF'),
   webp('WebP'),
-  bmp('BMP');
+  bmp('BMP'),
+
+  /// HEIC and HEIF photos. Decoded by the system, so only where it can:
+  /// Android 9 and later, iOS and macOS.
+  heic('HEIC');
 
   const ImageFormat(this.label);
   final String label;
@@ -153,6 +157,8 @@ Future<FileRoute> routeFile(SelectedFile selection) async {
           'image/webp',
           'image/bmp',
           'image/x-ms-bmp',
+          'image/heic',
+          'image/heif',
         }.contains(mime) ||
         const {
           'jpg',
@@ -161,6 +167,8 @@ Future<FileRoute> routeFile(SelectedFile selection) async {
           'gif',
           'webp',
           'bmp',
+          'heic',
+          'heif',
         }.contains(selection.details.extension);
     if (looksLikeSupportedImage) {
       return const MetadataRoute(FileIssue.invalidImage);
@@ -246,5 +254,25 @@ ImageFormat? detectImageFormat(Uint8List bytes) {
       return ImageFormat.bmp;
     }
   }
+  if (_isHeic(bytes)) return ImageFormat.heic;
   return null;
+}
+
+/// An ISO media file whose brands name an HEVC-coded still picture. `mif1`
+/// alone is shared with AVIF, so it needs an HEVC brand beside it.
+bool _isHeic(Uint8List bytes) {
+  if (bytes.length < 16 ||
+      ascii.decode(bytes.sublist(4, 8), allowInvalid: true) != 'ftyp') {
+    return false;
+  }
+  const brands = {'heic', 'heix', 'heim', 'heis'};
+  String brand(int offset) => latin1.decode(bytes.sublist(offset, offset + 4));
+  final major = brand(8);
+  if (brands.contains(major)) return true;
+  if (major != 'mif1') return false;
+  final end = ByteData.sublistView(bytes).getUint32(0).clamp(16, bytes.length);
+  for (var offset = 16; offset + 4 <= end; offset += 4) {
+    if (brands.contains(brand(offset))) return true;
+  }
+  return false;
 }

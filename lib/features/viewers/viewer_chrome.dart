@@ -64,39 +64,48 @@ class ViewerAppBar extends StatelessWidget implements PreferredSizeWidget {
       IconButton(
         tooltip: 'File information',
         icon: const Icon(Icons.info_outline),
-        onPressed: () => showDialog<void>(
-          context: context,
-          builder: (context) => AlertDialog(
-            title: const Text('File information'),
-            content: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SelectableText(file.name),
-                  const SizedBox(height: 12),
-                  Text('Detected format: $format'),
-                  const SizedBox(height: 8),
-                  FileFacts(file),
-                  for (final (label, value) in facts) ...[
-                    const SizedBox(height: 8),
-                    Text('$label: $value'),
-                  ],
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(),
-                child: const Text('Close'),
-              ),
-            ],
-          ),
-        ),
+        onPressed: () =>
+            showFileInformation(context, file, format: format, facts: facts),
       ),
     ],
   );
 }
+
+/// What PORTA knows about an open file, with any extra labelled [facts].
+Future<void> showFileInformation(
+  BuildContext context,
+  FileDetails file, {
+  required String format,
+  List<(String, String)> facts = const [],
+}) => showDialog<void>(
+  context: context,
+  builder: (context) => AlertDialog(
+    title: const Text('File information'),
+    content: SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SelectableText(file.name),
+          const SizedBox(height: 12),
+          Text('Detected format: $format'),
+          const SizedBox(height: 8),
+          FileFacts(file),
+          for (final (label, value) in facts) ...[
+            const SizedBox(height: 8),
+            Text('$label: $value'),
+          ],
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('Close'),
+      ),
+    ],
+  ),
+);
 
 class ViewerStatus extends StatelessWidget {
   const ViewerStatus.error(this.message, {super.key}) : loading = false;

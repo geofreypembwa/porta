@@ -1,8 +1,10 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porta/features/audio/audio_services.dart';
+import 'package:porta/features/bin/bin.dart';
 import 'package:porta/features/device_library/device_library.dart';
 import 'package:porta/features/audio/data/audio_library.dart';
 import 'package:porta/features/audio/data/audio_store.dart';
@@ -43,101 +45,10 @@ void main() {
     );
   }
 
-  group('where the bin lives', () {
-    test('shared storage and memory cards get a bin at their top', () {
-      expect(
-        TrackFiles.binFolderFor('/storage/emulated/0/Music/a/b.mp3'),
-        '/storage/emulated/0/.porta-bin',
-      );
-      expect(
-        TrackFiles.binFolderFor('/storage/1A2B-3C4D/Music/b.mp3'),
-        '/storage/1A2B-3C4D/.porta-bin',
-      );
-      expect(
-        TrackFiles.binFolderFor('/sdcard/Music/b.mp3'),
-        '/sdcard/.porta-bin',
-      );
-    });
-
-    test('any other place keeps the bin beside the song', () {
-      expect(
-        TrackFiles.binFolderFor('/home/me/Music/b.mp3'),
-        '/home/me/Music/.porta-bin',
-      );
-    });
-  });
-
   group('the bin', () {
-    test(
-      'moves the file to a hidden name and back, and removes for good',
-      () async {
-        final song = await makeSong('Morning.mp3');
-        final original = File.fromUri(song.reference);
-
-        final item = await TrackFiles.moveToBin(song);
-        expect(await original.exists(), isFalse);
-        final stored = File.fromUri(item.stored);
-        expect(await stored.exists(), isTrue);
-        expect(await stored.length(), 2048, reason: 'the bytes are untouched');
-        expect(stored.uri.pathSegments.last, startsWith('.'));
-        expect(stored.uri.pathSegments.last, endsWith('-Morning.mp3'));
-        expect(
-          await File('${stored.parent.path}/.nomedia').exists(),
-          isTrue,
-          reason: 'other apps are told to skip the bin',
-        );
-        expect(item.name, 'Morning.mp3');
-        expect(item.title, 'Morning');
-        expect(item.artist, 'The Band');
-
-        final back = await TrackFiles.restore(item);
-        expect(back, song.reference);
-        expect(await original.exists(), isTrue);
-        expect(await stored.exists(), isFalse);
-
-        final again = await TrackFiles.moveToBin(song);
-        await TrackFiles.deleteForever(again.stored);
-        expect(await File.fromUri(again.stored).exists(), isFalse);
-        // Removing something that is already gone is not an error.
-        await TrackFiles.deleteForever(again.stored);
-      },
-    );
-
-    test('two songs with one name do not collide in the bin', () async {
-      final first = await makeSong('Same.mp3', folder: 'A');
-      final second = await makeSong('Same.mp3', folder: 'B');
-      final one = await TrackFiles.moveToBin(
-        first,
-        now: DateTime(2026, 1, 1, 10),
-      );
-      final two = await TrackFiles.moveToBin(
-        second,
-        now: DateTime(2026, 1, 1, 11),
-      );
-      expect(one.stored, isNot(two.stored));
-      expect(await File.fromUri(one.stored).exists(), isTrue);
-      expect(await File.fromUri(two.stored).exists(), isTrue);
-    });
-
-    test('restore never overwrites a file that took the name', () async {
-      final song = await makeSong('Morning.mp3');
-      final item = await TrackFiles.moveToBin(song);
-      // A different file now uses the old name.
-      await File.fromUri(song.reference).writeAsBytes([1, 2, 3]);
-
-      final back = await TrackFiles.restore(item);
-      expect(back.pathSegments.last, 'Morning (restored).mp3');
-      expect(await File.fromUri(song.reference).readAsBytes(), [
-        1,
-        2,
-        3,
-      ], reason: 'the newer file is left alone');
-      expect(await File.fromUri(back).length(), 2048);
-    });
-
     test('a song in the bin never appears in the library', () async {
       final song = await makeSong('Morning.mp3');
-      final item = await TrackFiles.moveToBin(song);
+      final item = await Bin().moveIn(song.reference);
       final store = AudioStore();
       final library = AudioLibrary(
         store: store,
@@ -276,15 +187,15 @@ void main() {
           c.reference,
         ]);
         expect(await File.fromUri(b.reference).exists(), isFalse);
-        expect(audio.store.bin.single.original, b.reference);
-        expect(audio.store.isBinned(b.reference), isTrue);
+        expect(audio.bin.items.single.original, b.reference);
+        expect(audio.bin.isBinned(b.reference), isTrue);
         // What PORTA knew is kept, so Restore brings everything back.
         expect(audio.store.position(b.reference), const Duration(seconds: 42));
         expect(audio.store.playlists.single.entries, hasLength(1));
 
-        await restoreBinned(audio, audio.store.bin.single);
+        await audio.bin.restore(audio.bin.items.single);
         expect(await File.fromUri(b.reference).exists(), isTrue);
-        expect(audio.store.bin, isEmpty);
+        expect(audio.bin.items, isEmpty);
         expect(audio.store.position(b.reference), const Duration(seconds: 42));
       },
     );
@@ -310,7 +221,7 @@ void main() {
       final outcome = await deleteTracksForGood(audio, [b]);
       expect(outcome.done, 1);
       expect(await File.fromUri(b.reference).exists(), isFalse);
-      expect(audio.store.bin, isEmpty, reason: 'it did not go to the bin');
+      expect(audio.bin.items, isEmpty, reason: 'it did not go to the bin');
       expect(audio.store.position(b.reference), isNull);
       expect(audio.store.trackOverride(b.reference), isNull);
       expect(audio.store.playlists.single.entries.map((e) => e.reference), [
@@ -330,7 +241,7 @@ void main() {
       expect(outcome.done, 1);
       expect(outcome.problem, isNotNull);
       expect(await File.fromUri(locked.reference).exists(), isTrue);
-      expect(audio.store.bin.single.original, b.reference);
+      expect(audio.bin.items.single.original, b.reference);
     }, skip: Platform.isWindows ? 'needs POSIX permissions' : false);
 
     test('a listed song whose file is already gone is tidied away', () async {
@@ -344,7 +255,7 @@ void main() {
         library.tracks.map((t) => t.reference),
         isNot(contains(a.reference)),
       );
-      expect(audio.store.bin, isEmpty, reason: 'there is nothing to restore');
+      expect(audio.bin.items, isEmpty, reason: 'there is nothing to restore');
       expect(audio.store.position(a.reference), isNull);
     });
 
@@ -429,7 +340,7 @@ void main() {
       expect(moved.pathSegments.last, 'Brave.mp3');
 
       calls.clear();
-      await restoreBinned(services, store.bin.single);
+      await services.bin.restore(services.bin.items.single);
       expect(calls, contains('scan'));
 
       calls.clear();
@@ -465,7 +376,7 @@ void main() {
         await File('${File.fromUri(moved).parent.path}/50% Pure #2.mp3')
             .writeAsBytes([1]);
         // The old name is taken, so the song comes back under a new name.
-        final back = await restoreBinned(audio, store.bin.single);
+        final back = await audio.bin.restore(audio.bin.items.single);
         expect(back.pathSegments.last, '50% Pure #2 (restored).mp3');
         expect(await File.fromUri(back).exists(), isTrue);
         final restoredEntry = store.playlists
@@ -477,51 +388,64 @@ void main() {
       },
     );
 
-    test('the bin and the moved data survive a restart', () async {
-      final store = AudioStore(
+    test('songs binned by an older version move to the shared bin', () async {
+      final file = File('${root.path}/audio.json');
+      final stored = File('${root.path}/Music/.porta-bin/.1-Old.mp3');
+      await stored.create(recursive: true);
+      await file.writeAsString(
+        jsonEncode({
+          'bin': [
+            {
+              'from': Uri.file('${root.path}/Music/Old.mp3').toString(),
+              'to': stored.uri.toString(),
+              'name': 'Old.mp3',
+              'at': 1,
+              'title': 'Old song',
+            },
+          ],
+        }),
+      );
+      AudioStore open() =>
+          AudioStore(data: JsonFile(() async => file, maxBytes: 1 << 20));
+      final store = open();
+      await store.load();
+
+      // A bin that cannot save must leave the songs where they are recorded.
+      final broken = Bin(
+        data: JsonFile(
+          () async => throw const FileSystemException(),
+          maxBytes: 1 << 20,
+        ),
+      );
+      await AudioServices.adoptOlderBin(store, broken);
+      expect(store.olderBin, hasLength(1));
+
+      final bin = Bin();
+      await AudioServices.adoptOlderBin(store, bin);
+      expect(bin.items.single.title, 'Old song');
+      expect(bin.items.single.stored, stored.uri);
+      final again = open();
+      await again.load();
+      expect(again.olderBin, isEmpty, reason: 'handed over once');
+    });
+
+    test('data moved by a rename survives a restart', () async {
+      AudioStore open() => AudioStore(
         data: JsonFile(
           () async => File('${root.path}/audio.json'),
           maxBytes: 1 << 20,
         ),
       );
+      final store = open();
       await store.load();
-      final item = await TrackFiles.moveToBin(a);
-      await store.addToBin(item);
       await store.savePosition(b.reference, const Duration(seconds: 9));
       final moved = Uri.file('${root.path}/Music/Brave.mp3');
       await store.moveTrack(b.reference, moved, 'Brave.mp3');
       await store.flush();
-
-      final reopened = AudioStore(
-        data: JsonFile(
-          () async => File('${root.path}/audio.json'),
-          maxBytes: 1 << 20,
-        ),
-      );
+      final reopened = open();
       await reopened.load();
-      expect(reopened.bin.single.original, a.reference);
-      expect(reopened.bin.single.stored, item.stored);
-      expect(reopened.bin.single.name, 'Alpha.mp3');
       expect(reopened.position(moved), const Duration(seconds: 9));
       expect(reopened.position(b.reference), isNull);
     });
-
-    test(
-      'songs older than the keep time leave the bin by themselves',
-      () async {
-        final old = await TrackFiles.moveToBin(
-          a,
-          now: DateTime.now().subtract(const Duration(days: 31)),
-        );
-        await audio.store.addToBin(old);
-        final fresh = await TrackFiles.moveToBin(b);
-        await audio.store.addToBin(fresh);
-
-        expect(await purgeExpiredBin(audio), 1);
-        expect(await File.fromUri(old.stored).exists(), isFalse);
-        expect(await File.fromUri(fresh.stored).exists(), isTrue);
-        expect(audio.store.bin.single.original, b.reference);
-      },
-    );
   });
 }

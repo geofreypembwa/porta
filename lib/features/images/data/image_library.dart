@@ -8,6 +8,8 @@ import '../../files/file_details.dart';
 import '../../library/local_library.dart';
 import '../../media/folder_tree.dart';
 import '../domain/image_item.dart';
+import '../exif_info.dart';
+import 'image_platform.dart';
 import 'image_store.dart';
 
 /// The local image library, built from PORTA's existing sources: the Android
@@ -21,7 +23,9 @@ class ImageLibrary extends ChangeNotifier {
     this.device,
     bool? deviceIndex,
     this.listFolder = listImageFolder,
-  }) : deviceIndex = deviceIndex ?? device?.android == true;
+    ImagePlatform? platform,
+  }) : deviceIndex = deviceIndex ?? device?.android == true,
+       platform = platform ?? ImagePlatform();
 
   final ImageStore store;
   final LocalLibrary library;
@@ -29,7 +33,12 @@ class ImageLibrary extends ChangeNotifier {
   final bool deviceIndex;
   final Stream<ImageItem> Function(String folder) listFolder;
 
+  final ImagePlatform platform;
+
   static const maxImages = 30000;
+  static const _pageSize = 500;
+  static const _dateBatch = 50;
+  static const _dateStep = 1000;
 
   List<ImageItem> _items = const [];
   final _byReference = <Uri, ImageItem>{};
@@ -100,23 +109,76 @@ class ImageLibrary extends ChangeNotifier {
       _loaded = true;
       _notify();
     }
+    unawaited(_readDates(_generation));
+  }
+
+  /// Reads when each new or changed picture was taken, a few at a time, and
+  /// puts them in place in large steps so a list does not keep moving. Each
+  /// step is saved: closing PORTA does not start a big library over.
+  Future<void> _readDates(int generation) async {
+    final waiting = [
+      for (final item in _items)
+        if (_mayHoldDate(item) &&
+            item.signature != null &&
+            store.takenFor(item.reference, item.signature) == null)
+          item,
+    ]..sort(_newestFirst);
+    if (waiting.isEmpty) return;
+    for (var start = 0; start < waiting.length; start += _dateBatch) {
+      final batch = waiting.skip(start).take(_dateBatch).toList();
+      final dates = await platform.datesTaken([
+        for (final item in batch) item.reference,
+      ]);
+      if (_disposed || dates == null) return;
+      store.saveTaken({
+        for (final (index, item) in batch.indexed)
+          item.reference: (item.signature!, dates[index]),
+      });
+      // A newer load continues from here with what has been saved.
+      if (generation != _generation) return;
+      final done = start + batch.length;
+      if (done % _dateStep == 0 || done == waiting.length) await _useDates();
+    }
+  }
+
+  Future<void> _useDates() async {
+    _items = List.unmodifiable(_items.map(_withTaken));
+    _byReference
+      ..clear()
+      ..addAll({for (final item in _items) item.reference: item});
+    _notify();
+    await store.writeTaken(_byReference.containsKey);
+  }
+
+  static int _newestFirst(ImageItem a, ImageItem b) =>
+      (b.modified ?? DateTime(0)).compareTo(a.modified ?? DateTime(0));
+
+  static bool _mayHoldDate(ImageItem item) =>
+      const {'jpg', 'jpeg', 'heic', 'heif'}.contains(item.extension);
+
+  ImageItem _withTaken(ImageItem item) {
+    final taken = parseExifDate(store.takenFor(item.reference, item.signature));
+    return taken == item.taken ? item : item.withTaken(taken);
   }
 
   Future<void> _load(int generation) async {
     final found = <Uri, ImageItem>{};
     var truncated = false;
+    var partial = false;
     void add(ImageItem item) {
       if (found.length >= maxImages) {
         truncated = true;
         return;
       }
       if (!isImageName(item.name)) return;
-      found.putIfAbsent(item.reference, () => item);
+      found.putIfAbsent(item.reference, () => _withTaken(item));
     }
 
     try {
       if (deviceIndex) {
-        await for (final item in _deviceImages()) {
+        await for (final item in _deviceImages(
+          onPartial: () => partial = true,
+        )) {
           add(item);
           if (truncated || generation != _generation) break;
         }
@@ -129,7 +191,17 @@ class ImageLibrary extends ChangeNotifier {
         }
       }
     } on Exception {
-      // Keep what was found before the failure.
+      partial = true;
+    }
+    // While a scan runs the index holds only what it has reached. What was
+    // listed before stays until the scan ends, unless its file has gone.
+    if (partial) {
+      for (final item in _items) {
+        if (generation != _generation || _disposed) return;
+        if (!found.containsKey(item.reference) && await _stillThere(item)) {
+          add(item);
+        }
+      }
     }
     for (final file in library.knownFiles) {
       add(ImageItem.fromLibraryFile(file));
@@ -144,18 +216,32 @@ class ImageLibrary extends ChangeNotifier {
     _notify();
   }
 
-  Stream<ImageItem> _deviceImages() async* {
+  Future<bool> _stillThere(ImageItem item) async {
+    if (!item.reference.isScheme('file')) return false;
+    final path = item.reference.toFilePath();
+    final excluded = device?.excluded ?? const [];
+    if (excluded.any((folder) => path.startsWith('$folder/'))) return false;
+    try {
+      return await File(path).exists();
+    } on FileSystemException {
+      return false;
+    }
+  }
+
+  Stream<ImageItem> _deviceImages({required void Function() onPartial}) async* {
     final device = this.device;
     if (device == null || device.access != DeviceAccess.granted) return;
     var offset = 0;
-    for (var pages = 0; pages < maxImages ~/ 50; pages++) {
+    for (var pages = 0; pages <= maxImages ~/ 50; pages++) {
       final page = await device.page(
         query: '',
         kind: 'images',
         volume: null,
         order: 'name',
         offset: offset,
+        limit: _pageSize,
       );
+      if (page.partial) onPartial();
       for (final file in page.files) {
         yield ImageItem(
           reference: file.file.reference,

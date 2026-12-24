@@ -5,6 +5,8 @@ import 'package:file_selector/file_selector.dart' show getDirectoryPath;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../bin/bin_item.dart';
+import '../bin/bin_screen.dart';
 import '../device_library/device_library.dart';
 import '../device_library/device_library_screen.dart';
 import '../documents/document_services.dart';
@@ -182,6 +184,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (_audioReady) return;
     _audioReady = true;
     _audio = AudioScope.of(context);
+    if (Platform.isAndroid) _audio.bin.device = _deviceLibrary;
     // The audio library is built from PORTA's own sources, including the
     // device index owned by this screen.
     _audio.library(
@@ -215,7 +218,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     // Counts for Home come from the device index on Android. Elsewhere the
     // libraries load once, after the first frame, so start-up is not delayed.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(_homeData.loadCounts());
+      if (!mounted) return;
+      unawaited(_homeData.loadCounts());
+      // Files deleted more than a month ago leave the bin for good.
+      unawaited(_audio.bin.purgeExpired());
     });
   }
 
@@ -389,6 +395,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   FileActionHost get _actionHost => FileActionHost(
     library: widget.library,
+    bin: _audio.bin,
     onOpen: _openSaved,
     onLocate: _locate,
     onChanged: _reloadLibraries,
@@ -554,6 +561,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 _images.offerGallery(among, file);
                 _openSaved(file);
               },
+              onBatch: _batchActions,
               onPick: _openFile,
               onMenu: _fileMenu,
               onSettings: _openImageSettings,
@@ -638,6 +646,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       ),
     );
   }
+
+  void _showBin() => unawaited(openBin(context, _audio.bin));
 
   void _fileMenu(LibraryFile file) =>
       showFileActions(context, file, _actionHost);
@@ -1025,6 +1035,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         Icons.collections_bookmark,
         _showCollections,
       ),
+      SidebarItem('Bin', Icons.delete_outline, Icons.delete, _showBin),
     ],
     [
       SidebarItem(
@@ -1106,6 +1117,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             'Named groups of files',
             Icons.collections_bookmark_outlined,
             _showCollections,
+          ),
+          MoreEntry(
+            'Bin',
+            'Files you deleted, for ${BinItem.keepDays} days',
+            Icons.delete_outline,
+            _showBin,
           ),
         ],
       ),

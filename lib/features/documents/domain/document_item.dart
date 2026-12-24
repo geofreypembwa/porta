@@ -86,6 +86,17 @@ class ReadingPosition {
   final String? name;
   final int? byteLength;
 
+  /// The same place, recorded under a new file name.
+  ReadingPosition withName(String newName) => ReadingPosition(
+    unit: unit,
+    index: index,
+    total: total,
+    detail: detail,
+    updated: updated,
+    name: newName,
+    byteLength: byteLength,
+  );
+
   /// A position worth resuming: not the very start of the document.
   bool get meaningful => index > 0 || detail != null;
 

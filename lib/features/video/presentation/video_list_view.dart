@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../shared/brisk_library.dart';
 import '../../../shared/dock_insets.dart';
+import '../../bin/delete_files.dart';
+import '../../files/file_operations.dart';
 import '../data/video_store.dart';
 import '../domain/video_item.dart';
 import '../video_services.dart';
@@ -182,6 +184,26 @@ Future<void> playVideos(
   await openVideoPlayer(context);
 }
 
+/// Asks how to delete [items]: to PORTA's bin, with an Undo, or for good.
+Future<void> deleteVideos(BuildContext context, List<VideoItem> items) async {
+  final video = VideoScope.of(context);
+  await confirmAndDelete(
+    context,
+    bin: video.bin,
+    library: video.localLibrary,
+    files: [
+      for (final item in items)
+        FileToDelete(
+          item.reference,
+          label: item.title,
+          bytes: item.details.byteLength,
+        ),
+    ],
+    noun: 'video',
+    onChanged: () => unawaited(video.loadedLibrary?.reload()),
+  );
+}
+
 /// The shared overflow menu for a video.
 Future<void> showVideoActions(
   BuildContext context,
@@ -305,6 +327,16 @@ Future<void> showVideoActions(
           title: const Text('Video information'),
           onTap: () => act(() => showVideoInfo(context, item)),
         ),
+        if (FileOperations.canModify(item.reference))
+          ListTile(
+            leading: Icon(
+              Icons.delete_outline,
+              color: Theme.of(context).colorScheme.error,
+            ),
+            title: const Text('Delete…'),
+            subtitle: const Text('Move to the bin, or delete for good.'),
+            onTap: () => act(() => unawaited(deleteVideos(context, [item]))),
+          ),
       ];
     },
   );
@@ -851,6 +883,11 @@ class _VideoListViewState extends State<VideoListView> {
         ),
       ),
       ...widget.batchActions,
+      VideoBatchAction(
+        Icons.delete_outline,
+        'Delete…',
+        (items) => deleteVideos(context, items),
+      ),
     ];
     return Material(
       color: Theme.of(context).colorScheme.surfaceContainer,

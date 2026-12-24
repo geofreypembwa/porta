@@ -1,81 +1,262 @@
 import 'dart:async';
+import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/scheduler.dart' show SchedulerPhase;
 import 'package:material_ui/material_ui.dart';
 
-import '../files/file_access.dart';
 import '../files/system_file_picker.dart';
 import '../library/local_library.dart';
+import 'data/image_platform.dart';
+import 'image_services.dart';
+import 'viewer_image.dart' show maxImageBytes, maxImagePixels;
 
-class ImageThumbnail extends StatefulWidget {
-  const ImageThumbnail({super.key, required this.file});
+/// A small version of a picture. Android makes and keeps it natively; other
+/// systems decode it here. Flutter's image cache holds the recent ones, so
+/// scrolling back shows them at once.
+@immutable
+class ThumbnailImage extends ImageProvider<ThumbnailImage> {
+  const ThumbnailImage(
+    this.file, {
+    required this.platform,
+    this.version,
+    this.size = 320,
+  });
 
   final LibraryFile file;
+  final ImagePlatform platform;
+
+  /// Changes when the file does, so a replaced picture is not shown stale.
+  final String? version;
+
+  /// The length of the short edge, in pixels.
+  final int size;
+
+  @override
+  Future<ThumbnailImage> obtainKey(ImageConfiguration configuration) =>
+      Future.sync(() => this);
+
+  @override
+  ImageStreamCompleter loadImage(
+    ThumbnailImage key,
+    ImageDecoderCallback decode,
+  ) => OneFrameImageStreamCompleter(
+    _load().then((image) => ImageInfo(image: image, debugLabel: 'thumbnail')),
+  );
+
+  Future<ui.Image> _load() async {
+    if (platform.android) {
+      final path = await platform.thumbnail(file.reference, size: size);
+      if (path == null) throw const _NoThumbnail();
+      final buffer = await ui.ImmutableBuffer.fromFilePath(File(path).path);
+      return _decode(buffer);
+    }
+    final selected = await reopenFile(file.reference, file.details);
+    if (selected == null) throw const _NoThumbnail();
+    try {
+      final bytes = await selected.access.readAll(maxBytes: maxImageBytes);
+      if (bytes.isEmpty) throw const _NoThumbnail();
+      return await _decode(await ui.ImmutableBuffer.fromUint8List(bytes));
+    } finally {
+      await selected.releaseSelection?.call();
+    }
+  }
+
+  Future<ui.Image> _decode(ui.ImmutableBuffer buffer) async {
+    ui.ImageDescriptor? descriptor;
+    ui.Codec? codec;
+    try {
+      descriptor = await ui.ImageDescriptor.encoded(buffer);
+      final width = descriptor.width;
+      final height = descriptor.height;
+      if (width <= 0 || height <= 0 || width * height > maxImagePixels) {
+        throw const _NoThumbnail();
+      }
+      final scale = math.min(
+        1.0,
+        math.min(
+          size / math.min(width, height),
+          size * 4 / math.max(width, height),
+        ),
+      );
+      codec = await descriptor.instantiateCodec(
+        targetWidth: math.max(1, (width * scale).round()),
+        targetHeight: math.max(1, (height * scale).round()),
+      );
+      return (await codec.getNextFrame()).image;
+    } finally {
+      codec?.dispose();
+      descriptor?.dispose();
+      buffer.dispose();
+    }
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is ThumbnailImage &&
+      other.file.reference == file.reference &&
+      other.version == version &&
+      other.size == size;
+
+  @override
+  int get hashCode => Object.hash(file.reference, version, size);
+}
+
+class _NoThumbnail implements Exception {
+  const _NoThumbnail();
+}
+
+/// Lets a few pictures load at once and serves the newest request first: after
+/// a fast scroll that is what is on screen.
+class _LoadGate {
+  static const _limit = 6;
+  final _waiting = <VoidCallback>[];
+  int _active = 0;
+
+  void enter(VoidCallback start) {
+    if (_active < _limit) {
+      _active++;
+      start();
+    } else {
+      _waiting.add(start);
+    }
+  }
+
+  void cancel(VoidCallback start) => _waiting.remove(start);
+
+  void leave() {
+    if (_waiting.isEmpty) {
+      _active--;
+    } else {
+      _waiting.removeLast()();
+    }
+  }
+}
+
+final _gate = _LoadGate();
+
+class ImageThumbnail extends StatefulWidget {
+  const ImageThumbnail({
+    super.key,
+    required this.file,
+    this.version,
+    this.fit = BoxFit.cover,
+    this.plain = false,
+  });
+
+  final LibraryFile file;
+
+  /// See [ThumbnailImage.version].
+  final String? version;
+  final BoxFit fit;
+
+  /// Shows nothing until the picture is there, for use behind a larger one.
+  final bool plain;
 
   @override
   State<ImageThumbnail> createState() => ImageThumbnailState();
 }
 
 class ImageThumbnailState extends State<ImageThumbnail> {
-  ui.Image? _image;
+  ThumbnailImage? _provider;
+  ImageInfo? _image;
+  bool _failed = false;
 
   @override
-  void initState() {
-    super.initState();
-    unawaited(_load());
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _request();
   }
 
-  Future<void> _load() async {
-    SelectedFile? selected;
-    ui.ImmutableBuffer? buffer;
-    ui.ImageDescriptor? descriptor;
-    ui.Codec? codec;
-    try {
-      selected = await reopenFile(widget.file.reference, widget.file.details);
-      if (!mounted || selected == null) return;
-      final bytes = await selected.access.readAll(maxBytes: 2 * 1024 * 1024);
-      if (!mounted || bytes.isEmpty) return;
-      buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
-      descriptor = await ui.ImageDescriptor.encoded(buffer);
-      if (!mounted || descriptor.width * descriptor.height > 16000000) return;
-      final wide = descriptor.width >= descriptor.height;
-      codec = await descriptor.instantiateCodec(
-        targetWidth: wide ? descriptor.width.clamp(1, 320) : null,
-        targetHeight: wide ? null : descriptor.height.clamp(1, 320),
-      );
-      final frame = await codec.getNextFrame();
-      if (!mounted) {
-        frame.image.dispose();
-        return;
-      }
-      setState(() => _image = frame.image);
-    } on Exception {
-      // A thumbnail is optional. Full viewing uses the normal file route.
-    } finally {
-      codec?.dispose();
-      descriptor?.dispose();
-      buffer?.dispose();
-      try {
-        await selected?.releaseSelection?.call();
-      } on Exception {
-        // The native picker retains ownership of its original file.
+  @override
+  void didUpdateWidget(ImageThumbnail oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _request();
+  }
+
+  void _request() {
+    final provider = ThumbnailImage(
+      widget.file,
+      platform: ImageScope.read(context)?.platform ?? ImagePlatform(),
+      version: widget.version,
+    );
+    if (provider == _provider) return;
+    _gate.cancel(_start);
+    _provider = provider;
+    _failed = false;
+    if (PaintingBinding.instance.imageCache.containsKey(provider)) {
+      _listen(provider, () {});
+    } else {
+      _gate.enter(_start);
+    }
+  }
+
+  void _start() => _listen(_provider!, _gate.leave);
+
+  /// The listener stays until the picture arrives, even when this widget is
+  /// gone, so the gate always gets its place back.
+  void _listen(ThumbnailImage provider, VoidCallback done) {
+    final stream = provider.resolve(ImageConfiguration.empty);
+    late final ImageStreamListener listener;
+    void finish(VoidCallback change) {
+      stream.removeListener(listener);
+      done();
+      if (mounted && provider == _provider) {
+        change();
+        // A kept picture arrives during build; that build already shows it.
+        if (WidgetsBinding.instance.schedulerPhase !=
+            SchedulerPhase.persistentCallbacks) {
+          setState(() {});
+        }
       }
     }
+
+    listener = ImageStreamListener((image, _) {
+      if (!mounted || provider != _provider) {
+        image.dispose();
+        finish(() {});
+        return;
+      }
+      finish(() {
+        _image?.dispose();
+        _image = image;
+      });
+    }, onError: (_, _) => finish(() => _failed = true));
+    stream.addListener(listener);
   }
 
   @override
   void dispose() {
+    _gate.cancel(_start);
     _image?.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => ColoredBox(
-    color: Theme.of(context).colorScheme.surfaceContainerHighest,
-    child: _image == null
-        ? const Center(child: Icon(Icons.image_outlined))
-        : ClipRect(
-            child: RawImage(image: _image, fit: BoxFit.cover),
-          ),
-  );
+  Widget build(BuildContext context) {
+    final image = _image;
+    final picture = image == null
+        ? null
+        : RawImage(
+            image: image.image,
+            fit: widget.fit,
+            width: double.infinity,
+            height: double.infinity,
+            filterQuality: FilterQuality.low,
+          );
+    if (widget.plain) return picture ?? const SizedBox.expand();
+    final colors = Theme.of(context).colorScheme;
+    return ColoredBox(
+      color: colors.surfaceContainerHighest,
+      child: picture == null
+          ? Center(
+              child: Icon(
+                _failed ? Icons.broken_image_outlined : Icons.image_outlined,
+                color: colors.onSurfaceVariant,
+              ),
+            )
+          : ClipRect(child: picture),
+    );
+  }
 }

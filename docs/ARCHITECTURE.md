@@ -12,6 +12,7 @@ lib/
   features/
     home/                   HomeScreen, HomePage, BrowsePage, RecentPage, MorePage, PortaSidebar, PremiumDock
     files/                  SelectedFile/FileAccess, signature file_router, viewerFor, file_actions, file_operations, file_sharing
+    bin/                    Bin (one bin for every file), BinFiles, delete question with Undo, BinScreen
     library/                LocalLibrary (Recent/Favorites/collections/SAF grants), LibraryView, FolderBrowser, BrowsePreferences
     device_library/         Android debug DeviceIndex bridge and search screen
     search/                 Memory-only SearchHistory
@@ -49,7 +50,7 @@ Every open path—system picker, saved reference, folder browser, or Android *Op
 - **Audio focus:** `PlaybackSession` asks Android for focus when it starts playing unless `shareAudioFocus` (the "Play together with other apps" setting) says not to.
 - **Sound chain:** the equalizer, volume boost and limiter are one mpv `af` filter chain built by `effectsChain` in `domain/equalizer.dart`. A boost above 100% adds gain and always a limiter.
 - **Listening data:** `AudioStore` keeps settings in `porta-audio-v1.json` and the play counts and the per-month listening recap in the catalog file, which is written after a short delay. Every stored number and string is clamped when read.
-- **Song files:** `TrackFiles` and `FileOperations` rename, copy, move, bin and delete files reachable by path, and `AudioStore.moveTrack` carries playlists, favorites, bookmarks and the queue to the new location.
+- **Song files:** `TrackFiles` and `FileOperations` rename, copy and move files reachable by path, the shared `Bin` (`lib/features/bin/`) deletes and restores them, and `AudioStore.moveTrack` carries playlists, favorites, bookmarks and the queue to the new location.
 - **Video:** `EngineVideoSession` pairs a `PlaybackSession` with `media_kit`'s texture controller so portrait, fullscreen, Android PiP, and the floating mini-player share one video surface without restarting playback.
 
 ## Online access
@@ -191,9 +192,9 @@ A desktop library entry carries a file URI. Standard access uses the normal oper
 
 The gateway is a provisional vector reconstruction. Flutter paints the two paths using theme-derived foregrounds and Android renders equivalent vectors for launch. Inter and Plus Jakarta Sans are bundled with OFL texts from the official Google Fonts repository. They load from the installed bundle. [Inter source and license](https://github.com/google/fonts/tree/main/ofl/inter) · [Plus Jakarta Sans source and license](https://github.com/google/fonts/tree/main/ofl/plusjakartasans).
 
-### ADR-004 · Changing song files: bin, rename, share, open with
+### ADR-004 · Changing files: bin, rename, share, open with
 
-Status: accepted. Implemented for Audio; the same rules would apply to other workspaces.
+Status: accepted for Audio. Extended on 2026-12-24 to one bin for every kind of file, at the owner's request; see "One shared bin" below.
 
 PORTA's rule is to preserve originals. The listener asked for deleting songs (to a bin or for good), renaming them, sharing them and opening them in another app. Two of those change files, so this record states how far the rule bends and what keeps it safe.
 
@@ -202,11 +203,20 @@ PORTA's rule is to preserve originals. The listener asked for deleting songs (to
 - **Only on request, only by path.** A file is changed only when the listener picks Rename or Delete and confirms. Songs PORTA reaches only through a content URI (a file from the system picker) are never renamed or deleted; their menus omit those rows. Share and Open with work for both kinds.
 - **Delete goes to a bin first.** "Delete…" offers Move to bin (the default button) or Delete for good. Moving is a rename into a hidden `.porta-bin` folder at the top of the same storage volume (shared storage, memory card), or beside the song elsewhere. It is atomic, instant and keeps the bytes. The bin folder holds a `.nomedia` file and the stored files start with a dot, so music scans and other apps skip them, and the library also ignores anything inside `.porta-bin` when "Include hidden files" is on.
 - **Delete for good asks twice** and cannot be undone. Moving to the bin shows an Undo.
-- **The bin empties itself** after 30 days (`AudioStore.binKeepDays`) when the Audio screen opens or the Bin screen opens. Restore puts the song back in its folder; a taken name becomes `name (restored)`, never an overwrite.
+- **The bin empties itself** after 30 days (`BinItem.keepDays`) when PORTA starts or the Bin screen opens. Restore puts the song back in its folder; a taken name becomes `name (restored)`, never an overwrite.
 - **PORTA keeps what it knows while a song is binned** (playlists, play counts, saved position, edits, lyric timing) so Restore is complete, and forgets it when the song is removed for good. A rename moves all of it to the new name. Favorites and Recent drop a binned song (they would otherwise show a missing file).
 - **Edit track details is unchanged:** it stores titles and artists in PORTA and never rewrites the file's tags. Writing tags into MP3, MP4 and FLAC files is a separate, riskier feature and is not built. Rename changes the file name only; the message says so when a title tag exists.
 - **The file index is told.** After a rename, bin or delete, the Android index forgets the old path immediately (`deviceIndexForget`) and, for a rename or a restore, a refresh finds the new one. Without this the old name stayed in lists until the next manual scan. A leftover entry for a file that is already gone is removed instead of reported as a failure.
 - **Share and Open with** use the existing `FileProvider` (`<id>.shares`). Open with excludes PORTA from its own chooser. PORTA does not read the people or apps in the system chooser.
+
+#### One shared bin
+
+- **One owner.** `Bin` in `lib/features/bin/` keeps the list (`porta-bin-v1.json`, up to 2000 files) and is the only code that moves files in and out. Audio, Video, Documents, Images and Home share one instance, made in `main.dart`. Folder, stamp and `.nomedia` rules are unchanged (`BinFiles`).
+- **Followers.** Each workspace registers a `BinFollower`: `onLeft` (take it out of lists and the queue, keep the data), `onRestored` (move the data if the name changed) and `onForgotten` (drop the data). Every follower hears about every file, so a song deleted from Browse also leaves the queue.
+- **Recorded before it is moved,** so a file is never hidden without an entry that leads back to it. An entry whose file never left is dropped at the next start. If the list cannot be read or saved, nothing is moved and the list is not written over.
+- **Storage that is not connected:** the clean-up and Empty bin keep those entries. Deleting such an entry by itself takes it off the list and says the file may still be there.
+- **Older song bins** are adopted at start-up; the entries leave `AudioStore` only after the shared bin has saved them.
+- **Still true:** Favorites, collections and Recent drop a binned file, and Restore does not bring that membership back.
 
 #### What was not done
 
@@ -222,6 +232,15 @@ PORTA's rule is to preserve originals. The listener asked for deleting songs (to
 - **Limits of the key:** the marks follow the file's path. If the file is replaced by a different one at the same path, its marks are drawn on the new content.
 - **Why:** it keeps the rule that files change only by an explicit action and are never overwritten, and it needs no new package.
 - **Revisit when:** the owner wants marks inside the PDF (needs a writing engine and a decision on in-place edits).
+
+### ADR-007 · Libraries and experiences
+
+**Status:** Accepted by the owner, 2026-12-24.
+
+- **A library is complete and by type.** Images lists every picture, Videos every video, Audio and Documents likewise. Nothing is hidden from a library because an experience also shows it.
+- **An experience is a way to enjoy some of those files,** and may mix types. Gallery (camera photos and clips by date) is the first; Clips and Movies inside Videos follow the same rule.
+- **An experience has no scanner, index or copy of its own.** It reads the libraries, so one file has one identity: a favorite, a rename or a delete shows everywhere.
+- **`LibraryCategory` stays a list of file types.** It drives search filters and the bin, so an experience is never added to it.
 
 ### ADR-005 · All files access in release builds
 

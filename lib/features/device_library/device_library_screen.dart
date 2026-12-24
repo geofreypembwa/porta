@@ -445,7 +445,7 @@ class _DeviceLibraryScreenState extends State<DeviceLibraryScreen> {
   int _offset = 0;
   int _request = 0;
   Timer? _debounce;
-  (DeviceAccess, DateTime?, bool, bool, String)? _seen;
+  (DeviceAccess, DateTime?, bool, bool, int, String)? _seen;
 
   @override
   void initState() {
@@ -469,6 +469,7 @@ class _DeviceLibraryScreenState extends State<DeviceLibraryScreen> {
       library.lastScan,
       library.running,
       library.paused,
+      library.forgotten,
       library.volumes.keys.join('\n'),
     );
     if (_seen == next) {

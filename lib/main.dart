@@ -8,6 +8,7 @@ import 'features/files/system_file_picker.dart';
 import 'features/library/browse_preferences.dart';
 import 'features/library/local_library.dart';
 import 'features/audio/audio_services.dart';
+import 'features/bin/bin.dart';
 import 'features/documents/document_services.dart';
 import 'features/images/image_services.dart';
 import 'features/media/media_coordinator.dart';
@@ -45,8 +46,11 @@ Future<void> main() async {
   }
   // One coordinator decides whether Audio or Video may be heard.
   final coordinator = MediaCoordinator();
-  final audio = await AudioServices.start(coordinator: coordinator);
-  final video = await VideoServices.start(coordinator: coordinator);
+  // One bin for every kind of file.
+  final bin = Bin.persistent();
+  await bin.load();
+  final audio = await AudioServices.start(coordinator: coordinator, bin: bin);
+  final video = await VideoServices.start(coordinator: coordinator, bin: bin);
   audio.videoThumbnail = (track) => video.store.settings.thumbnails
       ? video.platform.thumbnail(track.reference, width: 320)
       : Future.value(null);
@@ -56,8 +60,8 @@ Future<void> main() async {
         ? video.platform.thumbnail(item.reference, width: 320)
         : Future.value(null),
   );
-  final documents = await DocumentServices.start();
-  final images = await ImageServices.start();
+  final documents = await DocumentServices.start(bin: bin);
+  final images = await ImageServices.start(bin: bin);
   final online = await OnlineServices.start();
   runApp(
     PortaApp(

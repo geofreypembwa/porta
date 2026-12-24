@@ -103,10 +103,11 @@ class DocumentFoldersTab extends StatelessWidget {
       for (final item in library.items)
         if (item.folder == null) item,
     ];
+    final inset = LibraryHeaderScope.maybeOf(context)?.height ?? 0;
     if (sections.isEmpty && saved.isEmpty) {
       return Center(
         child: Padding(
-          padding: const EdgeInsets.all(24),
+          padding: EdgeInsets.fromLTRB(24, 24 + inset, 24, 24),
           child: Text(
             library.loaded
                 ? 'No document folders found yet.'
@@ -122,6 +123,8 @@ class DocumentFoldersTab extends StatelessWidget {
     return CustomScrollView(
       key: const PageStorageKey('document-folders'),
       slivers: [
+        // Room for the Library's tabs and chips, which float over the list.
+        if (inset > 0) SliverToBoxAdapter(child: SizedBox(height: inset)),
         SliverPadding(
           padding: EdgeInsets.fromLTRB(
             12,

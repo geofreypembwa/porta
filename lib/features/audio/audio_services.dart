@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../bin/bin.dart';
 import '../device_library/device_library.dart';
 import '../files/file_details.dart';
 import '../files/system_file_picker.dart';
@@ -23,12 +25,37 @@ class AudioServices {
     required this.store,
     required this.controller,
     this.mediaSession,
-  });
+    Bin? bin,
+  }) : bin = bin ?? Bin() {
+    this.bin.follow(
+      BinFollower(
+        onLeft: (reference) async {
+          _library?.removeNow(reference);
+          await controller.removeTrack(reference);
+        },
+        onForgotten: store.forgetTrack,
+        onRestored: (original, restored) async {
+          if (restored != original) {
+            await store.moveTrack(
+              original,
+              restored,
+              restored.pathSegments.last,
+            );
+          }
+          unawaited(_library?.reload());
+        },
+      ),
+    );
+  }
 
   /// Loads saved audio data and starts the Android media service.
-  static Future<AudioServices> start({MediaCoordinator? coordinator}) async {
+  static Future<AudioServices> start({
+    MediaCoordinator? coordinator,
+    Bin? bin,
+  }) async {
     final store = AudioStore.persistent();
     await store.load();
+    if (bin != null) await adoptOlderBin(store, bin);
     // Desktop applications keep playing when minimized. Android plays in the
     // background only through its foreground media service.
     var background = !Platform.isAndroid && !Platform.isIOS;
@@ -65,16 +92,30 @@ class AudioServices {
       store: store,
       controller: controller,
       mediaSession: session,
+      bin: bin,
     );
     return services;
   }
 
+  /// Hands songs binned by an older version to the shared [bin]. They leave
+  /// the audio data only once the bin has saved them.
+  static Future<void> adoptOlderBin(AudioStore store, Bin bin) async {
+    if (store.olderBin.isEmpty) return;
+    try {
+      await bin.adopt(store.olderBin);
+      await store.clearOlderBin();
+    } on Exception {
+      // Nothing is lost: the next start tries again.
+    }
+  }
+
   /// Services without persistence or background playback, used by tests and
   /// when PORTA starts without [start].
-  factory AudioServices.inMemory({MediaCoordinator? coordinator}) {
+  factory AudioServices.inMemory({MediaCoordinator? coordinator, Bin? bin}) {
     final store = AudioStore();
     return AudioServices(
       store: store,
+      bin: bin,
       controller: AudioController(
         store: store,
         open: (track) => reopenFile(track.reference, track.details),
@@ -87,6 +128,9 @@ class AudioServices {
   final AudioStore store;
   final AudioController controller;
   final PortaMediaSession? mediaSession;
+
+  /// Where deleted files wait, shared by every workspace.
+  final Bin bin;
   AudioLibrary? _library;
 
   /// Loads a video thumbnail for a music video, set once Video is available.
@@ -108,18 +152,24 @@ class AudioServices {
   }
 
   /// The audio library, created on first use from PORTA's existing sources.
-  AudioLibrary library({
-    required LocalLibrary library,
-    DeviceLibrary? device,
-  }) =>
-      _library ??= AudioLibrary(store: store, library: library, device: device);
+  AudioLibrary library({required LocalLibrary library, DeviceLibrary? device}) {
+    bin.device ??= device;
+    return _library ??= AudioLibrary(
+      store: store,
+      library: library,
+      device: device,
+    );
+  }
 
   AudioLibrary? get loadedLibrary => _library;
 
   /// Installs a prepared library, so tests can supply tagged tracks without
   /// scanning real folders.
   @visibleForTesting
-  void useLibrary(AudioLibrary library) => _library = library;
+  void useLibrary(AudioLibrary library) {
+    bin.device ??= library.device;
+    _library = library;
+  }
 
   /// PORTA's shared library, which holds Favorites and collections.
   LocalLibrary? get localLibrary => _library?.library;

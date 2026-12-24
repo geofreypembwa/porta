@@ -13,6 +13,7 @@ import 'package:porta/features/documents/document_services.dart';
 import 'package:porta/features/documents/domain/document_format.dart';
 import 'package:porta/features/documents/domain/document_item.dart';
 import 'package:porta/features/documents/presentation/document_list_view.dart';
+import 'package:porta/features/documents/presentation/documents_workspace.dart';
 import 'package:porta/features/documents/reading_tracker.dart';
 import 'package:porta/features/documents/spreadsheet/delimited_reader.dart';
 import 'package:porta/features/documents/spreadsheet/number_format.dart';
@@ -909,7 +910,7 @@ void main() {
     }
 
     testWidgets(
-      'opens on Library, sorts by family and remembers Explore in a session',
+      'opens on Library, sorts by family and always reopens on Library',
       (tester) async {
         final (documents, _) = await openWorkspace(tester, [
           'notes.txt',
@@ -952,9 +953,34 @@ void main() {
         await tester.pumpAndSettle();
         expect(
           documents.workspace,
-          DocumentWorkspace.explore,
-          reason: 'kept for this session',
+          DocumentWorkspace.library,
+          reason: 'Documents always opens on Library',
         );
+        expect(find.text('Continue reading'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'Back in an Explore folder goes up, then to Library, then out',
+      (tester) async {
+        final (documents, _) = await openWorkspace(tester, ['notes.txt']);
+        await tester.tap(find.text('Explore'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.textContaining('1 document'));
+        await tester.pumpAndSettle();
+        expect(documents.exploreFolder, isNotNull);
+        expect(find.text('notes.txt'), findsOneWidget);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(documents.workspace, DocumentWorkspace.explore);
+        expect(documents.exploreFolder, isNull, reason: 'one level up');
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(documents.workspace, DocumentWorkspace.library);
+        expect(find.byType(DocumentsWorkspaceScreen), findsOneWidget);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.byType(DocumentsWorkspaceScreen), findsNothing);
       },
     );
 
@@ -1038,6 +1064,7 @@ void main() {
         if (find.text('Saved as a (merged).pdf').evaluate().isNotEmpty) break;
       }
       expect(find.text('Saved as a (merged).pdf'), findsOneWidget);
+      await tester.pump(); // the list hands its plain row back to the header
       expect(find.byTooltip('Cancel selection'), findsNothing);
     });
 
@@ -1062,12 +1089,17 @@ void main() {
     });
 
     testWidgets(
-      'the banner, tabs and chips go with the list and come back as in Audio',
+      'the banner stays at the start of the list while the tabs and chips '
+      'slide back in with the finger',
       (tester) async {
         await openWorkspace(tester, [
           for (var i = 0; i < 40; i++)
             'doc ${i.toString().padLeft(2, '0')}.txt',
         ]);
+        final nsv = tester.state<NestedScrollViewState>(
+          find.byType(NestedScrollView),
+        );
+        double tabsTop() => tester.getTopLeft(find.byType(TabBar)).dy;
         expect(find.text('Explore'), findsOneWidget);
         expect(find.widgetWithText(Tab, 'All').hitTestable(), findsOneWidget);
         expect(find.text('Continue reading').hitTestable(), findsOneWidget);
@@ -1076,6 +1108,12 @@ void main() {
           findsNWidgets(2),
           reason: 'the app bar title and the banner',
         );
+        expect(
+          tester.getTopLeft(find.text('doc 00.txt')).dy,
+          greaterThan(tester.getBottomLeft(find.byType(TabBar)).dy),
+          reason: 'the floating tabs leave the first row uncovered',
+        );
+        final restTabs = tabsTop();
 
         await tester.drag(find.text('doc 03.txt'), const Offset(0, -600));
         await tester.pumpAndSettle();
@@ -1087,36 +1125,60 @@ void main() {
         expect(find.widgetWithText(Tab, 'All').hitTestable(), findsNothing);
         expect(find.text('Continue reading').hitTestable(), findsNothing);
         expect(find.text('Documents').hitTestable(), findsOneWidget);
+        final bannerGone = nsv.outerController.position.pixels;
+        expect(bannerGone, greaterThan(0));
+        final hiddenTabs = tabsTop();
 
-        // Scrolling back a little mid-list brings the tabs and chips back by
-        // the distance of the finger, and not all the way to the top.
-        final nsv = tester.state<NestedScrollViewState>(
-          find.byType(NestedScrollView),
-        );
-        final hiddenAt = nsv.outerController.position.pixels;
-        expect(hiddenAt, greaterThan(0));
+        // Scrolling back a little mid-list slides the tabs back in by the
+        // distance of the finger, a pixel for a pixel (the list moves by the
+        // same amount), and the banner stays away.
+        double rowTop() => tester.getTopLeft(find.text('doc 10.txt')).dy;
+        final rowBefore = rowTop();
+        await tester.drag(find.text('doc 10.txt'), const Offset(0, 40));
+        await tester.pump();
+        final moved = rowTop() - rowBefore;
+        expect(moved, greaterThan(10));
+        final first = tabsTop();
+        expect(first - hiddenTabs, closeTo(moved, 1));
+        await tester.drag(find.text('doc 10.txt'), const Offset(0, 25));
+        await tester.pump();
+        final movedMore = rowTop() - rowBefore;
+        expect(movedMore, greaterThan(moved));
+        expect(tabsTop() - hiddenTabs, closeTo(movedMore, 1));
+        expect(find.text('Documents').hitTestable(), findsOneWidget);
+        expect(nsv.outerController.position.pixels, bannerGone);
+
+        // Fully back in, the tabs stop there and are usable, and still no
+        // banner, however far the list is scrolled back while mid-list.
         await tester.drag(
           find.textContaining('doc').at(3),
-          const Offset(0, 140),
+          const Offset(0, 400),
         );
         await tester.pumpAndSettle();
-        expect(find.byType(TabBar), findsOneWidget);
-        expect(
-          nsv.outerController.position.pixels,
-          lessThan(hiddenAt),
-          reason: 'the header came back by the distance the finger moved',
-        );
-        expect(nsv.outerController.position.pixels, greaterThan(0));
+        expect(find.widgetWithText(Tab, 'All').hitTestable(), findsOneWidget);
+        expect(find.text('Continue reading').hitTestable(), findsOneWidget);
+        expect(find.text('Documents').hitTestable(), findsOneWidget);
+        expect(nsv.outerController.position.pixels, bannerGone);
 
-        // All the way back to the top, everything is there again.
+        // Scrolling down again slides them out again.
         await tester.drag(
           find.textContaining('doc').at(3),
-          const Offset(0, 1500),
+          const Offset(0, -300),
+        );
+        await tester.pumpAndSettle();
+        expect(find.widgetWithText(Tab, 'All').hitTestable(), findsNothing);
+
+        // Only at the very top of the list does the banner come back, and
+        // everything is where it started.
+        await tester.drag(
+          find.textContaining('doc').at(3),
+          const Offset(0, 3000),
         );
         await tester.pumpAndSettle();
         expect(nsv.outerController.position.pixels, 0);
-        expect(find.widgetWithText(Tab, 'All').hitTestable(), findsOneWidget);
         expect(find.text('Documents').hitTestable(), findsNWidgets(2));
+        expect(find.widgetWithText(Tab, 'All').hitTestable(), findsOneWidget);
+        expect(tabsTop(), closeTo(restTabs, 1));
 
         // Selection stays reachable, and Back cancels it before leaving.
         await tester.longPress(find.text('doc 01.txt'));
@@ -1132,6 +1194,155 @@ void main() {
         expect(find.text('Explore'), findsOneWidget);
       },
     );
+
+    testWidgets('swiping to another tab brings the slid-out tabs back', (
+      tester,
+    ) async {
+      await openWorkspace(tester, [
+        for (var i = 0; i < 40; i++) 'doc ${i.toString().padLeft(2, '0')}.txt',
+        'paper.pdf',
+      ]);
+      await tester.drag(find.text('doc 03.txt'), const Offset(0, -900));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(Tab, 'All').hitTestable(), findsNothing);
+      await tester.drag(find.text('doc 10.txt'), const Offset(-500, 0));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(Tab, 'PDF').hitTestable(), findsOneWidget);
+      expect(find.text('paper.pdf').hitTestable(), findsOneWidget);
+    });
+
+    testWidgets(
+      'the count, sort, view and select buttons come back with the tabs, so '
+      'a selection can start from any point',
+      (tester) async {
+        await openWorkspace(tester, [
+          for (var i = 0; i < 40; i++)
+            'doc ${i.toString().padLeft(2, '0')}.txt',
+        ]);
+        expect(find.byTooltip('Select documents').hitTestable(), findsOne);
+        await tester.drag(find.text('doc 03.txt'), const Offset(0, -900));
+        await tester.pumpAndSettle();
+        expect(find.byTooltip('Select documents').hitTestable(), findsNothing);
+        expect(find.text('Name').hitTestable(), findsNothing);
+
+        // A little scrolling back, mid-list, and they are there again.
+        await tester.drag(find.text('doc 12.txt'), const Offset(0, 300));
+        await tester.pumpAndSettle();
+        expect(find.byTooltip('Select documents').hitTestable(), findsOne);
+        expect(find.byTooltip('Show as grid').hitTestable(), findsOne);
+        expect(find.text('Name').hitTestable(), findsOne);
+        expect(find.text('40 documents').hitTestable(), findsOne);
+
+        // Selecting from there needs no trip to the top, and the bar stays
+        // at the top however far the list is scrolled afterwards.
+        await tester.tap(find.byTooltip('Select documents'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('doc 12.txt'));
+        await tester.pumpAndSettle();
+        expect(find.text('1 selected').hitTestable(), findsOne);
+        expect(find.widgetWithText(Tab, 'All').hitTestable(), findsNothing);
+        await tester.drag(find.text('doc 12.txt'), const Offset(0, -500));
+        await tester.pumpAndSettle();
+        expect(find.text('1 selected').hitTestable(), findsOne);
+        await tester.drag(
+          find.byType(DocumentTile).at(4),
+          const Offset(0, 250),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('1 selected').hitTestable(), findsOne);
+        // The bar sits right under the app bar, with no gap above it.
+        expect(
+          tester.getTopLeft(find.byTooltip('Cancel selection')).dy -
+              tester.getBottomLeft(find.byType(AppBar)).dy,
+          lessThan(12),
+        );
+        expect(
+          find.byTooltip('Select documents').hitTestable(),
+          findsNothing,
+          reason: 'the bar replaces the row',
+        );
+        await tester.tap(find.byTooltip('Cancel selection'));
+        await tester.pumpAndSettle();
+        expect(find.text('1 selected'), findsNothing);
+        // Back to the plain row, which travels with the content again and
+        // returns on the next scroll up.
+        await tester.drag(
+          find.byType(DocumentTile).at(4),
+          const Offset(0, 300),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byTooltip('Select documents').hitTestable(), findsOne);
+      },
+    );
+
+    testWidgets(
+      'scrolling back brings the tabs and chips first and the count and '
+      'buttons after them, each on its own',
+      (tester) async {
+        await openWorkspace(tester, [
+          for (var i = 0; i < 40; i++)
+            'doc ${i.toString().padLeft(2, '0')}.txt',
+        ]);
+        await tester.drag(find.text('doc 03.txt'), const Offset(0, -900));
+        await tester.pumpAndSettle();
+        expect(find.text('Continue reading').hitTestable(), findsNothing);
+        expect(find.byTooltip('Select documents').hitTestable(), findsNothing);
+
+        // A little way back: the tabs and chips, and only them.
+        await tester.drag(find.text('doc 12.txt'), const Offset(0, 120));
+        await tester.pumpAndSettle();
+        expect(find.text('Continue reading').hitTestable(), findsOneWidget);
+        expect(
+          find.byTooltip('Select documents').hitTestable(),
+          findsNothing,
+          reason: 'the buttons come out from under the tabs afterwards',
+        );
+        expect(
+          find.textContaining('on this device').hitTestable(),
+          findsNothing,
+        );
+
+        // Further back, the buttons come out from under them.
+        await tester.drag(find.text('doc 12.txt'), const Offset(0, 300));
+        await tester.pumpAndSettle();
+        expect(find.byTooltip('Select documents').hitTestable(), findsOne);
+        expect(find.text('Continue reading').hitTestable(), findsOneWidget);
+        expect(
+          find.textContaining('on this device').hitTestable(),
+          findsNothing,
+        );
+
+        // Down again, the tabs go first and the buttons after them.
+        await tester.drag(find.text('doc 12.txt'), const Offset(0, -60));
+        await tester.pumpAndSettle();
+        expect(find.byTooltip('Select documents').hitTestable(), findsOne);
+        await tester.drag(find.text('doc 12.txt'), const Offset(0, -600));
+        await tester.pumpAndSettle();
+        expect(find.byTooltip('Select documents').hitTestable(), findsNothing);
+        expect(find.text('Continue reading').hitTestable(), findsNothing);
+      },
+    );
+
+    testWidgets('the tabs do not cover the selection bar mid-list', (
+      tester,
+    ) async {
+      await openWorkspace(tester, [
+        for (var i = 0; i < 40; i++) 'doc ${i.toString().padLeft(2, '0')}.txt',
+      ]);
+      await tester.drag(find.text('doc 03.txt'), const Offset(0, -900));
+      await tester.pumpAndSettle();
+      // Slide the tabs in, then select a document.
+      await tester.drag(find.textContaining('doc').at(3), const Offset(0, 300));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(Tab, 'All').hitTestable(), findsOneWidget);
+      await tester.longPress(find.textContaining('doc').at(4));
+      await tester.pumpAndSettle();
+      expect(find.text('1 selected').hitTestable(), findsOneWidget);
+      expect(find.widgetWithText(Tab, 'All').hitTestable(), findsNothing);
+      await tester.tap(find.byTooltip('Cancel selection'));
+      await tester.pumpAndSettle();
+      expect(find.text('1 selected'), findsNothing);
+    });
 
     testWidgets('pulling the list down at the top refreshes the library', (
       tester,

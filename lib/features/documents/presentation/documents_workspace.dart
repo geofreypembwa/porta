@@ -13,6 +13,7 @@ import '../domain/document_format.dart';
 import '../domain/document_item.dart';
 import 'document_folders.dart';
 import 'document_list_view.dart';
+import 'library_floating_header.dart';
 import '../../../shared/scroll_peek.dart';
 
 /// Opens Documents. [onOpen] is PORTA's shared opening pipeline, so a
@@ -105,6 +106,8 @@ class _DocumentsWorkspaceScreenState extends State<DocumentsWorkspaceScreen>
   @override
   void dispose() {
     _services.workspaceChanges.removeListener(_workspaceChanged);
+    // Documents always opens on Library, whatever it was left on.
+    _services.workspace = DocumentWorkspace.library;
     _tabs.dispose();
     super.dispose();
   }
@@ -118,6 +121,9 @@ class _DocumentsWorkspaceScreenState extends State<DocumentsWorkspaceScreen>
   Widget build(BuildContext context) {
     final library = _services.loadedLibrary;
     final explore = _services.workspace == DocumentWorkspace.explore;
+    // Decided now, so it does not matter whether an open Explore folder
+    // handles the same Back first.
+    final exploreAtTop = explore && _services.exploreFolder == null;
     void search() {
       if (library == null) return;
       Navigator.of(context).push<void>(
@@ -127,12 +133,18 @@ class _DocumentsWorkspaceScreenState extends State<DocumentsWorkspaceScreen>
 
     return BriskLibrarySearchShortcut(
       onSearch: search,
-      // On a type tab or Folders, Back goes to All, the home of Documents,
-      // before it leaves Documents. Explore handles Back for itself.
+      // Back leaves Documents only from All in Library. Explore first goes up
+      // its folders and then back to Library; a type tab or Folders goes to
+      // All.
       child: PopScope(
-        canPop: explore || _atHome,
+        canPop: !explore && _atHome,
         onPopInvokedWithResult: (didPop, _) {
-          if (!didPop) _tabs.animateTo(0);
+          if (didPop) return;
+          if (exploreAtTop) {
+            _setWorkspace(DocumentWorkspace.library);
+          } else if (!explore) {
+            _tabs.animateTo(0);
+          }
         },
         child: Scaffold(
           appBar: briskLibraryBar(
@@ -189,10 +201,10 @@ class _DocumentsWorkspaceScreenState extends State<DocumentsWorkspaceScreen>
     );
   }
 
-  /// The Library workspace, built as Audio's is: the banner, tabs and
-  /// collection chips go with the list when it is scrolled towards its end and
-  /// come back as soon as it is scrolled the other way, exactly as far as the
-  /// finger moves; they never move on their own.
+  /// The Library workspace: the banner is the start of the list and leaves
+  /// first, coming back only when the list is at its top; the tabs and chips
+  /// slide away with the list and back in by exactly as far as the finger
+  /// moves, wherever in the list that is.
   Widget _library(BuildContext context, DocumentLibrary library) {
     final tall =
         MediaQuery.sizeOf(context).height -
@@ -200,12 +212,13 @@ class _DocumentsWorkspaceScreenState extends State<DocumentsWorkspaceScreen>
         briskTallScreenHeight;
     final detail =
         "${library.items.length} ${library.items.length == 1 ? 'document' : 'documents'}";
-    return NestedScrollView(
-      floatHeaderSlivers: true,
-      headerSliverBuilder: (context, _) => [
-        if (tall)
-          SliverToBoxAdapter(
-            child: Padding(
+    return FloatingHeaderScrollView(
+      controller: _tabs,
+      onRefresh: () async {
+        if (!library.loading) await library.reload();
+      },
+      banner: tall
+          ? Padding(
               padding: const EdgeInsets.fromLTRB(12, 4, 12, 2),
               child: BriskWorkspaceBanner(
                 title: 'Documents',
@@ -214,73 +227,51 @@ class _DocumentsWorkspaceScreenState extends State<DocumentsWorkspaceScreen>
                 minHeight: 58,
                 verticalPadding: 8,
               ),
-            ),
-          ),
-        SliverToBoxAdapter(
-          child: Material(
-            color: Theme.of(context).colorScheme.surface,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                BriskLibraryHeader(
-                  title: 'Documents',
-                  artwork: BriskArtwork.gateway,
-                  detail: detail,
-                  controller: _tabs,
-                  showBanner: false,
-                  tabs: [
-                    'All',
-                    for (final family in _libraryFamilies) family.label,
-                    'Folders',
-                  ],
-                  collections: [
-                    for (final collection in DocumentCollection.values)
-                      ActionChip(
-                        label: Text(collection.label),
-                        onPressed: () =>
-                            _openCollection(context, collection, _open),
-                      ),
-                  ],
-                ),
-                if (tall) _status(context, library) ?? const SizedBox.shrink(),
-              ],
-            ),
-          ),
-        ),
-      ],
-      body: Column(
+            )
+          : null,
+      floating: Column(
+        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(
-            // Pulling a list down while it is at the top refreshes the
-            // library, like "Refresh library" in the menu. Only vertical
-            // scrolling counts, so swiping between the tabs does not.
-            child: RefreshIndicator(
-              notificationPredicate: (notification) =>
-                  notification.metrics.axis == Axis.vertical,
-              onRefresh: () async {
-                if (!library.loading) await library.reload();
-              },
-              child: TabBarView(
-                controller: _tabs,
-                children: [
-                  _LibraryList(
-                    family: null,
-                    onOpen: _open,
-                    onPickFile: widget.onPickFile,
-                  ),
-                  for (final family in _libraryFamilies)
-                    _LibraryList(
-                      family: family,
-                      onOpen: _open,
-                      onPickFile: widget.onPickFile,
-                    ),
-                  DocumentFoldersTab(onOpen: _open),
-                ],
-              ),
-            ),
+          BriskLibraryHeader(
+            title: 'Documents',
+            artwork: BriskArtwork.gateway,
+            detail: detail,
+            controller: _tabs,
+            showBanner: false,
+            tabs: [
+              'All',
+              for (final family in _libraryFamilies) family.label,
+              'Folders',
+            ],
+            collections: [
+              for (final collection in DocumentCollection.values)
+                ActionChip(
+                  label: Text(collection.label),
+                  onPressed: () => _openCollection(context, collection, _open),
+                ),
+            ],
           ),
+          if (tall) _status(context, library) ?? const SizedBox.shrink(),
+        ],
+      ),
+      body: TabBarView(
+        controller: _tabs,
+        children: [
+          _LibraryList(
+            tab: 0,
+            family: null,
+            onOpen: _open,
+            onPickFile: widget.onPickFile,
+          ),
+          for (final (i, family) in _libraryFamilies.indexed)
+            _LibraryList(
+              tab: i + 1,
+              family: family,
+              onOpen: _open,
+              onPickFile: widget.onPickFile,
+            ),
+          DocumentFoldersTab(onOpen: _open),
         ],
       ),
     );
@@ -329,11 +320,13 @@ class _DocumentsWorkspaceScreenState extends State<DocumentsWorkspaceScreen>
 
 class _LibraryList extends StatelessWidget {
   const _LibraryList({
+    required this.tab,
     required this.family,
     required this.onOpen,
     this.onPickFile,
   });
 
+  final int tab;
   final DocumentFamily? family;
   final ValueChanged<DocumentItem> onOpen;
   final VoidCallback? onPickFile;
@@ -356,6 +349,7 @@ class _LibraryList extends StatelessWidget {
           ];
     return DocumentListView(
       key: PageStorageKey('library:${family?.name ?? 'all'}'),
+      libraryTab: tab,
       items: items,
       onOpen: onOpen,
       sortKey: 'library:${family?.name ?? 'all'}',

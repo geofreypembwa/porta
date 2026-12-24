@@ -102,11 +102,19 @@ class DeviceFile {
 }
 
 class DevicePage {
-  const DevicePage(this.files, {this.hasMore = false, this.pageSize = 60});
+  const DevicePage(
+    this.files, {
+    this.hasMore = false,
+    this.pageSize = 60,
+    this.partial = false,
+  });
 
   final List<DeviceFile> files;
   final bool hasMore;
   final int pageSize;
+
+  /// A scan is not finished, so files it has not reached yet are missing.
+  final bool partial;
 }
 
 class DeviceLibrary extends ChangeNotifier {
@@ -138,6 +146,9 @@ class DeviceLibrary extends ChangeNotifier {
   bool includeHidden = false;
   bool failed = false;
   int skipped = 0;
+
+  /// Goes up when [forget] drops files, so lists read the index again.
+  int forgotten = 0;
   Map<String, int> counts = const {};
 
   /// Folders left out of the library. PORTA never lists or scans them.
@@ -300,6 +311,7 @@ class DeviceLibrary extends ChangeNotifier {
   Future<void> forget(Iterable<String> paths) {
     final list = paths.toList();
     if (list.isEmpty) return Future.value();
+    forgotten++;
     return _command('deviceIndexForget', {'paths': list});
   }
 
@@ -326,6 +338,9 @@ class DeviceLibrary extends ChangeNotifier {
     required int offset,
     String? extension,
     String? folder,
+
+    /// How many files to return, up to 500. The index's own page when null.
+    int? limit,
   }) async {
     if (access != DeviceAccess.granted) return const DevicePage([]);
     final result = await channel.invokeMapMethod<Object?, Object?>(
@@ -338,6 +353,7 @@ class DeviceLibrary extends ChangeNotifier {
         'offset': offset,
         'extension': extension,
         'folder': folder,
+        'limit': ?limit,
       },
     );
     return DevicePage(
@@ -347,6 +363,7 @@ class DeviceLibrary extends ChangeNotifier {
           .toList(),
       hasMore: result?['hasMore'] == true,
       pageSize: result?['pageSize'] as int? ?? 60,
+      partial: result?['partial'] == true,
     );
   }
 

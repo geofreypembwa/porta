@@ -137,6 +137,7 @@ class HomeData {
     final audioStore = audio.store;
     for (final MapEntry(key: reference, value: position)
         in audioStore.positions.entries) {
+      if (audio.bin.isBinned(reference)) continue;
       final track = audioLibrary?.track(reference);
       final name = track?.filename ?? _nameOf(reference, 'Recording');
       final total = track?.duration;

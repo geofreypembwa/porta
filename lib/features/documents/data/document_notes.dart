@@ -187,6 +187,20 @@ class DocumentNotes extends ChangeNotifier {
     return _save();
   }
 
+  /// Keeps the marks on a document that PORTA renamed or moved.
+  Future<void> replaceReference(Uri from, Uri to) {
+    final marks = _marks.remove(from.toString());
+    if (marks == null) return Future.value();
+    _marks[to.toString()] = marks;
+    return _save();
+  }
+
+  /// Drops the marks on a document that PORTA deleted.
+  Future<void> forgetReference(Uri reference) {
+    if (_marks.remove(reference.toString()) == null) return Future.value();
+    return _save();
+  }
+
   /// Forgets every mark on every document. Files are not touched.
   Future<void> clear() {
     _marks.clear();

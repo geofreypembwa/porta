@@ -1,8 +1,11 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../documents/domain/document_format.dart';
 import '../files/file_router.dart';
 import '../images/domain/image_item.dart';
+import '../images/viewer_image.dart';
 import '../media/media_format.dart';
 
 /// What PORTA can open, stated from its own registries so the list cannot
@@ -13,16 +16,23 @@ class SupportedFormatsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final viewable = {for (final format in ImageFormat.values) format.label};
+    final viewable = {
+      for (final format in ImageFormat.values)
+        if (format != ImageFormat.heic || heicSupported)
+          format == ImageFormat.heic && Platform.isAndroid
+              ? 'HEIC (Android 9 and later)'
+              : format.label,
+    };
     final listedOnly = [
       for (final extension in imageExtensions.toList()..sort())
-        if (!const {
+        if (!{
           'jpg',
           'jpeg',
           'png',
           'gif',
           'webp',
           'bmp',
+          if (heicSupported) ...['heic', 'heif'],
         }.contains(extension))
           extension.toUpperCase(),
     ];

@@ -24,7 +24,6 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.security.MessageDigest
 import java.util.concurrent.Executors
 
 /**
@@ -44,7 +43,7 @@ internal class VideoSupport(
     private val channel = MethodChannel(messenger, "porta/video")
     private val worker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
-    private val thumbnails by lazy { File(activity.cacheDir, "porta-video-thumbnails").apply { mkdirs() } }
+    private val thumbnails = ThumbnailCache(File(activity.cacheDir, "porta-video-thumbnails"))
 
     // One retriever stays open while a seek swipe asks for frames. Only the
     // worker thread touches these.
@@ -78,7 +77,7 @@ internal class VideoSupport(
                 null
             }
             "clearThumbnails" -> background(result) {
-                thumbnails.listFiles()?.forEach { it.delete() }
+                thumbnails.clear()
                 null
             }
             "pipSupported" -> result.success(pipSupported())
@@ -246,23 +245,9 @@ internal class VideoSupport(
             }
             else -> throw SecurityException()
         }
-        val key = digest(cacheIdentity)
-        val target = File(thumbnails, "$key.jpg")
-        if (target.isFile && target.length() > 0) {
-            target.setLastModified(System.currentTimeMillis())
-            return target.path
+        return thumbnails.path(cacheIdentity) {
+            withRetriever(raw) { retriever -> representativeFrame(retriever, width) }
         }
-        val frame = withRetriever(raw) { retriever -> representativeFrame(retriever, width) } ?: return null
-        val temporary = File(thumbnails, "$key.tmp")
-        try {
-            temporary.outputStream().use { frame.compress(Bitmap.CompressFormat.JPEG, 82, it) }
-            if (!temporary.renameTo(target)) return null
-        } finally {
-            frame.recycle()
-            temporary.delete()
-        }
-        trimCache()
-        return target.path
     }
 
     private fun queryContentSize(uri: Uri): Long? = try {
@@ -367,22 +352,6 @@ internal class VideoSupport(
         }
         return count == 0 || total / count < 18
     }
-
-    /** Keeps the thumbnail cache under 150 MB, removing the least recently used files. */
-    private fun trimCache() {
-        val files = thumbnails.listFiles()?.filter { it.isFile } ?: return
-        var size = files.sumOf { it.length() }
-        val limit = 150L * 1024 * 1024
-        if (size <= limit) return
-        for (file in files.sortedBy { it.lastModified() }) {
-            if (size <= limit) break
-            size -= file.length()
-            file.delete()
-        }
-    }
-
-    private fun digest(value: String): String =
-        MessageDigest.getInstance("SHA-256").digest(value.toByteArray()).joinToString("") { "%02x".format(it) }
 
     // Picture-in-picture -------------------------------------------------------
 

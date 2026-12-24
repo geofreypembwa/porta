@@ -35,7 +35,7 @@ See [Flutter platform setup](https://docs.flutter.dev/platform-integration) for 
 ## Working on a feature
 
 1. Read [AGENTS.md](../AGENTS.md), [Progress](PROGRESS.md), and [Roadmap](PRODUCT.md#roadmap) to confirm scope and constraints.
-2. Inspect the relevant feature module and its design document (`docs/AUDIO.md`, `VIDEO.md` or `DOCUMENTS.md`) before modifying code.
+2. Inspect the relevant feature module and its design document (`docs/AUDIO.md`, `VIDEO.md`, `DOCUMENTS.md` or `IMAGES.md`) before modifying code.
 3. Keep changes small and focused; reuse shared helpers (`lib/shared/`, `lib/features/media/`, `lib/features/files/`) rather than duplicating UI or state logic.
 4. Run formatting, static analysis, and automated tests after edits, and distinguish automated test results from native builds and device checks.
 5. Check `git status` and `git diff` before staging or committing; keep secrets, signing material, and disposable caches out of Git.

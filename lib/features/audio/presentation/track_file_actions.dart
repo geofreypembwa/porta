@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../bin/delete_files.dart';
 import '../../files/file_actions.dart' show promptForName;
 import '../../library/local_library.dart';
 import '../../files/file_operations.dart';
@@ -34,134 +35,35 @@ Future<void> _syncIndex(
   }
 }
 
-/// What happened to a group of songs, for the message after it.
-class TrackFileOutcome {
-  const TrackFileOutcome({
-    this.done = 0,
-    this.skipped = 0,
-    this.gone = 0,
-    this.problem,
-  });
+List<FileToDelete> _toDelete(List<AudioTrack> tracks) => [
+  for (final track in tracks)
+    FileToDelete(
+      track.reference,
+      label: track.title,
+      bytes: track.details.byteLength,
+      title: track.tags.title,
+      artist: track.tags.artist,
+    ),
+];
 
-  /// How many songs were changed.
-  final int done;
-
-  /// How many were already missing from the device. Their leftover list
-  /// entries were removed.
-  final int gone;
-
-  /// How many could not be changed because PORTA cannot reach their file.
-  final int skipped;
-
-  /// The reason the last failure gave, when any song failed.
-  final String? problem;
-}
-
-/// Moves [tracks] to PORTA's bin: the files go to a hidden folder on the same
-/// storage, the songs leave every list and the queue, and PORTA keeps what it
-/// knows about them (playlists, play counts, edits) until they are removed for
-/// good, so Restore brings everything back.
-Future<TrackFileOutcome> moveTracksToBin(
+/// Moves [tracks] to PORTA's bin. The songs leave every list and the queue,
+/// and PORTA keeps what it knows about them (playlists, play counts, edits)
+/// until they are removed for good, so Restore brings everything back.
+Future<DeleteOutcome> moveTracksToBin(
   AudioServices audio,
   List<AudioTrack> tracks,
-) async {
-  var done = 0;
-  var skipped = 0;
-  var gone = 0;
-  String? problem;
-  for (final track in tracks) {
-    if (!TrackFiles.canChange(track)) {
-      skipped++;
-      continue;
-    }
-    try {
-      final item = await TrackFiles.moveToBin(track);
-      try {
-        await audio.store.addToBin(item);
-      } on Exception {
-        // The bin could not record the file: put it back where it was.
-        await TrackFiles.restore(item);
-        rethrow;
-      }
-      await _leave(audio, track.reference, forget: false);
-      done++;
-    } on FileOperationException catch (error) {
-      if (error.failure == FileOperationFailure.missing) {
-        // A leftover entry for a file that is already gone: tidy it away.
-        await _leave(audio, track.reference, forget: true);
-        gone++;
-        continue;
-      }
-      problem = error.message;
-    } on AudioStoreLimit catch (error) {
-      problem = error.message;
-    } on Exception {
-      problem = FileOperationFailure.failed.message;
-    }
-  }
-  return TrackFileOutcome(
-    done: done,
-    skipped: skipped,
-    gone: gone,
-    problem: problem,
-  );
-}
+) => removeFiles(audio.bin, audio.localLibrary, _toDelete(tracks));
 
 /// Removes [tracks] from the device for good. This cannot be undone.
-Future<TrackFileOutcome> deleteTracksForGood(
+Future<DeleteOutcome> deleteTracksForGood(
   AudioServices audio,
   List<AudioTrack> tracks,
-) async {
-  var done = 0;
-  var skipped = 0;
-  var gone = 0;
-  String? problem;
-  for (final track in tracks) {
-    if (!TrackFiles.canChange(track)) {
-      skipped++;
-      continue;
-    }
-    try {
-      await TrackFiles.deleteForever(track.reference);
-      await _leave(audio, track.reference, forget: true);
-      done++;
-    } on FileOperationException catch (error) {
-      problem = error.message;
-    } on Exception {
-      problem = FileOperationFailure.failed.message;
-    }
-  }
-  return TrackFileOutcome(
-    done: done,
-    skipped: skipped,
-    gone: gone,
-    problem: problem,
-  );
-}
-
-/// Takes a song out of the lists, the queue and Favorites, and with [forget]
-/// out of everything PORTA remembers about it.
-Future<void> _leave(
-  AudioServices audio,
-  Uri reference, {
-  required bool forget,
-}) async {
-  await audio.controller.removeTrack(reference);
-  audio.loadedLibrary?.removeNow(reference);
-  await _syncIndex(audio, gone: [reference]);
-  try {
-    await audio.localLibrary?.removeReference(reference);
-  } on Exception {
-    // Favorites and Recent are tidied the next time they are saved.
-  }
-  if (forget) {
-    try {
-      await audio.store.forgetTrack(reference);
-    } on Exception {
-      // A leftover note about a missing file is harmless.
-    }
-  }
-}
+) => removeFiles(
+  audio.bin,
+  audio.localLibrary,
+  _toDelete(tracks),
+  forGood: true,
+);
 
 /// Renames the file behind [track] and moves everything PORTA knows about it
 /// to the new name. Returns the new location, or throws a
@@ -310,184 +212,18 @@ Future<bool> copyOrMoveTrackDialog(
   return false;
 }
 
-/// Puts a binned song back and returns where it landed.
-Future<Uri> restoreBinned(AudioServices audio, BinnedTrack item) async {
-  final restored = await TrackFiles.restore(item);
-  await audio.store.removeFromBin([item.stored]);
-  if (restored != item.original) {
-    final name = restored.pathSegments.last;
-    await audio.store.moveTrack(item.original, restored, name);
-  }
-  await _syncIndex(audio, find: true);
-  unawaited(audio.loadedLibrary?.reload());
-  return restored;
-}
-
-/// Removes binned songs for good, and what PORTA knew about them.
-Future<void> removeBinnedForGood(
-  AudioServices audio,
-  Iterable<BinnedTrack> items,
-) async {
-  final list = items.toList();
-  for (final item in list) {
-    await TrackFiles.deleteForever(item.stored);
-  }
-  await audio.store.removeFromBin([for (final item in list) item.stored]);
-  for (final item in list) {
-    await audio.store.forgetTrack(item.original);
-  }
-}
-
-/// Removes songs that have been in the bin longer than the keep time.
-Future<int> purgeExpiredBin(AudioServices audio, {DateTime? now}) async {
-  final cutoff = now ?? DateTime.now();
-  final old = [
-    for (final item in audio.store.bin)
-      if (!item.expires.isAfter(cutoff)) item,
-  ];
-  if (old.isEmpty) return 0;
-  try {
-    await removeBinnedForGood(audio, old);
-  } on Exception {
-    return 0;
-  }
-  return old.length;
-}
-
 // Screens and dialogs ------------------------------------------------------
 
-String _outcomeMessage(
-  TrackFileOutcome outcome,
-  String verb,
-  int total, {
-  String? where,
-}) {
-  final what = outcome.done == 1 ? 'song' : 'songs';
-  final head = outcome.done == 0
-      ? ''
-      : outcome.done + outcome.gone == total
-      ? '$verb ${outcome.done} $what${where == null ? '' : ' $where'}.'
-      : '$verb ${outcome.done} of $total $what.';
-  final tail = [
-    if (outcome.gone > 0)
-      outcome.gone == 1
-          ? 'One song was already gone from the device and was removed from the list.'
-          : '${outcome.gone} songs were already gone from the device and were removed from the lists.',
-    if (outcome.skipped > 0)
-      '${outcome.skipped} could not be changed here: PORTA can only change songs it reaches by path.',
-    if (outcome.problem != null) outcome.problem!,
-  ];
-  return [if (head.isNotEmpty) head, ...tail].join(' ');
-}
-
-enum _DeleteChoice { bin, forever }
-
 /// Asks how to delete [tracks], then does it. Returns whether any song left.
-Future<bool> deleteTrackFiles(
-  BuildContext context,
-  List<AudioTrack> tracks,
-) async {
-  if (tracks.isEmpty) return false;
+Future<bool> deleteTrackFiles(BuildContext context, List<AudioTrack> tracks) {
   final audio = AudioScope.of(context);
-  final single = tracks.length == 1;
-  final choice = await showDialog<_DeleteChoice>(
-    context: context,
-    builder: (dialog) => AlertDialog(
-      title: Text(
-        single ? 'Delete this song?' : 'Delete ${tracks.length} songs?',
-      ),
-      content: Text(
-        single
-            ? '“${tracks.single.title}” moves to PORTA’s bin, where you can '
-                  'restore it for ${AudioStore.binKeepDays} days. Find the bin '
-                  'under Bin at the top of Audio. Or delete it for good.'
-            : 'They move to PORTA’s bin, where you can restore them for '
-                  '${AudioStore.binKeepDays} days. Find the bin under Bin at '
-                  'the top of Audio. Or delete them for good.',
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(dialog),
-          child: const Text('Cancel'),
-        ),
-        TextButton(
-          style: TextButton.styleFrom(
-            foregroundColor: Theme.of(dialog).colorScheme.error,
-          ),
-          onPressed: () => Navigator.pop(dialog, _DeleteChoice.forever),
-          child: const Text('Delete for good'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(dialog, _DeleteChoice.bin),
-          child: const Text('Move to bin'),
-        ),
-      ],
-    ),
+  return confirmAndDelete(
+    context,
+    bin: audio.bin,
+    library: audio.localLibrary,
+    files: _toDelete(tracks),
+    noun: 'song',
   );
-  if (choice == null || !context.mounted) return false;
-  if (choice == _DeleteChoice.forever) {
-    final sure = await confirmAudioAction(
-      context,
-      title: 'Delete for good?',
-      message: single
-          ? '“${tracks.single.title}” will be removed from this device. '
-                'This cannot be undone.'
-          : '${tracks.length} songs will be removed from this device. '
-                'This cannot be undone.',
-      confirm: 'Delete for good',
-    );
-    if (!sure || !context.mounted) return false;
-    final outcome = await deleteTracksForGood(audio, tracks);
-    if (context.mounted) {
-      showAudioMessage(
-        context,
-        outcome.done == 0 && outcome.skipped == 0 && outcome.gone == 0
-            ? (outcome.problem ?? FileOperationFailure.failed.message)
-            : _outcomeMessage(outcome, 'Deleted', tracks.length),
-      );
-    }
-    return outcome.done > 0;
-  }
-  final binned = [for (final track in tracks) track.reference];
-  final outcome = await moveTracksToBin(audio, tracks);
-  if (!context.mounted) return outcome.done > 0;
-  final messenger = ScaffoldMessenger.maybeOf(context);
-  messenger
-    ?..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(
-        content: Text(
-          outcome.done == 0 && outcome.skipped == 0 && outcome.gone == 0
-              ? (outcome.problem ?? FileOperationFailure.failed.message)
-              : _outcomeMessage(
-                  outcome,
-                  'Moved',
-                  tracks.length,
-                  where: 'to the bin',
-                ),
-        ),
-        persist: false,
-        duration: const Duration(seconds: 6),
-        action: outcome.done == 0
-            ? null
-            : SnackBarAction(
-                label: 'Undo',
-                onPressed: () => unawaited(_undoBin(audio, binned)),
-              ),
-      ),
-    );
-  return outcome.done > 0;
-}
-
-Future<void> _undoBin(AudioServices audio, List<Uri> originals) async {
-  for (final item in audio.store.bin) {
-    if (!originals.contains(item.original)) continue;
-    try {
-      await restoreBinned(audio, item);
-    } on Exception {
-      // The song stays in the bin; Restore is also in Audio settings.
-    }
-  }
 }
 
 /// Asks for a new name and renames the file behind [track].

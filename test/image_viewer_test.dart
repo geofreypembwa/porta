@@ -87,13 +87,22 @@ void main() {
     );
     await tester.tap(find.text('Open a file'));
     final canvas = find.byType(InteractiveViewer);
-    await _waitFor(tester, canvas);
+    await _waitFor(
+      tester,
+      find.descendant(
+        of: canvas,
+        matching: find.byWidgetPredicate(
+          (widget) => widget is RawImage && widget.image != null,
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.text('map.dat'), findsOneWidget);
     expect(find.textContaining('PNG  ·  96 × 64'), findsOneWidget);
     final controller = tester
         .widget<InteractiveViewer>(canvas)
         .transformationController!;
+    final fit = find.widgetWithText(TextButton, '100%');
 
     await tester.tap(find.byTooltip('Zoom in'));
     await tester.pump();
@@ -103,10 +112,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(controller.value.getTranslation().x, isNot(offset));
 
-    await tester.tap(find.text('Fit to screen'));
+    await tester.tap(find.widgetWithText(TextButton, '150%'));
     await tester.pump();
     expect(controller.value.getMaxScaleOnAxis(), 1);
     expect(controller.value.getTranslation().x, 0);
+    expect(fit, findsOneWidget);
 
     await tester.tap(find.byTooltip('Rotate clockwise'));
     await tester.pump();
@@ -118,21 +128,27 @@ void main() {
           .quarterTurns,
       1,
     );
-    await tester.tap(find.byTooltip('Expand image'));
+
+    // One tap hides the bars, another brings them back.
+    final center = tester.getCenter(canvas);
+    await tester.tapAt(center);
+    // A tap counts once it can no longer become a double tap.
+    await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
     expect(find.text('map.dat'), findsNothing);
-    await tester.binding.handlePopRoute();
+    await tester.tapAt(center);
+    // A tap counts once it can no longer become a double tap.
+    await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
     expect(find.text('map.dat'), findsOneWidget);
 
-    final center = tester.getCenter(canvas);
     await tester.tapAt(center);
     await tester.pump(const Duration(milliseconds: 60));
     await tester.tapAt(center);
     await tester.pumpAndSettle();
     expect(controller.value.getMaxScaleOnAxis(), closeTo(2, 0.001));
 
-    await tester.tap(find.text('Fit to screen'));
+    await tester.tap(find.widgetWithText(TextButton, '200%'));
     await tester.pump();
     final left = await tester.startGesture(
       center - const Offset(42, 0),
@@ -142,9 +158,13 @@ void main() {
       center + const Offset(42, 0),
       pointer: 2,
     );
-    await left.moveBy(const Offset(-36, 0));
-    await right.moveBy(const Offset(36, 0));
+    // The second finger takes the drag away from the pages.
     await tester.pump();
+    for (var step = 0; step < 6; step++) {
+      await left.moveBy(const Offset(-10, 0));
+      await right.moveBy(const Offset(10, 0));
+      await tester.pump();
+    }
     await left.up();
     await right.up();
     await tester.pumpAndSettle();
@@ -152,7 +172,7 @@ void main() {
 
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.text('File information'), findsNothing);
+    expect(find.byType(InteractiveViewer), findsNothing);
     expect(find.text('map.dat'), findsNothing);
     expect(find.text('Open a file'), findsOneWidget);
   });

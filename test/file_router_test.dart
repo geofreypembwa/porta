@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porta/features/files/file_access.dart';
@@ -31,6 +32,26 @@ void main() {
       );
     });
   }
+
+  test('HEIC is known by its brands, and AVIF and MP4 are not mistaken', () {
+    Uint8List box(String major, [List<String> others = const []]) {
+      final size = 16 + others.length * 4;
+      return Uint8List.fromList([
+        0, 0, 0, size, //
+        ...'ftyp$major'.codeUnits, 0, 0, 0, 0,
+        for (final brand in others) ...brand.codeUnits,
+        // Bytes after the box must not be read as brands.
+        ...'heicheic'.codeUnits,
+      ]);
+    }
+
+    expect(detectImageFormat(box('heic')), ImageFormat.heic);
+    expect(detectImageFormat(box('mif1', ['mif1', 'heic'])), ImageFormat.heic);
+    expect(detectImageFormat(box('mif1', ['mif1', 'avif'])), isNull);
+    expect(detectImageFormat(box('avif', ['mif1'])), isNull);
+    expect(detectImageFormat(box('isom', ['mp42'])), isNull);
+    expect(detectImageFormat(box('heic').sublist(0, 12)), isNull);
+  });
 
   test('keeps misleading and damaged images out of the viewer', () async {
     final fake = await routeFile(
