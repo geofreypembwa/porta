@@ -107,30 +107,17 @@ class AudioLibrary extends ChangeNotifier {
     _publish();
   }
 
-  /// Shows a renamed song under its new name in every list at once.
-  AudioTrack? renameNow(Uri from, Uri to, String name, {String? folder}) {
-    final old = _byReference.remove(from);
-    if (old == null) return null;
-    final renamed = AudioTrack(
-      reference: to,
-      details: FileDetails(
-        name: name,
-        byteLength: old.details.byteLength,
-        mimeType: old.details.mimeType,
-      ),
-      folder: folder ?? old.folder,
-      volume: old.volume,
-      modified: old.modified,
-      tags: old.tags,
-      duration: old.duration,
-    );
-    _byReference[to] = renamed;
+  /// Shows a renamed or moved song at its new place in every list at once.
+  AudioTrack? moveNow(Uri from, Uri to) {
+    final moved = _byReference.remove(from)?.movedTo(to);
+    if (moved == null) return null;
+    _byReference[to] = moved;
     _tracks = [
       for (final track in _tracks)
-        if (track.reference == from) renamed else track,
+        if (track.reference == from) moved else track,
     ];
     _publish();
-    return _shown(renamed);
+    return _shown(moved);
   }
 
   /// Applies edited details after they change.

@@ -18,6 +18,10 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 - Files on a memory card that is not inserted stay in the bin past 30 days instead of being lost track of.
 - PORTA's bin folder no longer shows up when browsing storage or with "Include hidden files" on.
 
+### Fixed: renaming or moving a file no longer loses what PORTA knows about it
+- A song, video or document **renamed or moved from Browse or Recent** lost its playlists, saved position, bookmarks and notes. They now follow the file, whichever screen it is changed from, as they already did inside Audio and Documents.
+- A song or video that is **playing or queued** carries on when its file is renamed or moved.
+
 ### Gallery: camera photos and clips by day
 - **Gallery** has its own tile at the top of Home, and is in More and the sidebar. It shows the photos and short videos from your **camera**, newest first, under day headings. Screenshots stay out. Images and Videos remain the complete lists.
 - **Choose folders** adds any other folder that holds photos or videos, or switches the camera off. Files stay where they are.

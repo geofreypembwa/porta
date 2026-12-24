@@ -32,16 +32,10 @@ class DocumentServices {
           await this.notes.forgetReference(reference);
         },
         onRestored: (original, restored) async {
-          if (restored != original) {
-            await store.replaceReference(
-              original,
-              restored,
-              name: restored.pathSegments.last,
-            );
-            await this.notes.replaceReference(original, restored);
-          }
+          if (restored != original) await _follow(original, restored);
           unawaited(_library?.reload());
         },
+        onMoved: _follow,
       ),
     );
   }
@@ -97,16 +91,13 @@ class DocumentServices {
   /// Tests answer the destination question of Copy to and Move to with this.
   Future<String?> Function(BuildContext context)? folderChooser;
 
-  /// Documents PORTA renamed or moved since the library last looked.
-  final _gone = <String>{};
-
-  /// A document PORTA renamed or moved: what is kept about it follows the file
-  /// and Android's index is told the old path is gone.
-  void fileMoved(Uri from, Uri to) {
-    final name = to.pathSegments.isEmpty ? null : to.pathSegments.last;
-    unawaited(store.replaceReference(from, to, name: name).catchError((_) {}));
-    unawaited(notes.replaceReference(from, to).catchError((_) {}));
-    if (from.scheme == 'file') _gone.add(from.toFilePath());
+  /// What is kept about a document follows the file to its new place.
+  Future<void> _follow(Uri from, Uri to) async {
+    try {
+      await store.replaceReference(from, to, name: to.pathSegments.last);
+    } finally {
+      await notes.replaceReference(from, to);
+    }
   }
 
   /// After PORTA changed files: tells Android's index, so lists and counts do
@@ -114,17 +105,7 @@ class DocumentServices {
   Future<void> filesChanged() async {
     final library = _library;
     if (library == null) return;
-    final gone = _gone.toList();
-    _gone.clear();
-    final device = library.device;
-    if (device != null) {
-      try {
-        await device.forget(gone);
-        await device.refresh();
-      } on Exception {
-        // The next scan corrects the index.
-      }
-    }
+    await bin.findChanged();
     await library.reload();
   }
 

@@ -426,6 +426,25 @@ class VideoPlayback extends ChangeNotifier {
     }
   }
 
+  /// Points queued copies of a renamed or moved file at its new place. What
+  /// is playing keeps playing, and saves its position there.
+  void videoMoved(Uri from, Uri to) {
+    // A selection handed over still names the old place.
+    _handedOver.remove(from);
+    if (_sessionItem case final playing? when playing.reference == from) {
+      _sessionItem = playing.movedTo(to);
+    }
+    for (final entry in queue.entries) {
+      if (entry.track.reference != from) continue;
+      queue.replaceWhere(
+        (item) => item.reference == from,
+        entry.track.movedTo(to),
+      );
+      _notify();
+      return;
+    }
+  }
+
   void move(int from, int to) {
     queue.move(from, to);
     _notify();

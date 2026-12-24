@@ -466,11 +466,20 @@ class AudioController extends ChangeNotifier {
     }
   }
 
-  /// Points queued copies of a renamed file at its new name and place. What is
-  /// playing keeps playing.
-  void renameTrack(Uri from, AudioTrack renamed) {
-    queue.replaceWhere((track) => track.reference == from, renamed);
-    _notify();
+  /// Points queued copies of a renamed or moved file at its new place, as
+  /// [listed] in the library when it is there. What is playing keeps playing.
+  void trackMoved(Uri from, Uri to, {AudioTrack? listed}) {
+    // A selection handed over still names the old place.
+    _handedOver.remove(from);
+    for (final entry in queue.entries) {
+      if (entry.track.reference != from) continue;
+      queue.replaceWhere(
+        (track) => track.reference == from,
+        listed ?? entry.track.movedTo(to),
+      );
+      _notify();
+      return;
+    }
   }
 
   void move(int from, int to) {

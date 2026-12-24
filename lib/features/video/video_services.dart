@@ -33,6 +33,11 @@ class VideoServices {
           }
           unawaited(_library?.reload());
         },
+        onMoved: (from, to) async {
+          // First, so a position saved meanwhile goes to the new place.
+          playback.videoMoved(from, to);
+          await store.replaceReference(from, to);
+        },
       ),
     );
   }

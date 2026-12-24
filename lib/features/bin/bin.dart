@@ -14,7 +14,12 @@ import 'bin_item.dart';
 /// bookmarks. The bin tells every follower about every file, whichever screen
 /// it was deleted from; one that knows nothing about the file does nothing.
 class BinFollower {
-  const BinFollower({this.onLeft, this.onForgotten, this.onRestored});
+  const BinFollower({
+    this.onLeft,
+    this.onForgotten,
+    this.onRestored,
+    this.onMoved,
+  });
 
   /// The file is no longer at this place. What is known about it is kept: it
   /// may come back.
@@ -26,6 +31,10 @@ class BinFollower {
   /// The file is back, at [restored]. That differs from [original] when the
   /// old name was taken.
   final Future<void> Function(Uri original, Uri restored)? onRestored;
+
+  /// PORTA renamed the file or moved it to another folder. It never left, so
+  /// what is playing or open carries on.
+  final Future<void> Function(Uri from, Uri to)? onMoved;
 }
 
 /// PORTA's one bin, shared by every kind of file.
@@ -208,16 +217,31 @@ class Bin extends ChangeNotifier {
   }
 
   Future<void> announceReturned(Uri original, Uri restored) async {
-    try {
-      await device?.refresh();
-    } on Exception {
-      // The next scan finds the file.
-    }
+    await findChanged();
     await _tell((follower) => follower.onRestored?.call(original, restored));
   }
 
   Future<void> announceForgotten(Uri original) =>
       _tell((follower) => follower.onForgotten?.call(original));
+
+  /// PORTA renamed or moved a file, whichever screen did it: everything kept
+  /// about it (playlists, positions, bookmarks, notes) follows it to [to].
+  /// False when some of that could not be saved. Call [findChanged] after the
+  /// last file, so Android's index finds the new places.
+  Future<bool> announceMoved(Uri from, Uri to) async {
+    if (from == to) return true;
+    await _forgetIndexed(from);
+    return _tell((follower) => follower.onMoved?.call(from, to));
+  }
+
+  /// Asks Android's index to look for files PORTA copied, renamed or moved.
+  Future<void> findChanged() async {
+    try {
+      await device?.refresh();
+    } on Exception {
+      // The next scan finds them.
+    }
+  }
 
   /// Removes files that have waited longer than the keep time, and entries
   /// whose file is already back in its place. Returns how many files went.
@@ -283,14 +307,18 @@ class Bin extends ChangeNotifier {
     return result;
   }
 
-  Future<void> _tell(Future<void>? Function(BinFollower) call) async {
+  /// Whether every follower managed. One that fails never stops the others.
+  Future<bool> _tell(Future<void>? Function(BinFollower) call) async {
+    var all = true;
     for (final follower in [..._followers]) {
       try {
         await call(follower);
       } on Exception {
         // A leftover note about a file is harmless; the file itself is done.
+        all = false;
       }
     }
+    return all;
   }
 
   Future<void> _forgetIndexed(Uri reference) async {

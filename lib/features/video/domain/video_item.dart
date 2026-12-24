@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import '../../files/file_details.dart';
 import '../../library/local_library.dart';
 
@@ -180,6 +182,19 @@ class VideoItem {
     modified: modified,
     info: info ?? this.info,
     customTitle: clearTitle ? null : customTitle ?? this.customTitle,
+  );
+
+  /// This video after its file was renamed or moved to [to].
+  VideoItem movedTo(Uri to) => VideoItem(
+    reference: to,
+    details: details.copyWithName(to.pathSegments.last),
+    folder: folder == null || to.scheme != 'file'
+        ? folder
+        : File.fromUri(to).parent.path,
+    volume: volume,
+    modified: modified,
+    info: info,
+    customTitle: customTitle,
   );
 
   @override

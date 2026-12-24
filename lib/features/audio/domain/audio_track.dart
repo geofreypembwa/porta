@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import '../../files/file_details.dart';
 import '../../library/local_library.dart';
 
@@ -181,6 +183,23 @@ class AudioTrack {
     tags: tags,
     duration: duration ?? this.duration,
   );
+
+  /// This song after its file was renamed or moved to [to].
+  AudioTrack movedTo(Uri to) {
+    final parts = to.pathSegments;
+    return AudioTrack(
+      reference: to,
+      details: details.copyWithName(parts.last),
+      // Written the way the library lists folders, or grouping would split.
+      folder: folder == null || to.scheme != 'file'
+          ? folder
+          : File.fromUri(to).parent.path,
+      volume: volume,
+      modified: modified,
+      tags: tags,
+      duration: duration,
+    );
+  }
 
   @override
   bool operator ==(Object other) =>

@@ -44,6 +44,17 @@ class AudioServices {
           }
           unawaited(_library?.reload());
         },
+        onMoved: (from, to) async {
+          try {
+            await store.moveTrack(from, to, to.pathSegments.last);
+          } finally {
+            controller.trackMoved(
+              from,
+              to,
+              listed: _library?.moveNow(from, to),
+            );
+          }
+        },
       ),
     );
   }

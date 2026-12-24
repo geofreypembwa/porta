@@ -24,7 +24,6 @@ class FileActionHost {
     required this.onOpen,
     this.onLocate,
     this.onChanged,
-    this.onMoved,
     this.chooseFolder,
   });
 
@@ -40,10 +39,6 @@ class FileActionHost {
 
   /// Called after a rename, move, copy or delete, so lists reload.
   final VoidCallback? onChanged;
-
-  /// Called for each file PORTA renamed or moved, so whatever else is keyed by
-  /// the file's path (reading positions, marks) can follow it to [to].
-  final void Function(Uri from, Uri to)? onMoved;
 
   /// Asks where to copy or move to. The system's own chooser when null;
   /// tests give a fixed answer.
@@ -554,17 +549,54 @@ Future<void> renameFile(
   if (name == null || !context.mounted) return;
   try {
     final moved = await FileOperations.rename(file.reference, name);
-    await host.library.replaceReference(
+    final kept = await followMovedFile(
+      host.bin,
+      host.library,
       file.reference,
       LibraryFile(moved, file.details.copyWithName(name.trim())),
     );
-    host.onMoved?.call(file.reference, moved);
-    host.onChanged?.call();
-    if (context.mounted) _tell(context, 'Renamed to ${name.trim()}.');
+    _changed(host);
+    if (context.mounted) {
+      _tell(
+        context,
+        'Renamed to ${name.trim()}.${kept ? '' : ' $movedButNotKept'}',
+      );
+    }
   } on FileOperationException catch (error) {
     if (context.mounted) _tell(context, error.message);
   } on Exception catch (error) {
     if (context.mounted) _tell(context, _libraryMessage(error));
+  }
+}
+
+/// Added when a file was renamed or moved but its lists could not be saved.
+const movedButNotKept = 'Some of what PORTA keeps about it could not be saved.';
+
+/// After a file was renamed or moved: Favorites, Recent, collections and
+/// everything the workspaces keep about it follow it to its new place. The
+/// file itself is done by now, so a list that cannot be saved never makes the
+/// change look failed. False when something could not be saved.
+Future<bool> followMovedFile(
+  Bin bin,
+  LocalLibrary? library,
+  Uri from,
+  LibraryFile to,
+) async {
+  var kept = true;
+  try {
+    await library?.replaceReference(from, to);
+  } on Exception {
+    kept = false;
+  }
+  return await bin.announceMoved(from, to.reference) && kept;
+}
+
+/// Reloads the lists, after Android's index has been told where to look.
+void _changed(FileActionHost host) {
+  if (host.bin.device == null) {
+    host.onChanged?.call();
+  } else {
+    unawaited(host.bin.findChanged().then((_) => host.onChanged?.call()));
   }
 }
 
@@ -585,16 +617,20 @@ Future<bool> transferFiles(
         );
   if (folder == null || !context.mounted) return false;
   var done = 0;
+  var kept = true;
   String? problem;
   for (final file in files) {
     try {
       if (move) {
         final target = await FileOperations.move(file.reference, folder);
-        await host.library.replaceReference(
+        if (!await followMovedFile(
+          host.bin,
+          host.library,
           file.reference,
           LibraryFile(target, file.details),
-        );
-        host.onMoved?.call(file.reference, target);
+        )) {
+          kept = false;
+        }
       } else {
         await FileOperations.copy(file.reference, folder);
       }
@@ -605,13 +641,14 @@ Future<bool> transferFiles(
       problem = FileOperationFailure.failed.message;
     }
   }
-  host.onChanged?.call();
+  _changed(host);
   if (context.mounted) {
     final verb = move ? 'Moved' : 'Copied';
     _tell(
       context,
       done == files.length
           ? '$verb $done ${done == 1 ? 'file' : 'files'}.'
+                '${kept ? '' : ' $movedButNotKept'}'
           : '$verb $done of ${files.length}. $problem',
     );
   }

@@ -3,10 +3,10 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../bin/delete_files.dart';
-import '../../files/file_actions.dart' show promptForName;
+import '../../files/file_actions.dart'
+    show followMovedFile, movedButNotKept, promptForName;
 import '../../haven/haven_scope.dart';
 import '../../haven/move_to_haven.dart';
-import '../../library/local_library.dart';
 import '../../files/file_operations.dart';
 import '../../files/file_sharing.dart';
 import '../audio_services.dart';
@@ -15,27 +15,6 @@ import '../data/track_files.dart';
 import '../domain/audio_groups.dart' show splitPath;
 import '../domain/audio_track.dart';
 import 'audio_common.dart';
-
-/// Tells Android's file index that PORTA changed these files, so lists and
-/// counts do not wait for the next scan. [find] asks the index to look again,
-/// for files that now live somewhere else.
-Future<void> _syncIndex(
-  AudioServices audio, {
-  Iterable<Uri> gone = const [],
-  bool find = false,
-}) async {
-  final device = audio.loadedLibrary?.device;
-  if (device == null) return;
-  try {
-    await device.forget([
-      for (final file in gone)
-        if (file.scheme == 'file') file.toFilePath(),
-    ]);
-    if (find) await device.refresh();
-  } on Exception {
-    // The next scan corrects the index.
-  }
-}
 
 List<FileToDelete> _toDelete(List<AudioTrack> tracks) => [
   for (final track in tracks)
@@ -80,31 +59,21 @@ Future<Uri> renameTrackFile(
   return moved;
 }
 
-/// Moves everything PORTA knows about [track] to its new place at [moved].
+/// Everything PORTA knows about [track] follows its file to [moved].
 Future<void> _trackMoved(
   AudioServices audio,
   AudioTrack track,
-  Uri moved, {
-  String? folder,
-}) async {
-  final newName = moved.pathSegments.last;
-  await audio.store.moveTrack(track.reference, moved, newName);
-  final renamed = audio.loadedLibrary?.renameNow(
+  Uri moved,
+) async {
+  final kept = await followMovedFile(
+    audio.bin,
+    audio.localLibrary,
     track.reference,
-    moved,
-    newName,
-    folder: folder,
+    track.movedTo(moved).libraryFile,
   );
-  if (renamed != null) audio.controller.renameTrack(track.reference, renamed);
-  await _syncIndex(audio, gone: [track.reference], find: true);
-  try {
-    await audio.localLibrary?.replaceReference(
-      track.reference,
-      renamed?.libraryFile ??
-          LibraryFile(moved, track.details.copyWithName(newName)),
-    );
-  } on Exception {
-    // Favorites and Recent keep the old place until they are next saved.
+  await audio.bin.findChanged();
+  if (!kept) {
+    throw const AudioStoreFailure('The file is in place. $movedButNotKept');
   }
 }
 
@@ -117,7 +86,7 @@ Future<Uri> moveTrackFile(
   String folder,
 ) async {
   final moved = await FileOperations.move(track.reference, folder);
-  await _trackMoved(audio, track, moved, folder: folder);
+  await _trackMoved(audio, track, moved);
   // The song now belongs to another folder in every grouping.
   unawaited(audio.loadedLibrary?.reload());
   return moved;
@@ -131,7 +100,7 @@ Future<Uri> copyTrackFile(
   String folder,
 ) async {
   final copy = await FileOperations.copy(track.reference, folder);
-  await _syncIndex(audio, find: true);
+  await audio.bin.findChanged();
   unawaited(audio.loadedLibrary?.reload());
   return copy;
 }

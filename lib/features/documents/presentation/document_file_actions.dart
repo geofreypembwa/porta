@@ -11,15 +11,13 @@ import '../domain/document_item.dart';
 const documentNotChangeable =
     'Not available for files opened through the system picker.';
 
-/// The hooks Documents gives the shared rename, copy and move code: what PORTA
-/// keeps about a document follows it to its new path, and the library
-/// reloads afterwards.
+/// The hooks Documents gives the shared rename, copy and move code: the
+/// library reloads afterwards.
 FileActionHost documentActionHost(DocumentServices services) => FileActionHost(
   library: services.loadedLibrary!.library,
   bin: services.bin,
   onOpen: (_) {},
   onChanged: () => unawaited(services.filesChanged()),
-  onMoved: services.fileMoved,
   chooseFolder: services.folderChooser,
 );
 

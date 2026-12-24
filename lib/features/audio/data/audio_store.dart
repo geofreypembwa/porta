@@ -1405,9 +1405,11 @@ class AudioStore extends ChangeNotifier {
 }
 
 class AudioStoreFailure implements Exception {
-  const AudioStoreFailure();
+  const AudioStoreFailure([
+    this.message = 'PORTA couldn’t save this change. Try again.',
+  ]);
 
-  String get message => 'PORTA couldn’t save this change. Try again.';
+  final String message;
 }
 
 /// A track the listener hid from the library, with the name to show for it.

@@ -311,11 +311,9 @@ void main() {
     expect(find.text('Copied to Gospel.'), findsOneWidget);
     // A song moved to another folder is listed there at once, before the
     // library has been read again.
-    final listed = audio.loadedLibrary!.renameNow(
+    final listed = audio.loadedLibrary!.moveNow(
       songs[2].reference,
-      songs[2].reference,
-      'Charlie.mp3',
-      folder: other,
+      Uri.file('$other/Charlie.mp3'),
     );
     expect(listed!.folder, other);
   });
