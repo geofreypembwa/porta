@@ -18,6 +18,8 @@
         <exclude domain="file" path="porta-images-catalog-v1.json.tmp"/>
         <exclude domain="file" path="porta-images-dates-v1.json"/>
         <exclude domain="file" path="porta-images-dates-v1.json.tmp"/>
+        <exclude domain="file" path="porta-gallery-v1.json"/>
+        <exclude domain="file" path="porta-gallery-v1.json.tmp"/>
         <exclude domain="file" path="porta-documents-v1.json"/>
         <exclude domain="file" path="porta-documents-v1.json.tmp"/>
         <exclude domain="file" path="porta-documents-catalog-v1.json"/>
@@ -47,6 +49,8 @@
         <exclude domain="file" path="porta-images-catalog-v1.json.tmp"/>
         <exclude domain="file" path="porta-images-dates-v1.json"/>
         <exclude domain="file" path="porta-images-dates-v1.json.tmp"/>
+        <exclude domain="file" path="porta-gallery-v1.json"/>
+        <exclude domain="file" path="porta-gallery-v1.json.tmp"/>
         <exclude domain="file" path="porta-documents-v1.json"/>
         <exclude domain="file" path="porta-documents-v1.json.tmp"/>
         <exclude domain="file" path="porta-documents-catalog-v1.json"/>

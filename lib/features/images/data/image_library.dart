@@ -48,6 +48,7 @@ class ImageLibrary extends ChangeNotifier {
   bool _disposed = false;
   bool _truncated = false;
   int _generation = 0;
+  Set<Uri> _missing = const {};
   List<ImageItem>? _groupedFrom;
   List<MediaFolder<ImageItem>> _folders = const [];
 
@@ -58,6 +59,9 @@ class ImageLibrary extends ChangeNotifier {
   bool get deviceAccess => device?.access == DeviceAccess.granted;
 
   ImageItem? item(Uri reference) => _byReference[reference];
+
+  /// Whether the file was looked for and is no longer there.
+  bool isMissing(Uri reference) => _missing.contains(reference);
 
   /// One root per storage volume, containing only folders with images.
   List<MediaFolder<ImageItem>> get folders {
@@ -203,8 +207,18 @@ class ImageLibrary extends ChangeNotifier {
         }
       }
     }
+    // PORTA also knows files that were opened once and may be gone since.
+    final missing = <Uri>{};
     for (final file in library.knownFiles) {
-      add(ImageItem.fromLibraryFile(file));
+      final item = ImageItem.fromLibraryFile(file);
+      if (found.containsKey(file.reference) || !isImageName(item.name)) {
+        continue;
+      }
+      if (file.reference.isScheme('file') && !await _exists(file.reference)) {
+        missing.add(file.reference);
+      } else {
+        add(item);
+      }
     }
     if (generation != _generation || _disposed) return;
     store.markSeen(found.keys);
@@ -212,6 +226,7 @@ class ImageLibrary extends ChangeNotifier {
     _byReference
       ..clear()
       ..addAll(found);
+    _missing = missing;
     _truncated = truncated;
     _notify();
   }
@@ -221,8 +236,12 @@ class ImageLibrary extends ChangeNotifier {
     final path = item.reference.toFilePath();
     final excluded = device?.excluded ?? const [];
     if (excluded.any((folder) => path.startsWith('$folder/'))) return false;
+    return _exists(item.reference);
+  }
+
+  static Future<bool> _exists(Uri reference) async {
     try {
-      return await File(path).exists();
+      return await File.fromUri(reference).exists();
     } on FileSystemException {
       return false;
     }

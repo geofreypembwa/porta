@@ -1,6 +1,6 @@
 # PORTA Images and Gallery — design and capabilities
 
-Images is the complete list of pictures on the device. Gallery (round G2, not built yet) will be the place for memories: camera photos and clips together, by date. The rule that separates them is [ADR-007](ARCHITECTURE.md#adr-007--libraries-and-experiences).
+Images is the complete list of pictures on the device. Gallery is the place for memories: camera photos and clips together, by date. The rule that separates them is [ADR-007](ARCHITECTURE.md#adr-007--libraries-and-experiences).
 
 ## Decision log
 
@@ -46,6 +46,14 @@ Home → Images ──► ImagesWorkspace ──► ImageLibrary ◄── Devic
 
 Files up to 64 MB (24 MB when opened on Android), 120 million pixels for JPEG and 50 million for the others. Pictures are never changed.
 
-## Next: Gallery (G2)
+## Gallery
 
-Photos and clips by day, an On this day strip, albums for added folders, clips that play in place, and a tile on Home. Not planned in that round: editing, face or object search, maps.
+Code: `lib/features/gallery/`. Gallery has no scanner, index or copy of its own: it joins what Images and Videos already know (`GalleryServices.known`) and leaves out what is in the bin or in Haven (`Bin.isAway`).
+
+- **What it shows:** `DCIM` on every volume, without screenshots and screen recordings, plus folders the person chooses. The camera can be switched off. A chosen folder brings the folders below it. On a computer, adding a folder also adds it to Images and Videos, because they do the looking.
+- **Remembered:** the camera switch, the folders and the picture size, in `porta-gallery-v1.json`, which is left out of Android backups. Favorites are the shared ones.
+- **Photos:** day headings (month headings at the smallest size), no names. Pinch or the Picture size menu changes the size and keeps the place; the handle at the right jumps by month. **On this day** shows the same date in earlier years; 29 February is shown on the 28th when a year has no 29th.
+- **Albums:** Camera, Favorites, Clips and each chosen folder. "Take out of Gallery" only forgets the folder.
+- **Selecting:** long press, or Select; the circle beside a day selects that day. Actions are the ones Images and Browse use. Back ends the selection.
+- **Viewer:** the Images viewer (`ImageViewerScreen.browse`), with `ClipPage` for clips through `otherPage`. A tapped clip plays at once and one swiped to waits for a tap. It uses PORTA's one video player, so music pauses, and it stops when the page changes or the viewer closes. "Open in player" goes to the full player.
+- **Not in it:** pictures under `Android/media` (WhatsApp keeps its there), because PORTA's device index leaves that folder out. Offering it is an open question for the owner. Editing, face or object search and maps are not planned.

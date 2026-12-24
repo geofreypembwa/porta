@@ -17,6 +17,7 @@ lib/
     library/                LocalLibrary (Recent/Favorites/collections/SAF grants), LibraryView, FolderBrowser, BrowsePreferences
     device_library/         Android debug DeviceIndex bridge and search screen
     search/                 Memory-only SearchHistory
+    gallery/                GalleryScreen, GalleryTimeline, ClipPage: Images' and Videos' files by day (no index of its own)
     images/                 ImagesWorkspace, bounded 320 px thumbnails, ImageViewerScreen, EXIF inspector
     audio/                  AudioLibrary, AudioStore, pure-Dart TagReader, AudioController, PortaMediaSession, Equalizer, Lyrics
     video/                  VideoLibrary, VideoStore, VideoPlayback/EngineVideoSession, subtitles, PiP & floating mini-player

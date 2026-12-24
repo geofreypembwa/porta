@@ -1,0 +1,613 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/services.dart' show MethodChannel;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:porta/features/audio/data/json_file.dart';
+import 'package:porta/features/bin/bin.dart';
+import 'package:porta/features/device_library/device_library.dart';
+import 'package:porta/features/files/file_details.dart';
+import 'package:porta/features/gallery/data/gallery_store.dart';
+import 'package:porta/features/gallery/domain/gallery_item.dart';
+import 'package:porta/features/gallery/gallery_services.dart';
+import 'package:porta/features/gallery/presentation/clip_cover.dart';
+import 'package:porta/features/gallery/presentation/clip_page.dart';
+import 'package:porta/features/gallery/presentation/gallery_screen.dart';
+import 'package:porta/features/gallery/presentation/gallery_timeline.dart';
+import 'package:porta/features/images/domain/image_item.dart';
+import 'package:porta/features/images/image_services.dart';
+import 'package:porta/features/images/image_viewer_screen.dart';
+import 'package:porta/features/library/local_library.dart';
+import 'package:porta/features/video/data/video_platform.dart';
+import 'package:porta/features/video/domain/video_item.dart';
+import 'package:porta/features/video/video_services.dart';
+
+import 'support/fake_video.dart';
+
+const _fixture = 'test/fixtures/images/sample.png';
+
+GalleryItem _photo(String name, {DateTime? date, String folder = '/s/DCIM'}) =>
+    GalleryItem.photo(
+      ImageItem(
+        reference: Uri.file('$folder/$name'),
+        details: FileDetails(name: name, byteLength: 10),
+        folder: folder,
+        modified: date,
+      ),
+    );
+
+GalleryItem _clip(String name, {DateTime? date}) => GalleryItem.clip(
+  VideoItem(
+    reference: Uri.file('/s/DCIM/$name'),
+    details: FileDetails(name: name, byteLength: 10),
+    folder: '/s/DCIM',
+    modified: date,
+  ),
+);
+
+/// Lets real file reads finish between frames.
+Future<void> _settle(WidgetTester tester, bool Function() done) async {
+  for (var i = 0; i < 100 && !done(); i++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 20)),
+    );
+    await tester.pump(const Duration(milliseconds: 20));
+  }
+  expect(done(), isTrue, reason: 'timed out');
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  final now = DateTime(2026, 12, 24, 15);
+  late Directory root;
+  setUp(() => root = Directory.systemTemp.createTempSync('porta-gallery-'));
+  tearDown(() => root.deleteSync(recursive: true));
+
+  group('what belongs where', () {
+    test('the camera is DCIM on any volume, without screenshots', () {
+      for (final folder in [
+        '/storage/emulated/0/DCIM/Camera',
+        '/storage/EF9E-F268/DCIM/100IMAGE',
+        '/storage/emulated/0/dcim',
+      ]) {
+        expect(isCameraFolder(folder), isTrue, reason: folder);
+      }
+      for (final folder in [
+        '/storage/emulated/0/DCIM/Screenshots',
+        '/storage/emulated/0/DCIM/Screen recordings',
+        '/storage/emulated/0/DCIM/ScreenRecorder',
+        '/storage/emulated/0/Download',
+        '/storage/emulated/0/Pictures/MyDCIMcopy',
+      ]) {
+        expect(isCameraFolder(folder), isFalse, reason: folder);
+      }
+    });
+
+    test(
+      'an added folder brings what is below it, not its neighbours',
+      () async {
+        final gallery = GalleryServices();
+        expect(gallery.shows('/s/DCIM/Camera'), isTrue);
+        expect(gallery.shows('/s/Trips'), isFalse);
+        expect(gallery.shows(null), isFalse);
+        await gallery.store.addFolder('/s/Trips');
+        expect(gallery.shows('/s/Trips'), isTrue);
+        expect(gallery.shows('/s/Trips/2026'), isTrue);
+        expect(gallery.shows('/s/Trips old'), isFalse);
+        await gallery.store.setCamera(false);
+        expect(gallery.shows('/s/DCIM/Camera'), isFalse);
+        await gallery.store.removeFolder('/s/Trips');
+        expect(gallery.shows('/s/Trips'), isFalse);
+      },
+    );
+
+    test('choices are kept, and damaged ones fall back', () async {
+      final file = File('${root.path}/gallery.json');
+      GalleryStore store() =>
+          GalleryStore(data: JsonFile(() async => file, maxBytes: 1 << 20));
+      final first = store();
+      await first.setCamera(false);
+      await first.setDensity(9);
+      await first.addFolder('/s/Trips');
+      final second = store();
+      await second.load();
+      expect(second.camera, isFalse);
+      expect(second.density, GalleryStore.densities - 1);
+      expect(second.folders, ['/s/Trips']);
+
+      file.writeAsStringSync('{"density": 50, "folders": [1, "", "/a", "/a"]}');
+      final third = store();
+      await third.load();
+      expect(third.camera, isTrue);
+      expect(third.density, 1);
+      expect(third.folders, ['/a']);
+
+      file.writeAsStringSync('not json');
+      final fourth = store();
+      await fourth.load();
+      expect(fourth.storageFailed, isTrue);
+      expect(file.readAsStringSync(), 'not json');
+    });
+  });
+
+  group('dates', () {
+    test('photos and clips share one order, newest first', () {
+      final items = newestFirst([
+        _photo('none.jpg'),
+        _photo('b.jpg', date: DateTime(2026, 12, 23, 9)),
+        _clip('VID_20261224_080000.mp4', date: DateTime(2020)),
+        _photo('a.jpg', date: DateTime(2026, 12, 23, 10)),
+      ]);
+      expect(
+        [for (final item in items) item.file.details.name],
+        ['VID_20261224_080000.mp4', 'a.jpg', 'b.jpg', 'none.jpg'],
+      );
+      expect(
+        [
+          for (final section in gallerySections(items, now: now))
+            (section.title, section.items.length),
+        ],
+        [('Today', 1), ('Yesterday', 2), ('No date', 1)],
+      );
+      expect(
+        [
+          for (final s in gallerySections(items, now: now, byMonth: true))
+            s.title,
+        ],
+        ['December 2026', 'No date'],
+      );
+    });
+
+    test('day names', () {
+      expect(dayTitle(DateTime(2026, 12, 20), now), 'Sunday, 20 December');
+      expect(dayTitle(DateTime(2025, 12, 24), now), '24 December 2025');
+      expect(dayTitle(DateTime(2026, 2, 28), DateTime(2026, 3)), 'Yesterday');
+    });
+
+    test('on this day looks at earlier years only', () {
+      final memories = onThisDay(
+        newestFirst([
+          _photo('today.jpg', date: DateTime(2026, 12, 24)),
+          _photo('a.jpg', date: DateTime(2025, 12, 24, 8)),
+          _photo('b.jpg', date: DateTime(2025, 12, 24, 9)),
+          _photo('c.jpg', date: DateTime(2023, 12, 24)),
+          _photo('other.jpg', date: DateTime(2025, 12, 23)),
+          _photo('month.jpg', date: DateTime(2025, 11, 24)),
+        ]),
+        now,
+      );
+      expect(
+        [for (final memory in memories) (memory.years, memory.items.length)],
+        [(1, 2), (3, 1)],
+      );
+    });
+
+    test('29 February is remembered on the 28th in other years', () {
+      final items = [_photo('leap.jpg', date: DateTime(2024, 2, 29))];
+      expect(onThisDay(items, DateTime(2026, 2, 28)), hasLength(1));
+      expect(onThisDay(items, DateTime(2026, 3)), isEmpty);
+      expect(onThisDay(items, DateTime(2028, 2, 28)), isEmpty);
+      expect(onThisDay(items, DateTime(2028, 2, 29)), hasLength(1));
+    });
+  });
+
+  group('screens', () {
+    late LocalLibrary library;
+    late ImageServices images;
+    late VideoServices video;
+    late GalleryServices gallery;
+    late DeviceLibrary device;
+    late Bin bin;
+    late List<FakeVideoSession> sessions;
+    late List<LibraryFile> acted;
+    var actionsDone = true;
+
+    Uri put(String path) {
+      final file = File('${root.path}/$path')..createSync(recursive: true);
+      file.writeAsBytesSync(File(_fixture).readAsBytesSync());
+      return file.absolute.uri;
+    }
+
+    Future<void> open(
+      WidgetTester tester, {
+      Size size = const Size(412, 892),
+    }) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      library = LocalLibrary();
+      bin = Bin();
+      sessions = [];
+      acted = [];
+      images = ImageServices.inMemory(bin: bin);
+      video = VideoServices.inMemory(
+        bin: bin,
+        createSession: (file, decoder) {
+          final session = FakeVideoSession(
+            file,
+            decoder,
+            duration: const Duration(seconds: 20),
+          );
+          sessions.add(session);
+          return session;
+        },
+      );
+      gallery = GalleryServices();
+      device = DeviceLibrary(android: false);
+      addTearDown(device.dispose);
+      await images.store.addFolder(root.path);
+      await video.store.addVideoFolder(root.path);
+      images.library(library: library);
+      video.library(library: library);
+      await tester.runAsync(() async {
+        await images.loadedLibrary!.reload();
+        await video.loadedLibrary!.reload();
+      });
+      await tester.pumpWidget(
+        ImageScope(
+          services: images,
+          child: VideoScope(
+            services: video,
+            child: GalleryScope(
+              services: gallery,
+              child: MaterialApp(
+                home: GalleryScreen(
+                  now: now,
+                  host: GalleryHost(
+                    library: library,
+                    device: device,
+                    onBatch: (files) async {
+                      acted = files;
+                      return actionsDone;
+                    },
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+    }
+
+    setUp(() {
+      actionsDone = true;
+      put('DCIM/Camera/IMG_20261224_090000.png');
+      put('DCIM/Camera/VID_20261224_100000.mp4');
+      put('DCIM/Camera/IMG_20261223_090000.png');
+      put('DCIM/Camera/IMG_20241224_090000.png');
+      put('DCIM/Screenshots/Screenshot_20261224-110000.png');
+      put('Trips/IMG_20260501_090000.png');
+    });
+
+    Finder cell(String label) => find.bySemanticsLabel(RegExp('^$label'));
+
+    testWidgets('shows the camera by day, and what was on this day', (
+      tester,
+    ) async {
+      await open(tester);
+      expect(find.text('Today'), findsOneWidget);
+      expect(find.text('Yesterday'), findsOneWidget);
+      expect(find.text('24 December 2024'), findsOneWidget);
+      expect(cell('Clip, 24 December 2026'), findsOneWidget);
+      expect(cell('Photo, 24 December 2026'), findsOneWidget);
+      expect(find.text('On this day'), findsOneWidget);
+      expect(find.text('2 years ago'), findsOneWidget);
+      expect(cell('Photo, 1 May 2026'), findsNothing);
+
+      await tester.runAsync(
+        () => gallery.store.addFolder('${root.path}/Trips'),
+      );
+      await tester.pump();
+      expect(cell('Photo, 1 May 2026'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('leaves out what is in the bin or in Haven', (tester) async {
+      await open(tester);
+      expect(cell('Clip'), findsOneWidget);
+      bin.isElsewhere = (uri) => uri.path.contains('VID_');
+      await tester.runAsync(video.loadedLibrary!.reload);
+      await tester.pump();
+      expect(cell('Clip'), findsNothing);
+      expect(cell('Photo, 24 December 2026'), findsOneWidget);
+    });
+
+    testWidgets('selects by picture and by day, and Back ends it', (
+      tester,
+    ) async {
+      await open(tester);
+      await tester.longPress(cell('Photo, 24 December 2026'));
+      await tester.pump();
+      expect(find.text('1 selected'), findsOneWidget);
+      expect(find.text('On this day'), findsNothing);
+      await tester.tap(find.byTooltip('Select Today'));
+      await tester.pump();
+      expect(find.text('2 selected'), findsOneWidget);
+      await tester.tap(find.text('Actions'));
+      await tester.pumpAndSettle();
+      expect(
+        [for (final file in acted) file.details.name],
+        ['VID_20261224_100000.mp4', 'IMG_20261224_090000.png'],
+      );
+      expect(find.textContaining('selected'), findsNothing);
+
+      actionsDone = false;
+      await tester.longPress(cell('Clip'));
+      await tester.pump();
+      await tester.tap(find.text('Actions'));
+      await tester.pump();
+      expect(find.text('1 selected'), findsOneWidget, reason: 'not done');
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      expect(find.textContaining('selected'), findsNothing);
+      expect(find.byType(GalleryScreen), findsOneWidget);
+    });
+
+    testWidgets('a clip plays in place and stops when the page changes', (
+      tester,
+    ) async {
+      await open(tester);
+      await tester.tap(cell('Clip'));
+      await _settle(tester, () => video.playback.playing);
+      await tester.pumpAndSettle();
+      expect(find.byType(ClipPage), findsOneWidget);
+      expect(find.byTooltip('Pause'), findsOneWidget);
+      expect(find.textContaining('1 of 4'), findsOneWidget);
+      expect(find.byTooltip('Rotate clockwise'), findsNothing);
+
+      await tester.tap(find.byTooltip('Pause'));
+      await tester.pumpAndSettle();
+      expect(video.playback.playing, isFalse);
+      await tester.tap(find.byTooltip('Play clip'));
+      await tester.pumpAndSettle();
+      expect(video.playback.playing, isTrue);
+
+      await tester.fling(find.byType(PageView), const Offset(-300, 0), 1500);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('2 of 4'), findsOneWidget);
+      expect(find.byTooltip('Rotate clockwise'), findsOneWidget);
+      expect(video.playback.active, isFalse);
+      expect(sessions.single.disposed, isTrue);
+
+      // Swiped to, a clip waits for a tap.
+      await tester.fling(find.byType(PageView), const Offset(300, 0), 1500);
+      await tester.pumpAndSettle();
+      expect(sessions, hasLength(1));
+      await tester.tap(find.byTooltip('Play clip'));
+      await _settle(tester, () => video.playback.playing);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.byType(ImageViewerScreen), findsNothing);
+      expect(video.playback.active, isFalse, reason: 'closed with the viewer');
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a deleted clip leaves Gallery and Videos together', (
+      tester,
+    ) async {
+      await open(tester);
+      await tester.tap(cell('Clip'));
+      await _settle(tester, () => video.playback.playing);
+      await tester.tap(find.byTooltip('Delete…'));
+      await tester.pumpAndSettle();
+      expect(find.text('Delete this clip?'), findsOneWidget);
+      await tester.tap(find.text('Move to bin'));
+      await _settle(
+        tester,
+        () => find.textContaining('1 of 3').evaluate().isNotEmpty,
+      );
+      expect(bin.items.single.name, 'VID_20261224_100000.mp4');
+      expect(video.playback.active, isFalse);
+      await _settle(
+        tester,
+        () =>
+            video.loadedLibrary!.items.isEmpty &&
+            !video.loadedLibrary!.loading &&
+            !images.loadedLibrary!.loading,
+      );
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(cell('Clip'), findsNothing);
+    });
+
+    testWidgets('albums hold the camera, clips and added folders', (
+      tester,
+    ) async {
+      await open(tester);
+      await tester.tap(find.text('Albums'));
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('Camera, 4 items'), findsOneWidget);
+      expect(find.bySemanticsLabel('Clips, 1 item'), findsOneWidget);
+      expect(find.bySemanticsLabel('Favorites, 0 items'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Choose folders'));
+      await tester.pumpAndSettle();
+      // A screenshot folder is not the camera, so it can be added like any.
+      expect(
+        find.widgetWithText(CheckboxListTile, 'Screenshots'),
+        findsOneWidget,
+      );
+      await tester.tap(find.widgetWithText(CheckboxListTile, 'Trips'));
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(200, 20));
+      await tester.pumpAndSettle();
+      final trips = find.bySemanticsLabel('Trips, 1 item');
+      expect(trips, findsOneWidget);
+
+      await tester.tap(trips);
+      await tester.pumpAndSettle();
+      expect(cell('Photo, 1 May 2026'), findsOneWidget);
+      expect(cell('Clip'), findsNothing);
+      await tester.tap(find.byTooltip('Album options'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Take out of Gallery'));
+      await tester.pumpAndSettle();
+      expect(find.byType(GalleryAlbumScreen), findsNothing);
+      expect(trips, findsNothing);
+      expect(
+        File('${root.path}/Trips/IMG_20260501_090000.png').existsSync(),
+        isTrue,
+      );
+    });
+
+    testWidgets('fits a phone on its side and a wide window', (tester) async {
+      for (final size in const [Size(740, 360), Size(1400, 900)]) {
+        await open(tester, size: size);
+        expect(find.text('Today'), findsOneWidget);
+        expect(tester.takeException(), isNull, reason: '$size');
+        await tester.tap(find.text('Albums'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: '$size albums');
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+  });
+
+  testWidgets('clips scrolled past do not hold up the ones on screen', (
+    tester,
+  ) async {
+    const channel = MethodChannel('porta/video');
+    final asked = <String>[];
+    final waiting = <Completer<String?>>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+      call,
+    ) {
+      if (call.method != 'thumbnail') return null;
+      asked.add(((call.arguments as Map)['uri'] as String).split('/').last);
+      waiting.add(Completer<String?>());
+      return waiting.last.future;
+    });
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        channel,
+        null,
+      ),
+    );
+    final video = VideoServices.inMemory(
+      platform: VideoPlatform(android: true),
+    );
+    Future<void> show(Iterable<int> clips) => tester.pumpWidget(
+      VideoScope(
+        services: video,
+        child: Directionality(
+          textDirection: TextDirection.ltr,
+          child: Column(
+            children: [
+              for (final i in clips)
+                Expanded(
+                  key: ValueKey(i),
+                  child: ClipCover(clip: _clip('$i.mp4').clip!),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await show([1, 2, 3, 4, 5]);
+    expect(asked, ['1.mp4', '2.mp4']);
+    await show([6, 7]);
+    for (var i = 0; i < 4; i++) {
+      if (i < waiting.length) waiting[i].complete(null);
+      await tester.pump();
+      await tester.pump();
+    }
+    expect(asked, ['1.mp4', '2.mp4', '7.mp4', '6.mp4']);
+  });
+
+  group('timeline', () {
+    late GalleryStore store;
+    late GallerySelection selection;
+
+    Future<void> show(WidgetTester tester) async {
+      tester.view.physicalSize = const Size(412, 892);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      store = GalleryStore();
+      selection = GallerySelection();
+      final items = [
+        for (var i = 0; i < 3000; i++)
+          _photo('$i.png', date: DateTime(2026, 12, 24 - i ~/ 5, 12)),
+      ];
+      await tester.pumpWidget(
+        ImageScope(
+          services: ImageServices.inMemory(),
+          child: MaterialApp(
+            home: Scaffold(
+              body: GalleryTimeline(
+                items: items,
+                library: LocalLibrary(),
+                store: store,
+                selection: selection,
+                now: now,
+                onOpen: (_) {},
+                onRefresh: () async {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+    }
+
+    double offset(WidgetTester tester) => tester
+        .state<ScrollableState>(find.byType(Scrollable).first)
+        .position
+        .pixels;
+
+    testWidgets('the handle reaches the far end and names the month', (
+      tester,
+    ) async {
+      await show(tester);
+      final handle = find.byKey(const ValueKey('gallery date handle'));
+      final finger = await tester.startGesture(tester.getCenter(handle));
+      await finger.moveBy(const Offset(0, 30));
+      await finger.moveBy(const Offset(0, 400));
+      await tester.pump();
+      expect(find.textContaining(RegExp(r'^\w+ 202[56]$')), findsOneWidget);
+      await finger.moveBy(const Offset(0, 900));
+      await tester.pump();
+      final position = tester
+          .state<ScrollableState>(find.byType(Scrollable).first)
+          .position;
+      expect(position.pixels, position.maxScrollExtent);
+      await finger.up();
+      await tester.pump();
+      expect(find.bySemanticsLabel(RegExp('^Photo')), findsWidgets);
+    });
+
+    testWidgets('pinching changes the size and keeps the place', (
+      tester,
+    ) async {
+      await show(tester);
+      tester
+          .state<ScrollableState>(find.byType(Scrollable).first)
+          .position
+          .jumpTo(20000);
+      await tester.pump();
+      String top() => tester
+          .widgetList<Semantics>(find.bySemanticsLabel(RegExp('^Photo')))
+          .map((s) => s.properties.label)
+          .whereType<String>()
+          .first;
+      final before = top();
+      final a = await tester.startGesture(const Offset(150, 400), pointer: 1);
+      final b = await tester.startGesture(const Offset(250, 400), pointer: 2);
+      await tester.pump();
+      for (var i = 0; i < 8; i++) {
+        await b.moveBy(const Offset(6, 0));
+        await tester.pump();
+      }
+      await a.up();
+      await b.up();
+      await tester.pump();
+      expect(store.density, 0);
+      expect(offset(tester), isNot(20000));
+      expect(top(), before);
+      expect(selection.active, isFalse);
+    });
+  });
+}

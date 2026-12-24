@@ -205,6 +205,33 @@ void main() {
     expect(library.items, hasLength(620));
   });
 
+  test('a file opened once and deleted since is not listed', () async {
+    final here = File('${root.path}/here.png')..createSync();
+    final known = LocalLibrary();
+    for (final uri in [
+      here.absolute.uri,
+      Uri.file('${root.path}/gone.png'),
+      Uri.parse('content://picker/7'),
+    ]) {
+      await known.record(
+        LibraryFile(
+          uri,
+          FileDetails(
+            name: uri.isScheme('file') ? uri.pathSegments.last : 'picked.png',
+          ),
+        ),
+      );
+    }
+    final library = ImageLibrary(store: ImageStore(), library: known);
+    await library.reload();
+    expect(
+      {for (final item in library.items) item.name},
+      {'here.png', 'picked.png'},
+    );
+    expect(library.isMissing(Uri.file('${root.path}/gone.png')), isTrue);
+    expect(library.isMissing(here.absolute.uri), isFalse);
+  });
+
   test('a scan in progress does not empty the list', () async {
     const channel = MethodChannel('test/images-partial');
     final messenger =

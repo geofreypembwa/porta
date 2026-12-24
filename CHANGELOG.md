@@ -18,6 +18,15 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 - Files on a memory card that is not inserted stay in the bin past 30 days instead of being lost track of.
 - PORTA's bin folder no longer shows up when browsing storage or with "Include hidden files" on.
 
+### Gallery: camera photos and clips by day
+- **Gallery** has its own tile at the top of Home, and is in More and the sidebar. It shows the photos and short videos from your **camera**, newest first, under day headings. Screenshots stay out. Images and Videos remain the complete lists.
+- **Choose folders** adds any other folder that holds photos or videos, or switches the camera off. Files stay where they are.
+- **On this day** shows what you took on the same date in earlier years.
+- **Pinch** to change the picture size, and drag the **handle** at the side to jump to a month.
+- **Clips play in place** between the photos and stop when you move on. "Open in player" opens the full player.
+- **Albums** holds Camera, Favorites, Clips and each folder you added. While selecting, one tap selects a whole day.
+- Images no longer lists pictures that were opened once and have been deleted since.
+
 ### Images: thumbnails, dates and a new viewer
 - **Large photos have thumbnails.** Pictures over 2 MB showed a plain icon before. On Android thumbnails are now kept, so they come back at once.
 - Images opens as a **grid, newest first, by month**. The date is when the camera took the picture, so photos copied from an old phone sort where they belong. Sort by Date, Name or Size, in either direction. "Load more" is gone: every picture is there.

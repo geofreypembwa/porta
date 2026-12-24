@@ -14,6 +14,7 @@ class HomeActions {
     required this.openFile,
     required this.search,
     required this.settings,
+    required this.openGallery,
     required this.openCategory,
     required this.browseAll,
     required this.viewRecent,
@@ -34,6 +35,7 @@ class HomeActions {
   final VoidCallback openFile;
   final VoidCallback search;
   final VoidCallback settings;
+  final VoidCallback openGallery;
   final ValueChanged<LibraryCategory> openCategory;
   final VoidCallback browseAll;
   final VoidCallback viewRecent;
@@ -447,12 +449,29 @@ class _Explore extends StatelessWidget {
               spacing: 10,
               runSpacing: 10,
               children: [
+                SizedBox(
+                  width: bounds.maxWidth,
+                  child: _LibraryTile(
+                    artwork: BriskArtwork.photos,
+                    icon: Icons.photo_library_outlined,
+                    title: 'Gallery',
+                    detail: 'Your photos and clips, by date',
+                    onTap: actions.openGallery,
+                  ),
+                ),
                 for (final category in LibraryCategory.values)
                   SizedBox(
                     width: width,
-                    child: _CategoryTile(
-                      category: category,
-                      count: _countLabel(data.count(category)),
+                    child: _LibraryTile(
+                      artwork: switch (category) {
+                        LibraryCategory.images => BriskArtwork.photos,
+                        LibraryCategory.videos => BriskArtwork.videos,
+                        LibraryCategory.audio => BriskArtwork.audio,
+                        LibraryCategory.documents => BriskArtwork.gateway,
+                      },
+                      icon: category.icon,
+                      title: category.label,
+                      detail: _countLabel(data.count(category)),
                       onTap: () => actions.openCategory(category),
                     ),
                   ),
@@ -480,25 +499,23 @@ class _Explore extends StatelessWidget {
   }
 }
 
-class _CategoryTile extends StatelessWidget {
-  const _CategoryTile({
-    required this.category,
-    required this.count,
+class _LibraryTile extends StatelessWidget {
+  const _LibraryTile({
+    required this.artwork,
+    required this.icon,
+    required this.title,
+    required this.detail,
     required this.onTap,
   });
 
-  final LibraryCategory category;
-  final String count;
+  final BriskArtwork artwork;
+  final IconData icon;
+  final String title;
+  final String detail;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final artwork = switch (category) {
-      LibraryCategory.images => BriskArtwork.photos,
-      LibraryCategory.videos => BriskArtwork.videos,
-      LibraryCategory.audio => BriskArtwork.audio,
-      LibraryCategory.documents => BriskArtwork.gateway,
-    };
     return Semantics(
       button: true,
       child: Material(
@@ -514,14 +531,14 @@ class _CategoryTile extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(category.icon, size: 20),
+                  Icon(icon, size: 20),
                   const SizedBox(height: 8),
                   Text(
-                    category.label,
+                    title,
                     style: Theme.of(context).textTheme.titleMedium
                         ?.copyWith(color: const Color(0xFFFFF5E9)),
                   ),
-                  Text(count),
+                  Text(detail),
                 ],
               ),
             ),

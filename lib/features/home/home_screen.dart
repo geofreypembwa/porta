@@ -30,6 +30,7 @@ import '../video/video_services.dart';
 import '../files/file_actions.dart';
 import '../haven/haven_scope.dart';
 import '../haven/haven_screen.dart';
+import '../gallery/presentation/gallery_screen.dart';
 import '../images/image_services.dart';
 import '../images/images_workspace.dart';
 import '../images/presentation/image_settings_screen.dart';
@@ -529,6 +530,28 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
+  void _openGallery() {
+    if (Platform.isAndroid) unawaited(_deviceLibrary.sync(autoStart: true));
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => _workspaceShell(
+          'Gallery',
+          GalleryScreen(
+            host: GalleryHost(
+              library: widget.library,
+              device: _deviceLibrary,
+              onBatch: _batchActions,
+              onStorage: Platform.isAndroid ? _deviceSettings : null,
+              pickFolder: Platform.isAndroid || Platform.isIOS
+                  ? null
+                  : _chooseFolder,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   void _openAudio() => openAudioWorkspace(
     context,
     wrap: (child) => _libraryShell(LibraryCategory.audio, child),
@@ -791,6 +814,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     openFile: _openFile,
     search: () => _showDeviceFiles(search: true),
     settings: _openSettings,
+    openGallery: _openGallery,
     openCategory: (category) => _showDeviceFiles(category: category),
     browseAll: () => _selectTab(1),
     viewRecent: () => _selectTab(2),
@@ -1026,6 +1050,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       ),
     ],
     [
+      SidebarItem(
+        'Gallery',
+        Icons.photo_library_outlined,
+        Icons.photo_library,
+        _openGallery,
+      ),
       for (final category in LibraryCategory.values)
         SidebarItem(
           category.label,
@@ -1061,12 +1091,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   /// never creates a second bottom navigation surface. Desktop keeps the
   /// sidebar so a wide window still has navigation. Leaving pops the workspace
   /// first.
-  Widget _libraryShell(LibraryCategory category, Widget child) => Builder(
+  Widget _libraryShell(LibraryCategory category, Widget child) =>
+      _workspaceShell(category.label, child);
+
+  Widget _workspaceShell(String selected, Widget child) => Builder(
     builder: (routeContext) {
       final navigator = Navigator.of(routeContext);
       void leave() => navigator.pop();
       return _LibrarySidebarShell(
-        category: category,
+        selected: selected,
         sidebarGroups: _sidebarGroups(leave: leave),
         sidebarTitles: _sidebarTitles,
         child: child,
@@ -1098,6 +1131,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       (
         'Library',
         [
+          MoreEntry(
+            'Gallery',
+            'Photos and clips from your camera, by date',
+            Icons.photo_library_outlined,
+            _openGallery,
+          ),
           for (final category in LibraryCategory.values)
             MoreEntry(
               category.label,
@@ -1417,13 +1456,14 @@ class _HomeRail extends StatelessWidget {
 /// as the way out; a desktop-sized window keeps the sidebar beside it.
 class _LibrarySidebarShell extends StatelessWidget {
   const _LibrarySidebarShell({
-    required this.category,
+    required this.selected,
     required this.sidebarGroups,
     required this.sidebarTitles,
     required this.child,
   });
 
-  final LibraryCategory category;
+  /// The label of the sidebar item for this workspace.
+  final String selected;
   final List<List<SidebarItem>> sidebarGroups;
   final List<String?> sidebarTitles;
   final Widget child;
@@ -1446,7 +1486,7 @@ class _LibrarySidebarShell extends StatelessWidget {
               child: PortaSidebar(
                 groups: sidebarGroups,
                 titles: sidebarTitles,
-                selected: category.label,
+                selected: selected,
               ),
             ),
             VerticalDivider(width: 1, color: colors.outlineVariant),

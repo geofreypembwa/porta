@@ -12,6 +12,7 @@ import 'features/library/local_library.dart';
 import 'features/audio/audio_services.dart';
 import 'features/bin/bin.dart';
 import 'features/documents/document_services.dart';
+import 'features/gallery/gallery_services.dart';
 import 'features/haven/haven.dart';
 import 'features/images/image_services.dart';
 import 'features/media/media_coordinator.dart';
@@ -65,6 +66,7 @@ Future<void> main() async {
   );
   final documents = await DocumentServices.start(bin: bin);
   final images = await ImageServices.start(bin: bin);
+  final gallery = await GalleryServices.start();
   final online = await OnlineServices.start();
   // Haven needs Android's key store; other platforms do not offer it yet.
   final haven = Platform.isAndroid ? await Haven.start(bin: bin) : null;
@@ -75,6 +77,7 @@ Future<void> main() async {
       video: video,
       documents: documents,
       images: images,
+      gallery: gallery,
       online: online,
       haven: haven,
     ),

@@ -9,6 +9,7 @@ import '../features/bin/bin.dart';
 import '../features/documents/document_services.dart';
 import '../features/files/file_access.dart';
 import '../features/files/system_file_picker.dart';
+import '../features/gallery/gallery_services.dart';
 import '../features/haven/haven.dart';
 import '../features/haven/haven_list.dart';
 import '../features/haven/haven_scope.dart';
@@ -32,6 +33,7 @@ class PortaApp extends StatefulWidget {
     this.video,
     this.documents,
     this.images,
+    this.gallery,
     this.online,
     this.haven,
   });
@@ -44,6 +46,7 @@ class PortaApp extends StatefulWidget {
   final VideoServices? video;
   final DocumentServices? documents;
   final ImageServices? images;
+  final GalleryServices? gallery;
   final OnlineServices? online;
 
   /// The locked folder, where the platform has one.
@@ -71,6 +74,7 @@ class _PortaAppState extends State<PortaApp> with WidgetsBindingObserver {
       widget.documents ?? DocumentServices.inMemory(bin: _bin);
   late final ImageServices _images =
       widget.images ?? ImageServices.inMemory(bin: _bin);
+  late final GalleryServices _gallery = widget.gallery ?? GalleryServices();
   late final OnlineServices _online =
       widget.online ?? OnlineServices.inMemory();
 
@@ -136,6 +140,7 @@ class _PortaAppState extends State<PortaApp> with WidgetsBindingObserver {
     if (widget.video == null) _video.dispose();
     if (widget.documents == null) _documents.dispose();
     if (widget.images == null) _images.dispose();
+    if (widget.gallery == null) _gallery.dispose();
     if (widget.online == null) _online.dispose();
     super.dispose();
   }
@@ -151,7 +156,10 @@ class _PortaAppState extends State<PortaApp> with WidgetsBindingObserver {
           services: _images,
           child: OnlineScope(
             services: _online,
-            child: HavenScope(haven: widget.haven, child: _app()),
+            child: HavenScope(
+              haven: widget.haven,
+              child: GalleryScope(services: _gallery, child: _app()),
+            ),
           ),
         ),
       ),

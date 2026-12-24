@@ -166,6 +166,7 @@ void main() {
                   openFile: () {},
                   search: () {},
                   settings: () {},
+                  openGallery: () {},
                   openCategory: (_) {},
                   browseAll: () {},
                   viewRecent: () {},

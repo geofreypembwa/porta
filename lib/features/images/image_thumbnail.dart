@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/scheduler.dart' show SchedulerPhase;
 import 'package:material_ui/material_ui.dart';
 
+import '../../shared/load_gate.dart';
 import '../files/system_file_picker.dart';
 import '../library/local_library.dart';
 import 'data/image_platform.dart';
@@ -107,34 +108,7 @@ class _NoThumbnail implements Exception {
   const _NoThumbnail();
 }
 
-/// Lets a few pictures load at once and serves the newest request first: after
-/// a fast scroll that is what is on screen.
-class _LoadGate {
-  static const _limit = 6;
-  final _waiting = <VoidCallback>[];
-  int _active = 0;
-
-  void enter(VoidCallback start) {
-    if (_active < _limit) {
-      _active++;
-      start();
-    } else {
-      _waiting.add(start);
-    }
-  }
-
-  void cancel(VoidCallback start) => _waiting.remove(start);
-
-  void leave() {
-    if (_waiting.isEmpty) {
-      _active--;
-    } else {
-      _waiting.removeLast()();
-    }
-  }
-}
-
-final _gate = _LoadGate();
+final _gate = LoadGate(6);
 
 class ImageThumbnail extends StatefulWidget {
   const ImageThumbnail({

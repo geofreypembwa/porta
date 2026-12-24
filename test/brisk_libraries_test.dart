@@ -70,6 +70,13 @@ void main() {
       );
       await tester.pumpAndSettle();
       await tester.tap(find.text('Images').first);
+      // Images looks whether the file is still there, which is real disk work.
+      for (var i = 0; i < 20; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+      }
       await tester.pumpAndSettle();
 
       // Pictures start as a grid without names.

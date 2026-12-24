@@ -20,23 +20,49 @@ import 'image_thumbnail.dart';
 import 'viewer_image.dart';
 import 'zoomable_image.dart';
 
+/// Builds a page for a file that is not a picture, such as a clip in Gallery.
+/// Returns null for pictures. [controls] is whether the viewer's bars show.
+typedef ViewerPageBuilder = Widget? Function(
+  LibraryFile file, {
+  required bool current,
+  required bool controls,
+  required VoidCallback onTap,
+});
+
 /// Shows one image and, when it was opened from a list, the others of that
 /// list as pages beside it. Rotation is a view setting only: the file is
 /// never written to.
 class ImageViewerScreen extends StatefulWidget {
   const ImageViewerScreen({
     super.key,
-    required this.file,
-    required this.format,
+    required SelectedFile this.file,
+    required ImageFormat this.format,
     this.gallery,
-  });
+  }) : otherPage = null,
+       onDeleted = null;
 
-  final SelectedFile file;
-  final ImageFormat format;
+  /// Opens a list of files directly. Each is opened when its page is near.
+  const ImageViewerScreen.browse({
+    super.key,
+    required ImageGallery this.gallery,
+    this.otherPage,
+    this.onDeleted,
+  }) : file = null,
+       format = null;
+
+  /// The picture that was opened, unless the viewer opens its list itself.
+  final SelectedFile? file;
+  final ImageFormat? format;
 
   /// The list this image belongs to. When null the viewer asks the Images
   /// services for the list offered by the screen that opened it.
   final ImageGallery? gallery;
+
+  /// Pages for files that are not pictures.
+  final ViewerPageBuilder? otherPage;
+
+  /// Called after a file was deleted here.
+  final VoidCallback? onDeleted;
 
   @override
   State<ImageViewerScreen> createState() => _ImageViewerScreenState();
@@ -84,22 +110,27 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
   @override
   void initState() {
     super.initState();
+    final file = widget.file;
     final gallery =
         widget.gallery ??
-        ImageScope.read(context)?.takeGallery(widget.file.reference ?? Uri());
-    final first = _Entry(
-      widget.file.details,
-      widget.file.reference,
-      opened: widget.file,
-      format: widget.format,
-    );
+        ImageScope.read(context)?.takeGallery(file?.reference ?? Uri());
+    final first = file == null
+        ? null
+        : _Entry(
+            file.details,
+            file.reference,
+            opened: file,
+            format: widget.format,
+          );
     _index = gallery?.index ?? 0;
     _entries.addAll([
       if (gallery == null)
-        first
+        first!
       else
         for (final (index, file) in gallery.files.indexed)
-          index == gallery.index ? first : _Entry(file.details, file.reference),
+          index == gallery.index && first != null
+              ? first
+              : _Entry(file.details, file.reference),
     ]);
     _pages = PageController(initialPage: _index);
   }
@@ -198,14 +229,27 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
     }
   }
 
+  Widget? _other(_Entry entry, {required bool current}) => switch (entry.file) {
+    final file? => widget.otherPage?.call(
+      file,
+      current: current,
+      controls: _controls && !_dragging,
+      onTap: _toggleControls,
+    ),
+    null => null,
+  };
+
   Future<void> _delete(ImageServices images, _Entry entry) async {
     final gone = await confirmAndDelete(
       context,
       bin: images.bin,
       library: images.loadedLibrary?.library,
       files: [FileToDelete.of(entry.file!)],
-      noun: 'image',
-      onChanged: () => unawaited(images.loadedLibrary?.reload()),
+      noun: _other(entry, current: true) == null ? 'image' : 'clip',
+      onChanged: () {
+        unawaited(images.loadedLibrary?.reload());
+        widget.onDeleted?.call();
+      },
     );
     if (!gone || !mounted) return;
     if (_entries.length == 1) {
@@ -322,6 +366,10 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
           }),
           itemBuilder: (context, index) {
             final entry = _entries[index];
+            final other = _other(entry, current: index == _index);
+            if (other != null) {
+              return KeyedSubtree(key: ObjectKey(entry), child: other);
+            }
             return _ImagePage(
               key: ObjectKey(entry),
               entry: entry,
@@ -397,6 +445,8 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
     final entry = _entry;
     final file = entry.file;
     final wide = MediaQuery.sizeOf(context).width >= 700;
+    // A clip has its own controls; zoom and rotation are for pictures.
+    final picture = _other(entry, current: true) == null;
     return Material(
       color: _shade,
       child: SafeArea(
@@ -436,7 +486,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
                       );
                     },
                   ),
-                if (wide) ...[
+                if (picture && wide) ...[
                   IconButton(
                     tooltip: 'Zoom out',
                     icon: const Icon(Icons.remove),
@@ -456,23 +506,24 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
                     onPressed: zoomIn,
                   ),
                 ],
-                IconButton(
-                  tooltip: 'Rotate clockwise',
-                  icon: const Icon(Icons.rotate_right),
-                  onPressed: shown ? () => _view?.rotate(1) : null,
-                ),
+                if (picture)
+                  IconButton(
+                    tooltip: 'Rotate clockwise',
+                    icon: const Icon(Icons.rotate_right),
+                    onPressed: shown ? () => _view?.rotate(1) : null,
+                  ),
                 IconButton(
                   tooltip: 'File information',
                   icon: const Icon(Icons.info_outline),
                   onPressed: _information,
                 ),
-                if (!wide || (file != null && canShareFiles))
+                if ((picture && !wide) || (file != null && canShareFiles))
                   PopupMenuButton<VoidCallback>(
                     tooltip: 'More options',
                     icon: const Icon(Icons.more_horiz),
                     onSelected: (action) => action(),
                     itemBuilder: (_) => [
-                      if (!wide) ...[
+                      if (picture && !wide) ...[
                         PopupMenuItem(
                           enabled: zoomIn != null,
                           value: () => _view?.zoomBy(1.5),
@@ -528,7 +579,10 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final wide = MediaQuery.sizeOf(context).width >= 700;
+    final size = MediaQuery.sizeOf(context);
+    final wide = size.width >= 700;
+    // Picture-in-picture leaves room for the picture only.
+    final tiny = size.shortestSide < 200;
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: portaSystemBars(Brightness.dark),
       child: Theme(
@@ -543,7 +597,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
               fit: StackFit.expand,
               children: [
                 _stage(),
-                if (_controls && !_dragging) ...[
+                if (_controls && !_dragging && !tiny) ...[
                   if (wide) ...[_sideButton(-1), _sideButton(1)],
                   Align(alignment: Alignment.topCenter, child: _topBar()),
                   Align(

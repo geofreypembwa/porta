@@ -6,6 +6,7 @@ import '../../shared/brisk_artwork.dart';
 import '../../shared/brisk_library.dart';
 import '../../shared/dock_insets.dart';
 import '../../shared/scroll_peek.dart';
+import '../../shared/selection_bar.dart';
 import '../device_library/device_library.dart';
 import '../library/library_view.dart';
 import '../library/local_library.dart';
@@ -240,7 +241,8 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
         item.reference: item,
     };
     for (final file in widget.library.knownFiles) {
-      if (isImageName(file.details.name)) {
+      if (isImageName(file.details.name) &&
+          !(_catalog?.isMissing(file.reference) ?? false)) {
         images.putIfAbsent(
           file.reference,
           () => ImageItem.fromLibraryFile(file),
@@ -555,46 +557,16 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
         for (final item in section.items) item.reference,
     ];
     final all = shown.isNotEmpty && shown.every(_selected.contains);
-    return Material(
-      color: Theme.of(context).colorScheme.surfaceContainer,
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-          child: Row(
-            children: [
-              IconButton(
-                tooltip: 'Cancel selection',
-                onPressed: _endSelection,
-                icon: const Icon(Icons.close),
-              ),
-              Expanded(
-                child: Text(
-                  '${_selected.length} selected',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              TextButton(
-                onPressed: () => setState(
-                  () => all
-                      ? _selected.removeAll(shown)
-                      : _selected.addAll(shown),
-                ),
-                child: Text(all ? 'Select none' : 'Select all'),
-              ),
-              const SizedBox(width: 4),
-              FilledButton(
-                onPressed: _selected.isEmpty || widget.onBatch == null
-                    ? null
-                    : () => unawaited(_actions()),
-                child: const Text('Actions'),
-              ),
-              const SizedBox(width: 4),
-            ],
-          ),
-        ),
+    return SelectionBar(
+      count: _selected.length,
+      allSelected: all,
+      onCancel: _endSelection,
+      onToggleAll: () => setState(
+        () => all ? _selected.removeAll(shown) : _selected.addAll(shown),
       ),
+      onActions: _selected.isEmpty || widget.onBatch == null
+          ? null
+          : () => unawaited(_actions()),
     );
   }
 
