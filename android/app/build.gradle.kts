@@ -64,6 +64,8 @@ android {
 }
 
 dependencies {
+    // Already in the app through audio_service; PlaybackNotification.kt needs to see it.
+    compileOnly("androidx.media:media:1.7.0")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
 }
 

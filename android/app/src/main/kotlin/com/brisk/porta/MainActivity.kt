@@ -23,6 +23,7 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.FileProvider
 import androidx.core.content.ContextCompat
 import com.ryanheise.audioservice.AudioServiceActivity
+import com.ryanheise.audioservice.PlaybackNotification
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -618,6 +619,10 @@ class MainActivity : AudioServiceActivity() {
             result: MethodChannel.Result,
         ) {
             when (call.method) {
+                "closePlaybackNotification" -> {
+                    PlaybackNotification.close()
+                    result.success(null)
+                }
                 "deviceIndexStatus", "deviceIndexPage", "deviceIndexStart",
                 "deviceIndexCancel", "deviceIndexClear", "deviceIndexHidden", "deviceIndexExclude",
                 "deviceIndexForget" ->

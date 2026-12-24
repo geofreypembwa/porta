@@ -124,9 +124,24 @@ Opening the same file from Video remains Video-owned: it uses Video's controller
 
 The notification, lock screen, headset and Bluetooth controls are published by `PortaMediaSession` ([android_media_session.dart](../lib/features/media/android_media_session.dart)) and follow whichever controller holds the active claim in `MediaCoordinator` (`Audio` or `Video`):
 
-- When Video takes focus, the notification updates to the active video (title, `'PORTA Video'` label, cached thumbnail artwork when available, duration and transport actions: play, pause, next, previous, seek, stop).
+- When Video takes focus, the notification updates to the active video (title, `'PORTA Video'` label, cached thumbnail artwork when available, duration and transport actions: play, pause, next, previous, seek, skip back, stop).
 - Stopping Video or letting Audio reclaim focus returns controls cleanly to the Audio queue if still active.
 - For a music video opened from Audio, the session belongs to Audio and falls back from embedded artwork to the Video thumbnail cache through `AudioServices.artworkFor`, staying completely offline.
+
+Buttons, in order (Android 13 and newer draws the card itself and shows at most two besides previous, play and next):
+
+| State | Buttons |
+| --- | --- |
+| Song playing, loading or moving to the next one | previous, pause, next, skip back, heart (Favorites) |
+| Song paused or finished | previous, play, next, skip back, X (stop) |
+| Video, Haven file, or a track that cannot be a favorite | the same, always with X |
+
+- On Android 12 and older the plugin leaves custom buttons out of the notification, so the heart is missing there.
+- With synced lyrics the current line is published as the artist, using the song's saved timing. The artist returns before the first line and in gaps. Haven files never have their lyrics read.
+- **Icons are named only in Dart**, so the release build's resource shrinker cannot see their use. `res/raw/keep.xml` keeps them; `playback_notification_test.dart` fails if a named icon is missing or not kept. Without the icon the plugin throws before it starts the notification.
+- When nothing is left to play, `PlaybackNotification.kt` takes the service out of the foreground. The plugin alone cannot remove the notification while PORTA is open, because its Activity stays bound to the service. The file sits in the plugin's package to reach the running service, so check it when `audio_service` is updated.
+- Each cover gets a new file name, because the plugin caches pictures by name.
+- Launcher icons come from `tool/app_icon.svg` through `tool/make_app_icons.sh`; the Android 8+ icon is a vector (`porta_launcher_*.xml`).
 
 ### Background behavior
 

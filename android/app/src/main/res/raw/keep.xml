@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only Dart names these notification icons, so the release build's shrinker
+     sees no use of them and would remove them. Without them Android 13 and
+     newer shows no playback notification at all. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/audio_service_*,@drawable/porta_*"/>

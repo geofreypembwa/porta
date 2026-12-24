@@ -85,6 +85,7 @@ class AudioServices {
     final session = await startAndroidMediaSession(
       controller,
       artwork: (track) => services.artworkFor(track),
+      lyrics: (track) async => services._library?.lyrics(track),
       coordinator: coordinator,
     );
     background |= session != null;
@@ -154,11 +155,14 @@ class AudioServices {
   /// The audio library, created on first use from PORTA's existing sources.
   AudioLibrary library({required LocalLibrary library, DeviceLibrary? device}) {
     bin.device ??= device;
-    return _library ??= AudioLibrary(
+    if (_library case final existing?) return existing;
+    final created = _library = AudioLibrary(
       store: store,
       library: library,
       device: device,
     );
+    mediaSession?.attachLibrary(library);
+    return created;
   }
 
   AudioLibrary? get loadedLibrary => _library;

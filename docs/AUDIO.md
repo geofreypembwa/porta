@@ -101,7 +101,7 @@ Music videos are decoded by the same libmpv/FFmpeg engine, so their container an
 | Desktop music folder exclusions | Implemented | Implemented | Implemented | A selected music root can exclude persistent subfolders such as Downloads or duplicate mirrors. Exclusions survive restart, are bounded, affect future scans only, and are removed when their root is removed. A missing or unreadable root remains configured and is reported without blocking readable roots. |
 | With lyrics collection | Implemented | Implemented | Implemented | Tracks with embedded lyrics or a sibling `.lrc`/`.LRC`, detected lazily and cached per session. `audio_music_video_test.dart` covers detection. |
 | Background playback | Implemented | Desktop keeps playing when minimized | Same as Linux | Android uses the existing foreground media service. |
-| Notification / lock screen / headset / Bluetooth | Implemented: play, pause, previous, next, seek, stop, artwork, queue | — | — | Not verified on device. |
+| Notification / lock screen / headset / Bluetooth | Implemented: play, pause, previous, next, seek, skip back, heart or X, live synced lyric line, artwork, queue. See [Android media controls](ARCHITECTURE.md#android-media-controls) | — | — | See the notification row in [Progress](PROGRESS.md). |
 | Speed 0.5–3× with pitch kept | Implemented | Implemented | Implemented | mpv keeps pitch by default (`audio-pitch-correction`). |
 | Sleep timer, including end of track | Implemented | Implemented | Implemented | A Dart timer in the app process. Android keeps the process alive while the media service runs. A forced stop cancels it. |
 | Resume positions and bookmarks | Implemented | Implemented | Implemented | Long-form tracks only. |

@@ -88,6 +88,14 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 - Fixed: the button that opens Android's All files access page failed with "Android storage settings could not be opened" because it was started from the wrong context. It now opens the page, and PORTA picks the permission up when you come back.
 - The version is now `0.0.1` while PORTA is still being built.
 
+### Playback notification and app icon
+- **Fixed: release builds lost the pictures of the player buttons**, which on Android 13 and newer could keep the playback notification from appearing at all.
+- The notification has a **skip back** button and, while a song plays, a **heart** that adds it to Favorites or takes it out. Paused, the heart becomes an **X** that stops playback. Videos and files from Haven always show the X.
+- For songs with synced lyrics, **the line being sung** shows under the song name in place of the artist. Bluetooth and car displays show it too.
+- **Fixed:** Stop now takes the notification away while PORTA is open, and the notification no longer shows an earlier song's cover.
+- The status bar shows PORTA's arches instead of a plain square.
+- **New app icon** in PORTA's orange and cream on Android, iOS, macOS and Windows. On Android it fills the launcher's own shape and follows themed icons.
+
 ### Now Playing
 - One unified Now Playing screen: cover, title block, progress, transport, and Lyrics, Equalizer and Queue in a single rising sheet with three heights. Dots and a swipe on the heading switch between them; the half-height layout keeps the details and the star and menu buttons clear of each other.
 - **Landscape Now Playing** fills the whole screen, including behind the display notch, around a turning vinyl record. Turning the record in either direction seeks (clockwise forward); there is one progress bar. Round Equalizer, Lyrics and Queue buttons open a sheet that rises from the bottom, like the portrait one.

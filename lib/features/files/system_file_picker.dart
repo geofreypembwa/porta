@@ -22,6 +22,18 @@ Stream<void> get storageVolumeChanges {
   return _volumeEvents.stream;
 }
 
+/// Takes the playback notification away once nothing is left to play. The
+/// audio plugin cannot do it itself while PORTA is open.
+Future<void> closePlaybackNotification() async {
+  try {
+    await _androidPicker.invokeMethod<void>('closePlaybackNotification');
+  } on PlatformException {
+    // The notification stays until PORTA closes.
+  } on MissingPluginException {
+    // Not on Android.
+  }
+}
+
 Future<bool> requestNotificationPermission() async {
   if (!Platform.isAndroid) return true;
   return await _androidPicker.invokeMethod<bool>(

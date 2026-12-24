@@ -6,7 +6,10 @@ import 'package:audio_service/audio_service.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../audio/domain/audio_track.dart';
+import '../audio/domain/lyrics.dart';
 import '../audio/playback/audio_controller.dart';
+import '../files/system_file_picker.dart' show closePlaybackNotification;
+import '../library/local_library.dart';
 import '../video/domain/video_item.dart';
 import '../video/playback/video_playback.dart';
 import 'media_coordinator.dart';
@@ -20,6 +23,7 @@ import 'playback_session.dart';
 Future<PortaMediaSession?> startAndroidMediaSession(
   AudioController controller, {
   Future<Uint8List?> Function(AudioTrack track)? artwork,
+  Future<Lyrics?> Function(AudioTrack track)? lyrics,
   VideoPlayback? video,
   Future<String?> Function(VideoItem item)? videoArtwork,
   MediaCoordinator? coordinator,
@@ -30,13 +34,16 @@ Future<PortaMediaSession?> startAndroidMediaSession(
       builder: () => PortaMediaSession(
         controller,
         artwork: artwork,
+        lyrics: lyrics,
         video: video,
         onVideoArtwork: videoArtwork,
         coordinator: coordinator,
+        onNothingToPlay: closePlaybackNotification,
       ),
       config: const AudioServiceConfig(
         androidNotificationChannelId: 'com.brisk.porta.playback',
         androidNotificationChannelName: 'PORTA playback',
+        androidNotificationIcon: 'drawable/porta_notification',
         androidStopForegroundOnPause: false,
       ),
     );
@@ -71,10 +78,13 @@ class PortaMediaSession extends BaseAudioHandler with SeekHandler {
   PortaMediaSession(
     this._audio, {
     Future<Uint8List?> Function(AudioTrack track)? artwork,
+    Future<Lyrics?> Function(AudioTrack track)? lyrics,
     VideoPlayback? video,
     this.onVideoArtwork,
+    this.onNothingToPlay,
     MediaCoordinator? coordinator,
   }) : _audioArtwork = artwork,
+       _loadLyrics = lyrics,
        _video = video,
        _coordinator = coordinator ?? _audio.coordinator ?? video?.coordinator {
     _audio.addListener(_publish);
@@ -89,14 +99,20 @@ class PortaMediaSession extends BaseAudioHandler with SeekHandler {
     _audio.removeListener(_publish);
     _video?.removeListener(_publish);
     _coordinator?.removeListener(_publish);
+    _library?.removeListener(_publish);
   }
 
   final AudioController _audio;
   final Future<Uint8List?> Function(AudioTrack track)? _audioArtwork;
+  final Future<Lyrics?> Function(AudioTrack track)? _loadLyrics;
+  LocalLibrary? _library;
   VideoPlayback? _video;
   Future<String?> Function(VideoItem item)? get _videoArtwork => onVideoArtwork;
   Future<String?> Function(VideoItem item)? onVideoArtwork;
   MediaCoordinator? _coordinator;
+
+  /// Closes the notification after the last player stopped.
+  final Future<void> Function()? onNothingToPlay;
 
   /// All a notification or the lock screen says about a file from Haven.
   static const _privateTitle = 'Private playback';
@@ -105,6 +121,36 @@ class PortaMediaSession extends BaseAudioHandler with SeekHandler {
   String? _publishedQueue;
   Uri? _artUri;
   int _artVersion = 0;
+  final _covers = <File>[];
+
+  Lyrics? _lyrics;
+  Object? _addedLyrics;
+  int _lyricsVersion = 0;
+
+  static const _favoriteAction = 'porta.favorite';
+
+  // Android 13 and newer shows two buttons besides previous, play and next.
+  // Every icon named here must be kept in `res/raw/keep.xml`.
+  static const _skipBack = MediaControl(
+    androidIcon: 'drawable/porta_skip_back',
+    label: 'Skip back',
+    action: MediaAction.rewind,
+  );
+  static const _close = MediaControl(
+    androidIcon: 'drawable/porta_close',
+    label: 'Stop',
+    action: MediaAction.stop,
+  );
+  static final _addFavorite = MediaControl.custom(
+    androidIcon: 'drawable/porta_favorite',
+    label: 'Add to Favorites',
+    name: _favoriteAction,
+  );
+  static final _removeFavorite = MediaControl.custom(
+    androidIcon: 'drawable/porta_favorite_filled',
+    label: 'Remove from Favorites',
+    name: _favoriteAction,
+  );
 
   /// Connects [video] (and its thumbnail loader) to this single Android media
   /// handler after Audio initialized the service.
@@ -125,6 +171,19 @@ class PortaMediaSession extends BaseAudioHandler with SeekHandler {
     _publish();
   }
 
+  /// Connects PORTA's shared library, which holds Favorites. Until then the
+  /// notification offers Stop in place of the favourite button.
+  void attachLibrary(LocalLibrary library) {
+    if (identical(_library, library)) return;
+    _library?.removeListener(_publish);
+    _library = library..addListener(_publish);
+    // Lyrics are found through the audio library, created at the same time.
+    if (_audio.track case final track? when !_audio.private) {
+      unawaited(_findLyrics(track));
+    }
+    _publish();
+  }
+
   MediaKind? get _activeKind => resolveActiveMediaKind(
     audioActive: _audio.active,
     audioPlaying: _audio.playing,
@@ -138,10 +197,14 @@ class PortaMediaSession extends BaseAudioHandler with SeekHandler {
     if (active == null) {
       if (_publishedKey != null || mediaItem.value != null) {
         _publishedKey = null;
+        _forgetLyrics();
         _publishedQueue = null;
         _artUri = null;
         mediaItem.add(null);
         queue.add(const []);
+        playbackState.add(PlaybackState());
+        if (onNothingToPlay case final close?) unawaited(close());
+        return;
       }
       playbackState.add(PlaybackState());
       return;
@@ -166,14 +229,25 @@ class PortaMediaSession extends BaseAudioHandler with SeekHandler {
     if (_publishedKey != key) {
       _publishedKey = key;
       _artUri = null;
+      _forgetLyrics();
       if (!controller.private) {
         unawaited(_loadAudioArtwork(entry.track, key));
+        unawaited(_findLyrics(entry.track));
       }
+    } else if (!controller.private &&
+        !identical(
+          _addedLyrics,
+          controller.store.addedLyricsFor(entry.track.reference),
+        )) {
+      // The listener added, replaced or removed this song's lyrics.
+      unawaited(_findLyrics(entry.track));
     }
     final item = MediaItem(
       id: 'audio:${entry.id}',
       title: controller.private ? _privateTitle : controller.title,
-      artist: controller.private ? null : controller.artist,
+      artist: controller.private
+          ? null
+          : _lyricLine(entry.track, state.position) ?? controller.artist,
       album: controller.private ? null : entry.track.tags.album,
       duration: state.duration > Duration.zero ? state.duration : null,
       artUri: _artUri,
@@ -191,6 +265,7 @@ class PortaMediaSession extends BaseAudioHandler with SeekHandler {
       queueIndex: controller.queue.index,
       repeat: controller.repeat,
       shuffled: controller.shuffle,
+      lastControl: _audioLastControl(entry.track),
     );
   }
 
@@ -206,6 +281,7 @@ class PortaMediaSession extends BaseAudioHandler with SeekHandler {
     if (_publishedKey != key) {
       _publishedKey = key;
       _artUri = null;
+      _forgetLyrics();
       if (!video.private) unawaited(_loadVideoArtwork(entry.track, key));
     }
     final item = MediaItem(
@@ -229,7 +305,57 @@ class PortaMediaSession extends BaseAudioHandler with SeekHandler {
       queueIndex: video.queue.index,
       repeat: video.queue.repeat,
       shuffled: video.queue.shuffled,
+      lastControl: _close,
     );
+  }
+
+  /// The favourite button while a song plays (or is about to, so that it does
+  /// not turn into Stop under a finger between two songs), Stop once paused.
+  MediaControl _audioLastControl(AudioTrack track) {
+    final library = _library;
+    final going = _audio.playing || _audio.loading || _audio.continuing;
+    if (library == null || !_canFavorite(track) || !going) return _close;
+    return library.isFavorite(track.libraryFile)
+        ? _removeFavorite
+        : _addFavorite;
+  }
+
+  static bool _canFavorite(AudioTrack track) =>
+      track.reference.scheme == 'file' || track.reference.scheme == 'content';
+
+  /// The line being sung at [position], or null when the artist should show:
+  /// before the first line, in a gap, or without synced lyrics.
+  String? _lyricLine(AudioTrack track, Duration position) {
+    final lyrics = _lyrics;
+    if (lyrics == null) return null;
+    final line = lyrics.lineAt(
+      _audio.store.lyricsTiming(track.reference).toLyric(position),
+    );
+    if (line < 0) return null;
+    final text = lyrics.lines[line].text.trim();
+    return text.isEmpty ? null : text;
+  }
+
+  void _forgetLyrics() {
+    _lyricsVersion++;
+    _lyrics = null;
+    _addedLyrics = null;
+  }
+
+  Future<void> _findLyrics(AudioTrack track) async {
+    final load = _loadLyrics;
+    if (load == null) return;
+    _addedLyrics = _audio.store.addedLyricsFor(track.reference);
+    final version = ++_lyricsVersion;
+    Lyrics? found;
+    try {
+      found = await load(track);
+    } on Exception {
+      // The notification keeps the artist.
+    }
+    if (version != _lyricsVersion) return;
+    _lyrics = found;
+    _publish();
   }
 
   // audio_service's MediaItem.== compares only `id`, so async artwork and
@@ -254,6 +380,7 @@ class PortaMediaSession extends BaseAudioHandler with SeekHandler {
     required int? queueIndex,
     required QueueRepeat repeat,
     required bool shuffled,
+    required MediaControl lastControl,
   }) {
     final ready = status == PlaybackStatus.ready;
     playbackState.add(
@@ -262,7 +389,8 @@ class PortaMediaSession extends BaseAudioHandler with SeekHandler {
           MediaControl.skipToPrevious,
           if (playing) MediaControl.pause else MediaControl.play,
           MediaControl.skipToNext,
-          MediaControl.stop,
+          _skipBack,
+          lastControl,
         ],
         systemActions: {
           if (ready && duration > Duration.zero) MediaAction.seek,
@@ -341,11 +469,20 @@ class PortaMediaSession extends BaseAudioHandler with SeekHandler {
         return;
       }
       final directory = await getTemporaryDirectory();
-      final file = File('${directory.path}/porta-now-playing-${version % 2}');
+      // A new name for every cover: the plugin remembers pictures by name, so
+      // a reused one would show an earlier song's cover.
+      final file = File('${directory.path}/porta-now-playing-$version');
       await file.writeAsBytes(bytes, flush: true);
-      if (_publishedKey != key || version != _artVersion) return;
+      if (_publishedKey != key || version != _artVersion) {
+        await file.delete();
+        return;
+      }
       _artUri = file.uri;
       _publish();
+      // The plugin may still be reading the last cover, so the one before it
+      // is the one to remove.
+      _covers.add(file);
+      if (_covers.length > 2) await _covers.removeAt(0).delete();
     } on Exception {
       // The notification keeps its default icon.
     }
@@ -403,6 +540,28 @@ class PortaMediaSession extends BaseAudioHandler with SeekHandler {
   Future<void> rewind() => _activeKind == MediaKind.video && _video != null
       ? _video!.seekBy(Duration(seconds: -_video!.store.settings.seekBack))
       : _audio.seekBy(-_audio.store.skipBack);
+
+  @override
+  Future<dynamic> customAction(
+    String name, [
+    Map<String, dynamic>? extras,
+  ]) async {
+    if (name != _favoriteAction) return super.customAction(name, extras);
+    final library = _library;
+    final track = _audio.track;
+    if (_activeKind != MediaKind.audio ||
+        library == null ||
+        track == null ||
+        !_canFavorite(track)) {
+      return;
+    }
+    final file = track.libraryFile;
+    try {
+      await library.setMembership([file], include: !library.isFavorite(file));
+    } on Exception {
+      // Nothing was saved, so the heart stays as it was.
+    }
+  }
 
   @override
   Future<void> skipToQueueItem(int index) =>

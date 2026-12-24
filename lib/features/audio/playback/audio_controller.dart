@@ -137,6 +137,14 @@ class AudioController extends ChangeNotifier {
   /// True only while a track is being opened. A session left without a
   /// player, for example after removing the last queued track, is idle.
   bool get loading => _opening || _player?.status == PlaybackStatus.loading;
+
+  /// Whether playback is about to go on by itself although nothing is playing
+  /// this instant: the sound settings of a new track are being applied, or a
+  /// track just ended and the next one is being chosen.
+  bool get continuing =>
+      _completing || (_starting != null && identical(_starting, _player));
+  TrackPlayer? _starting;
+  bool _completing = false;
   bool _opening = false;
   double get rate => _rate;
   double get volume => _volume;
@@ -637,7 +645,14 @@ class AudioController extends ChangeNotifier {
         }
         if (_playWhenReady) {
           _playWhenReady = false;
-          unawaited(_start(player));
+          _starting = player;
+          unawaited(
+            _start(player).whenComplete(() {
+              if (!identical(_starting, player)) return;
+              _starting = null;
+              _notify();
+            }),
+          );
         }
         _account(player.state);
         _maybeCrossfade(player);
@@ -647,7 +662,13 @@ class AudioController extends ChangeNotifier {
       case PlaybackStatus.ended:
         if (!_ended) {
           _ended = true;
-          unawaited(Future.microtask(_completed));
+          _completing = true;
+          unawaited(
+            Future.microtask(_completed).whenComplete(() {
+              _completing = false;
+              _notify();
+            }),
+          );
         }
       case PlaybackStatus.failed:
         if (entry != null && !_unavailable.contains(entry.id)) {
