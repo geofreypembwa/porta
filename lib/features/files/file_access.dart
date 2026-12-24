@@ -39,7 +39,16 @@ class SelectedFile {
     required this.access,
     this.releaseSelection,
     this.reference,
+    this.private = false,
   });
+
+  /// The scheme the players give a [private] file in their queue. Only `file`
+  /// and `content` addresses are ever written to history.
+  static const privateScheme = 'porta-private';
+
+  /// From Haven: its name stays out of notifications and online lookups, and
+  /// it stops when PORTA leaves the screen.
+  final bool private;
 
   final FileDetails details;
   final FileAccess access;

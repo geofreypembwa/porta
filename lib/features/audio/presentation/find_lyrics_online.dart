@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../files/file_access.dart';
 import '../../online/lyrics_finder.dart';
 import '../../online/network_gateway.dart';
 import '../../online/online_feature.dart';
@@ -124,7 +125,11 @@ class _FindLyricsOnlineButtonState extends State<FindLyricsOnlineButton> {
 
   @override
   Widget build(BuildContext context) {
-    if (OnlineScope.read(context) == null) return const SizedBox.shrink();
+    // Nothing about a file from Haven leaves the device.
+    if (OnlineScope.read(context) == null ||
+        widget.track.reference.scheme == SelectedFile.privateScheme) {
+      return const SizedBox.shrink();
+    }
     return FilledButton.tonalIcon(
       key: const Key('find-lyrics-online'),
       icon: _busy

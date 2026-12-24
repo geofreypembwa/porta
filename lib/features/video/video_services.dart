@@ -22,7 +22,7 @@ class VideoServices {
     required this.platform,
     Bin? bin,
   }) : bin = bin ?? Bin() {
-    store.isAway = this.bin.isBinned;
+    store.isAway = this.bin.isAway;
     this.bin.follow(
       BinFollower(
         onLeft: playback.removeVideo,

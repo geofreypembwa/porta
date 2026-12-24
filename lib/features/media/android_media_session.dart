@@ -98,6 +98,9 @@ class PortaMediaSession extends BaseAudioHandler with SeekHandler {
   Future<String?> Function(VideoItem item)? onVideoArtwork;
   MediaCoordinator? _coordinator;
 
+  /// All a notification or the lock screen says about a file from Haven.
+  static const _privateTitle = 'Private playback';
+
   String? _publishedKey;
   String? _publishedQueue;
   Uri? _artUri;
@@ -163,13 +166,15 @@ class PortaMediaSession extends BaseAudioHandler with SeekHandler {
     if (_publishedKey != key) {
       _publishedKey = key;
       _artUri = null;
-      unawaited(_loadAudioArtwork(entry.track, key));
+      if (!controller.private) {
+        unawaited(_loadAudioArtwork(entry.track, key));
+      }
     }
     final item = MediaItem(
       id: 'audio:${entry.id}',
-      title: controller.title,
-      artist: controller.artist,
-      album: entry.track.tags.album,
+      title: controller.private ? _privateTitle : controller.title,
+      artist: controller.private ? null : controller.artist,
+      album: controller.private ? null : entry.track.tags.album,
       duration: state.duration > Duration.zero ? state.duration : null,
       artUri: _artUri,
     );
@@ -201,11 +206,11 @@ class PortaMediaSession extends BaseAudioHandler with SeekHandler {
     if (_publishedKey != key) {
       _publishedKey = key;
       _artUri = null;
-      unawaited(_loadVideoArtwork(entry.track, key));
+      if (!video.private) unawaited(_loadVideoArtwork(entry.track, key));
     }
     final item = MediaItem(
       id: 'video:${entry.id}',
-      title: video.title,
+      title: video.private ? _privateTitle : video.title,
       artist: 'PORTA Video',
       album: 'Video',
       duration: state.duration > Duration.zero ? state.duration : null,
@@ -293,6 +298,7 @@ class PortaMediaSession extends BaseAudioHandler with SeekHandler {
     final key = 'audio:${entries.length}:${entries.map((e) => e.id).join(',')}';
     if (key == _publishedQueue) return;
     _publishedQueue = key;
+    if (_audio.private) return queue.add(const []);
     queue.add([
       for (final entry in entries.take(500))
         MediaItem(
@@ -310,6 +316,7 @@ class PortaMediaSession extends BaseAudioHandler with SeekHandler {
     final key = 'video:${entries.length}:${entries.map((e) => e.id).join(',')}';
     if (key == _publishedQueue) return;
     _publishedQueue = key;
+    if (video.private) return queue.add(const []);
     queue.add([
       for (final entry in entries.take(500))
         MediaItem(

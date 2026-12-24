@@ -13,6 +13,7 @@ lib/
     home/                   HomeScreen, HomePage, BrowsePage, RecentPage, MorePage, PortaSidebar, PremiumDock
     files/                  SelectedFile/FileAccess, signature file_router, viewerFor, file_actions, file_operations, file_sharing
     bin/                    Bin (one bin for every file), BinFiles, delete question with Undo, BinScreen
+    haven/                  Haven (locked private files): HavenLock, HavenFiles, HavenList, moveToHaven
     library/                LocalLibrary (Recent/Favorites/collections/SAF grants), LibraryView, FolderBrowser, BrowsePreferences
     device_library/         Android debug DeviceIndex bridge and search screen
     search/                 Memory-only SearchHistory
@@ -29,6 +30,7 @@ android/app/src/main/kotlin/com/brisk/porta/
   DocumentReader.kt         Bounded prefix reads & 24 MiB / PDF staging cache with orphan cleanup
   SharedStorage.kt          Mounted-volume discovery & scoped path validation, active once All files access is on
   DeviceIndex.kt            SQLite background media/document indexer & folder exclusions
+  HavenKeys.kt              Haven's keys in the Android Keystore, fingerprint and screen-lock prompts, screenshot blocking
   VideoSupport.kt           MediaMetadataRetriever thumbnails/details & Android Picture-in-Picture
 ```
 
@@ -222,6 +224,42 @@ PORTA's rule is to preserve originals. The listener asked for deleting songs (to
 
 - No tag writing, no per-song rename of title, no trash on content-URI files, no cross-volume bin (a bin per volume avoids slow copies).
 - A rename shows the new name at once in the open lists, but the library re-reads the index a moment later, so the song can flicker out of a list for a few seconds on a very large library.
+
+### ADR-008 · Haven: a locked place for private files
+
+Status: accepted on 2026-12-24. Android only.
+
+#### Decisions
+
+- **Locked, not encrypted.** Files move into PORTA's own storage, where other apps, the gallery and a USB cable cannot read them on a normal phone. Root access can. Each record says `protection: "none"`, so encryption can be added file by file later. Uninstalling PORTA deletes what is in Haven.
+- **On disk:** `<support>/haven/<random id>.data` holds the bytes and `<random id>.json` the name, old address, size and dates. All files share one folder; there is no central list to lose.
+- **On screen:** one list, newest first, with type chips, sort by name or size, and multi-select. Files open in the usual viewers.
+- **Copy, compare, then delete,** in both directions. A move that is cut short can leave a second copy, never none. Nothing is written over; a taken name becomes `name (restored)`.
+- **What PORTA knows is kept but hidden** while a file is in Haven, through the same `BinFollower`s as the bin. Lists ask `Bin.isAway`, which covers both.
+- **Private viewing:** `SelectedFile.private` with no `reference`. No history, saved place, cover, picture-in-picture or online lyrics; the notification says "Private playback". Locking closes the viewer and stops playback.
+
+#### Adding "Move to Haven" to a file type
+
+Haven takes any file type and needs no change for a new one. Menus built on `showFileActions` or `showBatchActions` already have the option. For a menu of your own:
+
+1. Show the row only when `HavenScope.read(context) != null`, and enable it only when `FileOperations.canModify(reference)`. Label it "Move to Haven" with `Icons.lock_outline`, beside "Move to…".
+2. Close your sheet, then make this one call with the screen's `context`, not the sheet's:
+
+```dart
+final moved = await moveToHaven(
+  context,
+  haven: HavenScope.read(context)!,
+  files: [LibraryFile(item.reference, item.details)],
+  library: localLibrary, // drops it from Favorites, collections and Recent
+  onChanged: reload,
+);
+```
+
+It asks, opens the PIN pad, shows progress with Cancel, moves the files, tells the result and locks again. It returns whether any file moved. Do not call `HavenFiles.moveIn` from a menu, and do not move or copy the file yourself.
+
+3. If your workspace keeps anything about a file (places, marks, playlists), register a `BinFollower` and leave out files for which `bin.isAway(reference)` is true. If you already do this for the bin, Haven is covered.
+4. If your viewer is new, open it through `viewerFor`, and save, share and look up nothing when `reference` is null or `private` is true.
+5. Test that the row shows with Haven, is absent without it, and that the file leaves your list.
 
 ### ADR-006 · Document page tools and marks never change the original
 

@@ -125,6 +125,9 @@ class AudioController extends ChangeNotifier {
   // State --------------------------------------------------------------
 
   bool get active => queue.current != null;
+
+  /// Whether the current file is from Haven.
+  bool get private => track?.reference.scheme == SelectedFile.privateScheme;
   AudioTrack? get track => queue.current?.track;
   TrackPlayer? get player => _player;
   PlaybackStatus? get status => _player?.status;
@@ -217,7 +220,9 @@ class AudioController extends ChangeNotifier {
     final reference =
         selection.reference ??
         Uri(
-          scheme: 'porta-selection',
+          scheme: selection.private
+              ? SelectedFile.privateScheme
+              : 'porta-selection',
           path: '${DateTime.now().microsecondsSinceEpoch}',
         );
     final current = track;

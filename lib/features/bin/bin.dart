@@ -60,6 +60,14 @@ class Bin extends ChangeNotifier {
   bool isBinned(Uri original) =>
       _items.any((item) => item.original == original);
 
+  /// Set by Haven: whether PORTA keeps the file from [original] there.
+  bool Function(Uri original)? isElsewhere;
+
+  /// Whether the file from [original] waits here or in Haven, so lists leave
+  /// out what is known about it.
+  bool isAway(Uri original) =>
+      isBinned(original) || (isElsewhere?.call(original) ?? false);
+
   void follow(BinFollower follower) => _followers.add(follower);
   void unfollow(BinFollower follower) => _followers.remove(follower);
 
@@ -127,8 +135,7 @@ class Bin extends ChangeNotifier {
       }
       return item;
     });
-    await _forgetIndexed(reference);
-    await _tell((follower) => follower.onLeft?.call(reference));
+    await announceLeft(reference);
     return item;
   }
 
@@ -139,14 +146,7 @@ class Bin extends ChangeNotifier {
       await _drop([item]);
       return restored;
     });
-    try {
-      await device?.refresh();
-    } on Exception {
-      // The next scan finds the file.
-    }
-    await _tell(
-      (follower) => follower.onRestored?.call(item.original, restored),
-    );
+    await announceReturned(item.original, restored);
     return restored;
   }
 
@@ -183,7 +183,7 @@ class Bin extends ChangeNotifier {
       ];
     });
     for (final original in gone) {
-      await _tell((follower) => follower.onForgotten?.call(original));
+      await announceForgotten(original);
     }
     return BinRemoval(
       removed: removed.length,
@@ -196,10 +196,28 @@ class Bin extends ChangeNotifier {
   /// that is already gone is tidied out of every list the same way.
   Future<void> deleteForGood(Uri reference) async {
     await BinFiles.deleteForever(reference);
-    await _forgetIndexed(reference);
-    await _tell((follower) => follower.onLeft?.call(reference));
-    await _tell((follower) => follower.onForgotten?.call(reference));
+    await announceLeft(reference);
+    await announceForgotten(reference);
   }
+
+  // What followers hear. Haven uses these too, for files it takes and returns.
+
+  Future<void> announceLeft(Uri original) async {
+    await _forgetIndexed(original);
+    await _tell((follower) => follower.onLeft?.call(original));
+  }
+
+  Future<void> announceReturned(Uri original, Uri restored) async {
+    try {
+      await device?.refresh();
+    } on Exception {
+      // The next scan finds the file.
+    }
+    await _tell((follower) => follower.onRestored?.call(original, restored));
+  }
+
+  Future<void> announceForgotten(Uri original) =>
+      _tell((follower) => follower.onForgotten?.call(original));
 
   /// Removes files that have waited longer than the keep time, and entries
   /// whose file is already back in its place. Returns how many files went.

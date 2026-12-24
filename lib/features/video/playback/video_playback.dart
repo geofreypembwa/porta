@@ -129,6 +129,9 @@ class VideoPlayback extends ChangeNotifier {
   VideoItem? get item => queue.current?.track;
   String get title => item?.title ?? '';
   bool get active => queue.current != null;
+
+  /// Whether the current file is from Haven.
+  bool get private => item?.reference.scheme == SelectedFile.privateScheme;
   PlaybackStatus? get status => _session?.status;
   PlayerState get state => _session?.state ?? const PlayerState();
   bool get playing => state.playing;
@@ -186,7 +189,9 @@ class VideoPlayback extends ChangeNotifier {
     final reference =
         selection.reference ??
         Uri(
-          scheme: 'porta-selection',
+          scheme: selection.private
+              ? SelectedFile.privateScheme
+              : 'porta-selection',
           path: '${DateTime.now().microsecondsSinceEpoch}',
         );
     if (item?.reference == reference && _session != null) return;
@@ -624,6 +629,8 @@ class VideoPlayback extends ChangeNotifier {
   }
 
   Future<bool> enterPip() async {
+    // A floating window would show the video over other apps.
+    if (private) return false;
     final (width, height) = _aspect;
     _pipPending = true;
     final entered = await platform.enterPip(
@@ -646,7 +653,7 @@ class VideoPlayback extends ChangeNotifier {
         width: width,
         height: height,
         playing: value,
-        autoEnter: store.settings.autoPip && active,
+        autoEnter: store.settings.autoPip && active && !private,
       ),
     );
   }
@@ -672,6 +679,10 @@ class VideoPlayback extends ChangeNotifier {
         _backgroundPause?.cancel();
       case AppLifecycleState.paused || AppLifecycleState.hidden:
         _savePosition(force: true);
+        if (private) {
+          unawaited(pause());
+          return;
+        }
         if (platform.inPip || store.settings.backgroundPlay) return;
         _pausedForBackground = true;
         _backgroundPause?.cancel();

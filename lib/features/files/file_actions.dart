@@ -6,6 +6,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../bin/bin.dart';
 import '../bin/delete_files.dart';
+import '../haven/haven_scope.dart';
+import '../haven/move_to_haven.dart';
 import '../library/local_library.dart';
 import 'file_operations.dart';
 import 'file_sharing.dart';
@@ -200,6 +202,13 @@ class _FileActionsSheet extends StatelessWidget {
               onTap: () =>
                   run(() => transferFiles(parent, [file], host, move: true)),
             ),
+            if (HavenScope.read(parent) != null)
+              ListTile(
+                enabled: canChange,
+                leading: const Icon(Icons.lock_outline),
+                title: const Text('Move to Haven'),
+                onTap: () => run(() => _toHaven(parent, [file], host)),
+              ),
             ListTile(
               enabled: canChange,
               leading: Icon(
@@ -214,6 +223,22 @@ class _FileActionsSheet extends StatelessWidget {
       ),
     );
   }
+}
+
+Future<bool> _toHaven(
+  BuildContext context,
+  List<LibraryFile> files,
+  FileActionHost host,
+) async {
+  final haven = HavenScope.read(context);
+  if (haven == null) return false;
+  return moveToHaven(
+    context,
+    haven: haven,
+    files: files,
+    library: host.library,
+    onChanged: host.onChanged,
+  );
 }
 
 String _libraryMessage(Object error) => error is LibraryFailure
@@ -279,6 +304,13 @@ Future<bool> showBatchActions(
             title: const Text('Move to…'),
             onTap: () => Navigator.pop(sheet, 'move'),
           ),
+          if (HavenScope.read(context) != null)
+            ListTile(
+              enabled: modifiable.isNotEmpty,
+              leading: const Icon(Icons.lock_outline),
+              title: const Text('Move to Haven'),
+              onTap: () => Navigator.pop(sheet, 'haven'),
+            ),
           ListTile(
             enabled: modifiable.isNotEmpty,
             leading: Icon(
@@ -316,6 +348,8 @@ Future<bool> showBatchActions(
           host,
           move: action == 'move',
         );
+      case 'haven':
+        return await _toHaven(context, modifiable, host);
       case 'delete':
         return await deleteFiles(context, modifiable, host);
     }

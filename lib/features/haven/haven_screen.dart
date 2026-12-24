@@ -3,14 +3,27 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/porta_theme.dart';
+import 'haven.dart';
+import 'haven_files.dart';
+import 'haven_list.dart';
 import 'haven_lock.dart';
 import 'haven_settings_screen.dart';
 import 'haven_setup.dart';
 import 'pin_pad.dart';
 
-Future<void> openHaven(BuildContext context, HavenLock lock) =>
-    Navigator.of(context)
-        .push<void>(MaterialPageRoute(builder: (_) => HavenScreen(lock: lock)));
+Future<void> openHaven(BuildContext context, Haven haven) => Navigator.of(
+  context,
+).push<void>(MaterialPageRoute(builder: (_) => HavenScreen(haven: haven)));
+
+/// Asks for the PIN, or sets Haven up, for a move from another screen. The
+/// caller locks Haven again afterwards.
+Future<bool> unlockHaven(BuildContext context, Haven haven) async =>
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => HavenScreen(haven: haven, onlyUnlock: true),
+      ),
+    ) ??
+    false;
 
 /// "45 seconds", "12 minutes", "23 hours 5 minutes".
 String waitLabel(Duration left) {
@@ -32,9 +45,14 @@ String waitLabel(Duration left) {
 /// Every screen of Haven sits on top of this one. When the lock closes they
 /// all leave, and this one shows the PIN pad again.
 class HavenScreen extends StatefulWidget {
-  const HavenScreen({super.key, required this.lock});
+  const HavenScreen({super.key, required this.haven, this.onlyUnlock = false});
 
-  final HavenLock lock;
+  final Haven haven;
+
+  /// Leaves with true as soon as Haven is open, without showing what is in it.
+  final bool onlyUnlock;
+
+  HavenLock get lock => haven.lock;
 
   @override
   State<HavenScreen> createState() => _HavenScreenState();
@@ -42,6 +60,8 @@ class HavenScreen extends StatefulWidget {
 
 class _HavenScreenState extends State<HavenScreen> {
   late HavenState _shown = widget.lock.state;
+  bool _leaving = false;
+  bool _handedOver = false;
 
   @override
   void initState() {
@@ -64,20 +84,37 @@ class _HavenScreenState extends State<HavenScreen> {
     final now = widget.lock.state;
     if (now == HavenState.locked && _shown != HavenState.locked && mounted) {
       final route = ModalRoute.of(context);
-      if (route != null && !route.isCurrent) {
+      // On its way out this screen is no longer in the stack, and looking for
+      // it would close every other one.
+      if (route != null && route.isActive && !route.isCurrent) {
         Navigator.of(context).popUntil((other) => other == route);
       }
     }
     _shown = now;
+    if (widget.onlyUnlock && now == HavenState.open && !_leaving) {
+      _leaving = true;
+      unawaited(_handOver());
+    }
+  }
+
+  Future<void> _handOver() async {
+    // A new recovery code may still have to be read on top of this screen.
+    do {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      if (!mounted) return;
+    } while (!(ModalRoute.of(context)?.isCurrent ?? false));
+    _leaving = false;
+    if (!widget.lock.isOpen) return;
+    _handedOver = true;
+    Navigator.of(context).pop(true);
   }
 
   @override
   void dispose() {
-    widget.lock
-      ..removeListener(_changed)
-      // Going back out of Haven closes it.
-      ..lock()
-      ..leaveScreen();
+    widget.lock.removeListener(_changed);
+    // Going back out of Haven closes it, unless a move is about to use it.
+    if (!_handedOver) widget.lock.lock();
+    widget.lock.leaveScreen();
     super.dispose();
   }
 
@@ -90,7 +127,7 @@ class _HavenScreenState extends State<HavenScreen> {
         appBar: AppBar(
           title: const Text('Haven'),
           actions: [
-            if (lock.isOpen) ...[
+            if (lock.isOpen && !widget.onlyUnlock) ...[
               IconButton(
                 tooltip: 'Haven settings',
                 onPressed: () => Navigator.of(context).push<void>(
@@ -116,7 +153,8 @@ class _HavenScreenState extends State<HavenScreen> {
             HavenState.confirmingCode => HavenSetup(lock: lock),
             HavenState.locked => _Locked(lock: lock),
             HavenState.choosingPin => _NewPin(lock: lock),
-            HavenState.open => _Inside(lock: lock),
+            HavenState.open when widget.onlyUnlock => const SizedBox.shrink(),
+            HavenState.open => _Inside(lock: lock, files: widget.haven.files),
             HavenState.damaged => const _Notice(
               icon: Icons.error_outline,
               title: 'Haven’s lock cannot be read',
@@ -368,9 +406,10 @@ class _NewPin extends StatelessWidget {
 }
 
 class _Inside extends StatelessWidget {
-  const _Inside({required this.lock});
+  const _Inside({required this.lock, required this.files});
 
   final HavenLock lock;
+  final HavenFiles files;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -389,11 +428,16 @@ class _Inside extends StatelessWidget {
             ),
           ],
         ),
-      const Expanded(
-        child: _Notice(
-          icon: Icons.shield_outlined,
-          title: 'Haven is empty',
-          text: 'Files you move here open only with your Haven PIN.',
+      Expanded(
+        child: HavenList(
+          files: files,
+          empty: const _Notice(
+            icon: Icons.shield_outlined,
+            title: 'Haven is empty',
+            text:
+                'Choose “Move to Haven” in a file’s menu. Files here open only '
+                'with your Haven PIN.',
+          ),
         ),
       ),
     ],

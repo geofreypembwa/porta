@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.DialogInterface
 import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricPrompt
+import android.media.MediaScannerConnection
 import android.os.Build
 import android.os.CancellationSignal
 import android.os.Handler
@@ -22,6 +23,7 @@ import androidx.annotation.RequiresApi
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
 import java.security.KeyFactory
 import java.security.KeyPairGenerator
 import java.security.KeyStore
@@ -118,6 +120,17 @@ internal class HavenKeys(private val activity: Activity, messenger: BinaryMessen
             "close" -> background(result) {
                 forget()
                 null
+            }
+            "freeBytes" -> background(result) { activity.filesDir.usableSpace }
+            "forgetThumbnails" -> background(result) {
+                listOf("porta-image-thumbnails", "porta-video-thumbnails")
+                    .forEach { File(activity.cacheDir, it).deleteRecursively() }
+                null
+            }
+            "mediaChanged" -> {
+                val paths = call.argument<List<String>>("paths").orEmpty().toTypedArray()
+                MediaScannerConnection.scanFile(activity.applicationContext, paths, null, null)
+                result.success(null)
             }
             "secure" -> {
                 if (call.argument<Boolean>("on") == true) {

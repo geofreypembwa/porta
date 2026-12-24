@@ -24,7 +24,7 @@ class DocumentServices {
   }) : notes = notes ?? DocumentNotes(),
        thumbnails = thumbnails ?? DocumentThumbnails(),
        bin = bin ?? Bin() {
-    store.isAway = this.bin.isBinned;
+    store.isAway = this.bin.isAway;
     this.bin.follow(
       BinFollower(
         onForgotten: (reference) async {

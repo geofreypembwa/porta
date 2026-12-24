@@ -12,8 +12,7 @@ import 'features/library/local_library.dart';
 import 'features/audio/audio_services.dart';
 import 'features/bin/bin.dart';
 import 'features/documents/document_services.dart';
-import 'features/haven/haven_keys.dart';
-import 'features/haven/haven_lock.dart';
+import 'features/haven/haven.dart';
 import 'features/images/image_services.dart';
 import 'features/media/media_coordinator.dart';
 import 'features/online/online_services.dart';
@@ -68,10 +67,7 @@ Future<void> main() async {
   final images = await ImageServices.start(bin: bin);
   final online = await OnlineServices.start();
   // Haven needs Android's key store; other platforms do not offer it yet.
-  final haven = Platform.isAndroid
-      ? HavenLock.persistent(keys: const AndroidHavenKeys())
-      : null;
-  await haven?.load();
+  final haven = Platform.isAndroid ? await Haven.start(bin: bin) : null;
   runApp(
     PortaApp(
       library: library,

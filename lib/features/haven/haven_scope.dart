@@ -1,17 +1,21 @@
 import 'package:flutter/widgets.dart';
 
-import 'haven_lock.dart';
+import 'haven.dart';
 
-/// Haven for the screens below. The lock is null where Haven is not offered,
-/// and then PORTA does not mention it.
+/// Haven for the screens below. It is null where Haven is not offered, and
+/// then PORTA does not mention it.
 class HavenScope extends InheritedWidget {
-  const HavenScope({super.key, required this.lock, required super.child});
+  const HavenScope({super.key, required this.haven, required super.child});
 
-  final HavenLock? lock;
+  final Haven? haven;
 
-  static HavenLock? of(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<HavenScope>()?.lock;
+  static Haven? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<HavenScope>()?.haven;
+
+  /// For actions, which run once and do not rebuild.
+  static Haven? read(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<HavenScope>()?.haven;
 
   @override
-  bool updateShouldNotify(HavenScope oldWidget) => lock != oldWidget.lock;
+  bool updateShouldNotify(HavenScope oldWidget) => haven != oldWidget.haven;
 }

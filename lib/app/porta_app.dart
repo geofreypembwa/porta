@@ -9,7 +9,8 @@ import '../features/bin/bin.dart';
 import '../features/documents/document_services.dart';
 import '../features/files/file_access.dart';
 import '../features/files/system_file_picker.dart';
-import '../features/haven/haven_lock.dart';
+import '../features/haven/haven.dart';
+import '../features/haven/haven_list.dart';
 import '../features/haven/haven_scope.dart';
 import '../features/images/image_services.dart';
 import '../features/home/home_screen.dart';
@@ -46,7 +47,7 @@ class PortaApp extends StatefulWidget {
   final OnlineServices? online;
 
   /// The locked folder, where the platform has one.
-  final HavenLock? haven;
+  final Haven? haven;
 
   @override
   State<PortaApp> createState() => _PortaAppState();
@@ -77,6 +78,7 @@ class _PortaAppState extends State<PortaApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    widget.haven?.lock.addListener(_havenChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       // Only when the user allowed it, at most once a day.
       unawaited(_online.checkForUpdateIfDue());
@@ -96,11 +98,22 @@ class _PortaAppState extends State<PortaApp> with WidgetsBindingObserver {
         : Future.value(null);
   }
 
+  /// Nothing from Haven plays on once it is locked.
+  void _havenChanged() {
+    if (widget.haven?.lock.isOpen ?? true) return;
+    unawaited(stopPrivatePlayback(_audio, _video));
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // Video pauses in the background unless it is in picture-in-picture.
     _video.playback.handleLifecycle(state);
-    widget.haven?.handleLifecycle(state);
+    final leaving =
+        state == AppLifecycleState.hidden || state == AppLifecycleState.paused;
+    if (leaving && _audio.controller.private) {
+      unawaited(_audio.controller.pause());
+    }
+    widget.haven?.lock.handleLifecycle(state);
     // Players without background playback pause when PORTA is hidden.
     _audio.controller.setForeground(
       state == AppLifecycleState.resumed ||
@@ -113,6 +126,7 @@ class _PortaAppState extends State<PortaApp> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    widget.haven?.lock.removeListener(_havenChanged);
     if (widget.library == null) _library.dispose();
     if (widget.audio == null) {
       _audio.controller.dispose();
@@ -137,7 +151,7 @@ class _PortaAppState extends State<PortaApp> with WidgetsBindingObserver {
           services: _images,
           child: OnlineScope(
             services: _online,
-            child: HavenScope(lock: widget.haven, child: _app()),
+            child: HavenScope(haven: widget.haven, child: _app()),
           ),
         ),
       ),

@@ -3,22 +3,99 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:porta/app/porta_app.dart';
 import 'package:porta/app/porta_theme.dart';
+import 'package:porta/features/audio/audio_services.dart';
+import 'package:porta/features/bin/bin.dart';
+import 'package:porta/features/files/file_access.dart';
+import 'package:porta/features/files/file_details.dart';
+import 'package:porta/features/haven/haven.dart';
+import 'package:porta/features/haven/haven_files.dart';
+import 'package:porta/features/haven/haven_item.dart';
 import 'package:porta/features/haven/haven_lock.dart';
 import 'package:porta/features/haven/haven_screen.dart';
+import 'package:porta/features/haven/move_to_haven.dart';
 import 'package:porta/features/library/local_library.dart';
+import 'package:porta/features/video/video_services.dart';
 
 import 'support/fake_haven_keys.dart';
+import 'support/test_file_access.dart';
 
 const pin = '493817';
+
+/// Haven's files without a disk, which a widget test cannot wait for.
+class FakeHavenFiles extends HavenFiles {
+  FakeHavenFiles() : super(bin: Bin());
+
+  final kept = <HavenItem>[];
+  final out = <String>[];
+  bool folderGone = false;
+
+  @override
+  List<HavenItem> get items => List.of(kept);
+  @override
+  bool get loaded => true;
+
+  void add(String name, {int bytes = 10}) => kept.add(
+    HavenItem(
+      id: name,
+      name: name,
+      addedAt: DateTime(2026),
+      original: Uri.file('/old/$name'),
+      bytes: bytes,
+    ),
+  );
+
+  @override
+  Future<HavenItem> moveIn(
+    Uri reference, {
+    void Function(double done)? onProgress,
+    HavenCancel? cancel,
+    DateTime? now,
+  }) async {
+    add(reference.pathSegments.last);
+    notifyListeners();
+    return kept.last;
+  }
+
+  @override
+  Future<Uri> moveOut(
+    HavenItem item, {
+    String? folder,
+    void Function(double done)? onProgress,
+    HavenCancel? cancel,
+  }) async {
+    if (folderGone && folder == null) {
+      throw const HavenMoveFailure('No folder.', folderGone: true);
+    }
+    kept.remove(item);
+    out.add('${folder ?? '/old'}/${item.name}');
+    notifyListeners();
+    return Uri.file(out.last);
+  }
+
+  @override
+  Future<void> deleteForGood(HavenItem item) async {
+    kept.remove(item);
+    notifyListeners();
+  }
+
+  @override
+  Future<SelectedFile> open(HavenItem item) async => SelectedFile(
+    details: item.details,
+    access: TestFileAccess(Uint8List.fromList('hello there'.codeUnits)),
+    private: true,
+  );
+}
 
 void main() {
   late FakeHavenKeys keys;
   late HavenLock lock;
+  late Haven haven;
 
   /// Makes the lock too: made in setUp, its futures would wait for real time.
   void size(WidgetTester tester, Size size) {
     keys = FakeHavenKeys();
     lock = HavenLock(keys: keys);
+    haven = Haven(lock: lock, files: FakeHavenFiles());
     tester.view
       ..physicalSize = size
       ..devicePixelRatio = 1;
@@ -27,13 +104,19 @@ void main() {
 
   Future<void> show(WidgetTester tester) async {
     await tester.pumpWidget(
-      MaterialApp(
-        theme: portaTheme(Brightness.dark),
-        home: Builder(
-          builder: (context) => Scaffold(
-            body: TextButton(
-              onPressed: () => openHaven(context, lock),
-              child: const Text('go'),
+      AudioScope(
+        services: AudioServices.inMemory(),
+        child: VideoScope(
+          services: VideoServices.inMemory(),
+          child: MaterialApp(
+            theme: portaTheme(Brightness.dark),
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: TextButton(
+                  onPressed: () => openHaven(context, haven),
+                  child: const Text('go'),
+                ),
+              ),
             ),
           ),
         ),
@@ -211,7 +294,7 @@ void main() {
         PortaApp(
           key: ValueKey(offered),
           library: library,
-          haven: offered ? lock : null,
+          haven: offered ? haven : null,
         ),
       );
       await tester.pumpAndSettle();
@@ -220,5 +303,144 @@ void main() {
       expect(find.text('Bin'), findsOneWidget);
       expect(find.text('Haven'), offered ? findsOneWidget : findsNothing);
     }
+  });
+
+  group('files', () {
+    late FakeHavenFiles files;
+
+    Future<void> inside(WidgetTester tester, Size view) async {
+      size(tester, view);
+      files = haven.files as FakeHavenFiles
+        ..add('beach.jpg', bytes: 30)
+        ..add('song.mp3', bytes: 20)
+        ..add('letter.txt', bytes: 40);
+      await ready();
+      await show(tester);
+      expect(find.text('letter.txt'), findsNothing, reason: 'locked');
+      await enter(tester, pin, 'Open');
+    }
+
+    testWidgets('are filtered by type and sorted', (tester) async {
+      await inside(tester, const Size(412, 915));
+      double top(String name) => tester.getTopLeft(find.text(name)).dy;
+      expect(top('beach.jpg'), lessThan(top('letter.txt')));
+      await tester.tap(find.byTooltip('Sort'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Largest first'));
+      await tester.pumpAndSettle();
+      expect(top('letter.txt'), lessThan(top('beach.jpg')));
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Audio'));
+      await tester.pumpAndSettle();
+      expect(find.text('song.mp3'), findsOneWidget);
+      expect(find.text('beach.jpg'), findsNothing);
+    });
+
+    testWidgets('locking closes an open file', (tester) async {
+      await inside(tester, const Size(412, 915));
+      await tester.tap(find.text('letter.txt'));
+      // The viewer reads the text away from the test's clock.
+      for (
+        var i = 0;
+        i < 50 && find.textContaining('hello there').evaluate().isEmpty;
+        i++
+      ) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.textContaining('hello there'), findsOneWidget);
+      lock.lock();
+      await tester.pumpAndSettle();
+      expect(find.textContaining('hello there'), findsNothing);
+      expect(find.text('Enter your Haven PIN'), findsOneWidget);
+    });
+
+    testWidgets('several move out together, in landscape', (tester) async {
+      await inside(tester, const Size(915, 412));
+      await tester.longPress(find.text('beach.jpg'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('song.mp3'));
+      await tester.pumpAndSettle();
+      expect(find.text('2 selected'), findsOneWidget);
+      await tester.tap(find.byTooltip('Move out of Haven'));
+      await tester.pumpAndSettle();
+      expect(files.out, ['/old/beach.jpg', '/old/song.mp3']);
+      expect(find.text('Moved 2 files out of Haven.'), findsOneWidget);
+    });
+
+    testWidgets('go to Downloads when the old folder is gone', (tester) async {
+      await inside(tester, const Size(412, 915));
+      files.folderGone = true;
+      await tester.tap(find.byTooltip('Actions for song.mp3'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Move out of Haven'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Move to Downloads'));
+      await tester.pumpAndSettle();
+      expect(files.out, ['/storage/emulated/0/Download/song.mp3']);
+    });
+
+    testWidgets('are deleted for good only after a question', (tester) async {
+      await inside(tester, const Size(412, 915));
+      for (final answer in ['Cancel', 'Delete for good']) {
+        await tester.tap(find.byTooltip('Actions for song.mp3'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Delete for good'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(answer).last);
+        await tester.pumpAndSettle();
+        expect(files.kept.length, answer == 'Cancel' ? 3 : 2);
+      }
+    });
+
+    testWidgets('Move to Haven asks for the PIN, moves, and locks', (
+      tester,
+    ) async {
+      size(tester, const Size(412, 915));
+      files = haven.files as FakeHavenFiles;
+      await ready();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: portaTheme(Brightness.dark),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () => moveToHaven(
+                  context,
+                  haven: haven,
+                  files: [
+                    LibraryFile(
+                      Uri.file('/old/a.txt'),
+                      const FileDetails(name: 'a.txt'),
+                    ),
+                  ],
+                ),
+                child: const Text('go'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('go'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Move to Haven'));
+      await tester.pumpAndSettle();
+      expect(files.kept, isEmpty);
+      await enter(tester, pin, 'Open');
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      expect(files.kept.single.name, 'a.txt');
+      expect(find.text('Moved 1 file to Haven.'), findsOneWidget);
+      expect(lock.isOpen, isFalse);
+
+      // Backing out of the PIN moves nothing.
+      await tester.tap(find.text('go'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Move to Haven'));
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(files.kept, hasLength(1));
+    });
   });
 }
