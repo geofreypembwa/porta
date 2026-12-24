@@ -108,20 +108,14 @@ String _paragraphText(XmlElement paragraph) {
   return buffer.toString();
 }
 
-/// Speaker notes of a PPTX, by slide position (first slide is 0). Slides with
-/// no notes are absent.
-Map<int, String> readSpeakerNotes(Uint8List bytes) {
-  final Archive archive;
-  try {
-    archive = ZipDecoder().decodeBytes(bytes);
-  } on Object {
-    return const {};
-  }
+/// The slide parts of a PPTX in presentation order, or none when the package
+/// does not list its slides.
+List<String> _slidePaths(Archive archive) {
   final presentation = _xml(archive, 'ppt/presentation.xml');
   final presentationRels = _xml(archive, 'ppt/_rels/presentation.xml.rels');
-  if (presentation == null || presentationRels == null) return const {};
+  if (presentation == null || presentationRels == null) return const [];
   final slideTargets = _relationships(presentationRels, base: 'ppt/');
-  final order = <String>[
+  return [
     for (final element in presentation.descendantElements)
       if (element.name.local == 'sldId')
         if (element.attributes
@@ -131,6 +125,88 @@ Map<int, String> readSpeakerNotes(Uint8List bytes) {
             case final id?)
           if (slideTargets[id] case final path?) path.target,
   ];
+}
+
+/// The text of one slide: its title and the lines of its other text shapes.
+class SlideText {
+  const SlideText(this.title, this.lines);
+
+  final String title;
+  final List<String> lines;
+}
+
+const maxSlides = 500;
+
+/// The text of every slide of a PPTX, in order: the title placeholder as the
+/// title, every other text shape as lines. Pictures, charts and layout are not
+/// read. Footers, dates and slide numbers are left out.
+List<SlideText> readSlideTexts(Uint8List bytes) {
+  final Archive archive;
+  try {
+    archive = ZipDecoder().decodeBytes(bytes);
+  } on Object {
+    return const [];
+  }
+  final slides = <SlideText>[];
+  for (final path in _slidePaths(archive).take(maxSlides)) {
+    final xml = _xml(archive, path);
+    if (xml == null) {
+      slides.add(const SlideText('', []));
+      continue;
+    }
+    var title = '';
+    final lines = <String>[];
+    for (final shape in xml.descendantElements) {
+      if (shape.name.local != 'sp') continue;
+      final type = shape.descendantElements
+          .where((e) => e.name.local == 'ph')
+          .firstOrNull
+          ?.getAttribute('type');
+      if (type == 'dt' || type == 'ftr' || type == 'sldNum') continue;
+      final texts = <String>[];
+      for (final paragraph in shape.descendantElements) {
+        if (paragraph.name.local != 'p') continue;
+        final line = _slideParagraph(paragraph).trimRight();
+        if (line.isNotEmpty) texts.add(line);
+      }
+      if (texts.isEmpty) continue;
+      if ((type == 'title' || type == 'ctrTitle') && title.isEmpty) {
+        title = texts.join(' ');
+      } else {
+        lines.addAll(texts);
+      }
+    }
+    slides.add(SlideText(title, lines));
+  }
+  return slides;
+}
+
+String _slideParagraph(XmlElement paragraph) {
+  final buffer = StringBuffer();
+  for (final child in paragraph.children.whereType<XmlElement>()) {
+    switch (child.name.local) {
+      case 'r' || 'fld':
+        for (final text in child.children.whereType<XmlElement>()) {
+          if (text.name.local == 't') buffer.write(text.innerText);
+        }
+      case 'br':
+        buffer.write('\n');
+    }
+  }
+  return buffer.toString();
+}
+
+/// Speaker notes of a PPTX, by slide position (first slide is 0). Slides with
+/// no notes are absent.
+Map<int, String> readSpeakerNotes(Uint8List bytes) {
+  final Archive archive;
+  try {
+    archive = ZipDecoder().decodeBytes(bytes);
+  } on Object {
+    return const {};
+  }
+  final order = _slidePaths(archive);
+  if (order.isEmpty) return const {};
   final notes = <int, String>{};
   for (var index = 0; index < order.length; index++) {
     final slide = order[index];

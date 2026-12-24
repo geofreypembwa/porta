@@ -277,6 +277,18 @@ It asks, opens the PIN pad, shows progress with Cancel, moves the files, tells t
 **Status:** Accepted by the owner, 2026-12-24.
 
 - **A library is complete and by type.** Images lists every picture, Videos every video, Audio and Documents likewise. Nothing is hidden from a library because an experience also shows it.
+### ADR-009 · Print and PDF output use Android's own classes
+
+Status: accepted on 2026-12-24. Android only.
+
+#### Decisions
+
+- **No new package.** Printing uses `PrintManager` and a `PrintDocumentAdapter`; PDFs are laid out with `android.graphics.pdf.PdfDocument` and `StaticLayout`; pages are drawn with `PdfRenderer`. They handle every script the phone can show and add nothing to the app. Files: `PrintSupport.kt`, `PdfComposer.kt`, `PdfRasterizer.kt`, reached over the existing `porta/file_picker` channel (`printFile`, `printPlan`, `composePdf`, `renderPdfPages`).
+- **Dart makes a plan, Android lays it out.** `lib/features/convert/` turns a Word, sheet, table, slide, text or picture file into a short list of blocks (headings, paragraphs, tables, pictures, page breaks) using the readers the viewers already have. Android returns the PDF bytes; Dart saves them with `FileOperations.saveNewNextTo`, so nothing is overwritten. The same plan can be printed from memory.
+- **Honest about what is kept.** Conversion keeps text and structure, not looks: no pictures or tables from Word, no formulas or charts from Excel, no shapes from slides. The menu says so before anyone converts.
+- **Shrinking makes pictures.** A smaller copy is the pages drawn as JPEGs and wrapped by `pdfrx`; text can no longer be selected. Nothing is saved when the copy would not be at least 10% smaller.
+- **Not decided yet:** editing a PDF's title and author. `pdfrx` cannot write document info; an incremental update written by hand is possible but risks corrupt files and needs a way to check the result.
+
 - **An experience is a way to enjoy some of those files,** and may mix types. Gallery (camera photos and clips by date) is the first; Clips and Movies inside Videos follow the same rule.
 - **An experience has no scanner, index or copy of its own.** It reads the libraries, so one file has one identity: a favorite, a rename or a delete shows everywhere.
 - **`LibraryCategory` stays a list of file types.** It drives search filters and the bin, so an experience is never added to it.

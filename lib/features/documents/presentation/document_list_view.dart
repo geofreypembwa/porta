@@ -6,8 +6,12 @@ import 'package:material_ui/material_ui.dart';
 import '../../../shared/brisk_library.dart';
 import '../../../shared/dock_insets.dart';
 import '../../../shared/library_floating_header.dart';
+import '../../convert/convert_actions.dart';
+import '../../convert/document_plans.dart' show ConvertKind;
 import '../../files/file_actions.dart';
+import '../../pdf/pdf_tools_sheet.dart';
 import '../../files/file_operations.dart';
+import '../../files/file_printing.dart';
 import '../../files/file_sharing.dart';
 import '../../haven/haven_scope.dart';
 import '../../pdf/pdf_page_tools.dart';
@@ -959,6 +963,56 @@ Future<void> showDocumentActions(
                 title: const Text('Share'),
                 onTap: () => Navigator.pop(sheet, () async {
                   if (context.mounted) await shareDocuments(context, [item]);
+                }),
+              ),
+            if (canPrintFiles &&
+                isPrintable(
+                  item.extension,
+                  byteLength: item.details.byteLength,
+                ))
+              ListTile(
+                leading: const Icon(Icons.print_outlined),
+                title: const Text('Print'),
+                onTap: () => Navigator.pop(sheet, () async {
+                  if (!context.mounted) return;
+                  await runPrint(
+                    context,
+                    item.reference,
+                    name: item.details.name,
+                    extension: item.extension,
+                  );
+                }),
+              ),
+            if (FileOperations.canModify(item.reference) &&
+                canConvert(item.extension, byteLength: item.details.byteLength))
+              ListTile(
+                leading: const Icon(Icons.picture_as_pdf_outlined),
+                title: const Text('Convert to PDF'),
+                subtitle: Text(ConvertKind.of(item.extension)!.keeps),
+                onTap: () => Navigator.pop(sheet, () async {
+                  if (!context.mounted) return;
+                  await runConvertToPdf(
+                    context,
+                    item.reference,
+                    name: item.details.name,
+                    onSaved: (_) => unawaited(services.filesChanged()),
+                  );
+                }),
+              ),
+            if (item.extension == 'pdf' &&
+                FileOperations.canModify(item.reference))
+              ListTile(
+                leading: const Icon(Icons.handyman_outlined),
+                title: const Text('PDF tools…'),
+                subtitle: const Text('Split, make smaller, pictures, text.'),
+                onTap: () => Navigator.pop(sheet, () async {
+                  if (!context.mounted) return;
+                  await showPdfTools(
+                    context,
+                    reference: item.reference,
+                    name: item.details.name,
+                    onChanged: () => unawaited(services.filesChanged()),
+                  );
                 }),
               ),
             if (canShareFiles && FileOperations.canModify(item.reference))

@@ -6,10 +6,14 @@ import 'package:material_ui/material_ui.dart';
 
 import '../bin/bin.dart';
 import '../bin/delete_files.dart';
+import '../convert/convert_actions.dart';
+import '../pdf/pdf_tools_sheet.dart';
 import '../haven/haven_scope.dart';
 import '../haven/move_to_haven.dart';
 import '../library/local_library.dart';
+import '../convert/document_plans.dart' show ConvertKind;
 import 'file_operations.dart';
+import 'file_printing.dart';
 import 'file_sharing.dart';
 
 /// What the actions sheet needs from the screen that shows it.
@@ -173,6 +177,56 @@ class _FileActionsSheet extends StatelessWidget {
                     _tell(parent, 'PORTA couldn’t open the share sheet.');
                   }
                 }),
+              ),
+            if (canPrintFiles &&
+                isPrintable(
+                  file.details.extension,
+                  byteLength: file.details.byteLength,
+                ))
+              ListTile(
+                leading: const Icon(Icons.print_outlined),
+                title: const Text('Print'),
+                onTap: () => run(
+                  () => runPrint(
+                    parent,
+                    file.reference,
+                    name: file.details.name,
+                    extension: file.details.extension,
+                  ),
+                ),
+              ),
+            if (canChange &&
+                canConvert(
+                  file.details.extension,
+                  byteLength: file.details.byteLength,
+                ) &&
+                ConvertKind.of(file.details.extension) != null)
+              ListTile(
+                leading: const Icon(Icons.picture_as_pdf_outlined),
+                title: const Text('Convert to PDF'),
+                subtitle: Text(ConvertKind.of(file.details.extension)!.keeps),
+                onTap: () => run(
+                  () => runConvertToPdf(
+                    parent,
+                    file.reference,
+                    name: file.details.name,
+                    onSaved: (_) => host.onChanged?.call(),
+                  ),
+                ),
+              ),
+            if (canChange && file.details.extension?.toLowerCase() == 'pdf')
+              ListTile(
+                leading: const Icon(Icons.handyman_outlined),
+                title: const Text('PDF tools…'),
+                subtitle: const Text('Split, make smaller, pictures, text.'),
+                onTap: () => run(
+                  () => showPdfTools(
+                    parent,
+                    reference: file.reference,
+                    name: file.details.name,
+                    onChanged: host.onChanged,
+                  ),
+                ),
               ),
             if (host.onLocate != null)
               ListTile(

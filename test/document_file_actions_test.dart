@@ -1,6 +1,8 @@
 import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:pdfrx/pdfrx.dart';
+import 'package:porta/features/convert/pdf_plan.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:porta/features/documents/data/document_notes.dart';
@@ -9,6 +11,7 @@ import 'package:porta/features/documents/domain/document_item.dart';
 import 'package:porta/features/documents/presentation/document_file_actions.dart';
 import 'package:porta/features/documents/presentation/document_list_view.dart';
 import 'package:porta/features/files/file_details.dart';
+import 'package:porta/features/files/file_printing.dart';
 import 'package:porta/features/files/file_sharing.dart';
 import 'package:porta/features/library/local_library.dart';
 
@@ -124,13 +127,19 @@ void main() {
             call,
           ) async {
             channelCalls.add(call);
-            return true;
+            return call.method == 'composePdf'
+                ? Uint8List.fromList([0x25, 0x50, 0x44, 0x46])
+                : true;
           });
       debugShareAvailable = true;
+      debugPrintAvailable = true;
+      debugConvertAvailable = true;
     });
 
     tearDown(() {
       debugShareAvailable = null;
+      debugPrintAvailable = null;
+      debugConvertAvailable = null;
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(
             const MethodChannel('porta/file_picker'),
@@ -210,6 +219,7 @@ void main() {
         'Add to Favorites',
         'Add to a collection',
         'Share',
+        'Print',
         'Open with…',
         'Copy to…',
         'Move to…',
@@ -367,6 +377,162 @@ void main() {
       await pick(tester, 'Share');
       final call = channelCalls.singleWhere((c) => c.method == 'shareFiles');
       expect(call.arguments.toString(), contains(item.reference.toString()));
+    });
+
+    testWidgets('Print hands the file to the print dialog as a PDF', (
+      tester,
+    ) async {
+      final (_, item) = await open(tester);
+      await pick(tester, 'Print');
+      final call = channelCalls.singleWhere((c) => c.method == 'printFile');
+      final arguments = call.arguments as Map;
+      expect(arguments['uri'], item.reference.toString());
+      expect(arguments['kind'], 'pdf');
+      expect(arguments['name'], 'report.pdf');
+    });
+
+    testWidgets('Convert to PDF saves a new PDF beside the document', (
+      tester,
+    ) async {
+      await open(tester, name: 'notes.txt');
+      final converted = File('${directory.path}/notes.pdf');
+      await pick(
+        tester,
+        'Convert to PDF',
+        () => find.text('Saved as notes.pdf').evaluate().isNotEmpty,
+      );
+      expect(converted.readAsBytesSync(), [0x25, 0x50, 0x44, 0x46]);
+      expect(
+        File('${directory.path}/notes.txt').readAsStringSync(),
+        'content of notes.txt',
+        reason: 'the document itself is untouched',
+      );
+      expect(find.text('Saved as notes.pdf'), findsOneWidget);
+    });
+
+    testWidgets('PDF tools are offered for PDFs only', (tester) async {
+      await open(tester);
+      expect(find.widgetWithText(ListTile, 'PDF tools…'), findsOneWidget);
+    });
+
+    testWidgets('a text file has no PDF tools', (tester) async {
+      await open(tester, name: 'notes.txt');
+      expect(find.widgetWithText(ListTile, 'PDF tools…'), findsNothing);
+    });
+
+    testWidgets('PDF tools list what they can do and save new files', (
+      tester,
+    ) async {
+      await tester.runAsync(() async {
+        Pdfrx.cacheDirectoryPath = Directory.systemTemp.path;
+        await pdfrxFlutterInitialize();
+      });
+      await open(tester, name: 'sample.pdf');
+      File('${directory.path}/sample.pdf').writeAsBytesSync(
+        File('test/fixtures/documents/sample.pdf').readAsBytesSync(),
+      );
+      await pick(tester, 'PDF tools…');
+      for (final label in [
+        'Split…',
+        'Make smaller…',
+        'Save pages as pictures…',
+        'Extract text',
+      ]) {
+        expect(find.widgetWithText(ListTile, label), findsOneWidget);
+      }
+      await pick(
+        tester,
+        'Extract text',
+        () => find.text('Saved sample.txt').evaluate().isNotEmpty,
+      );
+      expect(
+        File('${directory.path}/sample.txt').readAsStringSync(),
+        contains('Orchid search phrase'),
+      );
+    });
+
+    testWidgets('Split by ranges saves a file for each range', (tester) async {
+      await tester.runAsync(() async {
+        Pdfrx.cacheDirectoryPath = Directory.systemTemp.path;
+        await pdfrxFlutterInitialize();
+      });
+      await open(tester, name: 'sample.pdf');
+      File('${directory.path}/sample.pdf').writeAsBytesSync(
+        File('test/fixtures/documents/sample.pdf').readAsBytesSync(),
+      );
+      await pick(tester, 'PDF tools…');
+      await pick(
+        tester,
+        'Split…',
+        () => find.text('This PDF has 2 pages.').evaluate().isNotEmpty,
+      );
+      await tester.tap(find.text('Page ranges'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '1, 2');
+      await tester.tap(find.widgetWithText(FilledButton, 'Split'));
+      await settle(
+        tester,
+        () => find
+            .textContaining('Saved sample (page 1).pdf')
+            .evaluate()
+            .isNotEmpty,
+      );
+      expect(
+        File('${directory.path}/sample (page 1).pdf').existsSync(),
+        isTrue,
+      );
+      expect(
+        File('${directory.path}/sample (page 2).pdf').existsSync(),
+        isTrue,
+      );
+    });
+
+    testWidgets('Split says what is wrong with the pages typed', (
+      tester,
+    ) async {
+      await tester.runAsync(() async {
+        Pdfrx.cacheDirectoryPath = Directory.systemTemp.path;
+        await pdfrxFlutterInitialize();
+      });
+      await open(tester, name: 'sample.pdf');
+      File('${directory.path}/sample.pdf').writeAsBytesSync(
+        File('test/fixtures/documents/sample.pdf').readAsBytesSync(),
+      );
+      await pick(tester, 'PDF tools…');
+      await pick(
+        tester,
+        'Split…',
+        () => find.text('This PDF has 2 pages.').evaluate().isNotEmpty,
+      );
+      await tester.tap(find.text('Page ranges'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '1-9');
+      await tester.tap(find.widgetWithText(FilledButton, 'Split'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('only 2 pages'), findsOneWidget);
+      expect(directory.listSync().map((e) => e.path.split('/').last), [
+        'sample.pdf',
+      ], reason: 'nothing was saved');
+    });
+
+    testWidgets('Convert to PDF is not offered for a PDF', (tester) async {
+      await open(tester);
+      expect(find.widgetWithText(ListTile, 'Convert to PDF'), findsNothing);
+    });
+
+    testWidgets('Word documents can be printed and converted', (tester) async {
+      await open(tester, name: 'letter.docx');
+      expect(find.widgetWithText(ListTile, 'Print'), findsOneWidget);
+      expect(find.widgetWithText(ListTile, 'Convert to PDF'), findsOneWidget);
+    });
+
+    testWidgets('Print is not offered for a type PORTA cannot print yet', (
+      tester,
+    ) async {
+      await open(tester, name: 'archive.zip');
+      expect(find.widgetWithText(ListTile, 'Share'), findsOneWidget);
+      expect(find.widgetWithText(ListTile, 'Print'), findsNothing);
+      expect(find.widgetWithText(ListTile, 'Convert to PDF'), findsNothing);
     });
 
     testWidgets('Open with names the document type', (tester) async {

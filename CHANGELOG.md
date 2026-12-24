@@ -40,6 +40,12 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 - A new **Page thumbnails** button opens a grid of every page; tap one to jump to it. The page you are on is outlined.
 - A **progress slider** under the page number moves through a PDF; the page changes when you let go.
 
+### Print, convert to PDF and PDF tools (Android)
+- **Print** in the file menus (Documents, Browse, Recent, Images lists) for PDFs, pictures, text, Word, Excel, PowerPoint, CSV and TSV. Android's own print dialog opens, so the printer, paper and pages are chosen there. A PDF is sent as it is; Word, sheets, slides and tables are laid out as a PDF in memory first. Nothing is saved.
+- **Convert to PDF** saves a new PDF beside Word, Excel, PowerPoint, CSV, TSV, text and picture files, named after the original, and never overwrites a file. The menu says what the PDF keeps: Word gives text, headings and lists (pictures, tables and fonts are left out), sheets give the cell values, slides give each slide's text on its own page, and pictures are fitted to a page.
+- **PDF tools…** in a PDF's menu: **Split** by page ranges or every few pages, **Make smaller** (a copy made of pictures; it says so, and saves nothing if the copy would not be clearly smaller), **Save pages as pictures** (PNG) and **Extract text** (a text file; a scan with no text says so). Each saves new files and leaves the PDF alone.
+- Not done: **editing a PDF's title and author**, because PORTA's PDF engine cannot write them and a hand-made writer could corrupt files.
+
 ### Documents: file actions
 - A document's **⋮ menu** now offers **Add to a collection**, **Share**, **Open with…**, **Copy to…**, **Move to…**, **Rename** and **Delete**, next to Favorites and Document information. Selecting several documents shows the same actions under ⋮ in the selection bar.
 - Rename, Copy and Move never overwrite a file that has the name; Delete goes to the shared bin, or removes the file for good after a second question. They work on files PORTA can reach by path, and are greyed out for files opened through the system picker.

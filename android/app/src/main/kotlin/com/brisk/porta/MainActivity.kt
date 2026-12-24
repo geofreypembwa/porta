@@ -101,6 +101,8 @@ class MainActivity : AudioServiceActivity() {
             "shareText" -> shareText(call, result)
             "openWith" -> openWith(call, result)
             "takeSharedFile" -> takeSharedFile(result, channel)
+            "printFile" -> printFile(call, result)
+            "composePdf", "printPlan", "renderPdfPages" -> printSupport().handle(call, result)
             else -> Companion.handleEngineCall(appContext, sharedStorage, channel, call, result)
         }
     }
@@ -118,7 +120,7 @@ class MainActivity : AudioServiceActivity() {
         channel?.setMethodCallHandler { call, result ->
             when (call.method) {
                 "sharedStorageSettings", "pickFile", "pickFiles",
-                "createTextFile", "pickFolder", "shareFiles", "shareText", "openWith" ->
+                "createTextFile", "pickFolder", "shareFiles", "shareText", "openWith", "printFile", "composePdf", "printPlan", "renderPdfPages" ->
                     result.error("activity_unavailable", "PORTA is currently in the background.", null)
                 "takeSharedFile" -> result.success(null)
                 else -> Companion.handleEngineCall(appContext, detachedStorage, channel, call, result)
@@ -264,6 +266,40 @@ class MainActivity : AudioServiceActivity() {
     }
 
     private fun shareLocalFile(uri: Uri): Uri {
+    private fun printSupport() = PrintSupport(this, contentResolver) { uri ->
+        when (uri.scheme) {
+            "content" -> uri
+            "file" -> shareLocalFile(uri)
+            else -> throw IllegalArgumentException("Unsupported reference")
+        }
+    }
+
+    /** Hands a PDF, picture or text file to Android's print dialog. The file is only read. */
+    private fun printFile(call: MethodCall, result: MethodChannel.Result) {
+        val text = call.argument<String>("uri")
+        val kind = call.argument<String>("kind")
+        val name = call.argument<String>("name")
+        if (text.isNullOrEmpty() || kind.isNullOrEmpty()) {
+            result.success(false)
+            return
+        }
+        try {
+            val uri = Uri.parse(text)
+            val target = when (uri.scheme) {
+                "content" -> uri
+                "file" -> shareLocalFile(uri)
+                else -> throw IllegalArgumentException("Unsupported print reference")
+            }
+            result.success(printSupport().print(target, kind, name ?: "Document"))
+        } catch (error: IllegalArgumentException) {
+            result.success(false)
+        } catch (error: SecurityException) {
+            result.success(false)
+        } catch (error: java.io.IOException) {
+            result.success(false)
+        }
+    }
+
         val file = File(requireNotNull(uri.path)).canonicalFile
         val roots = if (Build.VERSION.SDK_INT >= 30) {
             Companion.storageVolumes(applicationContext).mapNotNull { it.directory?.canonicalFile }

@@ -108,6 +108,71 @@ void main() {
     });
   });
 
+  group('readSlideTexts', () {
+    String shape(String? type, List<String> lines) =>
+        '<p:sp><p:nvSpPr><p:cNvPr id="1" name="s"/><p:cNvSpPr/>'
+        '<p:nvPr>${type == null ? '' : '<p:ph type="$type"/>'}</p:nvPr></p:nvSpPr>'
+        '<p:txBody>${[for (final line in lines) '<a:p><a:r><a:t>$line</a:t></a:r></a:p>'].join()}</p:txBody></p:sp>';
+
+    Uint8List deck(List<String> slides, {bool reversed = false}) {
+      final ids = [for (var i = 0; i < slides.length; i++) i];
+      final order = reversed ? ids.reversed.toList() : ids;
+      return _zip({
+        'ppt/presentation.xml':
+            '<p:presentation xmlns:p="$_p" xmlns:r="$_r"><p:sldIdLst>'
+            '${[for (final i in order) '<p:sldId id="${256 + i}" r:id="rId$i"/>'].join()}'
+            '</p:sldIdLst></p:presentation>',
+        'ppt/_rels/presentation.xml.rels':
+            '<Relationships xmlns="$_rel">'
+            '${[for (var i = 0; i < slides.length; i++) '<Relationship Id="rId$i" Type="$_r/slide" Target="slides/slide$i.xml"/>'].join()}'
+            '</Relationships>',
+        for (var i = 0; i < slides.length; i++)
+          'ppt/slides/slide$i.xml':
+              '<p:sld xmlns:p="$_p" xmlns:a="$_a"><p:cSld><p:spTree>${slides[i]}</p:spTree></p:cSld></p:sld>',
+      });
+    }
+
+    test('takes the title, then the other text, and leaves footers out', () {
+      final slides = readSlideTexts(
+        deck([
+          shape('ctrTitle', ['Quarterly review']) +
+              shape('body', ['First point', 'Second point']) +
+              shape('dt', ['24 Dec']) +
+              shape('ftr', ['Confidential']) +
+              shape('sldNum', ['1']),
+        ]),
+      );
+      expect(slides, hasLength(1));
+      expect(slides.single.title, 'Quarterly review');
+      expect(slides.single.lines, ['First point', 'Second point']);
+    });
+
+    test('keeps the slides in presentation order, not file order', () {
+      final slides = readSlideTexts(
+        deck([
+          shape('title', ['One']),
+          shape('title', ['Two']),
+        ], reversed: true),
+      );
+      expect([for (final slide in slides) slide.title], ['Two', 'One']);
+    });
+
+    test('a slide with no title keeps its text as lines', () {
+      final slides = readSlideTexts(
+        deck([
+          shape(null, ['Loose text']),
+        ]),
+      );
+      expect(slides.single.title, isEmpty);
+      expect(slides.single.lines, ['Loose text']);
+    });
+
+    test('anything else gives an empty list, never an error', () {
+      expect(readSlideTexts(Uint8List.fromList([9, 9])), isEmpty);
+      expect(readSlideTexts(_zip({'ppt/presentation.xml': '<x'})), isEmpty);
+    });
+  });
+
   group('readSpeakerNotes', () {
     Uint8List deck({String type = 'body', bool reversed = false}) => _zip({
       'ppt/presentation.xml':
