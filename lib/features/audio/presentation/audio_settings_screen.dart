@@ -13,6 +13,8 @@ import 'audio_workspace.dart' show addMusicFolder;
 
 import 'package:file_selector/file_selector.dart';
 
+import '../../../shared/messages.dart';
+
 /// Audio settings. Every option here changes real behavior; clearing data
 /// never deletes original files or PORTA's other history and collections.
 class AudioSettingsScreen extends StatelessWidget {
@@ -382,7 +384,7 @@ class AudioSettingsScreen extends StatelessWidget {
                 subtitle: const Text('Covers are read again when shown.'),
                 onTap: () {
                   library.clearArtworkCache();
-                  showAudioMessage(context, 'Artwork cache cleared.');
+                  showMessage(context, 'Artwork cache cleared.');
                 },
               ),
             ],

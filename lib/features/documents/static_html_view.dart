@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import 'static_html.dart';
+import '../../shared/messages.dart';
 
 class StaticHtmlView extends StatefulWidget {
   const StaticHtmlView({
@@ -349,11 +350,7 @@ class _StaticHtmlViewState extends State<StaticHtmlView> {
           duration: const Duration(milliseconds: 180),
         );
       } else if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('This section is unavailable in the preview.'),
-          ),
-        );
+        showMessage(context, 'This section is unavailable in the preview.');
       }
       return;
     }

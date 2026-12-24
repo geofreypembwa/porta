@@ -6,6 +6,7 @@ import '../../files/file_actions.dart';
 import '../../files/file_sharing.dart';
 import '../document_services.dart';
 import '../domain/document_item.dart';
+import '../../../shared/messages.dart';
 
 /// Why rename, copy and move are unavailable for a document.
 const documentNotChangeable =
@@ -20,12 +21,6 @@ FileActionHost documentActionHost(DocumentServices services) => FileActionHost(
   onChanged: () => unawaited(services.filesChanged()),
   chooseFolder: services.folderChooser,
 );
-
-void _tell(BuildContext context, String message) {
-  ScaffoldMessenger.maybeOf(context)
-    ?..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(message)));
-}
 
 /// What Android needs to find apps that can open a document. Without it the
 /// system would guess from the file alone.
@@ -60,7 +55,7 @@ Future<bool> shareDocuments(
 ) async {
   final shared = await shareFiles([for (final item in items) item.reference]);
   if (!shared && context.mounted) {
-    _tell(context, 'PORTA couldn’t open the share sheet.');
+    showMessage(context, 'PORTA couldn’t open the share sheet.');
   }
   return shared;
 }
@@ -72,6 +67,6 @@ Future<void> openDocumentWith(BuildContext context, DocumentItem item) async {
     mimeType: documentMimeType(item.extension),
   );
   if (!opened && context.mounted) {
-    _tell(context, 'No other app on this device can open this document.');
+    showMessage(context, 'No other app on this device can open this document.');
   }
 }

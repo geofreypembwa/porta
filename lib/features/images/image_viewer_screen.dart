@@ -22,6 +22,8 @@ import 'image_services.dart';
 import 'image_thumbnail.dart';
 import 'viewer_image.dart';
 import 'zoomable_image.dart';
+import '../../shared/messages.dart';
+import '../../shared/file_labels.dart';
 
 /// Builds a page for a file that is not a picture, such as a clip in Gallery.
 /// Returns null for pictures. [controls] is whether the viewer's bars show.
@@ -208,9 +210,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
     return KeyEventResult.handled;
   }
 
-  void _say(String message) => ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(message)));
+  void _say(String message) => showMessage(context, message);
 
   // Actions -------------------------------------------------------------------
 
@@ -337,7 +337,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
             if (image.exif.dateLabel case final date?)
               ('Camera date', date)
             else if (taken != null)
-              ('Camera date', _dateLabel(taken)),
+              ('Camera date', dateTimeLabel(taken)),
           ],
           (
             'Rotation',
@@ -350,12 +350,6 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
         ],
       ),
     );
-  }
-
-  static String _dateLabel(DateTime date) {
-    String two(int value) => value.toString().padLeft(2, '0');
-    return '${date.year}-${two(date.month)}-${two(date.day)} '
-        '${two(date.hour)}:${two(date.minute)}';
   }
 
   // Closing by dragging -------------------------------------------------------

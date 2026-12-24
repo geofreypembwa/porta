@@ -7,6 +7,8 @@ import '../online_feature.dart';
 import '../online_services.dart';
 import '../online_store.dart';
 import '../update_checker.dart';
+import '../../../shared/messages.dart';
+import '../../../shared/file_labels.dart';
 
 /// Settings → Online features: the master switch, one switch per feature, a
 /// button to check for updates now, and the list of what PORTA sent.
@@ -27,11 +29,7 @@ class _OnlineSettingsScreenState extends State<OnlineSettingsScreen> {
       await operation;
     } on Exception {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Couldn’t save this setting. Try again.'),
-          ),
-        );
+        showMessage(context, 'Couldn’t save this setting. Try again.');
       }
     }
   }
@@ -115,7 +113,7 @@ class _OnlineSettingsScreenState extends State<OnlineSettingsScreen> {
                 ),
                 title: Text('${entry.feature.label} · ${entry.host}'),
                 subtitle: Text(
-                  '${_time(entry.at)} · Sent ${entry.sent}'
+                  '${dateTimeLabel(entry.at)} · Sent ${entry.sent}'
                   '${entry.problem == null ? '' : '\n${entry.problem}'}',
                 ),
               ),
@@ -241,9 +239,7 @@ class _OnlineSettingsScreenState extends State<OnlineSettingsScreen> {
                 onPressed: () async {
                   await Clipboard.setData(ClipboardData(text: '$page'));
                   if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Link copied.')),
-                    );
+                    showMessage(context, 'Link copied.');
                   }
                 },
               ),
@@ -257,7 +253,7 @@ class _OnlineSettingsScreenState extends State<OnlineSettingsScreen> {
     final parts = <String>['You have $current.'];
     if (last != null) {
       parts.add(
-        'Last checked ${_time(last)}'
+        'Last checked ${dateTimeLabel(last)}'
         '${seen == null ? '' : ', newest release $seen'}.',
       );
     }
@@ -267,11 +263,6 @@ class _OnlineSettingsScreenState extends State<OnlineSettingsScreen> {
   static String _firstLine(String text) {
     final line = text.trim().split('\n').first.trim();
     return line.length > 120 ? '${line.substring(0, 120)}…' : line;
-  }
-
-  static String _time(DateTime at) {
-    String two(int n) => n.toString().padLeft(2, '0');
-    return '${at.year}-${two(at.month)}-${two(at.day)} ${two(at.hour)}:${two(at.minute)}';
   }
 }
 

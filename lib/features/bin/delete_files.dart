@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../shared/messages.dart';
 import '../files/file_operations.dart';
 import '../library/local_library.dart';
 import 'bin.dart';
@@ -228,13 +229,9 @@ Future<void> _undo(
   }
   onChanged?.call();
   if (failed == 0 || !messenger.mounted) return;
-  messenger.showSnackBar(
-    SnackBar(
-      content: Text(
-        '$failed ${failed == 1 ? noun : '${noun}s'} could not be put back. '
-        'Look in the bin.',
-      ),
-    ),
+  messenger.say(
+    '$failed ${failed == 1 ? noun : '${noun}s'} could not be put back. '
+    'Look in the bin.',
   );
 }
 

@@ -15,6 +15,8 @@ import '../convert/document_plans.dart' show ConvertKind;
 import 'file_operations.dart';
 import 'file_printing.dart';
 import 'file_sharing.dart';
+import '../../shared/messages.dart';
+import '../../shared/text_prompt_dialog.dart';
 
 /// What the actions sheet needs from the screen that shows it.
 class FileActionHost {
@@ -43,12 +45,6 @@ class FileActionHost {
   /// Asks where to copy or move to. The system's own chooser when null;
   /// tests give a fixed answer.
   final Future<String?> Function(BuildContext context)? chooseFolder;
-}
-
-void _tell(BuildContext context, String message) {
-  ScaffoldMessenger.maybeOf(context)
-    ?..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(message)));
 }
 
 /// The actions for one file: open, favorite, collections, details, share,
@@ -116,7 +112,9 @@ class _FileActionsSheet extends StatelessWidget {
                 try {
                   await library.toggleFavorite(file);
                 } on Exception catch (error) {
-                  if (parent.mounted) _tell(parent, _libraryMessage(error));
+                  if (parent.mounted) {
+                    showMessage(parent, _libraryMessage(error));
+                  }
                 }
               }),
             ),
@@ -130,7 +128,9 @@ class _FileActionsSheet extends StatelessWidget {
                   try {
                     await library.removeRecent(file.reference);
                   } on Exception catch (error) {
-                    if (parent.mounted) _tell(parent, _libraryMessage(error));
+                    if (parent.mounted) {
+                      showMessage(parent, _libraryMessage(error));
+                    }
                   }
                 }),
               ),
@@ -148,7 +148,9 @@ class _FileActionsSheet extends StatelessWidget {
                   try {
                     await library.toggleMember(name, file);
                   } on Exception catch (error) {
-                    if (parent.mounted) _tell(parent, _libraryMessage(error));
+                    if (parent.mounted) {
+                      showMessage(parent, _libraryMessage(error));
+                    }
                   }
                 }),
               ),
@@ -169,7 +171,7 @@ class _FileActionsSheet extends StatelessWidget {
                 onTap: () => run(() async {
                   final shared = await shareFiles([file.reference]);
                   if (!shared && parent.mounted) {
-                    _tell(parent, 'PORTA couldn’t open the share sheet.');
+                    showMessage(parent, 'PORTA couldn’t open the share sheet.');
                   }
                 }),
               ),
@@ -381,14 +383,14 @@ Future<bool> showBatchActions(
     switch (action) {
       case 'favorite' || 'unfavorite':
         await library.setMembership(files, include: action == 'favorite');
-        if (context.mounted) _tell(context, 'Favorites updated.');
+        if (context.mounted) showMessage(context, 'Favorites updated.');
         return true;
       case 'collection':
         return await addToCollection(context, files, library);
       case 'share':
         final shared = await shareFiles([for (final f in files) f.reference]);
         if (!shared && context.mounted) {
-          _tell(context, 'PORTA couldn’t open the share sheet.');
+          showMessage(context, 'PORTA couldn’t open the share sheet.');
         }
         return shared;
       case 'copy' || 'move':
@@ -404,7 +406,7 @@ Future<bool> showBatchActions(
         return await deleteFiles(context, modifiable, host);
     }
   } on Exception catch (error) {
-    if (context.mounted) _tell(context, _libraryMessage(error));
+    if (context.mounted) showMessage(context, _libraryMessage(error));
   }
   return false;
 }
@@ -453,86 +455,30 @@ Future<bool> addToCollection(
       name = created.trim();
     }
     await library.setMembership(files, collection: name, include: true);
-    if (context.mounted) _tell(context, 'Added to $name.');
+    if (context.mounted) showMessage(context, 'Added to $name.');
     return true;
   } on Exception catch (error) {
-    if (context.mounted) _tell(context, _libraryMessage(error));
+    if (context.mounted) showMessage(context, _libraryMessage(error));
     return false;
   }
 }
 
-/// A one-field dialog. The controller lives in the dialog's own state, so it
-/// is disposed only after the dialog is gone.
+/// Asks for the name of a file or a collection.
 Future<String?> promptForName(
   BuildContext context, {
   required String title,
   required String label,
   required String action,
   String initial = '',
-}) => showDialog<String>(
-  context: context,
-  builder: (_) =>
-      _NamePrompt(title: title, label: label, action: action, initial: initial),
+}) => showTextPrompt(
+  context,
+  title: title,
+  label: label,
+  action: action,
+  initial: initial,
+  maxLength: 255,
+  fileName: true,
 );
-
-class _NamePrompt extends StatefulWidget {
-  const _NamePrompt({
-    required this.title,
-    required this.label,
-    required this.action,
-    required this.initial,
-  });
-
-  final String title;
-  final String label;
-  final String action;
-  final String initial;
-
-  @override
-  State<_NamePrompt> createState() => _NamePromptState();
-}
-
-class _NamePromptState extends State<_NamePrompt> {
-  late final _controller = TextEditingController(text: widget.initial);
-
-  @override
-  void initState() {
-    super.initState();
-    final dot = widget.initial.lastIndexOf('.');
-    _controller.selection = TextSelection(
-      baseOffset: 0,
-      extentOffset: dot > 0 ? dot : widget.initial.length,
-    );
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.title),
-    content: TextField(
-      controller: _controller,
-      autofocus: true,
-      maxLength: 255,
-      decoration: InputDecoration(labelText: widget.label),
-      onSubmitted: (value) => Navigator.pop(context, value),
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
-      ),
-      FilledButton(
-        onPressed: () => Navigator.pop(context, _controller.text),
-        child: Text(widget.action),
-      ),
-    ],
-  );
-}
 
 Future<void> renameFile(
   BuildContext context,
@@ -557,15 +503,15 @@ Future<void> renameFile(
     );
     _changed(host);
     if (context.mounted) {
-      _tell(
+      showMessage(
         context,
         'Renamed to ${name.trim()}.${kept ? '' : ' $movedButNotKept'}',
       );
     }
   } on FileOperationException catch (error) {
-    if (context.mounted) _tell(context, error.message);
+    if (context.mounted) showMessage(context, error.message);
   } on Exception catch (error) {
-    if (context.mounted) _tell(context, _libraryMessage(error));
+    if (context.mounted) showMessage(context, _libraryMessage(error));
   }
 }
 
@@ -644,7 +590,7 @@ Future<bool> transferFiles(
   _changed(host);
   if (context.mounted) {
     final verb = move ? 'Moved' : 'Copied';
-    _tell(
+    showMessage(
       context,
       done == files.length
           ? '$verb $done ${done == 1 ? 'file' : 'files'}.'

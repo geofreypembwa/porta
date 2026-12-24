@@ -11,6 +11,8 @@ import '../library/library_view.dart' show LibraryCategory;
 import 'bin.dart';
 import 'bin_item.dart';
 import 'delete_files.dart' show confirmRemoval;
+import '../../shared/messages.dart';
+import '../../shared/file_labels.dart';
 
 Future<void> openBin(BuildContext context, Bin bin) =>
     Navigator.of(context)
@@ -69,9 +71,7 @@ class _BinScreenState extends State<BinScreen> {
 
   void _say(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+    showMessage(context, message);
   }
 
   Future<void> _restore(BinItem item) async {
@@ -258,7 +258,7 @@ class _DayHeading extends StatelessWidget {
     final name = switch (_dayOf(now).difference(day).inDays) {
       0 => 'Today',
       1 => 'Yesterday',
-      _ => MaterialLocalizations.of(context).formatShortDate(day),
+      _ => dateLabel(day),
     };
     return Semantics(
       header: true,

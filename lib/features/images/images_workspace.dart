@@ -14,6 +14,8 @@ import 'data/image_library.dart';
 import 'domain/image_item.dart';
 import 'image_services.dart';
 import 'image_thumbnail.dart';
+import '../../shared/messages.dart';
+import '../../shared/file_labels.dart';
 
 /// The orders Images offers. The name is what [ImageStore] keeps.
 enum ImageSort {
@@ -30,21 +32,6 @@ enum ImageSort {
 
 /// Pictures in the order they are shown, with a heading above each group.
 typedef ImageSection = ({String? title, List<ImageItem> items});
-
-const _months = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-];
 
 /// Sorts [items] and, for [ImageSort.date], groups them by month. Pictures
 /// without a date come last in either direction.
@@ -84,7 +71,7 @@ List<ImageSection> arrangeImages(
   for (final (item, date) in keyed) {
     final title = date == null
         ? 'No date'
-        : '${_months[date.month - 1]} ${date.year}';
+        : '${monthNames[date.month - 1]} ${date.year}';
     if (sections.isEmpty || sections.last.title != title) {
       sections.add((title: title, items: []));
     }
@@ -218,9 +205,7 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
       await change;
     } on Exception {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Couldn’t save image preferences.')),
-        );
+        showMessage(context, 'Couldn’t save image preferences.');
       }
     }
   }
@@ -810,8 +795,7 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
       [
         item.extension?.toUpperCase(),
         if (item.details.byteLength != null) item.details.sizeLabel,
-        if (item.date case final date?)
-          '${date.day} ${_months[date.month - 1].substring(0, 3)} ${date.year}',
+        if (item.date case final date?) dateLabel(date),
       ].nonNulls.join(' · '),
     ),
     onTap: () => _selecting ? _toggle(item) : _open(item),

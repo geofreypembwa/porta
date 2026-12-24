@@ -21,6 +21,7 @@ import '../video_services.dart';
 import 'video_common.dart';
 import 'video_player_chrome.dart';
 import 'video_sheets.dart';
+import '../../../shared/messages.dart';
 
 /// Opens the player for the current video session. Never starts a new one.
 Future<void> openVideoPlayer(BuildContext context) =>
@@ -1817,10 +1818,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       _quickExpanded = false;
     });
     if (!await playback.enterPip() && mounted) {
-      showVideoMessage(
-        context,
-        'Picture-in-picture is unavailable on this device.',
-      );
+      showMessage(context, 'Picture-in-picture is unavailable on this device.');
     }
   }
 
@@ -2035,7 +2033,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
             ListTile(
               contentPadding: const EdgeInsets.symmetric(horizontal: 20),
               title: const Text('Open file'),
-              subtitle: const Text('SRT or WebVTT, UTF-8, up to 1 MiB'),
+              subtitle: const Text('SRT or WebVTT, UTF-8, up to 1 MB'),
               onTap: () {
                 _closePanel();
                 unawaited(_loadSubtitle(playback));
@@ -2111,7 +2109,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     try {
       await playback.loadSubtitle(file);
       final error = playback.session?.error;
-      if (error != null && mounted) showVideoMessage(context, error);
+      if (error != null && mounted) showMessage(context, error);
     } finally {
       await file.releaseSelection?.call();
     }

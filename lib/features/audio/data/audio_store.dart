@@ -344,7 +344,7 @@ class AudioStore extends ChangeNotifier {
   /// check that the bytes decode as an image.
   Future<void> setAlbumCover(String albumKey, Uint8List image) async {
     if (image.length > maxCoverBytes) {
-      throw const AudioStoreLimit('Cover images must be 8 MiB or smaller.');
+      throw const AudioStoreLimit('Cover images must be 8 MB or smaller.');
     }
     if (!_albumCovers.containsKey(albumKey) &&
         _albumCovers.length >= maxAlbumCovers) {
@@ -891,7 +891,7 @@ class AudioStore extends ChangeNotifier {
   }) async {
     if (text.trim().isEmpty || text.length > maxAddedLyricsChars) {
       throw const AudioStoreLimit(
-        'Offline lyrics must be non-empty and under 512 KiB.',
+        'Offline lyrics must be non-empty and under 512 KB.',
       );
     }
     await _save(() {

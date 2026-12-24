@@ -6,6 +6,7 @@ import '../video_services.dart';
 import 'video_common.dart';
 import 'video_sheets.dart' show showSubtitleStyleSheet;
 import 'video_workspace.dart' show addVideoFolder;
+import '../../../shared/messages.dart';
 
 /// Video settings. Every option changes real behavior, and clearing data
 /// never deletes videos, Favorites, playlists or PORTA's Recent files.
@@ -245,7 +246,7 @@ class VideoSettingsScreen extends StatelessWidget {
                   onTap: () async {
                     await video.platform.clearThumbnails();
                     if (context.mounted) {
-                      showVideoMessage(context, 'Thumbnails cleared.');
+                      showMessage(context, 'Thumbnails cleared.');
                     }
                   },
                 ),
@@ -286,7 +287,7 @@ class VideoSettingsScreen extends StatelessWidget {
                 title: const Text('Clear search history'),
                 onTap: () {
                   video.recentSearches.clear();
-                  showVideoMessage(context, 'Search history cleared.');
+                  showMessage(context, 'Search history cleared.');
                 },
               ),
               const Padding(

@@ -9,6 +9,7 @@ import '../images/image_services.dart';
 import '../video/video_services.dart';
 import '../library/browse_preferences.dart';
 import 'settings_host.dart';
+import '../../shared/messages.dart';
 
 /// Privacy and saved data. Each kind of saved data is cleared on its own, with
 /// the number of items affected, and never touches an original file.
@@ -258,17 +259,9 @@ class _Item extends StatelessWidget {
             final messenger = ScaffoldMessenger.of(context);
             try {
               await run();
-              messenger
-                ..hideCurrentSnackBar()
-                ..showSnackBar(const SnackBar(content: Text('Cleared.')));
+              messenger.say('Cleared.');
             } on Exception {
-              messenger
-                ..hideCurrentSnackBar()
-                ..showSnackBar(
-                  const SnackBar(
-                    content: Text('PORTA couldn’t clear this. Try again.'),
-                  ),
-                );
+              messenger.say('PORTA couldn’t clear this. Try again.');
             }
           },
   );

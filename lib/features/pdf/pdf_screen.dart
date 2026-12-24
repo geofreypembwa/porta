@@ -22,6 +22,7 @@ import 'pdf_page_tools.dart';
 import 'pdf_reader_screen.dart';
 import 'pdf_reading_options.dart';
 import 'pdf_tools_sheet.dart';
+import '../../shared/messages.dart';
 
 class PdfScreen extends StatefulWidget {
   const PdfScreen({super.key, required this.file});
@@ -99,7 +100,7 @@ class _PdfScreenState extends State<PdfScreen> {
     } on FileReadException catch (error) {
       _showError(
         error.failure == FileReadFailure.tooLarge
-            ? 'This PDF exceeds the 256 MiB limit for Android documents.'
+            ? 'This PDF exceeds the 256 MB limit for Android documents.'
             : 'Porta could not read the selected PDF.',
       );
     } on PdfPasswordException {
@@ -196,9 +197,7 @@ class _PdfScreenState extends State<PdfScreen> {
     if (text == null || !mounted) return;
     final page = int.tryParse(text.trim());
     if (page == null || page < 1 || page > total) {
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        SnackBar(content: Text('Enter a page number from 1 to $total.')),
-      );
+      showMessage(context, 'Enter a page number from 1 to $total.');
       return;
     }
     await _goToPage(page);
@@ -235,9 +234,7 @@ class _PdfScreenState extends State<PdfScreen> {
       if (mounted) setState(() {});
     } on Object {
       if (mounted) {
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          const SnackBar(content: Text('The bookmark could not be saved.')),
-        );
+        showMessage(context, 'The bookmark could not be saved.');
       }
     }
   }
@@ -431,12 +428,9 @@ class _PdfScreenState extends State<PdfScreen> {
       await notes.add(reference, marks);
     } on Object {
       if (mounted) {
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          const SnackBar(
-            content: Text(
-              'The mark could not be saved. A PDF can hold up to 500 marks.',
-            ),
-          ),
+        showMessage(
+          context,
+          'The mark could not be saved. A PDF can hold up to 500 marks.',
         );
       }
       return;
@@ -464,9 +458,7 @@ class _PdfScreenState extends State<PdfScreen> {
       ]);
     } on Object {
       if (mounted) {
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          const SnackBar(content: Text('The note could not be saved.')),
-        );
+        showMessage(context, 'The note could not be saved.');
       }
     }
   }
@@ -540,9 +532,7 @@ class _PdfScreenState extends State<PdfScreen> {
             Navigator.pop(sheet);
             await Clipboard.setData(ClipboardData(text: _notesAsText(marks)));
             if (mounted) {
-              ScaffoldMessenger.maybeOf(
-                context,
-              )?.showSnackBar(const SnackBar(content: Text('Notes copied.')));
+              showMessage(context, 'Notes copied.');
             }
           },
         ),

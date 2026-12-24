@@ -20,6 +20,8 @@ import '../document_services.dart';
 import '../domain/document_item.dart';
 import 'document_file_actions.dart';
 import 'document_thumbnails.dart';
+import '../../../shared/messages.dart';
+import '../../../shared/file_labels.dart';
 
 /// Ways to order a document list. Missing values always sort last, and ties
 /// fall back to the name and then the file reference, so the order is stable.
@@ -89,37 +91,6 @@ int? _lastRead(DocumentStore store, Uri reference) {
   };
   return latest?.millisecondsSinceEpoch;
 }
-
-String sizeLabel(int? bytes) {
-  if (bytes == null || bytes < 0) return '';
-  if (bytes < 1024) return '$bytes B';
-  const units = ['KB', 'MB', 'GB', 'TB'];
-  var value = bytes / 1024;
-  var unit = 0;
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024;
-    unit++;
-  }
-  return '${value >= 10 ? value.round() : value.toStringAsFixed(1)} ${units[unit]}';
-}
-
-const _months = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-];
-
-String dateLabel(DateTime date) =>
-    '${date.day} ${_months[date.month - 1]} ${date.year}';
 
 /// A scrollable, sortable list of documents with selection. The sort and
 /// action row floats: it scrolls away going down and returns on the first
@@ -390,7 +361,7 @@ class _DocumentListViewState extends State<DocumentListView> {
       await store.setGridView(!store.gridView);
     } on Object {
       if (context.mounted) {
-        showDocumentMessage(context, 'The view could not be saved.');
+        showMessage(context, 'The view could not be saved.');
       }
     }
   }
@@ -443,7 +414,7 @@ class _DocumentListViewState extends State<DocumentListView> {
       await store.setSort(key, chosen.$1.name, chosen.$2);
     } on Exception {
       if (context.mounted) {
-        showDocumentMessage(context, 'The sort order could not be saved.');
+        showMessage(context, 'The sort order could not be saved.');
       }
     }
   }
@@ -499,7 +470,7 @@ class _DocumentListViewState extends State<DocumentListView> {
       message = 'PORTA could not merge these PDFs.';
     }
     if (!context.mounted) return;
-    showDocumentMessage(context, message);
+    showMessage(context, message);
     _cancelSelection();
   }
 
@@ -566,7 +537,7 @@ class _DocumentListViewState extends State<DocumentListView> {
                             for (final item in selected) item.file,
                           ], include: include);
                           if (context.mounted) {
-                            showDocumentMessage(
+                            showMessage(
                               context,
                               include
                                   ? 'Added to Favorites.'
@@ -575,7 +546,7 @@ class _DocumentListViewState extends State<DocumentListView> {
                           }
                         } on Object {
                           if (context.mounted) {
-                            showDocumentMessage(
+                            showMessage(
                               context,
                               'Favorites could not be updated. Favorites hold up to 100 files.',
                             );
@@ -846,12 +817,6 @@ class DocumentGridTile extends StatelessWidget {
   }
 }
 
-void showDocumentMessage(BuildContext context, String message) {
-  ScaffoldMessenger.maybeOf(context)
-    ?..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(message)));
-}
-
 /// The overflow menu shared by every document list.
 Future<void> showDocumentActions(
   BuildContext context,
@@ -1114,7 +1079,7 @@ Future<void> showDocumentActions(
     await chosen();
   } on Object {
     if (context.mounted) {
-      showDocumentMessage(context, 'That change could not be saved.');
+      showMessage(context, 'That change could not be saved.');
     }
   }
 }
@@ -1198,7 +1163,7 @@ Future<void> showDocumentInfo(BuildContext context, DocumentItem item) {
                 ),
               );
               Navigator.pop(sheet);
-              showDocumentMessage(context, 'Information copied.');
+              showMessage(context, 'Information copied.');
             },
             icon: const Icon(Icons.copy),
             label: const Text('Copy information'),

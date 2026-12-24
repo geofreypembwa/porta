@@ -13,6 +13,8 @@ import '../files/file_details.dart';
 import '../files/system_file_picker.dart' show storageVolumeChanges;
 import 'browse_preferences.dart';
 import 'local_library.dart';
+import '../../shared/messages.dart';
+import '../../shared/file_labels.dart';
 
 const _pickerChannel = MethodChannel('porta/file_picker');
 const _folderLimit = 1000;
@@ -89,9 +91,7 @@ Future<void> browseFolders(
     );
   } on Exception {
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('This location could not be opened.')),
-      );
+      showMessage(context, 'This location could not be opened.');
     }
   }
 }
@@ -177,9 +177,7 @@ Future<void> openStorageVolume(
         ]);
         return;
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('$label is not currently available.')),
-      );
+      showMessage(context, '$label is not currently available.');
       return;
     }
 
@@ -219,8 +217,7 @@ Future<void> openStorageVolume(
       );
       return;
     }
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text('$label could not be opened.')));
+    showMessage(context, '$label could not be opened.');
   }
 }
 
@@ -259,11 +256,7 @@ Future<void> openDownloadsFolder(
       ]);
     } on Exception {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Downloads folder could not be opened.'),
-          ),
-        );
+        showMessage(context, 'Downloads folder could not be opened.');
       }
     }
     return;
@@ -282,17 +275,11 @@ Future<void> openDownloadsFolder(
   } on PlatformException catch (error) {
     if (!context.mounted) return;
     if (error.code == 'downloads_unavailable') {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Downloads folder is not available on this device.'),
-        ),
-      );
+      showMessage(context, 'Downloads folder is not available on this device.');
       return;
     }
     if (error.code != 'storage_access_required') {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Downloads folder could not be opened.')),
-      );
+      showMessage(context, 'Downloads folder could not be opened.');
       return;
     }
   }
@@ -425,11 +412,7 @@ Future<void> _showStorageAccessPrompt(
       await channel.invokeMethod<void>('sharedStorageSettings');
     } on PlatformException {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Android storage settings could not be opened.'),
-          ),
-        );
+        showMessage(context, 'Android storage settings could not be opened.');
       }
     }
     return;
@@ -443,12 +426,9 @@ Future<void> _showStorageAccessPrompt(
     await push([granted]);
   } on PlatformException {
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'PORTA couldn’t get read access to that folder. Try a different location.',
-          ),
-        ),
+      showMessage(
+        context,
+        'PORTA couldn’t get read access to that folder. Try a different location.',
       );
     }
   }
@@ -643,9 +623,7 @@ class _BrowserFolderPageState extends State<BrowserFolderPage>
       await _preferences.update(sort: sort, grid: grid);
     } on Exception {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Couldn’t save the Browse layout.')),
-        );
+        showMessage(context, 'Couldn’t save the Browse layout.');
       }
     }
   }
@@ -728,8 +706,7 @@ class _BrowserFolderPageState extends State<BrowserFolderPage>
               [
                 file.details.sizeLabel,
                 if (!_grid && entry.modified != null)
-                  MaterialLocalizations.of(context)
-                      .formatCompactDate(entry.modified!),
+                  dateLabel(entry.modified!),
               ].join(' · '),
             ),
       trailing: entry.directory

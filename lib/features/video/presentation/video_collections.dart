@@ -18,6 +18,7 @@ import '../video_services.dart';
 import 'video_common.dart';
 import 'video_list_view.dart';
 import 'video_mini_player.dart';
+import '../../../shared/messages.dart';
 
 /// A page inside Video with the floating player at the bottom.
 class VideoPage extends StatelessWidget {
@@ -444,7 +445,7 @@ Future<void> importVideoPlaylist(BuildContext context) async {
     file = await pickPlaylistTextFile();
   } on Exception {
     if (context.mounted) {
-      showVideoMessage(
+      showMessage(
         context,
         'PORTA couldn’t read this playlist. M3U8 files must be UTF-8.',
       );
@@ -573,7 +574,7 @@ class _VideoPlaylistScreenState extends State<VideoPlaylistScreen> {
                         ? null
                         : () {
                             unawaited(video.playback.addToQueue(playable));
-                            showVideoMessage(context, 'Added to queue.');
+                            showMessage(context, 'Added to queue.');
                           },
                     icon: const Icon(Icons.add_to_queue),
                     label: const Text('Add to queue'),
@@ -827,7 +828,7 @@ class _VideoPlaylistScreenState extends State<VideoPlaylistScreen> {
         contents: text,
       );
       if (!saved || !context.mounted) return;
-      showVideoMessage(
+      showMessage(
         context,
         skipped == 0
             ? 'Playlist exported.'
@@ -835,11 +836,11 @@ class _VideoPlaylistScreenState extends State<VideoPlaylistScreen> {
       );
     } on FileSystemException {
       if (context.mounted) {
-        showVideoMessage(context, 'PORTA couldn’t write the playlist file.');
+        showMessage(context, 'PORTA couldn’t write the playlist file.');
       }
     } on PlatformException {
       if (context.mounted) {
-        showVideoMessage(context, 'PORTA couldn’t write the playlist file.');
+        showMessage(context, 'PORTA couldn’t write the playlist file.');
       }
     }
   }

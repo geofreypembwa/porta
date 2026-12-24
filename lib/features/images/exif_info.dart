@@ -1,5 +1,7 @@
 import 'dart:typed_data';
 
+import '../../shared/file_labels.dart';
+
 /// The few EXIF facts PORTA shows. Read from the first bytes of a JPEG; the
 /// pixels are never touched and the file is never modified.
 class ExifInfo {
@@ -38,7 +40,19 @@ class ExifInfo {
     final match = RegExp(r'^(\d{4}):(\d{2}):(\d{2}) (\d{2}):(\d{2})')
         .firstMatch(dateTaken ?? dateTime ?? '');
     if (match == null) return null;
-    return '${match[1]}-${match[2]}-${match[3]} ${match[4]}:${match[5]}';
+    final [year, month, day, hour, minute] = [
+      for (var i = 1; i <= 5; i++) int.parse(match[i]!),
+    ];
+    // UTC, so an hour the phone's own clock skips in spring stays as it is.
+    final date = DateTime.utc(year, month, day, hour, minute);
+    // DateTime turns 31 February into March; such a date is damaged.
+    if (date.month != month ||
+        date.day != day ||
+        date.hour != hour ||
+        date.minute != minute) {
+      return null;
+    }
+    return dateTimeLabel(date);
   }
 }
 

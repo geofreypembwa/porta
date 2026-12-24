@@ -12,20 +12,12 @@ import '../data/video_store.dart';
 import '../domain/video_item.dart';
 import '../video_services.dart';
 import 'video_tint.dart';
+import '../../../shared/messages.dart';
 
 String videoTime(Duration? value) => value == null ? '' : playbackTime(value);
 
 String plural(int count, String one, [String? many]) =>
     '$count ${count == 1 ? one : many ?? '${one}s'}';
-
-String shortDate(DateTime date) =>
-    '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
-
-void showVideoMessage(BuildContext context, String message) {
-  ScaffoldMessenger.maybeOf(context)
-    ?..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(message)));
-}
 
 /// Runs a store change and reports failures in a snack bar.
 Future<bool> runVideoAction(
@@ -35,21 +27,18 @@ Future<bool> runVideoAction(
 }) async {
   try {
     await action();
-    if (success != null && context.mounted) showVideoMessage(context, success);
+    if (success != null && context.mounted) showMessage(context, success);
     return true;
   } on VideoStoreLimit catch (error) {
-    if (context.mounted) showVideoMessage(context, error.message);
+    if (context.mounted) showMessage(context, error.message);
   } on VideoStoreFailure catch (error) {
-    if (context.mounted) showVideoMessage(context, error.message);
+    if (context.mounted) showMessage(context, error.message);
   } on LibraryLimit {
     if (context.mounted) {
-      showVideoMessage(
-        context,
-        'Favorites is full. Remove some favorites first.',
-      );
+      showMessage(context, 'Favorites is full. Remove some favorites first.');
     }
   } on LibraryFailure catch (error) {
-    if (context.mounted) showVideoMessage(context, error.message);
+    if (context.mounted) showMessage(context, error.message);
   }
   return false;
 }
@@ -175,7 +164,7 @@ Future<void> addVideosToPlaylist(
       if (isLibraryVideo(item)) item.libraryFile,
   ];
   if (files.isEmpty) {
-    showVideoMessage(
+    showMessage(
       context,
       'Videos opened only for this session can’t be added to playlists.',
     );

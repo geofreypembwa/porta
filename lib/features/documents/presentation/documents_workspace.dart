@@ -15,6 +15,8 @@ import '../domain/document_item.dart';
 import 'document_folders.dart';
 import 'document_list_view.dart';
 import '../../../shared/scroll_peek.dart';
+import '../../../shared/messages.dart';
+import '../../../shared/file_labels.dart';
 
 /// Opens Documents. [onOpen] is PORTA's shared opening pipeline, so a
 /// document opened here is routed, recorded and cleaned up exactly as from
@@ -1104,7 +1106,7 @@ class DocumentSettingsScreen extends StatelessWidget {
       await action();
     } on Exception {
       if (context.mounted) {
-        showDocumentMessage(context, 'The setting could not be saved.');
+        showMessage(context, 'The setting could not be saved.');
       }
     }
   }
@@ -1163,7 +1165,7 @@ class DocumentSettingsScreen extends StatelessWidget {
     );
     if (confirmed == true && context.mounted) {
       await _run(context, action);
-      if (context.mounted) showDocumentMessage(context, 'Cleared.');
+      if (context.mounted) showMessage(context, 'Cleared.');
     }
   }
 }

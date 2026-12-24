@@ -16,6 +16,8 @@ import 'video_common.dart';
 import 'video_player_screen.dart';
 import 'video_sheets.dart' show showVideoInfo;
 import 'video_tint.dart';
+import '../../../shared/messages.dart';
+import '../../../shared/file_labels.dart';
 
 enum VideoSort {
   original('Default order'),
@@ -271,7 +273,7 @@ Future<void> showVideoActions(
           title: const Text('Play next'),
           onTap: () => act(() {
             unawaited(video.playback.playNext([item]));
-            showVideoMessage(context, 'Playing next.');
+            showMessage(context, 'Playing next.');
           }),
         ),
         ListTile(
@@ -279,7 +281,7 @@ Future<void> showVideoActions(
           title: const Text('Add to queue'),
           onTap: () => act(() {
             unawaited(video.playback.addToQueue([item]));
-            showVideoMessage(context, 'Added to queue.');
+            showMessage(context, 'Added to queue.');
           }),
         ),
         if (isLibraryVideo(item)) ...[
@@ -611,7 +613,7 @@ class _VideoListViewState extends State<VideoListView> {
       if (widget.filenames) ...[
         ?item.format,
         item.details.sizeLabel,
-        if (item.modified case final date?) shortDate(date),
+        if (item.modified case final date?) dateLabel(date),
       ] else ...[
         ?item.resolutionLabel,
         ?item.format,
@@ -878,11 +880,11 @@ class _VideoListViewState extends State<VideoListView> {
       ),
       VideoBatchAction(Icons.queue_play_next, 'Play next', (items) async {
         await video.playback.playNext(items);
-        if (context.mounted) showVideoMessage(context, 'Playing next.');
+        if (context.mounted) showMessage(context, 'Playing next.');
       }),
       VideoBatchAction(Icons.add_to_queue, 'Add to queue', (items) async {
         await video.playback.addToQueue(items);
-        if (context.mounted) showVideoMessage(context, 'Added to queue.');
+        if (context.mounted) showMessage(context, 'Added to queue.');
       }),
       VideoBatchAction(
         Icons.playlist_add,

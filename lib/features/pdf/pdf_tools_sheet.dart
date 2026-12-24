@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 
 import 'pdf_file_tools.dart';
 import 'pdf_page_tools.dart';
+import '../../shared/messages.dart';
+import '../../shared/file_labels.dart';
 
 /// The tools that save new files made from one PDF. Reached from a PDF's menu in
 /// Documents and Browse. The PDF is only read; nothing is overwritten.
@@ -75,12 +77,6 @@ class _Tool {
   final Future<void> Function(BuildContext context) run;
 }
 
-void _tell(BuildContext context, String message) {
-  ScaffoldMessenger.maybeOf(context)
-    ?..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(message)));
-}
-
 String _names(List<Uri> files) {
   final names = [for (final file in files) file.pathSegments.last];
   return names.length <= 2
@@ -96,13 +92,13 @@ Future<void> _run(
   Future<String> Function() work,
   VoidCallback? onChanged,
 ) async {
-  _tell(context, working);
+  showMessage(context, working);
   try {
     final message = await work();
     onChanged?.call();
-    if (context.mounted) _tell(context, message);
+    if (context.mounted) showMessage(context, message);
   } on PdfToolException catch (error) {
-    if (context.mounted) _tell(context, error.message);
+    if (context.mounted) showMessage(context, error.message);
   }
 }
 
@@ -110,7 +106,7 @@ Future<int?> _count(BuildContext context, Uri reference) async {
   try {
     return await PdfFileTools.pageCount(reference);
   } on PdfToolException catch (error) {
-    if (context.mounted) _tell(context, error.message);
+    if (context.mounted) showMessage(context, error.message);
     return null;
   }
 }
@@ -123,7 +119,10 @@ Future<void> _split(
   final total = await _count(context, reference);
   if (total == null || !context.mounted) return;
   if (total < 2) {
-    _tell(context, 'This PDF has only one page, so there is nothing to split.');
+    showMessage(
+      context,
+      'This PDF has only one page, so there is nothing to split.',
+    );
     return;
   }
   final groups = await showDialog<List<List<int>>>(
@@ -168,7 +167,7 @@ Future<void> _shrink(
   await _run(context, 'Making a smaller copy…', () async {
     final result = await PdfFileTools.shrink(reference, level: level);
     return 'Saved ${result.saved.pathSegments.last}: '
-        '${_size(result.before)} became ${_size(result.after)}.';
+        '${sizeLabel(result.before)} became ${sizeLabel(result.after)}.';
   }, onChanged);
 }
 
@@ -204,10 +203,6 @@ Future<void> _text(
       'Saved ${(await PdfFileTools.extractText(reference)).pathSegments.last}',
   onChanged,
 );
-
-String _size(int bytes) => bytes >= 1 << 20
-    ? '${(bytes / (1 << 20)).toStringAsFixed(1)} MB'
-    : '${(bytes / 1024).round()} KB';
 
 class _SplitDialog extends StatefulWidget {
   const _SplitDialog({required this.total});

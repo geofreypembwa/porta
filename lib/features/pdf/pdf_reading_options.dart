@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pdfrx/pdfrx.dart';
 
 import '../documents/data/document_store.dart';
+import '../../shared/messages.dart';
 
 /// How a [PageTone] looks on screen. The tint is a colour filter over the
 /// drawn pages, so the PDF, its text and search are exactly as before.
@@ -225,9 +226,7 @@ class _PagesSheetState extends State<_PagesSheet> {
       message = 'PORTA could not make the new PDF.';
     }
     if (mounted) Navigator.pop(context);
-    widget.messenger
-      ?..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+    widget.messenger?.say(message);
   }
 
   void _tap(int number) {

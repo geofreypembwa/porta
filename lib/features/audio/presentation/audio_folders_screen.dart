@@ -11,6 +11,7 @@ import 'audio_common.dart';
 import 'collection_screens.dart';
 import 'mini_player.dart';
 import 'track_list_view.dart';
+import '../../../shared/messages.dart';
 
 /// One folder in the folder pager: a music folder, or the songs kept only in
 /// PORTA.
@@ -243,7 +244,7 @@ class _FolderActions extends StatelessWidget {
                     unawaited(
                       AudioScope.of(context).controller.addToQueue(tracks),
                     );
-                    showAudioMessage(context, 'Added to queue.');
+                    showMessage(context, 'Added to queue.');
                   },
           ),
           IconButton(

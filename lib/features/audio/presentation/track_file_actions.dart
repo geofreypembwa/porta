@@ -15,6 +15,7 @@ import '../data/track_files.dart';
 import '../domain/audio_groups.dart' show splitPath;
 import '../domain/audio_track.dart';
 import 'audio_common.dart';
+import '../../../shared/messages.dart';
 
 List<FileToDelete> _toDelete(List<AudioTrack> tracks) => [
   for (final track in tracks)
@@ -169,16 +170,16 @@ Future<bool> copyOrMoveTrackDialog(
       await copyTrackFile(audio, track, folder);
     }
     if (context.mounted) {
-      showAudioMessage(
+      showMessage(
         context,
         '${move ? 'Moved' : 'Copied'} to ${splitPath(folder).$2}.',
       );
     }
     return true;
   } on FileOperationException catch (error) {
-    if (context.mounted) showAudioMessage(context, error.message);
+    if (context.mounted) showMessage(context, error.message);
   } on AudioStoreFailure catch (error) {
-    if (context.mounted) showAudioMessage(context, error.message);
+    if (context.mounted) showMessage(context, error.message);
   }
   return false;
 }
@@ -231,7 +232,7 @@ Future<bool> renameTrackDialog(BuildContext context, AudioTrack track) async {
   try {
     await renameTrackFile(audio, track, entered);
     if (context.mounted) {
-      showAudioMessage(
+      showMessage(
         context,
         // With no title tag the song is listed by its file name, so the new
         // name shows. Otherwise the tags decide what is listed.
@@ -243,9 +244,9 @@ Future<bool> renameTrackDialog(BuildContext context, AudioTrack track) async {
     }
     return true;
   } on FileOperationException catch (error) {
-    if (context.mounted) showAudioMessage(context, error.message);
+    if (context.mounted) showMessage(context, error.message);
   } on AudioStoreFailure catch (error) {
-    if (context.mounted) showAudioMessage(context, error.message);
+    if (context.mounted) showMessage(context, error.message);
   }
   return false;
 }
@@ -254,7 +255,7 @@ Future<bool> renameTrackDialog(BuildContext context, AudioTrack track) async {
 Future<void> shareTrack(BuildContext context, AudioTrack track) async {
   final shared = await shareFiles([track.reference]);
   if (!shared && context.mounted) {
-    showAudioMessage(context, 'This device could not open the share sheet.');
+    showMessage(context, 'This device could not open the share sheet.');
   }
 }
 
@@ -296,7 +297,7 @@ Future<void> shareTrackInfo(BuildContext context, AudioTrack track) async {
     ),
   );
   if (!shared && context.mounted) {
-    showAudioMessage(context, 'This device could not open the share sheet.');
+    showMessage(context, 'This device could not open the share sheet.');
   }
 }
 
@@ -307,9 +308,6 @@ Future<void> openTrackWith(BuildContext context, AudioTrack track) async {
     mimeType: track.details.mimeType ?? (track.isVideo ? 'video/*' : 'audio/*'),
   );
   if (!opened && context.mounted) {
-    showAudioMessage(
-      context,
-      'No other app on this device can open this song.',
-    );
+    showMessage(context, 'No other app on this device can open this song.');
   }
 }

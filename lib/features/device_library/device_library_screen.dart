@@ -8,6 +8,8 @@ import '../library/library_view.dart';
 import '../library/local_library.dart';
 import '../search/search_history.dart';
 import 'device_library.dart';
+import '../../shared/messages.dart';
+import '../../shared/file_labels.dart';
 
 /// PORTA's own question about All files access, asked once at start-up like
 /// the notification question. Android has no pop-up for this permission, so
@@ -95,11 +97,7 @@ Future<void> requestDeviceStorage(
     await library.openSettings();
   } on PlatformException {
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Android storage settings could not be opened.'),
-      ),
-    );
+    showMessage(context, 'Android storage settings could not be opened.');
   }
 }
 
@@ -169,20 +167,15 @@ class _DeviceLibrarySettingsState extends State<DeviceLibrarySettings>
       final granted = await grantFolderAccess(channel: library.channel);
       if (!mounted) return;
       if (granted == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('No folder access was granted.')),
-        );
+        showMessage(context, 'No folder access was granted.');
         return;
       }
       await _refreshAuthorized();
     } on PlatformException {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'PORTA couldn’t get read access to that folder. Try a different location.',
-            ),
-          ),
+        showMessage(
+          context,
+          'PORTA couldn’t get read access to that folder. Try a different location.',
         );
       }
     } finally {
@@ -340,8 +333,7 @@ class _DeviceLibrarySettingsState extends State<DeviceLibrarySettings>
             subtitle: Text(
               library.lastScan == null
                   ? 'No completed scan'
-                  : MaterialLocalizations.of(context)
-                        .formatMediumDate(library.lastScan!),
+                  : dateLabel(library.lastScan!),
             ),
           ),
           ListTile(

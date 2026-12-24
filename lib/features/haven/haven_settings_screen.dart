@@ -4,6 +4,7 @@ import 'haven_lock.dart';
 import 'haven_screen.dart';
 import 'haven_setup.dart';
 import 'pin_pad.dart';
+import '../../shared/messages.dart';
 
 /// Haven's settings, behind the PIN once more: an open Haven left on a table
 /// must not be enough to change its lock.
@@ -55,9 +56,7 @@ class _HavenSettingsScreenState extends State<HavenSettingsScreen> {
     }
   }
 
-  void _tell(String message) => ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(message)));
+  void _tell(String message) => showMessage(context, message);
 
   Future<void> _changePin() async {
     final done = await Navigator.of(context).push<bool>(

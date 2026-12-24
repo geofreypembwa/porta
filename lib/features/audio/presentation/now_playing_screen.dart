@@ -30,6 +30,7 @@ import 'now_playing_landscape.dart';
 import 'now_playing_route.dart';
 import 'now_playing_sheets.dart';
 import 'player_composition.dart';
+import '../../../shared/messages.dart';
 
 export 'lyrics_screen.dart';
 export 'now_playing_route.dart';
@@ -2057,7 +2058,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
   }
 
   void _announce(String text) {
-    showAudioMessage(context, text);
+    showMessage(context, text);
   }
 
   Widget _moreMenu(

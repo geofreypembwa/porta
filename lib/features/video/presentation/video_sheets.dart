@@ -12,6 +12,8 @@ import '../domain/video_item.dart';
 import '../playback/video_playback.dart';
 import '../video_services.dart';
 import 'video_common.dart';
+import '../../../shared/messages.dart';
+import '../../../shared/file_labels.dart';
 
 /// How the picture fills the player. Fill never stretches; Stretch does and
 /// says so.
@@ -194,7 +196,7 @@ Future<void> showSubtitleTracks(
         ListTile(
           leading: const Icon(Icons.file_open_outlined),
           title: const Text('Load subtitle file'),
-          subtitle: const Text('SRT or WebVTT, UTF-8, up to 1 MiB'),
+          subtitle: const Text('SRT or WebVTT, UTF-8, up to 1 MB'),
           onTap: () async {
             Navigator.pop(sheet);
             final file = await pickSubtitle();
@@ -203,7 +205,7 @@ Future<void> showSubtitleTracks(
               await playback.loadSubtitle(file);
               final error = playback.session?.error;
               if (error != null && context.mounted) {
-                showVideoMessage(context, error);
+                showMessage(context, error);
               }
             } finally {
               await file.releaseSelection?.call();
@@ -586,7 +588,7 @@ Future<void> showLoopSheet(BuildContext context) {
         ),
         onTap: () async {
           if (!await playback.setLoopB() && sheet.mounted) {
-            showVideoMessage(sheet, 'Point B must come after point A.');
+            showMessage(sheet, 'Point B must come after point A.');
           }
         },
       ),
@@ -661,7 +663,7 @@ Future<void> showSleepSheet(BuildContext context) async {
     final minutes = int.tryParse(text?.trim() ?? '');
     if (minutes == null || minutes < 1 || minutes > 720) {
       if (text != null && context.mounted) {
-        showVideoMessage(context, 'Enter a number of minutes from 1 to 720.');
+        showMessage(context, 'Enter a number of minutes from 1 to 720.');
       }
       return;
     }
@@ -783,7 +785,7 @@ Future<void> saveCurrentFrame(BuildContext context) async {
   final bytes = await playback.captureFrame();
   if (!context.mounted) return;
   if (bytes == null || item == null) {
-    showVideoMessage(context, 'PORTA couldn’t capture this frame.');
+    showMessage(context, 'PORTA couldn’t capture this frame.');
     return;
   }
   final position = videoTime(playback.state.position).replaceAll(':', '-');
@@ -798,10 +800,10 @@ Future<void> saveCurrentFrame(BuildContext context) async {
   try {
     // The system save dialog asks before replacing an existing file.
     await File(location.path).writeAsBytes(bytes, flush: true);
-    if (context.mounted) showVideoMessage(context, 'Frame saved.');
+    if (context.mounted) showMessage(context, 'Frame saved.');
   } on FileSystemException {
     if (context.mounted) {
-      showVideoMessage(context, 'PORTA couldn’t save the frame there.');
+      showMessage(context, 'PORTA couldn’t save the frame there.');
     }
   }
 }
@@ -831,7 +833,7 @@ Future<void> showVideoInfo(BuildContext context, VideoItem item) async {
         ('Duration', videoTime(value)),
       if (resolved.volume case final value?) ('Storage', value),
       if (location != null) ('Location', location),
-      if (resolved.modified case final value?) ('Modified', shortDate(value)),
+      if (resolved.modified case final value?) ('Modified', dateLabel(value)),
     ],
     'Video': [
       if (width != null && height != null) ('Resolution', '$width × $height'),
@@ -940,7 +942,7 @@ Future<void> showVideoInfo(BuildContext context, VideoItem item) async {
                     ].join('\n'),
                   ),
                 );
-                if (sheet.mounted) showVideoMessage(sheet, 'Copied.');
+                if (sheet.mounted) showMessage(sheet, 'Copied.');
               },
             ),
             if (isLibraryVideo(item))
@@ -996,7 +998,7 @@ Future<void> showDiagnostics(BuildContext context) async {
                 ].join('\n'),
               ),
             );
-            if (sheet.mounted) showVideoMessage(sheet, 'Copied.');
+            if (sheet.mounted) showMessage(sheet, 'Copied.');
           },
         ),
       ),

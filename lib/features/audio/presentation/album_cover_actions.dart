@@ -8,6 +8,7 @@ import '../../files/system_file_picker.dart';
 import '../audio_services.dart';
 import '../data/audio_store.dart';
 import 'audio_common.dart';
+import '../../../shared/messages.dart';
 
 /// Whether [bytes] decode as an image Flutter can draw.
 Future<bool> decodesAsImage(Uint8List bytes) async {
@@ -43,7 +44,7 @@ Future<void> chooseAlbumCover(
     if (!context.mounted) return;
     if (!await decodes(bytes)) {
       if (context.mounted) {
-        showAudioMessage(context, 'That file is not an image PORTA can read.');
+        showMessage(context, 'That file is not an image PORTA can read.');
       }
       return;
     }
@@ -55,9 +56,9 @@ Future<void> chooseAlbumCover(
     );
   } on FileReadException {
     if (context.mounted) {
-      showAudioMessage(
+      showMessage(
         context,
-        'Cover images must be 8 MiB or smaller and readable.',
+        'Cover images must be 8 MB or smaller and readable.',
       );
     }
   } finally {

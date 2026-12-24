@@ -12,6 +12,7 @@ import 'album_cover_actions.dart';
 import 'audio_common.dart';
 import 'track_list_view.dart';
 import 'collection_screens.dart';
+import '../../../shared/messages.dart';
 
 class AlbumCard extends StatelessWidget {
   const AlbumCard({super.key, required this.album, required this.onTap});
@@ -192,7 +193,7 @@ class AlbumScreen extends StatelessWidget {
             unawaited(
               AudioScope.of(context).controller.addToQueue(album.tracks),
             );
-            showAudioMessage(context, 'Added to queue.');
+            showMessage(context, 'Added to queue.');
           },
         ),
         IconButton(

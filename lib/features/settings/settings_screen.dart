@@ -13,6 +13,7 @@ import 'library_folders_screen.dart';
 import 'privacy_screen.dart';
 import 'settings_host.dart';
 import 'supported_formats_screen.dart';
+import '../../shared/messages.dart';
 
 /// Settings: Appearance, Library & storage, Supported formats, one page for
 /// each kind of file, Privacy and About.
@@ -29,11 +30,7 @@ class PortaSettingsScreen extends StatelessWidget {
       await operation;
     } on Exception {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Couldn’t save this setting. Try again.'),
-          ),
-        );
+        showMessage(context, 'Couldn’t save this setting. Try again.');
       }
     }
   }

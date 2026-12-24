@@ -13,6 +13,7 @@ import '../playback/audio_controller.dart';
 import 'audio_common.dart';
 import 'find_lyrics_online.dart';
 import 'lyrics_view.dart';
+import '../../../shared/messages.dart';
 
 /// Picks an offline `.lrc` or text lyrics file, validates it, and persists
 /// it in [AudioStore] for [track] without altering the audio file.
@@ -29,7 +30,7 @@ Future<Lyrics?> pickAndSaveOfflineLyrics(
     final parsed = parseLyrics(text);
     if (!context.mounted) return null;
     if (parsed.isEmpty) {
-      showAudioMessage(context, 'That file has no lyrics PORTA can read.');
+      showMessage(context, 'That file has no lyrics PORTA can read.');
       return null;
     }
     final store = AudioScope.of(context).store;
@@ -45,9 +46,9 @@ Future<Lyrics?> pickAndSaveOfflineLyrics(
     return saved ? parsed : null;
   } on FileReadException {
     if (context.mounted) {
-      showAudioMessage(
+      showMessage(
         context,
-        'Lyrics files must be 512 KiB or smaller and readable.',
+        'Lyrics files must be 512 KB or smaller and readable.',
       );
     }
     return null;

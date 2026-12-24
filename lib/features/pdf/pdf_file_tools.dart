@@ -8,6 +8,7 @@ import 'package:pdfrx/pdfrx.dart';
 
 import '../files/file_operations.dart';
 import 'pdf_page_tools.dart';
+import '../../shared/file_labels.dart';
 
 const _channel = MethodChannel('porta/file_picker');
 
@@ -281,7 +282,7 @@ class PdfFileTools {
       if (bytes.length >= before * 0.9) {
         throw PdfToolException(
           'A copy made of pictures would not be clearly smaller '
-          '(${_size(bytes.length)} instead of ${_size(before)}), so nothing was saved.',
+          '(${sizeLabel(bytes.length)} instead of ${sizeLabel(before)}), so nothing was saved.',
         );
       }
       final saved = await _save(
@@ -327,8 +328,4 @@ class PdfFileTools {
       throw const PdfToolException('This device cannot make smaller copies.');
     }
   }
-
-  static String _size(int bytes) => bytes >= 1 << 20
-      ? '${(bytes / (1 << 20)).toStringAsFixed(1)} MB'
-      : '${(bytes / 1024).round()} KB';
 }

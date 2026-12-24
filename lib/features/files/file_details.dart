@@ -1,3 +1,5 @@
+import '../../shared/file_labels.dart' as labels;
+
 enum FileCategory {
   images('Images', 'JPG, PNG, WebP'),
   videos('Videos', 'MP4, MKV, WebM'),
@@ -79,19 +81,8 @@ class FileDetails {
 
   FileCategory? get category => FileCategory.fromExtension(extension);
 
-  String get sizeLabel {
-    final bytes = byteLength;
-    if (bytes == null || bytes < 0) return 'Unavailable';
-    if (bytes == 1) return '1 byte';
-    if (bytes < 1024) return '$bytes bytes';
-
-    const units = ['KiB', 'MiB', 'GiB', 'TiB'];
-    var value = bytes / 1024;
-    var unit = 0;
-    while (value >= 1024 && unit < units.length - 1) {
-      value /= 1024;
-      unit++;
-    }
-    return '${value.toStringAsFixed(1)} ${units[unit]}';
-  }
+  String get sizeLabel => switch (labels.sizeLabel(byteLength)) {
+    '' => 'Unavailable',
+    final size => size,
+  };
 }

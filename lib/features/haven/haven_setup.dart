@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/porta_theme.dart';
 import 'haven_lock.dart';
 import 'pin_pad.dart';
+import '../../shared/messages.dart';
 
 /// What Haven does and does not do, in the words used everywhere in PORTA.
 const havenFacts = [
@@ -242,9 +243,7 @@ class _ConfirmCodeState extends State<_ConfirmCode> {
         try {
           await widget.lock.setFingerprint(true);
         } on HavenFailure catch (error) {
-          messenger?.showSnackBar(
-            SnackBar(content: Text('Fingerprint is off. ${error.message}')),
-          );
+          messenger?.say('Fingerprint is off. ${error.message}');
         }
         return;
       }

@@ -9,6 +9,7 @@ import '../data/gallery_store.dart';
 import '../domain/gallery_item.dart';
 import '../../video/presentation/clip_cover.dart';
 import 'gallery_cover.dart';
+import '../../../shared/file_labels.dart';
 
 /// What is selected, or null while nothing is being selected.
 class GallerySelection extends ValueNotifier<Set<Uri>?> {
@@ -489,7 +490,7 @@ class _GalleryCell extends StatelessWidget {
     return [
       item.isClip ? 'Clip' : 'Photo',
       if (date != null)
-        '${date.day} ${galleryMonths[date.month - 1]} ${date.year}',
+        '${date.day} ${monthNames[date.month - 1]} ${date.year}',
       if (item.clip?.duration case final length?) clipTime(length),
       if (favorite) 'favorite',
     ].join(', ');

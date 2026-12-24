@@ -18,6 +18,7 @@ import '../domain/audio_track.dart';
 import '../domain/m3u.dart';
 import 'audio_common.dart';
 import 'collection_screens.dart';
+import '../../../shared/messages.dart';
 
 class PlaylistsView extends StatelessWidget {
   const PlaylistsView({super.key});
@@ -157,7 +158,7 @@ Future<void> importPlaylist(BuildContext context) async {
     file = await pickPlaylistTextFile();
   } on FormatException {
     if (context.mounted) {
-      showAudioMessage(
+      showMessage(
         context,
         'PORTA couldn’t read this playlist file. M3U8 files must be UTF-8.',
       );
@@ -165,7 +166,7 @@ Future<void> importPlaylist(BuildContext context) async {
     return;
   } on Exception {
     if (context.mounted) {
-      showAudioMessage(
+      showMessage(
         context,
         'PORTA couldn’t read this playlist file. M3U8 files must be UTF-8.',
       );
@@ -327,10 +328,7 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
                                     unawaited(
                                       audio.controller.addToQueue(playable),
                                     );
-                                    showAudioMessage(
-                                      context,
-                                      'Added to queue.',
-                                    );
+                                    showMessage(context, 'Added to queue.');
                                   },
                             icon: const Icon(Icons.queue_music),
                             label: const Text('Add to queue'),
@@ -552,7 +550,7 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
         contents: text,
       );
       if (!saved || !context.mounted) return;
-      showAudioMessage(
+      showMessage(
         context,
         skipped == 0
             ? 'Playlist exported.'
@@ -560,11 +558,11 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
       );
     } on FileSystemException {
       if (context.mounted) {
-        showAudioMessage(context, 'PORTA couldn’t write the playlist file.');
+        showMessage(context, 'PORTA couldn’t write the playlist file.');
       }
     } on PlatformException {
       if (context.mounted) {
-        showAudioMessage(context, 'PORTA couldn’t write the playlist file.');
+        showMessage(context, 'PORTA couldn’t write the playlist file.');
       }
     }
   }

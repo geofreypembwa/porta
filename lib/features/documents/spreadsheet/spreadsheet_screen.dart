@@ -13,6 +13,7 @@ import 'delimited_reader.dart';
 import 'sheet_model.dart';
 import 'spreadsheet_grid.dart';
 import 'xlsx_reader.dart';
+import '../../../shared/messages.dart';
 
 const workbookMaxBytes = 64 << 20;
 
@@ -120,7 +121,7 @@ class _SpreadsheetScreenState extends State<SpreadsheetScreen> {
     } on FileReadException catch (error) {
       _fail(
         error.failure == FileReadFailure.tooLarge
-            ? 'This file is larger than PORTA can open (${widget.delimited ? '32' : '64'} MiB).'
+            ? 'This file is larger than PORTA can open (${widget.delimited ? '32' : '64'} MB).'
             : 'PORTA could not read this file. Choose it again.',
       );
     } on XlsxException catch (error) {
@@ -329,9 +330,7 @@ class _SpreadsheetScreenState extends State<SpreadsheetScreen> {
   }
 
   void _message(String text) {
-    ScaffoldMessenger.maybeOf(context)
-      ?..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(text)));
+    showMessage(context, text);
   }
 
   List<String> get _notices => [

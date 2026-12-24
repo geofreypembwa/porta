@@ -12,6 +12,7 @@ import 'audio_common.dart';
 import 'equalizer_faders.dart';
 import 'now_playing_pull_up_bar.dart';
 import 'now_playing_scroll_handoff.dart';
+import '../../../shared/messages.dart';
 
 /// The Equalizer, inside Now Playing's expanding sheet: a response curve,
 /// presets in groups, ten bands, tone and stereo controls, and the Speed and
@@ -87,10 +88,7 @@ class EqSheetBodyState extends State<EqSheetBody> {
       await audio.controller.setEffects(draft);
     } on Exception {
       if (mounted) {
-        showAudioMessage(
-          context,
-          'PORTA couldn’t save the equalizer settings.',
-        );
+        showMessage(context, 'PORTA couldn’t save the equalizer settings.');
       }
     }
   }
@@ -138,7 +136,7 @@ class EqSheetBodyState extends State<EqSheetBody> {
     final trimmed = name?.trim();
     if (trimmed == null || trimmed.isEmpty || !mounted) return;
     if (equalizerPresets.containsKey(trimmed)) {
-      showAudioMessage(context, 'Choose a name that isn’t a built-in preset.');
+      showMessage(context, 'Choose a name that isn’t a built-in preset.');
       return;
     }
     setState(() => _category = _mine);
@@ -202,7 +200,7 @@ class EqSheetBodyState extends State<EqSheetBody> {
         ))?.trim();
         if (next == null || next.isEmpty || !mounted) return;
         if (equalizerPresets.containsKey(next) || custom.containsKey(next)) {
-          showAudioMessage(context, 'A preset with this name already exists.');
+          showMessage(context, 'A preset with this name already exists.');
           return;
         }
         final gains = custom.remove(name)!;

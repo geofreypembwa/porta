@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../image_services.dart';
+import '../../../shared/messages.dart';
 
 class ImageSettingsScreen extends StatelessWidget {
   const ImageSettingsScreen({
@@ -73,9 +74,7 @@ class ImageSettingsScreen extends StatelessWidget {
               onTap: () async {
                 await store.resetPreferences();
                 if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Image lists reset.')),
-                  );
+                  showMessage(context, 'Image lists reset.');
                 }
               },
             ),

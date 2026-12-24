@@ -16,6 +16,7 @@ import 'video_common.dart';
 import 'video_list_view.dart';
 import 'video_player_screen.dart';
 import 'video_sheets.dart';
+import '../../../shared/messages.dart';
 
 /// Opens [clips] full screen at [index].
 Future<void> openClips(
@@ -179,7 +180,7 @@ class _ClipFeedScreenState extends State<ClipFeedScreen> {
   Future<void> _share(VideoItem clip) async {
     final shared = await shareFiles([clip.reference]);
     if (!shared && mounted) {
-      showVideoMessage(context, 'PORTA couldn’t open the share sheet.');
+      showMessage(context, 'PORTA couldn’t open the share sheet.');
     }
   }
 
@@ -220,10 +221,7 @@ class _ClipFeedScreenState extends State<ClipFeedScreen> {
             ),
             row(Icons.swipe_vertical_outlined, 'Not a clip', () {
               video.store.setClip(clip.reference, false);
-              showVideoMessage(
-                context,
-                'Taken out of Clips. It stays in Videos.',
-              );
+              showMessage(context, 'Taken out of Clips. It stays in Videos.');
               _leave(clip);
             }),
             row(

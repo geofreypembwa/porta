@@ -22,8 +22,8 @@ void main() {
     expect(size(null), 'Unavailable');
     expect(size(0), '0 bytes');
     expect(size(1), '1 byte');
-    expect(size(1024), '1.0 KiB');
-    expect(size(1536), '1.5 KiB');
-    expect(size(1048576), '1.0 MiB');
+    expect(size(1024), '1.0 KB');
+    expect(size(1536), '1.5 KB');
+    expect(size(1048576), '1.0 MB');
   });
 }

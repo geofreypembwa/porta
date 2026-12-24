@@ -243,6 +243,24 @@ PORTA's rule is to preserve originals. The listener asked for deleting songs (to
 - No tag writing, no per-song rename of title, no trash on content-URI files, no cross-volume bin (a bin per volume avoids slow copies).
 - A rename shows the new name at once in the open lists, but the library re-reads the index a moment later, so the song can flicker out of a list for a few seconds on a very large library.
 
+### ADR-010 · Shared features look and work the same everywhere
+
+Status: accepted on 2026-12-24. C1 (moved files) and C2 (dates, sizes, messages) are built; C3 (menus) and C4 (sorting, selecting) are next.
+
+#### Context
+
+Audio, Videos, Images, Documents, Browse and Haven each grew their own menus, dates, messages and sort lists, and these drifted apart.
+
+#### Rules
+
+- **Dates and sizes** come from `lib/shared/file_labels.dart`: `24 Dec 2026`, `24 Dec 2026, 08:05`, `19 KB`. Gallery and Bin may say "Today" and "Yesterday".
+- **Short messages** use `showMessage` (`lib/shared/messages.dart`), or `ScaffoldMessengerState.say` when the screen may be gone. Only a message with a button builds its own `SnackBar`.
+- **Asking for a name** uses `showTextPrompt`; `fileName: true` selects the name without its extension.
+- **File actions** use these words, in this order, after the workspace's own actions (Play, Resume, playlists): Add to Favorites / Remove from Favorites, Add to a collection (songs and videos: Add to playlist), Share, Open with…, Print, Convert to PDF, PDF tools…, Copy to…, Move to…, Rename file, Locate in storage, File information, Move to Haven, Delete…. An action that cannot work for a file is left out. Haven keeps its own shorter list.
+- **Sorting** uses the names Name, Title, Date modified, Date added, Size and File type. Choosing the current order again reverses it.
+
+`test/shared_style_test.dart` fails when a screen writes its own date, size or plain message.
+
 ### ADR-008 · Haven: a locked place for private files
 
 Status: accepted on 2026-12-24. Android only.

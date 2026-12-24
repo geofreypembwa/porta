@@ -11,6 +11,7 @@ import '../audio_services.dart';
 import '../domain/audio_track.dart';
 import '../domain/lyrics.dart';
 import 'audio_common.dart';
+import '../../../shared/messages.dart';
 
 /// "Find lyrics online": looks the song up on LRCLIB by its title, artist,
 /// album and length, saves what it finds in PORTA like added offline lyrics,
@@ -82,7 +83,7 @@ class _FindLyricsOnlineButtonState extends State<FindLyricsOnlineButton> {
     final title = track.tags.title;
     final artist = track.tags.artist;
     if (!LyricsFinder.canLookUp(title, artist)) {
-      showAudioMessage(
+      showMessage(
         context,
         'PORTA looks songs up by title and artist, and this one has no '
         'title or artist in its details. Edit the track details first.',
@@ -101,7 +102,7 @@ class _FindLyricsOnlineButtonState extends State<FindLyricsOnlineButton> {
       if (!mounted) return;
       final parsed = found == null ? null : parseLyrics(found.text);
       if (found == null || parsed == null || parsed.isEmpty) {
-        showAudioMessage(context, 'No lyrics found for this song online.');
+        showMessage(context, 'No lyrics found for this song online.');
         return;
       }
       final saved = await runAudioAction(
@@ -117,7 +118,7 @@ class _FindLyricsOnlineButtonState extends State<FindLyricsOnlineButton> {
       );
       if (saved && mounted) widget.onFound?.call(parsed);
     } on OnlineFailure catch (failure) {
-      if (mounted) showAudioMessage(context, failure.message);
+      if (mounted) showMessage(context, failure.message);
     } finally {
       if (mounted) setState(() => _busy = false);
     }

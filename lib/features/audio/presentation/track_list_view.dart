@@ -15,6 +15,7 @@ import '../playback/audio_controller.dart';
 import 'audio_common.dart';
 import 'track_file_actions.dart' show deleteTrackFiles, moveTracksToHaven;
 import 'now_playing_screen.dart' show showTrackInfo;
+import '../../../shared/messages.dart';
 
 enum TrackSort {
   original('Default order'),
@@ -685,11 +686,11 @@ class _TrackListViewState extends State<TrackListView> {
       ),
       TrackBatchAction(Icons.playlist_play, 'Play next', (tracks) async {
         await controller.playNext(tracks);
-        if (context.mounted) showAudioMessage(context, 'Playing next.');
+        if (context.mounted) showMessage(context, 'Playing next.');
       }),
       TrackBatchAction(Icons.queue_music, 'Add to queue', (tracks) async {
         await controller.addToQueue(tracks);
-        if (context.mounted) showAudioMessage(context, 'Added to queue.');
+        if (context.mounted) showMessage(context, 'Added to queue.');
       }),
       TrackBatchAction(
         Icons.playlist_add,
@@ -712,10 +713,7 @@ class _TrackListViewState extends State<TrackListView> {
             for (final track in tracks) track.reference,
           ]);
           if (!shared && context.mounted) {
-            showAudioMessage(
-              context,
-              'This device could not open the share sheet.',
-            );
+            showMessage(context, 'This device could not open the share sheet.');
           }
         }),
       if (HavenScope.read(context) != null)

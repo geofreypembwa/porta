@@ -7,6 +7,7 @@ import '../files/file_details.dart';
 import 'data/document_store.dart';
 import 'document_services.dart';
 import 'domain/document_item.dart';
+import '../../shared/messages.dart';
 
 /// Saves where someone is in a document and offers to resume there.
 ///
@@ -139,9 +140,7 @@ class ReadingTracker {
         return;
       case ResumeMode.automatic:
         resume(position);
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          SnackBar(content: Text('Resumed at ${position.label}.')),
-        );
+        showMessage(context, 'Resumed at ${position.label}.');
       case ResumeMode.ask:
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
           SnackBar(

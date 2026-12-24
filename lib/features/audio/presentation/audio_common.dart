@@ -20,6 +20,8 @@ import 'track_details_editor.dart';
 import 'track_file_actions.dart';
 import 'now_playing_screen.dart' show LyricsScreen, pickAndSaveOfflineLyrics;
 import 'audio_workspace.dart' show locateInExplore;
+import '../../../shared/messages.dart';
+import '../../../shared/file_labels.dart';
 
 /// Short, human-readable duration such as "3:07" or "1:02:45".
 String durationLabel(Duration? duration) =>
@@ -37,12 +39,6 @@ String totalLabel(Duration? duration) {
 String countLabel(int count, String singular, [String? plural]) =>
     '$count ${count == 1 ? singular : plural ?? '${singular}s'}';
 
-void showAudioMessage(BuildContext context, String message) {
-  ScaffoldMessenger.maybeOf(context)
-    ?..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(message)));
-}
-
 /// Runs a store or library change and reports failures in a snack bar.
 Future<bool> runAudioAction(
   BuildContext context,
@@ -51,21 +47,18 @@ Future<bool> runAudioAction(
 }) async {
   try {
     await action();
-    if (success != null && context.mounted) showAudioMessage(context, success);
+    if (success != null && context.mounted) showMessage(context, success);
     return true;
   } on AudioStoreLimit catch (error) {
-    if (context.mounted) showAudioMessage(context, error.message);
+    if (context.mounted) showMessage(context, error.message);
   } on AudioStoreFailure catch (error) {
-    if (context.mounted) showAudioMessage(context, error.message);
+    if (context.mounted) showMessage(context, error.message);
   } on LibraryLimit {
     if (context.mounted) {
-      showAudioMessage(
-        context,
-        'Favorites is full. Remove some favorites first.',
-      );
+      showMessage(context, 'Favorites is full. Remove some favorites first.');
     }
   } on LibraryFailure catch (error) {
-    if (context.mounted) showAudioMessage(context, error.message);
+    if (context.mounted) showMessage(context, error.message);
   }
   return false;
 }
@@ -185,7 +178,7 @@ Future<void> addToPlaylist(
       if (canFavorite(track)) track.libraryFile,
   ];
   if (files.isEmpty) {
-    showAudioMessage(
+    showMessage(
       context,
       'Files opened only for this session can’t be added to playlists.',
     );
@@ -520,7 +513,7 @@ class TrackTile extends StatelessWidget {
             ? [
                 track.format ?? 'Audio',
                 track.details.sizeLabel,
-                if (track.modified case final date?) _date(date),
+                if (track.modified case final date?) dateLabel(date),
               ].join(' · ')
             : [
                 ?detail,
@@ -618,11 +611,6 @@ class TrackTile extends StatelessWidget {
   }
 }
 
-String _date(DateTime date) =>
-    '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
-
-String dateLabel(DateTime date) => _date(date);
-
 // Track actions --------------------------------------------------------------
 
 class TrackAction {
@@ -688,7 +676,7 @@ Future<void> showTrackActions(
                 title: const Text('Play next'),
                 onTap: () => act(() {
                   unawaited(controller.playNext([track]));
-                  showAudioMessage(context, 'Playing next.');
+                  showMessage(context, 'Playing next.');
                 }),
               ),
               ListTile(
@@ -696,7 +684,7 @@ Future<void> showTrackActions(
                 title: const Text('Add to queue'),
                 onTap: () => act(() {
                   unawaited(controller.addToQueue([track]));
-                  showAudioMessage(context, 'Added to queue.');
+                  showMessage(context, 'Added to queue.');
                 }),
               ),
               if (canFavorite(track)) ...[

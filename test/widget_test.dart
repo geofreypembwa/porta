@@ -173,7 +173,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Lecture.DOC'), findsOneWidget);
       expect(find.text('Extension: doc'), findsOneWidget);
-      expect(find.text('Size: 2.0 KiB'), findsOneWidget);
+      expect(find.text('Size: 2.0 KB'), findsOneWidget);
       expect(find.text('Category: Office'), findsOneWidget);
       expect(find.textContaining('Preview unavailable'), findsOneWidget);
 

@@ -2,6 +2,7 @@ import '../../images/domain/image_item.dart';
 import '../../images/exif_info.dart' show dateFromName;
 import '../../library/local_library.dart';
 import '../../video/domain/video_item.dart';
+import '../../../shared/file_labels.dart';
 
 export '../../media/camera_folder.dart';
 
@@ -50,21 +51,6 @@ List<GalleryItem> newestFirst(Iterable<GalleryItem> items) =>
           : b.file.details.name.compareTo(a.file.details.name);
     });
 
-const galleryMonths = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-];
-
 const _weekdays = [
   'Monday',
   'Tuesday',
@@ -76,7 +62,7 @@ const _weekdays = [
 ];
 
 String monthTitle(DateTime? date) =>
-    date == null ? 'No date' : '${galleryMonths[date.month - 1]} ${date.year}';
+    date == null ? 'No date' : '${monthNames[date.month - 1]} ${date.year}';
 
 String dayTitle(DateTime? date, DateTime now) {
   if (date == null) return 'No date';
@@ -86,7 +72,7 @@ String dayTitle(DateTime? date, DateTime now) {
       date.day == other.day;
   if (sameDay(now)) return 'Today';
   if (sameDay(DateTime(now.year, now.month, now.day - 1))) return 'Yesterday';
-  final day = '${date.day} ${galleryMonths[date.month - 1]}';
+  final day = '${date.day} ${monthNames[date.month - 1]}';
   return date.year == now.year
       ? '${_weekdays[date.weekday - 1]}, $day'
       : '$day ${date.year}';

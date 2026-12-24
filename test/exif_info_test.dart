@@ -85,7 +85,7 @@ void main() {
       jpegWithExif(orientation: 3, date: '2026:05:01 14:30:00'),
     );
     expect(info.orientationLabel, 'Rotated 180°');
-    expect(info.dateLabel, '2026-05-01 14:30');
+    expect(info.dateLabel, '1 May 2026, 14:30');
   });
 
   test('the date taken is read, and trusted before the date changed', () {
@@ -99,7 +99,7 @@ void main() {
       );
       expect(info.dateTaken, '2019:12:24 08:05:09');
       expect(info.dateTime, '2026:05:01 14:30:00');
-      expect(info.dateLabel, '2019-12-24 08:05');
+      expect(info.dateLabel, '24 Dec 2019, 08:05');
     }
   });
 
@@ -159,5 +159,8 @@ void main() {
     expect(readExif(cut).isEmpty, isTrue);
     // A date that is not a date is not shown.
     expect(readExif(jpegWithExif(date: 'not a date at all')).dateLabel, isNull);
+    for (final date in ['2026:02:31 10:00:00', '2026:13:01 10:00:00']) {
+      expect(readExif(jpegWithExif(date: date)).dateLabel, isNull);
+    }
   });
 }

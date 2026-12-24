@@ -15,6 +15,8 @@ import '../data/audio_store.dart';
 import '../domain/audio_track.dart';
 import '../playback/audio_controller.dart';
 import 'audio_common.dart';
+import '../../../shared/messages.dart';
+import '../../../shared/file_labels.dart';
 
 /// A sleep-timer countdown that ticks once a second on its own timer, so it
 /// does not depend on playback updates.
@@ -398,7 +400,7 @@ Future<void> showLoopSheet(BuildContext context) async {
                   if (ok) {
                     Navigator.pop(sheet);
                   } else {
-                    showAudioMessage(sheet, 'The end must be after the start.');
+                    showMessage(sheet, 'The end must be after the start.');
                   }
                 },
               ),
@@ -620,7 +622,7 @@ Future<void> showTrackInfo(BuildContext context, AudioTrack track) {
                         ].join('\n'),
                       ),
                     );
-                    if (sheet.mounted) showAudioMessage(sheet, 'Copied.');
+                    if (sheet.mounted) showMessage(sheet, 'Copied.');
                   },
                 ),
                 if (canFavorite(track))

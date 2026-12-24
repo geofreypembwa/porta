@@ -409,7 +409,7 @@ class PlaybackSession extends ChangeNotifier implements TrackPlayer {
       error = null;
     } on FileReadException catch (failure) {
       error = failure.failure == FileReadFailure.tooLarge
-          ? 'Subtitle files must be 1 MiB or smaller.'
+          ? 'Subtitle files must be 1 MB or smaller.'
           : 'Porta could not read the subtitle file.';
     } on FormatException {
       error = 'Choose a valid UTF-8 SRT or WebVTT subtitle file.';

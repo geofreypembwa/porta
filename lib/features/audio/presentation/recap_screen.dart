@@ -3,25 +3,11 @@ import 'package:material_ui/material_ui.dart';
 import '../../../shared/porta_page_route.dart';
 import '../audio_services.dart';
 import '../domain/listening_recap.dart';
+import '../../../shared/file_labels.dart';
 
 void openRecap(BuildContext context) =>
     Navigator.of(context)
         .push<void>(PortaPageRoute(builder: (_) => const RecapScreen()));
-
-const _monthNames = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-];
 
 String _plural(int n, String one) => '$n ${n == 1 ? one : '${one}s'}';
 
@@ -166,7 +152,7 @@ class _Body extends StatelessWidget {
         ),
         if (busiest != null) ...[
           const SizedBox(height: 4),
-          Text('Busiest month: ${_monthNames[busiest - 1]}'),
+          Text('Busiest month: ${monthNames[busiest - 1]}'),
         ],
         const SizedBox(height: 20),
         SizedBox(
@@ -178,7 +164,7 @@ class _Body extends StatelessWidget {
                 Expanded(
                   child: Tooltip(
                     message:
-                        '${_monthNames[i]}: '
+                        '${monthNames[i]}: '
                         '${recapDuration(recap.monthMilliseconds[i])}',
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 2),
@@ -197,7 +183,7 @@ class _Body extends StatelessWidget {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            _monthNames[i].substring(0, 1),
+                            monthNames[i].substring(0, 1),
                             style: theme.textTheme.labelSmall,
                           ),
                         ],

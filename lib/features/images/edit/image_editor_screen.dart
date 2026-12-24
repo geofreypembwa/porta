@@ -10,6 +10,7 @@ import '../../library/local_library.dart';
 import '../data/image_platform.dart';
 import 'image_edits.dart';
 import 'save_edited.dart';
+import '../../../shared/messages.dart';
 
 enum _Tool {
   crop('Crop', Icons.crop_rotate),
@@ -208,9 +209,7 @@ class _ImageEditorScreenState extends State<ImageEditorScreen> {
     } on EditSaveFailure catch (error) {
       if (!mounted) return;
       setState(() => _saving = false);
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(error.message)));
+      showMessage(context, error.message);
     }
   }
 

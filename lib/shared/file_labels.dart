@@ -1,0 +1,48 @@
+/// How PORTA writes dates and sizes, the same on every screen.
+library;
+
+/// Full month names, January first.
+const monthNames = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
+/// A day, such as "24 Dec 2026". The month is a word, so a date can never be
+/// read as month/day in one country and day/month in another.
+String dateLabel(DateTime date) =>
+    '${date.day} ${monthNames[date.month - 1].substring(0, 3)} ${date.year}';
+
+/// A day and a time, such as "24 Dec 2026, 08:05".
+String dateTimeLabel(DateTime date) {
+  String two(int value) => value.toString().padLeft(2, '0');
+  return '${dateLabel(date)}, ${two(date.hour)}:${two(date.minute)}';
+}
+
+/// A file size, such as "512 bytes", "1.5 MB" or "19 KB". Empty when the size
+/// is not known.
+String sizeLabel(int? bytes) {
+  if (bytes == null || bytes < 0) return '';
+  if (bytes == 1) return '1 byte';
+  if (bytes < 1024) return '$bytes bytes';
+  const units = ['KB', 'MB', 'GB', 'TB'];
+  var value = bytes / 1024;
+  var unit = 0;
+  // Half a unit early, so 1,048,575 bytes is "1.0 MB" and never "1024 KB".
+  while (value >= 1023.5 && unit < units.length - 1) {
+    value /= 1024;
+    unit++;
+  }
+  // 9.96 rounds to 10, which is written without a decimal.
+  return '${value >= 9.95 ? value.round() : value.toStringAsFixed(1)} '
+      '${units[unit]}';
+}

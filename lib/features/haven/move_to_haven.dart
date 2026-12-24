@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../shared/messages.dart';
 import '../library/local_library.dart';
 import 'haven.dart';
 import 'haven_files.dart';
@@ -145,19 +146,13 @@ Future<bool> moveToHaven(
     haven.lock.lock();
   }
   if (run.done > 0) onChanged?.call();
-  messenger
-    ?..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(
-        content: Text(
-          [
-            if (run.done > 0) 'Moved ${havenFileCount(run.done)} to Haven.',
-            if (run.cancelled)
-              run.done == 0 ? 'Nothing was moved.' : 'The rest stayed.',
-            ?run.problem,
-          ].join(' '),
-        ),
-      ),
-    );
+  messenger?.say(
+    [
+      if (run.done > 0) 'Moved ${havenFileCount(run.done)} to Haven.',
+      if (run.cancelled)
+        run.done == 0 ? 'Nothing was moved.' : 'The rest stayed.',
+      ?run.problem,
+    ].join(' '),
+  );
   return run.done > 0;
 }

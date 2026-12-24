@@ -6,6 +6,7 @@ import '../files/file_operations.dart';
 import '../files/file_printing.dart';
 import 'document_plans.dart';
 import 'pdf_plan.dart';
+import '../../shared/messages.dart';
 
 const _notChangeable =
     'Not available for files opened through the system picker.';
@@ -66,12 +67,6 @@ Future<bool> printDocumentFile(
   return printPlan(plan, name: name);
 }
 
-void _tell(BuildContext context, String message) {
-  ScaffoldMessenger.maybeOf(context)
-    ?..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(message)));
-}
-
 /// Converts [reference] and says what happened. [onSaved] runs with the new
 /// file so the caller can refresh its list.
 Future<void> runConvertToPdf(
@@ -80,15 +75,15 @@ Future<void> runConvertToPdf(
   required String name,
   void Function(Uri saved)? onSaved,
 }) async {
-  _tell(context, 'Making a PDF…');
+  showMessage(context, 'Making a PDF…');
   try {
     final saved = await convertToPdf(reference, name: name);
     onSaved?.call(saved);
     if (context.mounted) {
-      _tell(context, 'Saved as ${saved.pathSegments.last}');
+      showMessage(context, 'Saved as ${saved.pathSegments.last}');
     }
   } on PdfConversionException catch (error) {
-    if (context.mounted) _tell(context, error.message);
+    if (context.mounted) showMessage(context, error.message);
   }
 }
 
@@ -106,9 +101,9 @@ Future<void> runPrint(
       extension: extension,
     );
     if (!started && context.mounted) {
-      _tell(context, 'PORTA couldn’t open the print dialog.');
+      showMessage(context, 'PORTA couldn’t open the print dialog.');
     }
   } on PdfConversionException catch (error) {
-    if (context.mounted) _tell(context, error.message);
+    if (context.mounted) showMessage(context, error.message);
   }
 }

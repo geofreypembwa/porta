@@ -14,6 +14,8 @@ import '../video/video_services.dart';
 import 'haven_files.dart';
 import 'haven_item.dart';
 import 'move_to_haven.dart';
+import '../../shared/messages.dart';
+import '../../shared/file_labels.dart';
 
 enum _Sort {
   newest('Newest first'),
@@ -68,9 +70,7 @@ class _HavenListState extends State<HavenList> {
 
   void _say(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+    showMessage(context, message);
   }
 
   Future<void> _open(HavenItem item) async {
@@ -240,7 +240,7 @@ class _HavenListState extends State<HavenList> {
           item.name,
           item.details.sizeLabel,
           'In Haven since '
-              '${MaterialLocalizations.of(context).formatShortDate(item.addedAt)}',
+              '${dateLabel(item.addedAt)}',
           if (item.original case final original?)
             'From ${original.toFilePath()}',
         ].join('\n\n'),

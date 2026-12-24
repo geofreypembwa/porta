@@ -17,6 +17,7 @@ Future<String?> showTextPrompt(
   String initial = '',
   int maxLength = 80,
   int maxLines = 1,
+  bool fileName = false,
 }) => showDialog<String>(
   context: context,
   builder: (_) => TextPromptDialog(
@@ -26,6 +27,7 @@ Future<String?> showTextPrompt(
     initial: initial,
     maxLength: maxLength,
     maxLines: maxLines,
+    fileName: fileName,
   ),
 );
 
@@ -38,6 +40,7 @@ class TextPromptDialog extends StatefulWidget {
     this.initial = '',
     this.maxLength = 80,
     this.maxLines = 1,
+    this.fileName = false,
   });
 
   final String title;
@@ -47,12 +50,26 @@ class TextPromptDialog extends StatefulWidget {
   final int maxLength;
   final int maxLines;
 
+  /// Selects the name without its extension, so typing keeps the file's type.
+  final bool fileName;
+
   @override
   State<TextPromptDialog> createState() => _TextPromptDialogState();
 }
 
 class _TextPromptDialogState extends State<TextPromptDialog> {
   late final _controller = TextEditingController(text: widget.initial);
+
+  @override
+  void initState() {
+    super.initState();
+    if (!widget.fileName) return;
+    final dot = widget.initial.lastIndexOf('.');
+    _controller.selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: dot > 0 ? dot : widget.initial.length,
+    );
+  }
 
   @override
   void dispose() {

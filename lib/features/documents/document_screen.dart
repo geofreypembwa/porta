@@ -10,6 +10,7 @@ import 'reading_tracker.dart';
 import 'static_html_view.dart';
 import 'text_document_view.dart';
 import 'text_format.dart';
+import '../../shared/messages.dart';
 
 class DocumentScreen extends StatefulWidget {
   const DocumentScreen({super.key, required this.file, required this.format});
@@ -70,9 +71,7 @@ class _DocumentScreenState extends State<DocumentScreen> {
     if (text == null || !mounted) return;
     final line = int.tryParse(text.trim());
     if (line == null || line < 1 || line > _lines) {
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        SnackBar(content: Text('Enter a line number from 1 to $_lines.')),
-      );
+      showMessage(context, 'Enter a line number from 1 to $_lines.');
       return;
     }
     _reader.goToLine(line - 1);
@@ -94,7 +93,7 @@ class _DocumentScreenState extends State<DocumentScreen> {
             if (snapshot.hasError) {
               final message = switch (snapshot.error) {
                 FileReadException(failure: FileReadFailure.tooLarge) =>
-                  'This document exceeds the 512 KiB text preview limit.',
+                  'This document exceeds the 512 KB text preview limit.',
                 FormatException() => 'This file contains binary data, so it cannot be shown as text.',
                 _ => 'Porta could not read the selected document.',
               };

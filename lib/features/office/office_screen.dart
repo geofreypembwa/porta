@@ -19,6 +19,7 @@ import 'package:office_viewer_engine_dart/office_viewer_engine_dart.dart';
 import '../files/file_details.dart';
 import 'office_package.dart';
 import 'office_text.dart';
+import '../../shared/messages.dart';
 
 // These are top-level so the closure sent to the isolate holds only the
 // bytes. Inside a State method it would also hold the State, which cannot
@@ -192,9 +193,7 @@ class _OfficeScreenState extends State<OfficeScreen> {
       if (mounted) setState(() {});
     } on Object {
       if (mounted) {
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          const SnackBar(content: Text('The bookmark could not be saved.')),
-        );
+        showMessage(context, 'The bookmark could not be saved.');
       }
     }
   }
