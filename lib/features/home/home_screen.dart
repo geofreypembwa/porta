@@ -8,7 +8,6 @@ import 'package:material_ui/material_ui.dart';
 import '../device_library/device_library.dart';
 import '../device_library/device_library_screen.dart';
 import '../documents/document_services.dart';
-import '../documents/domain/document_format.dart';
 import '../documents/presentation/documents_workspace.dart';
 import '../files/file_access.dart';
 import '../files/file_details.dart';
@@ -95,20 +94,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         if (!mounted) return;
         final viewer = viewerFor(route, selected, widget.pickFile);
         final reference = selected.reference;
-        // Documents keeps its own Recently opened, separate from Recent.
-        if (reference != null &&
-            viewer != null &&
-            documentFormatFor(selected.details.extension) != null) {
-          unawaited(
-            DocumentScope.read(context)?.store
-                .recordOpened(
-                  reference,
-                  selected.details.name,
-                  byteLength: selected.details.byteLength,
-                )
-                .catchError((Object _) {}),
-          );
-        }
+        // Documents keeps its own Recently opened, separate from Recent. The
+        // viewer's reading tracker adds a document once it has stayed open.
         if (reference != null &&
             widget.library.rememberRecent &&
             route is! MetadataRoute &&
@@ -379,6 +366,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(message),
+        // A snack bar with an action stays up until dismissed unless told
+        // otherwise, so say so: it hides by itself after a few seconds.
+        persist: false,
+        duration: const Duration(seconds: 6),
         action: recover == null
             ? null
             : SnackBarAction(label: recoveryLabel, onPressed: recover),

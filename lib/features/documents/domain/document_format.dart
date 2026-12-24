@@ -5,7 +5,7 @@ enum DocumentFamily {
   pdf('PDF', Icons.picture_as_pdf_outlined),
   word('Word', Icons.article_outlined),
   spreadsheet('Spreadsheets', Icons.table_chart_outlined),
-  presentation('Presentations', Icons.slideshow_outlined),
+  presentation('Slides', Icons.slideshow_outlined),
   text('Text & code', Icons.notes_outlined),
   web('Web', Icons.language_outlined),
   other('Other', Icons.insert_drive_file_outlined);

@@ -7,6 +7,7 @@ import 'package:office_viewer/office_viewer.dart' show OfficeDocumentView;
 import 'package:porta/app/porta_app.dart';
 import 'package:porta/features/documents/document_services.dart';
 import 'package:porta/features/documents/domain/document_item.dart';
+import 'package:porta/features/documents/reading_tracker.dart';
 import 'package:porta/features/documents/spreadsheet/spreadsheet_grid.dart';
 import 'package:porta/features/files/file_access.dart';
 import 'package:porta/features/files/file_details.dart';
@@ -143,13 +144,25 @@ void main() {
       expect(documents.store.bookmarks(ref).single.index, 1);
       expect(documents.store.bookmarks(ref).single.unit, PositionUnit.slide);
 
-      await tester.tap(find.byTooltip('Back'));
+      // Having only just arrived on this slide is not reading it yet.
+      expect(documents.store.position(ref), isNull);
+      await tester.pump(
+        ReadingTracker.defaultDwell + const Duration(seconds: 1),
+      );
       await tester.pumpAndSettle();
       final saved = documents.store.position(ref);
       expect(saved, isNotNull);
       expect(saved!.unit, PositionUnit.slide);
       expect(saved.index, 1);
       expect(saved.total, 2);
+
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      expect(
+        documents.store.position(ref)!.index,
+        1,
+        reason: 'leaving keeps the place that was held',
+      );
     },
   );
 }

@@ -11,12 +11,18 @@ import 'domain/document_item.dart';
 /// Saves where someone is in a document and offers to resume there.
 ///
 /// Viewers create one in `initState` and report each change of page, line,
-/// sheet or slide. Saves are debounced, so scrolling never writes on every
-/// frame, and the last position is written when the viewer closes. Files
-/// without a stable reference, such as a one-off picker selection, are not
-/// tracked.
+/// sheet or slide. Skimming is not reading: a place is written only after
+/// the reader has stayed on it for [dwell], and closing the viewer does not
+/// force a place that was not held that long. A saved place therefore
+/// survives a skim past it, and scrolling never writes on every frame. In
+/// the same way a document is added to Recently opened only once it has
+/// stayed open for [dwell]. Files without a stable reference, such as a
+/// one-off picker selection, are not tracked.
 class ReadingTracker {
-  ReadingTracker._(this._store, this.reference, this._name, this._bytes);
+  ReadingTracker._(this._store, this.reference, this._name, this._bytes)
+    : dwell = defaultDwell {
+    _openedTimer = Timer(dwell, _recordOpened);
+  }
 
   /// A tracker for [file], or null when Documents is unavailable or the file
   /// has no stable reference.
@@ -42,17 +48,31 @@ class ReadingTracker {
 
   /// For tests.
   @visibleForTesting
-  ReadingTracker.forStore(this._store, this.reference, this._name, this._bytes);
+  ReadingTracker.forStore(
+    this._store,
+    this.reference,
+    this._name,
+    this._bytes, {
+    this.dwell = defaultDwell,
+  }) {
+    _openedTimer = Timer(dwell, _recordOpened);
+  }
 
   final DocumentStore _store;
   final Uri reference;
   final String _name;
   final int? _bytes;
   Timer? _timer;
+  Timer? _openedTimer;
   ReadingPosition? _pending;
   bool _closed = false;
 
-  static const saveDelay = Duration(milliseconds: 1500);
+  /// How long a place, or the document itself, must be held before it counts
+  /// as reading and not scanning.
+  static const defaultDwell = Duration(seconds: 8);
+
+  /// How long this tracker waits; shorter in tests.
+  final Duration dwell;
 
   DocumentStore get store => _store;
 
@@ -74,12 +94,11 @@ class ReadingTracker {
       byteLength: _bytes,
     );
     _timer?.cancel();
-    _timer = Timer(saveDelay, flush);
+    _timer = Timer(dwell, _commit);
   }
 
-  /// Writes the pending position now.
-  void flush() {
-    _timer?.cancel();
+  /// The reader stayed on the pending place long enough: write it.
+  void _commit() {
     final pending = _pending;
     _pending = null;
     if (pending != null) {
@@ -89,9 +108,22 @@ class ReadingTracker {
     }
   }
 
+  void _recordOpened() {
+    if (_closed) return;
+    unawaited(
+      _store
+          .recordOpened(reference, _name, byteLength: _bytes)
+          .catchError((Object _) {}),
+    );
+  }
+
+  /// Stops tracking. A place that was not held for [dwell] is dropped, not
+  /// saved, so a skim never replaces where the reader really stopped.
   void close() {
-    flush();
     _closed = true;
+    _timer?.cancel();
+    _openedTimer?.cancel();
+    _pending = null;
   }
 
   /// Applies the Resume setting: jumps straight to the saved position, offers
@@ -114,6 +146,7 @@ class ReadingTracker {
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
           SnackBar(
             content: Text('Continue from ${position.label}?'),
+            persist: false,
             duration: const Duration(seconds: 8),
             action: SnackBarAction(
               label: 'Resume',

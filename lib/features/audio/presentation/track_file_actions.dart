@@ -466,6 +466,8 @@ Future<bool> deleteTrackFiles(
                   where: 'to the bin',
                 ),
         ),
+        persist: false,
+        duration: const Duration(seconds: 6),
         action: outcome.done == 0
             ? null
             : SnackBarAction(

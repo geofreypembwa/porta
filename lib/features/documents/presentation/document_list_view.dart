@@ -1,11 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../shared/brisk_library.dart';
 import '../../../shared/dock_insets.dart';
+import '../../files/file_operations.dart';
+import '../../pdf/pdf_page_tools.dart';
 import '../data/document_store.dart';
 import '../document_services.dart';
 import '../domain/document_item.dart';
+import 'document_thumbnails.dart';
 
 /// Ways to order a document list. Missing values always sort last, and ties
 /// fall back to the name and then the file reference, so the order is stable.
@@ -255,30 +260,27 @@ class _DocumentListViewState extends State<DocumentListView> {
                     ),
                   ),
                 )
+              else if (store.gridView)
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                  sliver: SliverGrid.builder(
+                    gridDelegate:
+                        const SliverGridDelegateWithMaxCrossAxisExtent(
+                          maxCrossAxisExtent: 180,
+                          mainAxisSpacing: 10,
+                          crossAxisSpacing: 10,
+                          childAspectRatio: 0.72,
+                        ),
+                    itemCount: items.length,
+                    itemBuilder: (context, index) =>
+                        _tile(context, items[index], grid: true),
+                  ),
+                )
               else
                 SliverList.builder(
                   itemCount: items.length,
-                  itemBuilder: (context, index) {
-                    final item = items[index];
-                    return DocumentTile(
-                      item: item,
-                      detail: widget.detailOf?.call(item),
-                      selecting: _selecting,
-                      selected: _selected.contains(item.reference),
-                      onTap: () =>
-                          _selecting ? _toggle(item) : widget.onOpen(item),
-                      onLongPress: () => setState(() {
-                        _selecting = true;
-                        _selected.add(item.reference);
-                      }),
-                      onMore: () => showDocumentActions(
-                        context,
-                        item,
-                        onOpen: widget.onOpen,
-                        extra: widget.extraActions?.call(item) ?? const [],
-                      ),
-                    );
-                  },
+                  itemBuilder: (context, index) =>
+                      _tile(context, items[index], grid: false),
                 ),
               SliverToBoxAdapter(
                 child: SizedBox(height: 24 + bottomOverlayClearance(context)),
@@ -288,6 +290,38 @@ class _DocumentListViewState extends State<DocumentListView> {
         );
       },
     );
+  }
+
+  Widget _tile(BuildContext context, DocumentItem item, {required bool grid}) {
+    void open() => _selecting ? _toggle(item) : widget.onOpen(item);
+    void select() => setState(() {
+      _selecting = true;
+      _selected.add(item.reference);
+    });
+    void more() => showDocumentActions(
+      context,
+      item,
+      onOpen: widget.onOpen,
+      extra: widget.extraActions?.call(item) ?? const [],
+    );
+    return grid
+        ? DocumentGridTile(
+            item: item,
+            selecting: _selecting,
+            selected: _selected.contains(item.reference),
+            onTap: open,
+            onLongPress: select,
+            onMore: more,
+          )
+        : DocumentTile(
+            item: item,
+            detail: widget.detailOf?.call(item),
+            selecting: _selecting,
+            selected: _selected.contains(item.reference),
+            onTap: open,
+            onLongPress: select,
+            onMore: more,
+          );
   }
 
   Widget _actions(
@@ -307,6 +341,18 @@ class _DocumentListViewState extends State<DocumentListView> {
           ),
           label: Text(sort.label),
         ),
+      IconButton(
+        tooltip: DocumentScope.of(context).store.gridView
+            ? 'Show as list'
+            : 'Show as grid',
+        visualDensity: VisualDensity.compact,
+        onPressed: () => unawaited(_toggleGrid(context)),
+        icon: Icon(
+          DocumentScope.of(context).store.gridView
+              ? Icons.view_list_outlined
+              : Icons.grid_view_outlined,
+        ),
+      ),
       if (count > 0)
         IconButton(
           tooltip: 'Select documents',
@@ -316,6 +362,17 @@ class _DocumentListViewState extends State<DocumentListView> {
         ),
     ],
   );
+
+  Future<void> _toggleGrid(BuildContext context) async {
+    final store = DocumentScope.of(context).store;
+    try {
+      await store.setGridView(!store.gridView);
+    } on Object {
+      if (context.mounted) {
+        showDocumentMessage(context, 'The view could not be saved.');
+      }
+    }
+  }
 
   Future<void> _chooseSort(
     BuildContext context,
@@ -370,6 +427,61 @@ class _DocumentListViewState extends State<DocumentListView> {
     }
   }
 
+  static bool _isLocalPdf(DocumentItem item) =>
+      item.extension == 'pdf' && FileOperations.canModify(item.reference);
+
+  /// Puts the selected PDFs, in the order listed, into one new PDF beside the
+  /// first. None of them is changed.
+  Future<void> _merge(BuildContext context, List<DocumentItem> selected) async {
+    final stem = selected.first.name.replaceFirst(
+      RegExp(r'\.pdf$', caseSensitive: false),
+      '',
+    );
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text('Merge ${selected.length} PDFs?'),
+        content: Text(
+          'A new PDF is saved next to ${selected.first.name} with the pages of '
+          '${selected.map((item) => item.name).join(', ')} in that order. '
+          'None of them is changed.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('Merge'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    String message;
+    try {
+      final bytes = await PdfPageTools.merge([
+        for (final item in selected) item.reference.toFilePath(),
+      ]);
+      final saved = await FileOperations.saveNewNextTo(
+        selected.first.reference,
+        '$stem (merged).pdf',
+        bytes,
+      );
+      message = 'Saved as ${saved.pathSegments.last}';
+    } on PdfToolException catch (error) {
+      message = error.message;
+    } on FileOperationException catch (error) {
+      message = error.message;
+    } on Object {
+      message = 'PORTA could not merge these PDFs.';
+    }
+    if (!context.mounted) return;
+    showDocumentMessage(context, message);
+    _cancelSelection();
+  }
+
   Widget _selectionBar(BuildContext context, List<DocumentItem> items) {
     final library = DocumentScope.of(context).loadedLibrary?.library;
     final selected = [
@@ -408,6 +520,12 @@ class _DocumentListViewState extends State<DocumentListView> {
               }),
               child: Text(all ? 'Deselect all' : 'Select all ${items.length}'),
             ),
+            if (selected.length >= 2 && selected.every(_isLocalPdf))
+              IconButton(
+                tooltip: 'Merge PDFs',
+                onPressed: () => unawaited(_merge(context, selected)),
+                icon: const Icon(Icons.merge_type),
+              ),
             if (library != null)
               IconButton(
                 tooltip: allFavorited
@@ -446,6 +564,26 @@ class _DocumentListViewState extends State<DocumentListView> {
       ),
     );
   }
+}
+
+/// A document's name: one line, heavier and at full strength, so it reads as
+/// the title of the row.
+TextStyle? documentNameStyle(BuildContext context) {
+  final theme = Theme.of(context);
+  return theme.textTheme.bodyLarge?.copyWith(
+    fontWeight: FontWeight.w600,
+    color: theme.colorScheme.onSurface,
+  );
+}
+
+/// The type, size, date and place line under a name: smaller, regular weight
+/// and faded, so the name stands out from it.
+TextStyle? documentDetailStyle(BuildContext context) {
+  final theme = Theme.of(context);
+  return theme.textTheme.bodySmall?.copyWith(
+    fontWeight: FontWeight.w400,
+    color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.8),
+  );
 }
 
 class DocumentTile extends StatelessWidget {
@@ -496,16 +634,26 @@ class DocumentTile extends StatelessWidget {
       onLongPress: onLongPress,
       leading: selecting
           ? Checkbox(value: selected, onChanged: (_) => onTap())
-          : Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: colors.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(8),
+          : ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: SizedBox(
+                width: 44,
+                height: 56,
+                child: DocumentThumbnail(
+                  item: item,
+                  thumbnails: services.store.previews
+                      ? services.thumbnails
+                      : null,
+                  iconSize: 24,
+                ),
               ),
-              child: Icon(item.family.icon, color: colors.onSurfaceVariant),
             ),
-      title: Text(item.name, maxLines: 2, overflow: TextOverflow.ellipsis),
+      title: Text(
+        item.name,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: documentNameStyle(context),
+      ),
       subtitle: Text(
         [
           parts.join(' · '),
@@ -513,6 +661,7 @@ class DocumentTile extends StatelessWidget {
         ].join('\n'),
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
+        style: documentDetailStyle(context),
       ),
       trailing: selecting
           ? null
@@ -532,6 +681,127 @@ class DocumentTile extends StatelessWidget {
                   ),
               ],
             ),
+    );
+  }
+}
+
+/// A document as a card: its first page (PDFs) or type icon, then name and
+/// details. The same selection, favourite and menu actions as [DocumentTile].
+class DocumentGridTile extends StatelessWidget {
+  const DocumentGridTile({
+    super.key,
+    required this.item,
+    required this.onTap,
+    this.onLongPress,
+    this.onMore,
+    this.selecting = false,
+    this.selected = false,
+  });
+
+  final DocumentItem item;
+  final VoidCallback onTap;
+  final VoidCallback? onLongPress;
+  final VoidCallback? onMore;
+  final bool selecting;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final services = DocumentScope.of(context);
+    final colors = Theme.of(context).colorScheme;
+    final favorite =
+        services.loadedLibrary?.library.isFavorite(item.file) ?? false;
+    final unsupported = !(item.format?.tier.opens ?? true);
+    final details = [
+      item.extension?.toUpperCase() ?? 'File',
+      if (sizeLabel(item.details.byteLength) case final size
+          when size.isNotEmpty)
+        size,
+      if (unsupported) 'Not supported yet',
+    ].join(' · ');
+    return Semantics(
+      container: true,
+      selected: selected,
+      label: item.name,
+      child: Card(
+        clipBehavior: Clip.antiAlias,
+        margin: EdgeInsets.zero,
+        color: selected ? colors.secondaryContainer : null,
+        child: InkWell(
+          onTap: onTap,
+          onLongPress: onLongPress,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    DocumentThumbnail(
+                      item: item,
+                      thumbnails: services.store.previews
+                          ? services.thumbnails
+                          : null,
+                    ),
+                    if (selecting)
+                      Positioned(
+                        top: 4,
+                        left: 4,
+                        child: Checkbox(
+                          value: selected,
+                          onChanged: (_) => onTap(),
+                        ),
+                      ),
+                    if (favorite)
+                      Positioned(
+                        top: 8,
+                        right: 8,
+                        child: Icon(
+                          Icons.star,
+                          size: 18,
+                          color: colors.primary,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 6, 0, 6),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            item.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: documentNameStyle(context),
+                          ),
+                          Text(
+                            details,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: documentDetailStyle(context),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (!selecting && onMore != null)
+                      IconButton(
+                        tooltip: 'More options for ${item.name}',
+                        visualDensity: VisualDensity.compact,
+                        onPressed: onMore,
+                        icon: const Icon(Icons.more_vert, size: 20),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

@@ -17,6 +17,18 @@ enum ResumeMode {
   final String label;
 }
 
+/// How PDF pages are tinted while reading. It only changes how pages are
+/// drawn on screen; the file is never touched.
+enum PageTone {
+  original('Original'),
+  warm('Warm'),
+  dim('Dim'),
+  night('Night');
+
+  const PageTone(this.label);
+  final String label;
+}
+
 /// Documents' own data: reading history, saved positions, bookmarks, list
 /// preferences and when each document was first found. Favorites and
 /// collections stay in PORTA's shared library.
@@ -57,6 +69,22 @@ class DocumentStore extends ChangeNotifier {
   bool rememberHistory = true;
   bool savePositions = true;
   ResumeMode resume = ResumeMode.ask;
+  PageTone pageTone = PageTone.original;
+  bool pagesHorizontal = false;
+  bool gridView = false;
+
+  /// Whether lists show a picture of each document's first page or lines.
+  bool previews = true;
+
+  /// Whether the All tab opens with a Resume reading card. Home already
+  /// resumes across audio, video and documents, so it starts off.
+  bool resumeCard = false;
+
+  /// How large text is in the reader views (PDF reader, Word reader).
+  /// 1 is the normal size; [minReaderScale] to [maxReaderScale] are allowed.
+  double readerScale = 1;
+  static const minReaderScale = 0.8;
+  static const maxReaderScale = 2.4;
   bool storageFailed = false;
 
   final _sorts = <String, (String, bool)>{};
@@ -91,6 +119,18 @@ class DocumentStore extends ChangeNotifier {
       rememberHistory = data['history'] != false;
       savePositions = data['positions'] != false;
       resume = ResumeMode.values.asNameMap()[data['resume']] ?? ResumeMode.ask;
+      pageTone = PageTone.values.asNameMap()[data['tone']] ?? PageTone.original;
+      pagesHorizontal = data['horizontal'] == true;
+      gridView = data['grid'] == true;
+      previews = data['previews'] != false;
+      resumeCard = data['resumeCard'] == true;
+      readerScale = switch (data['reader']) {
+        final num value when value.isFinite => value.toDouble().clamp(
+          minReaderScale,
+          maxReaderScale,
+        ),
+        _ => 1,
+      };
       if (data['sorts'] case final Map<String, dynamic> sorts) {
         for (final MapEntry(:key, :value) in sorts.entries) {
           if (key.length <= 80 &&
@@ -241,6 +281,36 @@ class DocumentStore extends ChangeNotifier {
     return _save();
   }
 
+  Future<void> setPageTone(PageTone value) {
+    pageTone = value;
+    return _save();
+  }
+
+  Future<void> setReaderScale(double value) {
+    readerScale = value.clamp(minReaderScale, maxReaderScale);
+    return _save();
+  }
+
+  Future<void> setResumeCard(bool value) {
+    resumeCard = value;
+    return _save();
+  }
+
+  Future<void> setPreviews(bool value) {
+    previews = value;
+    return _save();
+  }
+
+  Future<void> setGridView(bool value) {
+    gridView = value;
+    return _save();
+  }
+
+  Future<void> setPagesHorizontal(bool value) {
+    pagesHorizontal = value;
+    return _save();
+  }
+
   // Bookmarks ---------------------------------------------------------------
 
   List<DocumentBookmark> bookmarks(Uri reference) =>
@@ -308,6 +378,12 @@ class DocumentStore extends ChangeNotifier {
     'history': rememberHistory,
     'positions': savePositions,
     'resume': resume.name,
+    'tone': pageTone.name,
+    'horizontal': pagesHorizontal,
+    'grid': gridView,
+    'previews': previews,
+    'resumeCard': resumeCard,
+    'reader': readerScale,
     'folders': _folders,
     'sorts': {
       for (final MapEntry(:key, :value) in _sorts.entries)

@@ -86,6 +86,8 @@ Future<void> hideFromLibrary(BuildContext context, AudioTrack track) async {
     ..showSnackBar(
       SnackBar(
         content: const Text('Hidden from your library.'),
+        persist: false,
+        duration: const Duration(seconds: 6),
         action: SnackBarAction(
           label: 'Undo',
           onPressed: () async {

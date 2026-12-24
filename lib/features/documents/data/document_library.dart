@@ -54,6 +54,9 @@ class DocumentLibrary extends ChangeNotifier {
   int _generation = 0;
   List<DocumentItem>? _groupedFrom;
   List<MediaFolder<DocumentItem>> _folders = const [];
+  List<DocumentItem>? _sectionsFrom;
+  List<DeviceVolume>? _sectionsVolumes;
+  List<StorageFolderSection<DocumentItem>> _storageFolders = const [];
 
   List<DocumentItem> get items => _items;
   bool get loading => _loading;
@@ -90,6 +93,27 @@ class DocumentLibrary extends ChangeNotifier {
       );
     }
     return _folders;
+  }
+
+  /// Every folder that directly holds documents, grouped by storage (Internal
+  /// storage, then SD card, then connected drives), the same way Audio's
+  /// Folders tab is. Rebuilt only when the documents or the volumes change.
+  List<StorageFolderSection<DocumentItem>> get storageFolders {
+    final volumes = device?.mountedVolumes;
+    if (!identical(_sectionsFrom, _items) ||
+        !identical(_sectionsVolumes, volumes)) {
+      _sectionsFrom = _items;
+      _sectionsVolumes = volumes;
+      _storageFolders = groupMediaFoldersByStorage<DocumentItem>(
+        _items,
+        folderOf: (item) => item.folder,
+        volumeOf: (item) => item.volume,
+        compareItems: (a, b) => compareMediaText(a.name, b.name),
+        otherLabel: 'Document folders',
+        volumes: volumes ?? const [],
+      );
+    }
+    return _storageFolders;
   }
 
   Future<void> ensureLoaded() => _loaded ? Future.value() : reload();

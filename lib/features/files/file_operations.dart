@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 /// Why a file operation did not happen.
 enum FileOperationFailure {
@@ -99,6 +100,31 @@ class FileOperations {
     final target = await _reserveFreeName(folder, _nameOf(source.path));
     try {
       await _copyChecked(source, target);
+      return target.uri;
+    } on Exception {
+      await _discard(target);
+      rethrow;
+    }
+  });
+
+  /// Writes [bytes] as a new file in the folder of [reference], named [name] or,
+  /// when that is taken, `name (copy).ext`, `name (copy 2).ext` and so on. The
+  /// original and every existing file are left alone. A partly written file is
+  /// removed again.
+  static Future<Uri> saveNewNextTo(
+    Uri reference,
+    String name,
+    Uint8List bytes,
+  ) => _guard(() async {
+    final source = _source(reference);
+    final problem = checkName(name);
+    if (problem != null) throw FileOperationException(problem);
+    final target = await _reserveFreeName(source.parent.path, name.trim());
+    try {
+      await target.writeAsBytes(bytes, flush: true);
+      if (await target.length() != bytes.length) {
+        throw const FileOperationException(FileOperationFailure.failed);
+      }
       return target.uri;
     } on Exception {
       await _discard(target);

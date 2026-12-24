@@ -3,7 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import '../device_library/device_library.dart';
 import '../library/local_library.dart';
 import 'data/document_library.dart';
+import 'data/document_notes.dart';
 import 'data/document_store.dart';
+import 'presentation/document_thumbnails.dart';
 
 enum DocumentWorkspace { library, explore }
 
@@ -11,19 +13,30 @@ enum DocumentWorkspace { library, explore }
 /// library. Workspace choice, tab and Explore folder are remembered only in
 /// memory, so every new PORTA session opens Documents on Library.
 class DocumentServices {
-  DocumentServices({required this.store});
+  DocumentServices({
+    required this.store,
+    DocumentNotes? notes,
+    DocumentThumbnails? thumbnails,
+  }) : notes = notes ?? DocumentNotes(),
+       thumbnails = thumbnails ?? DocumentThumbnails();
 
   static Future<DocumentServices> start() async {
     final store = DocumentStore.persistent();
     await store.load();
-    return DocumentServices(store: store);
+    final notes = DocumentNotes.persistent();
+    await notes.load();
+    return DocumentServices(store: store, notes: notes);
   }
 
   /// Services without persistence, for tests and fallback start-up.
-  factory DocumentServices.inMemory() =>
-      DocumentServices(store: DocumentStore());
+  factory DocumentServices.inMemory({DocumentThumbnails? thumbnails}) =>
+      DocumentServices(store: DocumentStore(), thumbnails: thumbnails);
 
   final DocumentStore store;
+
+  /// Highlights and notes kept beside PDFs.
+  final DocumentNotes notes;
+  final DocumentThumbnails thumbnails;
   DocumentLibrary? _library;
 
   /// Session-only state.
@@ -52,6 +65,8 @@ class DocumentServices {
 
   void dispose() {
     _library?.dispose();
+    thumbnails.dispose();
+    notes.dispose();
     store.dispose();
     workspaceChanges.dispose();
   }

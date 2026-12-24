@@ -11,6 +11,7 @@ import '../data/document_store.dart';
 import '../document_services.dart';
 import '../domain/document_format.dart';
 import '../domain/document_item.dart';
+import 'document_folders.dart';
 import 'document_list_view.dart';
 import '../../../shared/scroll_peek.dart';
 
@@ -73,7 +74,7 @@ class _DocumentsWorkspaceScreenState extends State<DocumentsWorkspaceScreen>
     with SingleTickerProviderStateMixin {
   late DocumentServices _services;
   late final TabController _tabs;
-  final _collapse = ScrollCollapseTracker();
+  bool _atHome = true;
 
   @override
   void initState() {
@@ -83,14 +84,22 @@ class _DocumentsWorkspaceScreenState extends State<DocumentsWorkspaceScreen>
       length: _libraryFamilies.length + 2,
       vsync: this,
       initialIndex: _services.libraryTab.clamp(0, _libraryFamilies.length + 1),
-    )..addListener(() => _services.libraryTab = _tabs.index);
+    )..addListener(_tabChanged);
+    _atHome = _tabs.index == 0;
     _services.workspaceChanges.addListener(_workspaceChanged);
     final library = _services.loadedLibrary;
     if (library != null) unawaited(library.ensureLoaded());
   }
 
+  void _tabChanged() {
+    _services.libraryTab = _tabs.index;
+    // Back goes to All first, so the screen only rebuilds when that changes.
+    final home = _tabs.index == 0;
+    if (home != _atHome && mounted) setState(() => _atHome = home);
+  }
+
   void _workspaceChanged() {
-    if (mounted) setState(_collapse.reset);
+    if (mounted) setState(() {});
   }
 
   @override
@@ -102,21 +111,13 @@ class _DocumentsWorkspaceScreenState extends State<DocumentsWorkspaceScreen>
 
   void _open(DocumentItem item) => widget.onOpen(item.file);
 
-  void _setWorkspace(DocumentWorkspace workspace) => setState(() {
-    _services.workspace = workspace;
-    _collapse.reset();
-  });
-
-  bool _onScroll(ScrollNotification notification) {
-    if (_collapse.handle(notification)) setState(() {});
-    return false;
-  }
+  void _setWorkspace(DocumentWorkspace workspace) =>
+      setState(() => _services.workspace = workspace);
 
   @override
   Widget build(BuildContext context) {
     final library = _services.loadedLibrary;
     final explore = _services.workspace == DocumentWorkspace.explore;
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     void search() {
       if (library == null) return;
       Navigator.of(context).push<void>(
@@ -126,120 +127,161 @@ class _DocumentsWorkspaceScreenState extends State<DocumentsWorkspaceScreen>
 
     return BriskLibrarySearchShortcut(
       onSearch: search,
-      child: Scaffold(
-        appBar: briskLibraryBar(
-          context,
-          title: 'Documents',
-          exploring: explore,
-          onSearch: search,
-          onSwitch: () => _setWorkspace(
-            explore ? DocumentWorkspace.library : DocumentWorkspace.explore,
-          ),
-          onSettings: () => _menu(context, 'settings'),
-          actions: [
-            PopupMenuButton<String>(
-              tooltip: 'More options',
-              onSelected: (value) => _menu(context, value),
-              itemBuilder: (_) => [
-                if (widget.onPickFile != null)
-                  const PopupMenuItem(
-                    value: 'pick',
-                    child: Text('Open a file'),
-                  ),
-                if (library != null)
-                  const PopupMenuItem(
-                    value: 'refresh',
-                    child: Text('Refresh library'),
-                  ),
-              ],
+      // On a type tab or Folders, Back goes to All, the home of Documents,
+      // before it leaves Documents. Explore handles Back for itself.
+      child: PopScope(
+        canPop: explore || _atHome,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) _tabs.animateTo(0);
+        },
+        child: Scaffold(
+          appBar: briskLibraryBar(
+            context,
+            title: 'Documents',
+            exploring: explore,
+            onSearch: search,
+            onSwitch: () => _setWorkspace(
+              explore ? DocumentWorkspace.library : DocumentWorkspace.explore,
             ),
-          ],
-        ),
-        body: library == null
-            ? const Center(child: Text('Documents is not available right now.'))
-            : ListenableBuilder(
-                listenable: Listenable.merge([
-                  library,
-                  library.library,
-                  _services.store,
-                ]),
-                builder: (context, _) => Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (!explore)
-                      BriskLibraryHeader(
-                        title: 'Documents',
-                        artwork: BriskArtwork.gateway,
-                        detail:
-                            "${library.items.length} ${library.items.length == 1 ? 'document' : 'documents'}",
-                        controller: _tabs,
-                        compact: _collapse.collapsed,
-                        tabs: [
-                          'All',
-                          for (final family in _libraryFamilies) family.label,
-                          'Folders',
-                        ],
-                        collections: [
-                          for (final collection in DocumentCollection.values)
-                            ActionChip(
-                              label: Text(collection.label),
-                              onPressed: () =>
-                                  _openCollection(context, collection, _open),
-                            ),
-                        ],
-                      ),
-                    AnimatedSize(
-                      duration: reduceMotion
-                          ? Duration.zero
-                          : const Duration(milliseconds: 200),
-                      alignment: Alignment.topCenter,
-                      child: _collapse.collapsed
-                          ? const SizedBox(width: double.infinity)
-                          : _status(context, library) ??
+            onSettings: () => _menu(context, 'settings'),
+            actions: [
+              PopupMenuButton<String>(
+                tooltip: 'More options',
+                onSelected: (value) => _menu(context, value),
+                itemBuilder: (_) => [
+                  if (widget.onPickFile != null)
+                    const PopupMenuItem(
+                      value: 'pick',
+                      child: Text('Open a file'),
+                    ),
+                  if (library != null)
+                    const PopupMenuItem(
+                      value: 'refresh',
+                      child: Text('Refresh library'),
+                    ),
+                ],
+              ),
+            ],
+          ),
+          body: library == null
+              ? const Center(
+                  child: Text('Documents is not available right now.'),
+                )
+              : ListenableBuilder(
+                  listenable: Listenable.merge([
+                    library,
+                    library.library,
+                    _services.store,
+                  ]),
+                  builder: (context, _) => explore
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _status(context, library) ??
                                 const SizedBox.shrink(),
-                    ),
-                    Expanded(
-                      child: NotificationListener<ScrollNotification>(
-                        onNotification: _onScroll,
-                        child: explore
-                            ? _ExploreView(onOpen: _open)
-                            : TabBarView(
-                                controller: _tabs,
-                                children: [
-                                  _LibraryList(
-                                    family: null,
-                                    onOpen: _open,
-                                    onPickFile: widget.onPickFile,
-                                  ),
-                                  for (final family in _libraryFamilies)
-                                    _LibraryList(
-                                      family: family,
-                                      onOpen: _open,
-                                      onPickFile: widget.onPickFile,
-                                    ),
-                                  BriskLibraryFolders(
-                                    folders: [
-                                      for (final folder in library.folders)
-                                        (
-                                          name: folder.name,
-                                          count: folder.totalItems,
-                                          open: () {
-                                            _services.exploreFolder =
-                                                folder.path;
-                                            _setWorkspace(
-                                              DocumentWorkspace.explore,
-                                            );
-                                          },
-                                        ),
-                                    ],
-                                  ),
-                                ],
-                              ),
+                            Expanded(child: _ExploreView(onOpen: _open)),
+                          ],
+                        )
+                      : _library(context, library),
+                ),
+        ),
+      ),
+    );
+  }
+
+  /// The Library workspace, built as Audio's is: the banner, tabs and
+  /// collection chips go with the list when it is scrolled towards its end and
+  /// come back as soon as it is scrolled the other way, exactly as far as the
+  /// finger moves; they never move on their own.
+  Widget _library(BuildContext context, DocumentLibrary library) {
+    final tall =
+        MediaQuery.sizeOf(context).height -
+            MediaQuery.viewInsetsOf(context).bottom >=
+        briskTallScreenHeight;
+    final detail =
+        "${library.items.length} ${library.items.length == 1 ? 'document' : 'documents'}";
+    return NestedScrollView(
+      floatHeaderSlivers: true,
+      headerSliverBuilder: (context, _) => [
+        if (tall)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 4, 12, 2),
+              child: BriskWorkspaceBanner(
+                title: 'Documents',
+                detail: '$detail on this device',
+                artwork: BriskArtwork.gateway,
+                minHeight: 58,
+                verticalPadding: 8,
+              ),
+            ),
+          ),
+        SliverToBoxAdapter(
+          child: Material(
+            color: Theme.of(context).colorScheme.surface,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                BriskLibraryHeader(
+                  title: 'Documents',
+                  artwork: BriskArtwork.gateway,
+                  detail: detail,
+                  controller: _tabs,
+                  showBanner: false,
+                  tabs: [
+                    'All',
+                    for (final family in _libraryFamilies) family.label,
+                    'Folders',
+                  ],
+                  collections: [
+                    for (final collection in DocumentCollection.values)
+                      ActionChip(
+                        label: Text(collection.label),
+                        onPressed: () =>
+                            _openCollection(context, collection, _open),
                       ),
-                    ),
                   ],
                 ),
+                if (tall) _status(context, library) ?? const SizedBox.shrink(),
+              ],
+            ),
+          ),
+        ),
+      ],
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            // Pulling a list down while it is at the top refreshes the
+            // library, like "Refresh library" in the menu. Only vertical
+            // scrolling counts, so swiping between the tabs does not.
+            child: RefreshIndicator(
+              notificationPredicate: (notification) =>
+                  notification.metrics.axis == Axis.vertical,
+              onRefresh: () async {
+                if (!library.loading) await library.reload();
+              },
+              child: TabBarView(
+                controller: _tabs,
+                children: [
+                  _LibraryList(
+                    family: null,
+                    onOpen: _open,
+                    onPickFile: widget.onPickFile,
+                  ),
+                  for (final family in _libraryFamilies)
+                    _LibraryList(
+                      family: family,
+                      onOpen: _open,
+                      onPickFile: widget.onPickFile,
+                    ),
+                  DocumentFoldersTab(onOpen: _open),
+                ],
               ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -300,7 +342,7 @@ class _LibraryList extends StatelessWidget {
   Widget build(BuildContext context) {
     final services = DocumentScope.of(context);
     final library = services.loadedLibrary!;
-    final resume = family == null
+    final resume = family == null && services.store.resumeCard
         ? collectionItems(
             DocumentCollection.continueReading,
             services,
@@ -657,9 +699,21 @@ class _ExploreHome extends StatelessWidget {
               'Documents opened from the picker appear in Library.',
             ),
           ),
+        if (roots.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
+            child: Text(
+              'Storage',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+          ),
         for (final root in roots)
           ListTile(
-            leading: const Icon(Icons.sd_storage_outlined),
+            leading: Icon(
+              root.volume?.toLowerCase().contains('sd') ?? false
+                  ? Icons.sd_card_outlined
+                  : Icons.phone_android_outlined,
+            ),
             title: Text(root.name),
             subtitle: Text(
               '${root.totalItems == 1 ? '1 document' : '${root.totalItems} documents'} · ${root.path}',
@@ -910,6 +964,26 @@ class DocumentSettingsScreen extends StatelessWidget {
                   },
                 ),
             ],
+            SwitchListTile(
+              title: const Text('Show Resume reading on Documents home'),
+              subtitle: const Text(
+                'A card for the document you read last. Home already shows '
+                'where you left off; Continue reading lists them all.',
+              ),
+              value: store.resumeCard,
+              onChanged: (value) =>
+                  _run(context, () => store.setResumeCard(value)),
+            ),
+            SwitchListTile(
+              title: const Text('Show previews'),
+              subtitle: const Text(
+                'A picture of the first page, cells or lines of each document '
+                'in lists. Drawn on this device and never saved or sent.',
+              ),
+              value: store.previews,
+              onChanged: (value) =>
+                  _run(context, () => store.setPreviews(value)),
+            ),
             if (onDeviceSettings != null)
               ListTile(
                 leading: const Icon(Icons.folder_open_outlined),

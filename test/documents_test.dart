@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pdfrx/pdfrx.dart' show Pdfrx;
 import 'package:porta/app/porta_app.dart';
 import 'package:porta/features/audio/data/json_file.dart';
 import 'package:porta/features/documents/data/document_store.dart';
@@ -584,6 +585,97 @@ void main() {
       },
     );
 
+    test(
+      'PDF page tone and direction survive a restart; bad values reset',
+      () async {
+        final store = open();
+        await store.load();
+        expect(store.pageTone, PageTone.original);
+        expect(store.pagesHorizontal, isFalse);
+        await store.setPageTone(PageTone.night);
+        await store.setPagesHorizontal(true);
+        final reopened = open();
+        await reopened.load();
+        expect(reopened.pageTone, PageTone.night);
+        expect(reopened.pagesHorizontal, isTrue);
+        await File('${directory.path}/docs.json')
+            .writeAsString('{"tone":"neon","horizontal":"yes"}');
+        final damaged = open();
+        await damaged.load();
+        expect(damaged.pageTone, PageTone.original);
+        expect(damaged.pagesHorizontal, isFalse);
+      },
+    );
+
+    test('reader text size is kept, limited, and ignores bad values', () async {
+      final store = open();
+      await store.load();
+      expect(store.readerScale, 1);
+      await store.setReaderScale(1.6);
+      final reopened = open();
+      await reopened.load();
+      expect(reopened.readerScale, 1.6);
+      await reopened.setReaderScale(50);
+      expect(reopened.readerScale, DocumentStore.maxReaderScale);
+      await reopened.setReaderScale(0.01);
+      expect(reopened.readerScale, DocumentStore.minReaderScale);
+      for (final bad in ['"big"', 'null', '-1e999', '[1]']) {
+        await File('${directory.path}/docs.json')
+            .writeAsString('{"reader":$bad}');
+        final damaged = open();
+        await damaged.load();
+        expect(
+          damaged.readerScale,
+          inInclusiveRange(
+            DocumentStore.minReaderScale,
+            DocumentStore.maxReaderScale,
+          ),
+          reason: bad,
+        );
+      }
+    });
+
+    test('grid choice survives a restart', () async {
+      final store = open();
+      await store.load();
+      expect(store.gridView, isFalse);
+      await store.setGridView(true);
+      final reopened = open();
+      await reopened.load();
+      expect(reopened.gridView, isTrue);
+    });
+
+    test(
+      'previews are on until switched off, and the choice is kept',
+      () async {
+        final store = open();
+        await store.load();
+        expect(store.previews, isTrue);
+        await store.setPreviews(false);
+        final reopened = open();
+        await reopened.load();
+        expect(reopened.previews, isFalse);
+        await reopened.setPreviews(true);
+        final again = open();
+        await again.load();
+        expect(again.previews, isTrue);
+      },
+    );
+
+    test('the Resume reading card starts off and the choice is kept', () async {
+      final store = open();
+      await store.load();
+      expect(store.resumeCard, isFalse);
+      await store.setResumeCard(true);
+      final reopened = open();
+      await reopened.load();
+      expect(reopened.resumeCard, isTrue);
+      await reopened.setResumeCard(false);
+      final again = open();
+      await again.load();
+      expect(again.resumeCard, isFalse);
+    });
+
     test('privacy switches stop recording and clear what was kept', () async {
       final store = open();
       await store.load();
@@ -632,36 +724,161 @@ void main() {
       expect(store.firstSeen(file), first);
     });
 
-    test('the tracker debounces saves and writes on close', () async {
+    const dwell = Duration(milliseconds: 60);
+    const settle = Duration(milliseconds: 160);
+    Future<void> pause([Duration duration = settle]) =>
+        Future<void>.delayed(duration);
+
+    test('a place is saved only after the reader stays on it', () async {
       final store = DocumentStore();
       final file = Uri.file('/docs/x.txt');
-      final tracker = ReadingTracker.forStore(store, file, 'x.txt', 10);
+      final tracker = ReadingTracker.forStore(
+        store,
+        file,
+        'x.txt',
+        10,
+        dwell: dwell,
+      );
       tracker.update(PositionUnit.line, 3, total: 9);
-      expect(
-        store.position(file),
-        isNull,
-        reason: 'not written on every change',
-      );
-      tracker.update(PositionUnit.line, 7, total: 9);
-      tracker.close();
-      await Future<void>.delayed(Duration.zero);
-      expect(store.position(file)!.index, 7);
+      expect(store.position(file), isNull, reason: 'not written on a change');
+      await pause();
+      expect(store.position(file)!.index, 3);
       expect(store.position(file)!.name, 'x.txt');
-      tracker.update(PositionUnit.line, 1);
-      tracker.flush();
-      expect(
-        store.position(file)!.index,
-        7,
-        reason: 'closed trackers ignore updates',
+      tracker.close();
+    });
+
+    test(
+      'moving on before the dwell time saves nothing for that place',
+      () async {
+        final store = DocumentStore();
+        final file = Uri.file('/docs/x.txt');
+        final tracker = ReadingTracker.forStore(
+          store,
+          file,
+          'x.txt',
+          10,
+          dwell: dwell,
+        );
+        for (var line = 1; line <= 6; line++) {
+          tracker.update(PositionUnit.line, line, total: 9);
+          await pause(const Duration(milliseconds: 20));
+        }
+        expect(store.position(file), isNull, reason: 'a skim saves nothing');
+        await pause();
+        expect(
+          store.position(file)!.index,
+          6,
+          reason: 'where the skim stopped',
+        );
+        tracker.close();
+      },
+    );
+
+    test('closing does not save a place that was not held', () async {
+      final store = DocumentStore();
+      final file = Uri.file('/docs/x.txt');
+      final tracker = ReadingTracker.forStore(
+        store,
+        file,
+        'x.txt',
+        10,
+        dwell: dwell,
       );
+      tracker.update(PositionUnit.line, 40, total: 90);
+      tracker.close();
+      await pause();
+      expect(store.position(file), isNull);
+    });
+
+    test('a skim past a saved place leaves that place alone', () async {
+      final store = DocumentStore();
+      final file = Uri.file('/docs/x.txt');
+      final reading = ReadingTracker.forStore(
+        store,
+        file,
+        'x.txt',
+        10,
+        dwell: dwell,
+      );
+      reading.update(PositionUnit.line, 11, total: 90);
+      await pause();
+      reading.close();
+      final skimming = ReadingTracker.forStore(
+        store,
+        file,
+        'x.txt',
+        10,
+        dwell: dwell,
+      );
+      skimming.update(PositionUnit.line, 40, total: 90);
+      skimming.close();
+      await pause();
+      expect(store.position(file)!.index, 11);
+    });
+
+    test('closed trackers ignore updates', () async {
+      final store = DocumentStore();
+      final file = Uri.file('/docs/x.txt');
+      final tracker = ReadingTracker.forStore(
+        store,
+        file,
+        'x.txt',
+        10,
+        dwell: dwell,
+      );
+      tracker.close();
+      tracker.update(PositionUnit.line, 5);
+      await pause();
+      expect(store.position(file), isNull);
+    });
+
+    test('a document joins Recently opened only once it stays open', () async {
+      final store = DocumentStore();
+      final glanced = Uri.file('/docs/glanced.pdf');
+      final read = Uri.file('/docs/read.pdf');
+      final glance = ReadingTracker.forStore(
+        store,
+        glanced,
+        'glanced.pdf',
+        10,
+        dwell: dwell,
+      );
+      await pause(const Duration(milliseconds: 20));
+      glance.close();
+      final staying = ReadingTracker.forStore(
+        store,
+        read,
+        'read.pdf',
+        10,
+        dwell: dwell,
+      );
+      await pause();
+      expect([for (final entry in store.history) entry.reference], [read]);
+      staying.close();
+    });
+
+    test('Recently opened still honours the history switch', () async {
+      final store = DocumentStore();
+      await store.setRememberHistory(false);
+      final tracker = ReadingTracker.forStore(
+        store,
+        Uri.file('/docs/a.pdf'),
+        'a.pdf',
+        10,
+        dwell: dwell,
+      );
+      await pause();
+      expect(store.history, isEmpty);
+      tracker.close();
     });
   });
 
   group('Documents workspace', () {
     Future<(DocumentServices, LocalLibrary)> openWorkspace(
       WidgetTester tester,
-      List<String> names,
-    ) async {
+      List<String> names, {
+      String folder = '/docs',
+    }) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 3;
       addTearDown(tester.view.reset);
@@ -670,7 +887,7 @@ void main() {
       for (final name in names) {
         await library.toggleFavorite(
           LibraryFile(
-            Uri.file('/docs/$name'),
+            Uri.file('$folder/$name'),
             FileDetails(name: name, byteLength: 1200),
           ),
         );
@@ -757,14 +974,109 @@ void main() {
       expect(top('c.txt'), lessThan(top('a.txt')));
     });
 
+    testWidgets('type tabs are plain names and each list counts itself', (
+      tester,
+    ) async {
+      await openWorkspace(tester, [
+        'a.pdf',
+        'b.pdf',
+        'notes.txt',
+        'Budget.xlsx',
+      ]);
+      Finder tab(String label) => find.widgetWithText(Tab, label);
+      for (final name in ['All', 'PDF', 'Word', 'Spreadsheets', 'Slides']) {
+        expect(tab(name), findsOneWidget, reason: '$name is just its name');
+      }
+      // Neither tiles nor numbers repeat what the open list already says.
+      expect(find.byKey(const ValueKey('type-count-pdf')), findsNothing);
+      expect(find.textContaining(RegExp(r'^PDF \d')), findsNothing);
+
+      await tester.tap(tab('PDF'));
+      await tester.pumpAndSettle();
+      expect(find.text('2 documents'), findsOneWidget);
+      expect(find.text('a.pdf'), findsOneWidget);
+      expect(find.text('notes.txt'), findsNothing);
+    });
+
+    testWidgets('selected PDFs merge into one new file after confirming', (
+      tester,
+    ) async {
+      Pdfrx.cacheDirectoryPath = Directory.systemTemp.path;
+      final directory = (await tester.runAsync(
+        () => Directory.systemTemp.createTemp('porta-merge'),
+      ))!;
+      addTearDown(() => directory.deleteSync(recursive: true));
+      await tester.runAsync(() async {
+        for (final name in ['a.pdf', 'b.pdf']) {
+          await File('test/fixtures/documents/sample.pdf')
+              .copy('${directory.path}/$name');
+        }
+      });
+      await openWorkspace(tester, ['a.pdf', 'b.pdf'], folder: directory.path);
+      await tester.longPress(find.text('a.pdf'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Merge PDFs'), findsNothing, reason: 'only one');
+      await tester.tap(find.text('b.pdf'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Merge PDFs'));
+      await tester.pumpAndSettle();
+      expect(find.text('Merge 2 PDFs?'), findsOneWidget);
+      await tester.tap(find.text('Merge'));
+      final made = File('${directory.path}/a (merged).pdf');
+      for (var attempt = 0; attempt < 120 && !made.existsSync(); attempt++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 35)),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(made.existsSync(), isTrue);
+      for (var attempt = 0; attempt < 40; attempt++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 35)),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+        if (find.text('Saved as a (merged).pdf').evaluate().isNotEmpty) break;
+      }
+      expect(find.text('Saved as a (merged).pdf'), findsOneWidget);
+      expect(find.byTooltip('Cancel selection'), findsNothing);
+    });
+
+    testWidgets('grid view shows cards, is remembered and can go back', (
+      tester,
+    ) async {
+      final (documents, _) = await openWorkspace(tester, [
+        'a.pdf',
+        'notes.txt',
+        'Budget.xlsx',
+      ]);
+      expect(find.byType(DocumentTile), findsNWidgets(3));
+      await tester.tap(find.byTooltip('Show as grid'));
+      await tester.pumpAndSettle();
+      expect(documents.store.gridView, isTrue);
+      expect(find.byType(DocumentGridTile), findsNWidgets(3));
+      expect(find.byType(DocumentTile), findsNothing);
+      await tester.tap(find.byTooltip('Show as list'));
+      await tester.pumpAndSettle();
+      expect(documents.store.gridView, isFalse);
+      expect(find.byType(DocumentTile), findsNWidgets(3));
+    });
+
     testWidgets(
-      'secondary controls hide on scroll and selection stays reachable',
+      'the banner, tabs and chips go with the list and come back as in Audio',
       (tester) async {
         await openWorkspace(tester, [
           for (var i = 0; i < 40; i++)
             'doc ${i.toString().padLeft(2, '0')}.txt',
         ]);
         expect(find.text('Explore'), findsOneWidget);
+        expect(find.widgetWithText(Tab, 'All').hitTestable(), findsOneWidget);
+        expect(find.text('Continue reading').hitTestable(), findsOneWidget);
+        expect(
+          find.text('Documents').hitTestable(),
+          findsNWidgets(2),
+          reason: 'the app bar title and the banner',
+        );
+
         await tester.drag(find.text('doc 03.txt'), const Offset(0, -600));
         await tester.pumpAndSettle();
         expect(
@@ -772,17 +1084,41 @@ void main() {
           findsOneWidget,
           reason: 'Explore stays in the top toolbar',
         );
-        expect(
-          find.widgetWithText(Tab, 'All'),
-          findsOneWidget,
-          reason: 'tabs stay',
+        expect(find.widgetWithText(Tab, 'All').hitTestable(), findsNothing);
+        expect(find.text('Continue reading').hitTestable(), findsNothing);
+        expect(find.text('Documents').hitTestable(), findsOneWidget);
+
+        // Scrolling back a little mid-list brings the tabs and chips back by
+        // the distance of the finger, and not all the way to the top.
+        final nsv = tester.state<NestedScrollViewState>(
+          find.byType(NestedScrollView),
         );
-        await tester.drag(find.text('doc 12.txt'), const Offset(0, 100));
+        final hiddenAt = nsv.outerController.position.pixels;
+        expect(hiddenAt, greaterThan(0));
+        await tester.drag(
+          find.textContaining('doc').at(3),
+          const Offset(0, 140),
+        );
         await tester.pumpAndSettle();
-        expect(find.text('Explore'), findsOneWidget);
-        final list = find.byType(CustomScrollView).hitTestable().first;
-        await tester.dragFrom(tester.getCenter(list), const Offset(0, 1500));
+        expect(find.byType(TabBar), findsOneWidget);
+        expect(
+          nsv.outerController.position.pixels,
+          lessThan(hiddenAt),
+          reason: 'the header came back by the distance the finger moved',
+        );
+        expect(nsv.outerController.position.pixels, greaterThan(0));
+
+        // All the way back to the top, everything is there again.
+        await tester.drag(
+          find.textContaining('doc').at(3),
+          const Offset(0, 1500),
+        );
         await tester.pumpAndSettle();
+        expect(nsv.outerController.position.pixels, 0);
+        expect(find.widgetWithText(Tab, 'All').hitTestable(), findsOneWidget);
+        expect(find.text('Documents').hitTestable(), findsNWidgets(2));
+
+        // Selection stays reachable, and Back cancels it before leaving.
         await tester.longPress(find.text('doc 01.txt'));
         await tester.pumpAndSettle();
         expect(find.text('1 selected'), findsOneWidget);
@@ -797,6 +1133,32 @@ void main() {
       },
     );
 
+    testWidgets('pulling the list down at the top refreshes the library', (
+      tester,
+    ) async {
+      final (documents, library) = await openWorkspace(tester, ['a.pdf']);
+      var changes = 0;
+      documents.loadedLibrary!.addListener(() => changes++);
+      await library.toggleFavorite(
+        LibraryFile(
+          Uri.file('/docs/new.pdf'),
+          FileDetails(name: 'new.pdf', byteLength: 10),
+        ),
+      );
+      await tester.pumpAndSettle();
+      changes = 0; // only what the pull itself causes counts
+      await tester.fling(find.text('a.pdf'), const Offset(0, 400), 1000);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(
+        find.byType(RefreshIndicator),
+        findsOneWidget,
+        reason: 'the library list is wrapped in a pull to refresh',
+      );
+      expect(changes, greaterThan(0));
+    });
+
     testWidgets('Continue reading and the search scope label', (tester) async {
       final (documents, _) = await openWorkspace(tester, ['Thesis.pdf']);
       await documents.store.savePosition(
@@ -810,7 +1172,11 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Page 5 of 20'), findsOneWidget);
+      // The card is off by default: Home resumes across everything, so the
+      // All tab opens straight on its list.
+      expect(find.text('Resume reading'), findsNothing);
+      expect(find.text('Page 5 of 20'), findsNothing);
+      expect(find.textContaining('Page 5 of 20'), findsOneWidget);
       await tester.tap(find.text('Continue reading'));
       await tester.pumpAndSettle();
       expect(find.text('Thesis.pdf'), findsOneWidget);
@@ -825,6 +1191,58 @@ void main() {
       await tester.enterText(find.byType(TextField), 'thesis');
       await tester.pumpAndSettle();
       expect(find.text('Thesis.pdf'), findsOneWidget);
+    });
+  });
+
+  group('Resume reading card', () {
+    testWidgets('appears on All when switched on and goes away again', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      final documents = DocumentServices.inMemory();
+      final library = LocalLibrary();
+      await library.toggleFavorite(
+        LibraryFile(
+          Uri.file('/docs/Thesis.pdf'),
+          FileDetails(name: 'Thesis.pdf', byteLength: 1200),
+        ),
+      );
+      await tester.pumpWidget(
+        PortaApp(
+          pickFile: () async => null,
+          library: library,
+          documents: documents,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Documents').first);
+      await tester.tap(find.text('Documents').first);
+      await tester.pumpAndSettle();
+      await documents.loadedLibrary!.reload();
+      await documents.store.savePosition(
+        Uri.file('/docs/Thesis.pdf'),
+        ReadingPosition(
+          unit: PositionUnit.page,
+          index: 4,
+          total: 20,
+          updated: DateTime(2026),
+          name: 'Thesis.pdf',
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(documents.store.resumeCard, isFalse);
+      expect(find.text('Resume reading'), findsNothing);
+
+      await documents.store.setResumeCard(true);
+      await tester.pumpAndSettle();
+      expect(find.text('Resume reading'), findsOneWidget);
+      expect(find.text('Page 5 of 20'), findsOneWidget);
+
+      await documents.store.setResumeCard(false);
+      await tester.pumpAndSettle();
+      expect(find.text('Resume reading'), findsNothing);
     });
   });
 
