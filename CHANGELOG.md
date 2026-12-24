@@ -27,6 +27,10 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 - **Albums** holds Camera, Favorites, Clips and each folder you added. While selecting, one tap selects a whole day.
 - Images no longer lists pictures that were opened once and have been deleted since.
 
+### Images: an editor that keeps the original
+- **Edit**, in the picture viewer, can **crop** (free or a fixed shape), **rotate, flip and straighten**, change **brightness, contrast, colour and warmth**, apply seven **filters**, and **draw** with a pen or highlighter, with undo and redo.
+- **Save copy** always makes a new picture beside the original and shows it. The original is never changed. The copy keeps the date the photo was taken (Android) and leaves out where.
+
 ### Videos: Clips
 - A **Clips** tab in Videos gathers short upright videos. Tap one to play it full screen, **swipe up for the next**; each repeats until you move on. Tap to pause, hold to play faster, and use the thin line to seek.
 - Got one wrong? **Not a clip** and **Show in Clips**, in the video menus, are remembered. **Camera videos** can be switched on in the tab.

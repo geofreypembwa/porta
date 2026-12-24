@@ -17,6 +17,7 @@ import '../haven/haven_scope.dart';
 import '../haven/move_to_haven.dart';
 import '../library/local_library.dart';
 import '../viewers/viewer_chrome.dart';
+import 'edit/image_editor_screen.dart';
 import 'image_services.dart';
 import 'image_thumbnail.dart';
 import 'viewer_image.dart';
@@ -262,6 +263,37 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
       onChanged: () => _reload(images),
     );
     if (moved) _leave(entry);
+  }
+
+  /// Opens the editor. What it saves is a new file, which becomes the next
+  /// page and is shown.
+  Future<void> _edit(ImageServices images, _Entry entry) async {
+    final reduced = entry.loaded!.reduced;
+    final saved = await Navigator.of(context).push<Uri>(
+      MaterialPageRoute(
+        builder: (_) => ImageEditorScreen(
+          file: entry.file!,
+          format: entry.format!,
+          image: entry.loaded!.provider,
+          platform: images.platform,
+        ),
+      ),
+    );
+    if (saved == null) return;
+    // The device's index has to hear of the new file; elsewhere PORTA looks.
+    if (!(await images.loadedLibrary?.device?.rescan() ?? false)) {
+      unawaited(images.loadedLibrary?.reload());
+    }
+    if (!mounted) return;
+    final name = saved.pathSegments.last;
+    final at = _entries.indexOf(entry) + 1;
+    setState(() => _entries.insert(at, _Entry(FileDetails(name: name), saved)));
+    _step(at - _index);
+    _say(
+      reduced
+          ? 'Saved as $name, up to 4096 pixels wide or high. The original is unchanged.'
+          : 'Saved as $name. The original is unchanged.',
+    );
   }
 
   void _reload(ImageServices images) {
@@ -532,6 +564,17 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
                     tooltip: 'Rotate clockwise',
                     icon: const Icon(Icons.rotate_right),
                     onPressed: shown ? () => _view?.rotate(1) : null,
+                  ),
+                if (picture &&
+                    file != null &&
+                    FileOperations.canModify(file.reference) &&
+                    entry.format != ImageFormat.gif)
+                  IconButton(
+                    tooltip: 'Edit',
+                    icon: const Icon(Icons.edit_outlined),
+                    onPressed: entry.loaded == null
+                        ? null
+                        : () => unawaited(_edit(images, entry)),
                   ),
                 IconButton(
                   tooltip: 'File information',

@@ -12,6 +12,8 @@ Images is the complete list of pictures on the device. Gallery is the place for 
 | Pictures open as a grid without names, newest first, under month headings. | Engineering recommendation | People recognise a picture, not `IMG_20240501.jpg`. The list view keeps names, size and date. |
 | The date of a picture is the camera's date, then a date in its name, then when the file last changed. | Engineering recommendation | Copying or restoring a phone resets the last one for every photo. |
 | Android makes thumbnails and reads HEIC; no new package. | Engineering recommendation | The system decoder reads every format the phone supports and scales while decoding. |
+| The picture viewer gets an editor. An edit is always saved as a new file. | Owner request, 2026-12-24; saving as a copy is PORTA's rule | Files are never overwritten, so an edit can never cost someone the original. |
+| The editor draws with Flutter and Android's JPEG writer; no new package. | Engineering recommendation | One function (`paintEdited`) draws both the screen and the saved file, so they match. |
 
 ## How it works
 
@@ -33,8 +35,20 @@ Home → Images ──► ImagesWorkspace ──► ImageLibrary ◄── Devic
 
 - **Grid and list:** tap opens, long press selects. The selection bar has Select all and Actions (Favorites, collection, Share, Copy, Move, Delete to the shared bin).
 - **Sort:** Date, Name or Size; choosing the current one again turns it around.
-- **Viewer:** swipe for the next picture, pinch or double-tap to zoom (100% to 800%), tap to hide the bars, drag down to close. The bar holds Share, Favorites, Rotate (view only), File information, More (zoom, Open with, Move to Haven) and Delete.
+- **Viewer:** swipe for the next picture, pinch or double-tap to zoom (100% to 800%), tap to hide the bars, drag down to close. The bar holds Share, Favorites, Rotate (view only), Edit, File information, More (zoom, Open with, Move to Haven) and Delete.
 - **Keyboard:** ←/→ pictures, +/− zoom, 0 fit, R rotate, Esc close, Ctrl+K search.
+
+## Editing
+
+Code: `lib/features/images/edit/`. **Edit** is in the viewer's bar, for pictures PORTA reaches by path. It is absent for GIF, which would lose its movement, and for files opened through the system picker.
+
+- **Crop:** drag a corner, a side or the middle; Free, Original, 1:1, 4:3, 3:4, 16:9 and 9:16; Rotate, Flip and Straighten (up to 45° each way, growing the picture so no corner is empty).
+- **Adjust:** Brightness, Contrast, Colour and Warmth. **Filters:** Vivid, Warm, Cool, Fade, Sepia, Mono and Noir. Touch and hold the picture to see it without them.
+- **Draw:** pen or highlighter in seven colours and any width. Lines belong to the picture, so they turn and crop with it.
+- **Undo and Redo** cover every step. Leaving with changes asks first.
+- **Save copy** writes `name edited.jpg` beside the original (`(copy)`, `(copy 2)` when taken) and shows it as the next picture. On Android photos become JPEG at quality 95 with the camera's date, make and model. **The place is left out**, so a shared copy does not give it away. Elsewhere, and for PNG, WebP and BMP, the copy is a PNG, which holds no camera date.
+- **Limit:** edits work on what the viewer shows, so a picture over 4096 pixels on its long side is saved at 4096, and the message says so.
+- **Not in it:** text, stickers, blur, removing objects.
 
 ## Formats and limits
 
@@ -44,7 +58,7 @@ Home → Images ──► ImagesWorkspace ──► ImageLibrary ◄── Devic
 | HEIC, HEIF | Android 9 and later | A message says it cannot be shown | Expected, not verified |
 | AVIF, TIFF, SVG | Listed, not opened | Listed, not opened | Listed, not opened |
 
-Files up to 64 MB (24 MB when opened on Android), 120 million pixels for JPEG and 50 million for the others. Pictures are never changed.
+Files up to 64 MB (24 MB when opened on Android), 120 million pixels for JPEG and 50 million for the others. The original is never changed; an edit is a new file.
 
 ## Gallery
 
@@ -56,4 +70,4 @@ Code: `lib/features/gallery/`. Gallery has no scanner, index or copy of its own:
 - **Albums:** Camera, Favorites, Clips and each chosen folder. "Take out of Gallery" only forgets the folder.
 - **Selecting:** long press, or Select; the circle beside a day selects that day. Actions are the ones Images and Browse use. Back ends the selection.
 - **Viewer:** the Images viewer (`ImageViewerScreen.browse`), with `ClipPage` for clips through `otherPage`. A tapped clip plays at once and one swiped to waits for a tap. It uses PORTA's one video player, so music pauses, and it stops when the page changes or the viewer closes. "Open in player" goes to the full player.
-- **Not in it:** pictures under `Android/media` (WhatsApp keeps its there), because PORTA's device index leaves that folder out. Offering it is an open question for the owner. Editing, face or object search and maps are not planned.
+- **Not in it:** pictures under `Android/media` (WhatsApp keeps its there), because PORTA's device index leaves that folder out. Offering it is an open question for the owner. Face or object search and maps are not planned.

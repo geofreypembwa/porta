@@ -21,6 +21,7 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.io.IOException
+import java.nio.ByteBuffer
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import kotlin.math.max
@@ -59,6 +60,14 @@ internal class ImageSupport(
             "clearThumbnails" -> background(pictures, result) {
                 thumbnails.clear()
                 null
+            }
+            "encodeJpeg" -> background(dates, result) {
+                encodeJpeg(
+                    call.argument<ByteArray>("pixels") ?: throw IOException(),
+                    call.argument<Int>("width") ?: 0,
+                    call.argument<Int>("height") ?: 0,
+                    call.argument<String>("uri").orEmpty(),
+                )
             }
             else -> result.notImplemented()
         }
@@ -190,6 +199,41 @@ internal class ImageSupport(
         ""
     }
 
+    /**
+     * An edited picture as JPEG bytes. The camera's date, make and model come
+     * along; the place does not. The turn is already in the pixels.
+     */
+    private fun encodeJpeg(pixels: ByteArray, width: Int, height: Int, source: String): ByteArray {
+        if (width !in 1..MAX_EDITED_EDGE || height !in 1..MAX_EDITED_EDGE ||
+            pixels.size.toLong() != width.toLong() * height * 4
+        ) throw IOException()
+        val target = File.createTempFile("edited", ".jpg", context.cacheDir)
+        try {
+            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            try {
+                bitmap.copyPixelsFromBuffer(ByteBuffer.wrap(pixels))
+                target.outputStream().use {
+                    if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it)) throw IOException()
+                }
+            } finally {
+                bitmap.recycle()
+            }
+            try {
+                open(Uri.parse(source)).use { file ->
+                    val from = ExifInterface(file.fileDescriptor)
+                    val to = ExifInterface(target.path)
+                    for (tag in KEPT_TAGS) from.getAttribute(tag)?.let { to.setAttribute(tag, it) }
+                    to.saveAttributes()
+                }
+            } catch (_: Exception) {
+                // A picture without camera facts is still a good picture.
+            }
+            return target.readBytes()
+        } finally {
+            target.delete()
+        }
+    }
+
     private fun contentSize(uri: Uri): Long? = try {
         context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use {
             if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null
@@ -210,5 +254,12 @@ internal class ImageSupport(
         const val MAX_PIXELS = 120L * 1000 * 1000
         const val MAX_EDGE = 32768
         const val MAX_DATES = 200
+        const val MAX_EDITED_EDGE = 4096
+        val KEPT_TAGS = listOf(
+            ExifInterface.TAG_DATETIME,
+            ExifInterface.TAG_DATETIME_ORIGINAL,
+            ExifInterface.TAG_MAKE,
+            ExifInterface.TAG_MODEL,
+        )
     }
 }

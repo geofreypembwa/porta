@@ -23,6 +23,21 @@ class ImagePlatform {
 
   Future<void> clearThumbnails() => _call('clearThumbnails');
 
+  /// [rgba] pixels as a JPEG with the camera's date from [source], or null
+  /// where the system cannot write one. Where the photo was taken is left out,
+  /// so an edited copy does not carry it along when shared.
+  Future<Uint8List?> encodeJpeg(
+    Uint8List rgba, {
+    required int width,
+    required int height,
+    required Uri source,
+  }) => _call('encodeJpeg', {
+    'pixels': rgba,
+    'width': width,
+    'height': height,
+    'uri': source.toString(),
+  });
+
   /// The camera's own date text for each of [references], in the same order.
   /// Empty where a picture has none; null when they could not be asked for.
   Future<List<String>?> datesTaken(List<Uri> references) async {
