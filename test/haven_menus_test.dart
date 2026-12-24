@@ -12,6 +12,7 @@ import 'package:porta/features/haven/haven.dart';
 import 'package:porta/features/haven/haven_lock.dart';
 import 'package:porta/features/haven/haven_scope.dart';
 import 'package:porta/features/images/image_services.dart';
+import 'package:porta/features/images/image_viewer_screen.dart';
 import 'package:porta/features/library/local_library.dart';
 import 'package:porta/features/settings/privacy_screen.dart';
 import 'package:porta/features/settings/settings_host.dart';
@@ -128,6 +129,56 @@ void main() {
       expect(lock.isOpen, isFalse);
     });
   }
+
+  testWidgets('the picture viewer moves a file to Haven and goes on', (
+    tester,
+  ) async {
+    var changed = 0;
+    void open(BuildContext context, LocalLibrary _) =>
+        Navigator.of(context).push<void>(
+          MaterialPageRoute(
+            builder: (_) => ImageViewerScreen.browse(
+              gallery: ImageGallery([
+                for (final name in ['one.jpg', 'two.jpg'])
+                  LibraryFile(Uri.file('/m/$name'), FileDetails(name: name)),
+              ], 0),
+              // Pages without a disk, which a widget test cannot wait for.
+              otherPage: (
+                file, {
+                required current,
+                required controls,
+                required onTap,
+              }) => const SizedBox.expand(),
+              onDeleted: () => changed++,
+            ),
+          ),
+        );
+    await show(tester, open, offered: false);
+    expect(find.textContaining('1 of 2'), findsOneWidget);
+    expect(find.byTooltip('More options'), findsNothing);
+
+    await show(tester, open, offered: true);
+    await tester.tap(find.byTooltip('More options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Move to Haven'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Move to Haven'));
+    await tester.pumpAndSettle();
+    expect(files.kept, isEmpty, reason: 'the PIN comes first');
+    for (final digit in '493817'.split('')) {
+      await tester.tap(find.widgetWithText(TextButton, digit));
+      await tester.pump();
+    }
+    await tester.tap(find.widgetWithText(FilledButton, 'Open'));
+    await tester.pumpAndSettle();
+    await tester.pumpAndSettle(const Duration(milliseconds: 100));
+    expect(files.kept.single.name, 'one.jpg');
+    expect(lock.isOpen, isFalse);
+    expect(changed, 1);
+    expect(find.byType(ImageViewerScreen), findsOneWidget);
+    expect(find.text('two.jpg'), findsOneWidget);
+    expect(find.text('one.jpg'), findsNothing);
+  });
 
   testWidgets('Privacy & data explains Haven only where it exists', (
     tester,

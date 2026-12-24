@@ -13,6 +13,8 @@ import '../files/file_operations.dart';
 import '../files/file_router.dart';
 import '../files/file_sharing.dart';
 import '../files/system_file_picker.dart' show reopenFile;
+import '../haven/haven_scope.dart';
+import '../haven/move_to_haven.dart';
 import '../library/local_library.dart';
 import '../viewers/viewer_chrome.dart';
 import 'image_services.dart';
@@ -61,7 +63,7 @@ class ImageViewerScreen extends StatefulWidget {
   /// Pages for files that are not pictures.
   final ViewerPageBuilder? otherPage;
 
-  /// Called after a file was deleted here.
+  /// Called after a file was deleted here or moved into Haven.
   final VoidCallback? onDeleted;
 
   @override
@@ -246,12 +248,30 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
       library: images.loadedLibrary?.library,
       files: [FileToDelete.of(entry.file!)],
       noun: _other(entry, current: true) == null ? 'image' : 'clip',
-      onChanged: () {
-        unawaited(images.loadedLibrary?.reload());
-        widget.onDeleted?.call();
-      },
+      onChanged: () => _reload(images),
     );
-    if (!gone || !mounted) return;
+    if (gone) _leave(entry);
+  }
+
+  Future<void> _moveToHaven(ImageServices images, _Entry entry) async {
+    final moved = await moveToHaven(
+      context,
+      haven: HavenScope.read(context)!,
+      files: [entry.file!],
+      library: images.loadedLibrary?.library,
+      onChanged: () => _reload(images),
+    );
+    if (moved) _leave(entry);
+  }
+
+  void _reload(ImageServices images) {
+    unawaited(images.loadedLibrary?.reload());
+    widget.onDeleted?.call();
+  }
+
+  /// Goes on without a file that was deleted or moved into Haven.
+  void _leave(_Entry entry) {
+    if (!mounted) return;
     if (_entries.length == 1) {
       Navigator.of(context).pop();
       return;
@@ -447,6 +467,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
     final wide = MediaQuery.sizeOf(context).width >= 700;
     // A clip has its own controls; zoom and rotation are for pictures.
     final picture = _other(entry, current: true) == null;
+    final haven = HavenScope.read(context) != null;
     return Material(
       color: _shade,
       child: SafeArea(
@@ -517,7 +538,8 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
                   icon: const Icon(Icons.info_outline),
                   onPressed: _information,
                 ),
-                if ((picture && !wide) || (file != null && canShareFiles))
+                if ((picture && !wide) ||
+                    (file != null && (canShareFiles || haven)))
                   PopupMenuButton<VoidCallback>(
                     tooltip: 'More options',
                     icon: const Icon(Icons.more_horiz),
@@ -544,6 +566,12 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
                         PopupMenuItem(
                           value: () => unawaited(_openWith(file)),
                           child: const Text('Open with…'),
+                        ),
+                      if (file != null && haven)
+                        PopupMenuItem(
+                          enabled: FileOperations.canModify(file.reference),
+                          value: () => unawaited(_moveToHaven(images, entry)),
+                          child: const Text('Move to Haven'),
                         ),
                     ],
                   ),
