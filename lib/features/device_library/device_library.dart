@@ -293,6 +293,17 @@ class DeviceLibrary extends ChangeNotifier {
 
   Future<void> refresh() => _command('deviceIndexStart', {'refresh': true});
 
+  /// Looks for new, moved and deleted files when the last finished scan is
+  /// older than [age]. Leaves a running, paused or unfinished scan alone.
+  Future<void> refreshIfOlder(Duration age) async {
+    final last = lastScan;
+    if (access != DeviceAccess.granted || running || paused || incomplete) {
+      return;
+    }
+    if (last == null || DateTime.now().difference(last) < age) return;
+    await refresh();
+  }
+
   Future<void> resume() => _command('deviceIndexStart', {'resume': true});
 
   Future<void> pause() => _command('deviceIndexCancel');

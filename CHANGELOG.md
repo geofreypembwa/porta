@@ -18,6 +18,7 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 - **Selecting** works in the grid too (press and hold), with Share, Favorites, collections, Copy, Move and Delete.
 - A new **viewer**: the next picture follows your finger, a tap hides the bars, dragging down closes it, and Share, Favorites and Delete are one tap away.
 - **HEIC photos** open on Android 9 and later.
+- **New, moved and deleted photos** are noticed by themselves when Images opens or you come back to it, and when you pull the list down.
 
 ### Documents: PDF reading comfort
 - A new **Reading options** button in the PDF viewer sets the **page tone** (Original, Warm, Dim or Night, which turns pages dark with light text) and the **scroll direction** (Vertical, or Horizontal one page at a time). Both are remembered for every PDF. They only change how pages are drawn; the file is not changed.

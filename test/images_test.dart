@@ -464,6 +464,72 @@ void main() {
       expect(find.text('2 selected'), findsNothing);
     });
 
+    testWidgets('looks for new photos when opened, resumed and pulled', (
+      tester,
+    ) async {
+      const channel = MethodChannel('test/images-refresh');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      var last = DateTime.now().subtract(const Duration(hours: 1));
+      var scans = 0;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'deviceIndexStart') {
+          scans++;
+          last = DateTime.now();
+        }
+        return call.method == 'deviceIndexStatus'
+            ? {'access': 'granted', 'last': last.millisecondsSinceEpoch}
+            : null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final device = DeviceLibrary(android: true, channel: channel);
+      addTearDown(device.dispose);
+      await device.sync();
+      await open(
+        tester,
+        () => ImagesWorkspace(
+          library: library,
+          device: device,
+          onOpen: (_) {},
+          onPick: () {},
+          onMenu: (_) {},
+          onSettings: () {},
+          onStorage: null,
+        ),
+      );
+      expect(scans, 1, reason: 'the last scan was an hour ago');
+
+      void resume() {
+        tester.binding
+          ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+          ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      }
+
+      resume();
+      await tester.pumpAndSettle();
+      expect(scans, 1, reason: 'the last scan was just now');
+
+      last = DateTime.now().subtract(const Duration(minutes: 5));
+      await device.sync();
+      resume();
+      await tester.pumpAndSettle();
+      expect(scans, 2);
+
+      await tester.fling(
+        find.byType(CustomScrollView),
+        const Offset(0, 400),
+        1000,
+      );
+      await tester.pumpAndSettle();
+      expect(scans, 3, reason: 'pulling always looks');
+
+      last = DateTime.now().subtract(const Duration(minutes: 5));
+      await device.sync();
+      device.paused = true;
+      resume();
+      await tester.pumpAndSettle();
+      expect(scans, 3, reason: 'a paused scan stays paused');
+    });
+
     testWidgets('search fits a phone on its side with the keyboard open', (
       tester,
     ) async {

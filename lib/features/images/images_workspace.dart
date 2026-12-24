@@ -129,7 +129,10 @@ class ImagesWorkspace extends StatefulWidget {
 }
 
 class _ImagesWorkspaceState extends State<ImagesWorkspace>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+  /// Photos are taken all the time, so an older scan is not shown for long.
+  static const _scanAge = Duration(minutes: 1);
+
   late final TabController _tabs = TabController(length: 2, vsync: this);
   final _selected = <Uri>{};
   final _search = TextEditingController();
@@ -158,7 +161,21 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
   void initState() {
     super.initState();
     widget.library.addListener(_changed);
+    WidgetsBinding.instance.addObserver(this);
+    unawaited(widget.device.refreshIfOlder(_scanAge));
   }
+
+  /// Back from the camera or another app, there may be new photos.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(widget.device.refreshIfOlder(_scanAge));
+    }
+  }
+
+  Future<void> _refresh() => widget.device.access == DeviceAccess.granted
+      ? widget.device.refresh()
+      : _catalog?.reload() ?? Future.value();
 
   @override
   void didChangeDependencies() {
@@ -185,6 +202,7 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     widget.library.removeListener(_changed);
     _stopListening();
     _debounce?.cancel();
@@ -669,70 +687,74 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
     final loading = catalog?.loading ?? false;
     final grid = _services!.store.gridFor('all');
     final theme = Theme.of(context);
-    return CustomScrollView(
-      key: PageStorageKey('images:$_folder:$_favorites:$_searching'),
-      slivers: [
-        SliverPadding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 8, 8),
-          sliver: SliverToBoxAdapter(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _controls(count),
-                if (loading || widget.device.running)
-                  const LinearProgressIndicator(minHeight: 2),
-                if (catalog?.truncated ?? false)
-                  const Text(
-                    'Showing the first ${ImageLibrary.maxImages} images.',
-                  ),
-                if (widget.device.access == DeviceAccess.limited &&
-                    widget.onStorage != null)
-                  TextButton(
-                    onPressed: widget.onStorage,
-                    child: const Text('Library & storage'),
-                  ),
-                if (count == 0 && !loading)
-                  LibraryEmpty(
-                    message: _query.isNotEmpty || _format != null
-                        ? 'No matching images.'
-                        : 'No images here yet.',
-                    onOpen: widget.onPick,
-                  ),
-              ],
+    return RefreshIndicator(
+      onRefresh: _refresh,
+      child: CustomScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        key: PageStorageKey('images:$_folder:$_favorites:$_searching'),
+        slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 8, 8),
+            sliver: SliverToBoxAdapter(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _controls(count),
+                  if (loading || widget.device.running)
+                    const LinearProgressIndicator(minHeight: 2),
+                  if (catalog?.truncated ?? false)
+                    const Text(
+                      'Showing the first ${ImageLibrary.maxImages} images.',
+                    ),
+                  if (widget.device.access == DeviceAccess.limited &&
+                      widget.onStorage != null)
+                    TextButton(
+                      onPressed: widget.onStorage,
+                      child: const Text('Library & storage'),
+                    ),
+                  if (count == 0 && !loading)
+                    LibraryEmpty(
+                      message: _query.isNotEmpty || _format != null
+                          ? 'No matching images.'
+                          : 'No images here yet.',
+                      onOpen: widget.onPick,
+                    ),
+                ],
+              ),
             ),
           ),
-        ),
-        for (final section in sections) ...[
-          if (section.title case final title?)
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-              sliver: SliverToBoxAdapter(
-                child: Semantics(
-                  header: true,
-                  child: Text(title, style: theme.textTheme.titleMedium),
+          for (final section in sections) ...[
+            if (section.title case final title?)
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                sliver: SliverToBoxAdapter(
+                  child: Semantics(
+                    header: true,
+                    child: Text(title, style: theme.textTheme.titleMedium),
+                  ),
                 ),
               ),
-            ),
-          if (grid)
-            SliverGrid.builder(
-              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                maxCrossAxisExtent: 140,
-                mainAxisSpacing: 2,
-                crossAxisSpacing: 2,
+            if (grid)
+              SliverGrid.builder(
+                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                  maxCrossAxisExtent: 140,
+                  mainAxisSpacing: 2,
+                  crossAxisSpacing: 2,
+                ),
+                itemCount: section.items.length,
+                itemBuilder: (context, index) => _cell(section.items[index]),
+              )
+            else
+              SliverList.builder(
+                itemCount: section.items.length,
+                itemBuilder: (context, index) => _row(section.items[index]),
               ),
-              itemCount: section.items.length,
-              itemBuilder: (context, index) => _cell(section.items[index]),
-            )
-          else
-            SliverList.builder(
-              itemCount: section.items.length,
-              itemBuilder: (context, index) => _row(section.items[index]),
-            ),
+          ],
+          SliverToBoxAdapter(
+            child: SizedBox(height: bottomOverlayClearance(context)),
+          ),
         ],
-        SliverToBoxAdapter(
-          child: SizedBox(height: bottomOverlayClearance(context)),
-        ),
-      ],
+      ),
     );
   }
 

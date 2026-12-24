@@ -26,6 +26,7 @@ Home → Images ──► ImagesWorkspace ──► ImageLibrary ◄── Devic
 - **Thumbnails:** `ImageSupport.kt` scales the short edge to 320 pixels and keeps the result in the app cache (150 MB, oldest out first, `ThumbnailCache.kt`, shared with Video). Elsewhere the picture is decoded in Dart. Six load at a time, the newest request first, and one that scrolled away before it started is dropped.
 - **Dates:** read in the background, 50 files at a time, once per version of a file (its size and change time), and kept in `porta-images-dates-v1.json`. The list is reordered and the dates saved after every 1000 files and at the end.
 - **During a device scan** the index holds only what it has reached (`DevicePage.partial`), so pictures listed before stay until the scan ends, unless the file has gone or its folder is left out.
+- **New photos:** opening Images, or coming back to it from another app, starts a device scan when the last one is over a minute old (`DeviceLibrary.refreshIfOlder`); pulling the list down always does. A scan the person paused stays paused.
 - **Viewer:** pages follow the finger. One page is ready on each side at a smaller size (1600 pixels); only the current one is loaded at up to 4096. While zoomed or pinched, movement belongs to the picture.
 
 ## Interactions

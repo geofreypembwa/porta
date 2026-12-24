@@ -63,7 +63,7 @@ class _Entry {
 
 class _ImageViewerScreenState extends State<ImageViewerScreen> {
   static final _dark = portaTheme(Brightness.dark);
-  static const _shade = Color(0x99000000);
+  static const _shade = Color(0xCC000000);
 
   final _focus = FocusNode();
   final _entries = <_Entry>[];
