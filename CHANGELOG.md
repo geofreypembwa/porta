@@ -113,6 +113,7 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 - The notification has a **skip back** button and, while a song plays, a **heart** that adds it to Favorites or takes it out. Paused, the heart becomes an **X** that stops playback. Videos and files from Haven always show the X.
 - For songs with synced lyrics, **the line being sung** shows under the song name in place of the artist. Bluetooth and car displays show it too.
 - **Fixed:** Stop now takes the notification away while PORTA is open, and the notification no longer shows an earlier song's cover.
+- **Tapping the notification opens Now Playing** over whatever PORTA was showing, such as a PDF; Back returns there. For a video it opens the video player.
 - The status bar shows PORTA's arches instead of a plain square.
 - **New app icon** in PORTA's orange and cream on Android, iOS, macOS and Windows. On Android it fills the launcher's own shape and follows themed icons.
 

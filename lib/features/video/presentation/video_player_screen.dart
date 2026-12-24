@@ -23,8 +23,11 @@ import 'video_player_chrome.dart';
 import 'video_sheets.dart';
 
 /// Opens the player for the current video session. Never starts a new one.
-Future<void> openVideoPlayer(BuildContext context) => Navigator.of(context)
-    .push<void>(MaterialPageRoute(builder: (_) => const VideoPlayerScreen()));
+Future<void> openVideoPlayer(BuildContext context) =>
+    Navigator.of(context).push<void>(videoPlayerRoute());
+
+Route<void> videoPlayerRoute() =>
+    MaterialPageRoute(builder: (_) => const VideoPlayerScreen());
 
 /// The full player. The picture fills the screen in every orientation with
 /// the controls over it; menus slide in as panels over the picture. On a
@@ -36,6 +39,13 @@ class VideoPlayerScreen extends StatefulWidget {
   const VideoPlayerScreen({super.key, this.pickSubtitle = pickSystemFile});
 
   final Future<SelectedFile?> Function() pickSubtitle;
+
+  static final _open = <State<VideoPlayerScreen>>{};
+
+  /// Whether [route] shows the player, on its own or inside a file's screen.
+  static bool isOn(Route<dynamic>? route) =>
+      route != null &&
+      _open.any((state) => ModalRoute.of(state.context) == route);
 
   @override
   State<VideoPlayerScreen> createState() => _VideoPlayerScreenState();
@@ -180,7 +190,14 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    VideoPlayerScreen._open.add(this);
+  }
+
+  @override
   void dispose() {
+    VideoPlayerScreen._open.remove(this);
     _hide?.cancel();
     _unlockTimer?.cancel();
     _feedbackTimer?.cancel();

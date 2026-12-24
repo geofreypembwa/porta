@@ -82,9 +82,11 @@ class PortaMediaSession extends BaseAudioHandler with SeekHandler {
     VideoPlayback? video,
     this.onVideoArtwork,
     this.onNothingToPlay,
+    Stream<bool>? notificationClicks,
     MediaCoordinator? coordinator,
   }) : _audioArtwork = artwork,
        _loadLyrics = lyrics,
+       _clicks = notificationClicks,
        _video = video,
        _coordinator = coordinator ?? _audio.coordinator ?? video?.coordinator {
     _audio.addListener(_publish);
@@ -183,6 +185,15 @@ class PortaMediaSession extends BaseAudioHandler with SeekHandler {
     }
     _publish();
   }
+
+  final Stream<bool>? _clicks;
+
+  /// Fires when the person taps the notification itself, not a button on it.
+  Stream<void> get notificationTaps =>
+      (_clicks ?? AudioService.notificationClicked).where((tapped) => tapped);
+
+  /// Which player the notification stands for, or null when nothing is loaded.
+  MediaKind? get activeKind => _activeKind;
 
   MediaKind? get _activeKind => resolveActiveMediaKind(
     audioActive: _audio.active,

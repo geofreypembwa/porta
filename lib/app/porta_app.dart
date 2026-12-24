@@ -19,6 +19,7 @@ import '../features/library/local_library.dart';
 import '../features/media/media_coordinator.dart';
 import '../features/online/online_services.dart';
 import '../features/video/video_services.dart';
+import 'playback_tap.dart';
 import 'porta_theme.dart';
 import 'welcome_screen.dart';
 
@@ -78,9 +79,12 @@ class _PortaAppState extends State<PortaApp> with WidgetsBindingObserver {
   late final OnlineServices _online =
       widget.online ?? OnlineServices.inMemory();
 
+  late final PlaybackTapOpener _playbackTap;
+
   @override
   void initState() {
     super.initState();
+    _playbackTap = PlaybackTapOpener(_audio, _video);
     WidgetsBinding.instance.addObserver(this);
     widget.haven?.lock.addListener(_havenChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -129,6 +133,7 @@ class _PortaAppState extends State<PortaApp> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _playbackTap.dispose();
     WidgetsBinding.instance.removeObserver(this);
     widget.haven?.lock.removeListener(_havenChanged);
     if (widget.library == null) _library.dispose();
@@ -171,6 +176,7 @@ class _PortaAppState extends State<PortaApp> with WidgetsBindingObserver {
     builder: (context, _) => MaterialApp(
       title: 'Porta',
       debugShowCheckedModeBanner: false,
+      navigatorObservers: [_playbackTap],
       theme: portaTheme(Brightness.light),
       darkTheme: portaTheme(Brightness.dark),
       themeMode: _library.mode,
