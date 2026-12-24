@@ -51,7 +51,7 @@ This document replaces the fragmented Milestone 00–18 logs as the single, auth
 
 #### PORTA Documents & Offline Office Previews
 - See [Documents design](DOCUMENTS.md) and [Documents screen matrix](DOCUMENTS.md#screen-matrix).
-- **Documents workspace:** Type tabs (All, PDF, Word, Spreadsheets, Presentations, Text & code, Web, Other, Folders), Explore storage trees, Continue reading, Recently opened, and Recently added.
+- **Documents workspace:** Type tabs (All, PDF, Word, Spreadsheets, Slides, Text & code, Web, Other, Folders), Explore storage trees, Continue reading, Recently opened, and Recently added.
 - **Viewers:**
   - **PDF (`pdfrx`):** Offline rasterization, zoom/pan/fit, Go to page, bookmarks, outline/TOC, search, and encrypted-PDF password prompts.
   - **Spreadsheets (`XLSX`/`XLSM`/`CSV`/`TSV`):** Sparse isolate reader (`xlsx_reader.dart`, `delimited_reader.dart`) and custom `SpreadsheetGrid` with sheet tabs, frozen headers, pinch zoom, formula inspection, Go to cell, and Find.

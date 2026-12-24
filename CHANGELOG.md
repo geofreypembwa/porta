@@ -4,6 +4,35 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 
 ## [Unreleased] — Audio overhaul and release tooling
 
+### Documents: PDF reading comfort
+- A new **Reading options** button in the PDF viewer sets the **page tone** (Original, Warm, Dim or Night, which turns pages dark with light text) and the **scroll direction** (Vertical, or Horizontal one page at a time). Both are remembered for every PDF. They only change how pages are drawn; the file is not changed.
+- A new **Page thumbnails** button opens a grid of every page; tap one to jump to it. The page you are on is outlined.
+- A **progress slider** under the page number moves through a PDF; the page changes when you let go.
+
+### Documents: library
+- The **Folders** tab now works like Audio's: folders are grouped by storage (Internal storage, SD card, connected drives), each folder is a card showing how many documents it holds and where it is, and opening one lets you swipe across the other folders. **Show in Explore** opens the folder in Explore. Explore's home also gained the Storage heading and a storage icon per volume.
+- The type tiles at the top of Documents' All tab are gone, because they repeated the tabs and each tab's own "N documents" count. The list starts higher.
+- A **grid view** shows each document as a card. The choice is remembered.
+- Documents no longer count **skimming** as reading: a place is saved, and a document is added to Recently opened, only after you stay on it for 8 seconds. Closing a document never replaces the place you had reached with one you only scrolled past.
+- The **Resume reading** card at the top of Documents is now off by default, because Home already shows where you left off. **Show Resume reading on Documents home** in Documents settings brings it back; the **Continue reading** chip still lists everything.
+- Documents' **banner, tabs and chips** now move with the list exactly as Audio's do: they scroll away as you scroll down, and come back by the distance you scroll back up, never on their own. Pulling a list down at the top **refreshes** the library.
+- Document names take **one line**, in bold, and the type, size and date line under them is smaller and faded.
+- Messages with an action (such as "Choose file", "Resume" or "Undo") now **hide by themselves** after a few seconds instead of staying on screen.
+- The **Presentations** tab in Documents is now called **Slides** (the same files: PPT, PPTX and the rest).
+- In Documents, **Back** from a type tab (such as Slides) or Folders returns to **All**; Back on All leaves Documents.
+- Documents show a **preview of the first page** instead of a plain icon, in lists and in the grid: PDF, Word and PowerPoint pages, the first cells of Excel, CSV and TSV files, and the first lines of text, source and web files. Pictures are drawn one at a time on this device, kept in memory only, never saved or sent. Protected, damaged, very large or non-local files keep their icon. **Show previews** in Documents settings turns them off.
+- **Merge PDFs**: select two or more local PDFs, confirm, and PORTA saves a new `name (merged).pdf` next to the first. The originals are not changed.
+
+### Documents: PDF page tools
+- In Page thumbnails, **Select** pages and choose **Extract**, **Rotate** or **Delete**. Each saves a **new** PDF next to the original (for example `report (page 2).pdf`) and says so; the original is never changed and an existing file is never overwritten. PDFs with a password cannot be changed; PORTA does not remove passwords.
+
+### Documents: highlights and notes
+- Select text in a PDF to **Highlight**, **Underline**, **Strikethrough** or add a **Note**. Contents shows **Highlights and notes** for the document: tap one to jump to its page, remove it, add a note to the current page, or copy all notes. They are kept by PORTA in its own storage, so the PDF is not changed (and the marks are not in the file if you share it).
+
+### Documents: reader view and slideshow
+- **Reader view** for PDF (in Reading options) and Word (new button): the text only, reflowed to the screen, with smaller and larger text kept for next time. A PDF page with no text says it may be a scan; there is no OCR.
+- **Present** for PowerPoint files: a full-screen slideshow with tap zones (left for the previous slide, middle for controls, right for the next), swipe, and Back to leave the show. **Speaker notes** are shown on slides that have them. No animations or transitions.
+
 ### Storage access fix
 - PORTA now **asks for All files access itself**, in the same way as the notification question: once Home opens, a dialog "Let PORTA find your files?" says what it is for and offers **Allow** (opens Android's page for PORTA directly) or **Not now**. "Not now" is remembered, so it does not ask again at every start; the "Allow access" line on Home and Settings stay for later. Closing the dialog without answering asks again next time.
 - The name under the launcher icon (and in the recent-apps list) is now **Porta**, not all capitals.

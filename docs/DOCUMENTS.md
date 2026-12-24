@@ -11,6 +11,7 @@ Supporting phrase: *Your documents, within reach.* Screen-by-screen status is in
 | Sort order is saved per list: `library:<family>`, `explore`, `search`, `collection:*`. | From the brief | Remembered after restart. |
 | Documents reuses the Android device index (`kind = documents`), files known to PORTA, and desktop folders. | From the brief | No second scanner or Favorites store. |
 | Recently opened and saved positions are separate from PORTA Recent, and each has its own switch and clear action. | From the brief; the separation is an engineering choice | Clear privacy choices. Clearing never touches files, Favorites or Recent. |
+| A place is saved, and a document joins Recently opened, only after the reader stays 8 seconds (`ReadingTracker.defaultDwell`); closing the viewer never force-saves a place that was not held, and a saved place survives a skim past it. A **Resume reading** card on the All tab is off by default (Home already resumes across audio, video and documents; the Continue reading chip lists them all) and can be switched on in Documents settings. | User request, after skimming a document replaced the place they had reached and the card took space on Documents home | Scanning is not reading; the default layout stays compact. Positions shorter than 8 s are lost on purpose. |
 | Resume defaults to **Ask**. The other options are Resume automatically and Always start from the beginning. | Proposed in the brief, adopted | Opening never jumps without consent. |
 | XLSX and XLSM use a new PORTA spreadsheet reader and grid instead of the Office engine. | Engineering decision | The engine needed a dense used rectangle (a cap of 50,000 cells), which made sparse workbooks fail. A sparse model fixes that and gives cell details, find and frozen panes. Cell styling is simpler than the engine's: no borders, no charts. |
 | DOCX and PPTX stay on `office_viewer_engine_dart`, vendored into `third_party/` and fixed there. | Developer decision (from the options offered) | The layout bugs were in the engine. Vendoring keeps the MIT engine and its fonts, adds no new package, and allows tested fixes. A replacement engine was not evaluated. |
@@ -18,6 +19,14 @@ Supporting phrase: *Your documents, within reach.* Screen-by-screen status is in
 | A spreadsheet number that does not fit shows `###`. | Engineering decision (Excel behaviour) | A cut-off number would be wrong. |
 | CSV values are never converted, so `007` and `=1+1` stay text. | From the brief | Numbers come out right, and formula-like text is never treated as a formula. |
 | Invalid UTF-8 text is shown as Latin-1 and labelled, not refused. | Engineering decision | The brief asks never to silently drop text. The label states the assumption. |
+| Reading comfort (page tone, scroll direction, text size for reader views) is one setting for all documents, kept in the Documents store. | Engineering decision, rounds D1–D3 | Same look everywhere; no per-file clutter. |
+| PDF page tools (Extract, Rotate, Delete pages; Merge PDFs) only ever save a **new** PDF next to the original, with a free name (`name (page 2).pdf`, then `name (page 2) (copy).pdf`). They never write over a file, never remove a password, and refuse protected PDFs. Content-URI files are not offered. | Engineering decision, round D4 (follows the project rule that files change only by explicit action and are never overwritten) | Studied apps edit in place or behind a paywall; PORTA's rule is safer and still useful. |
+| Highlights, underlines, strikethroughs and notes on a PDF are **PORTA notes**: kept in `porta-document-notes-v1.json` in app-private storage, keyed by the file's reference, and painted over the page. The PDF is not written. At most 500 marks per document and 200 documents; text is cut to 300 (excerpt) and 2,000 (note) characters. | Engineering decision, round D5 | Honest and reversible. Cost: the marks are not in the PDF when it is shared; a flattened copy is a refinement. |
+| Reader view (PDF and Word) shows text only, reflowed to the width, with its own text size. A PDF page with no text says so (a scan). No OCR. | Engineering decision, round D3 | Small screens; no new engine. |
+| A slideshow runs inside the presentation screen: full screen, tap zones (left previous, middle controls, right next), swipe, Back exits the show, not the document. Speaker notes are read from `ppt/notesSlides` and shown in a sheet. | Engineering decision, round D3 | The Office engine shows one part at a time, which is all a slideshow needs. No animations or transitions. |
+| Lists and the grid show a picture of each document where one can be made: the first page of a local PDF (up to 32 MiB), Word or PowerPoint file (up to 8 MiB, same engine and admission checks as opening), the first cells of an Excel (up to 8 MiB), CSV or TSV file, or the first lines of a text, source or web file (only the start is read, so size does not matter). One picture at a time, one for a row that scrolled away is skipped, 80 kept in memory, never written to disk. Anything else, and any file that is protected, damaged, too large or not a plain file, keeps its type icon. A **Show previews** switch in Documents settings turns them off. | Engineering decision, rounds D2 and previews | Keeps memory and battery bounded; nothing new is stored or sent. The text, table and web pictures are drawn by PORTA from text it read; nothing in a file is run or followed. |
+
+*Rounds D1–D5 were designed and built in one session while the owner was away, under the instruction "go with the best options". The decisions above are engineering decisions awaiting the owner's review, not approved ones.*
 
 ## Data flow
 
@@ -30,7 +39,7 @@ Home ─ Documents tile ─► DocumentsWorkspaceScreen ─┬─ Library tabs /
 tap a document ─► Home._openSaved(file) ─► reopenFile ─► routeFile ─► viewerFor ─► viewer
                       │                                    │
                       └─ DocumentStore.recordOpened        └─ PdfRoute / SpreadsheetRoute / OfficeRoute / TextRoute
-viewer ─► ReadingTracker (debounced) ─► DocumentStore.savePosition ─► Continue reading
+viewer ─► ReadingTracker (8 s dwell) ─► DocumentStore.savePosition ─► Continue reading
 ```
 
 Example: tapping *Budget.xlsx* in Library calls Home's shared `_openSaved`. That reopens the file through the same checked pipeline used by Recent and the picker. `routeFile` sees a ZIP header with an `xlsx` hint and returns `SpreadsheetRoute`. `SpreadsheetScreen` reads the bytes (at most 64 MiB). `XlsxWorkbook.open` then reads the package structure on an isolate, and `readSheet` reads one sheet at a time. Selecting cell B12 on sheet 2 makes the tracker save `Sheet 2 of 3 · B12` after 1.5 seconds. On the next open, PORTA asks "Continue from Sheet 2 of 3 · B12?".
@@ -48,10 +57,10 @@ Tiers: **Original layout** (what the file contains, laid out as the file says), 
 
 | Format | Tier | Viewer | Android | Linux | Notes |
 | --- | --- | --- | --- | --- | --- |
-| PDF | Original layout | PDFium (`pdfrx`) | Earlier milestones verified opening | Earlier milestones verified opening | New in M17: positions, Go to page, bookmarks, outline. Not compiled on this host. No annotations, forms or thumbnails. |
-| DOCX | Preview with limitations | `office_viewer_engine_dart` 0.1.1 | Previous builds opened files | Not verified | Page breaks, fonts, comments, tracked changes and equations can differ or be missing. |
+| PDF | Original layout | PDFium (`pdfrx`) | Earlier milestones verified opening; D1 checked on a phone | Earlier milestones verified opening | Positions, Go to page, bookmarks, outline, page tone and direction, page thumbnails, progress slider, reader view, PORTA marks and notes, new-file page tools. No forms, no signing, no password removal, no OCR. |
+| DOCX | Preview with limitations | `office_viewer_engine_dart` 0.1.1 | Previous builds opened files | Not verified | Page breaks, fonts, comments, tracked changes and equations can differ or be missing. Reader view shows the paragraphs as reflowed text (headings, list marks, no tables layout, no images). |
 | XLSX, XLSM | Preview with limitations | PORTA spreadsheet grid | Not verified | Not verified | Values, number formats, fonts, fills, alignment, merges, frozen panes. No borders, charts, images, conditional formatting or recalculation. Macros are ignored. |
-| PPTX | Preview with limitations | `office_viewer_engine_dart` 0.1.1 | Previous builds opened files | Not verified | Embedded media, chart data and fonts are now omitted with a notice instead of refusing the file. No notes, animation or slideshow. |
+| PPTX | Preview with limitations | `office_viewer_engine_dart` 0.1.1 | Previous builds opened files | Not verified | Embedded media, chart data and fonts are omitted with a notice instead of refusing the file. Slideshow and speaker notes; no animation or transitions. |
 | CSV, TSV | Original layout | PORTA spreadsheet grid | Not verified | Not verified | Exact values; separator and encoding detected. |
 | TXT, LOG, code, JSON, XML, YAML, INI | Original layout | PORTA text reader | TXT verified earlier | Not verified | Limited to 512 KiB. UTF-8, UTF-16 (with a byte-order mark), Latin-1 fallback. Go to line, positions. |
 | Markdown | Text only | PORTA text reader | — | — | No formatted preview. |
@@ -82,11 +91,14 @@ Earlier opening findings:
 - **Text.** At most 512 KiB, as before.
 - **Office (DOCX/PPTX).** The existing admission checks are unchanged, apart from the omissions above. Macro content types and ActiveX are refused. Formulas, macros, links and data connections are never evaluated or followed.
 - **Storage.** The store holds names, references, positions and bookmarks, never document text or passwords. It uses two bounded JSON files written atomically in app-private storage.
+- **Page tools (D4).** At most 2,000 pages and 20 source files per new PDF. Sources are opened read-only; the result is built in memory and written by `FileOperations.saveNewNextTo`, which reserves a free name next to the original, verifies the written length and removes a partial file on failure. Protected PDFs are refused with an explanation.
+- **Notes (D5).** The notes file is read with a 4 MiB limit. Each mark is validated when loaded (known kind, page 1–100000, finite rectangles, bounded text), and a damaged file starts empty.
+- **Reader text and speaker notes (D3).** Only a few XML parts are read, each at most 16 MiB, from the package already admitted by the checks above; at most 20,000 paragraphs and 2 MiB of text for Word and 20,000 characters per slide's notes. Nothing is fetched or run. Reading runs in a background isolate.
 - **No network.** Documents makes no network request, and Online features never apply to a document preview.
 
 ## Tests
 
-`test/documents_test.dart` (27 tests) covers:
+`test/documents_test.dart` (36 tests) covers:
 
 - format tiers and sorting
 - number formats and dates (1900 and 1904 systems)
@@ -96,11 +108,21 @@ Earlier opening findings:
 - partial sheets
 - CSV quoting, encodings and routing
 - the Office admission fixes and the macro refusal that is kept
-- store persistence, privacy switches, damaged data, first-seen dates and tracker debouncing
-- workspace widget tests: Library and Explore with session memory, sort persistence, adaptive hiding and Back cancelling selection, Continue reading and the search scope label
+- store persistence (including page tone, direction, grid choice and reader text size, with damaged and out-of-range values), privacy switches, damaged data, first-seen dates and tracker debouncing
+- workspace widget tests: Library and Explore with session memory, sort persistence, header floating like Audio, pull to refresh and Back cancelling selection, Continue reading, the search scope label, grid view (remembered, can go back) and merging selected PDFs after a confirmation
+- thumbnails: which files get one, one render at a time, quiet failures, eviction
 - a CSV opened in the grid with find and tap-to-select
 
-The full suite is 249 passed, 15 skipped (opt-in native). It runs on the substitute toolchain only.
+Rounds D1–D5 added:
+
+- `test/pdf_viewer_test.dart` (15 tests): reading options (tone through the viewer's colour filter, horizontal layout), progress slider, pages grid and jump, Extract, Delete and Rotate saving new files while the original stays byte-for-byte the same, Contents with marks and notes (add, list, remove; no reference means no marks), and the reader view (starts at the current page, earlier pages, text size, opened from Reading options).
+- `test/pdf_page_tools_test.dart` (8): page order, rotation, merging different files, sources unchanged, refusing empty, missing and protected input, naming, and `saveNewNextTo` never overwriting.
+- `test/pdf_marks_test.dart` (4) and `test/document_notes_test.dart` (5): one mark per page with one rectangle per line (none empty), painted pixels for each mark kind, persistence, removal, limits and damaged or hostile files.
+- `test/office_text_test.dart` (9): Word paragraphs, headings, lists, tracked deletions and limits; speaker notes tied to the right slide, and only the notes text.
+- `test/office_reader_test.dart` (2, real Office engine): the Word reader view and text size; the slideshow's tap zones, notes sheet, Back and system-bar restore.
+- `test/reflow_text_test.dart` (3): joining lines, hyphenated words, line endings.
+
+The full suite is 844 passed, 16 skipped (opt-in native) after round D5. The breakages made on purpose (change the code a test protects, see a test fail, restore it) are listed per round in [Progress](PROGRESS.md#phase-2-documents-rounds). Not every new test was broken on purpose; for example the Windows line-ending case in the reflow tests and the real Office fixture checks were not.
 
 ## Screen matrix
 
@@ -108,48 +130,128 @@ Status words ([Phase 1 baseline](MILESTONES.md#phase-1-baseline)): **Implemented
 
 | ID | Surface | Status | Implementation and wording | Tests |
 | --- | --- | --- | --- | --- |
-| DOC-01 | Library — All | Implemented, tested | `documents_workspace.dart`. App bar "Documents" with Search and More. Library/Explore switch. Chips: Continue reading, Recently opened, Recently added, Favorites. A floating row with "N documents", sort and Select. Rows show icon, name, "EXT · size · date", saved position or "Not supported yet", favourite star and menu. | `documents_test.dart` |
-| DOC-02 | Type tabs | Implemented, tested | All, PDF, Word, Spreadsheets, Presentations, Text & code, Web, Other. | `documents_test.dart` |
-| DOC-03 | Explore — storage | Implemented, tested | One entry per root with "N documents · path". Empty: "No document folders yet…". | `documents_test.dart` |
+| DOC-01 | Library — All | Implemented, tested | `documents_workspace.dart`. App bar "Documents" with Search and More. Library/Explore switch. Chips: Continue reading, Recently opened, Recently added, Favorites. A floating row with "N documents", sort and Select. Rows show a preview (or icon), name, "EXT · size · date", saved position or "Not supported yet", favourite star and menu. | `documents_test.dart` |
+| DOC-02 | Type tabs | Implemented, tested | All, PDF, Word, Spreadsheets, Slides, Text & code, Web, Other, Folders. | `documents_test.dart` |
+| DOC-02a | Folders tab | Implemented, tested | Matches Audio's Folders tab. Every folder that directly holds documents, grouped by storage (Internal storage, then SD card, then connected drives) with a storage icon and "N folders", one card per folder with "N documents · path below the storage root", and a "Saved in PORTA" card for documents with no folder. A card opens a pager: a tab strip of all folders, swipe or tap to move between them, each with the sortable document list; "Show in Explore" opens that folder in Explore. The grouping is the same shared code Audio uses (`groupMediaFoldersByStorage` in `media/folder_tree.dart`). | `document_folders_test.dart`, `stage3_audio_dock_test.dart` |
+| DOC-02b | Back button | Implemented, tested | On a type tab or Folders, Back returns to All, the home of Documents; on All it leaves Documents. Explore keeps its own Back (up a folder, then out). | `documents_back_test.dart` |
+| DOC-03 | Explore — storage | Implemented, tested | A "Storage" heading, then one entry per root with a storage icon (SD card or device) and "N documents · path". Empty: "No document folders yet…". | `documents_test.dart` |
 | DOC-04/05 | Explore — folders and contents | Implemented, tested | Breadcrumbs ("Storage › …"), subfolders with counts, then documents with a saved sort. Back goes to the parent folder. A missing folder (removed SD card) returns to storage. | `documents_test.dart` |
-| DOC-06 | Continue reading | Implemented, tested | Documents with a meaningful saved position, newest first. Menu: Resume at…, Start over, Remove from Continue reading. | `documents_test.dart` |
-| DOC-07 | Recently opened | Implemented | Recorded from every entry point. "Opened <date>". Clear (confirmed), Remove from Recently opened. | Store: `documents_test.dart` |
+| DOC-06 | Continue reading | Implemented, tested | Documents with a meaningful saved position, newest first (a place counts only if the reader stayed on it 8 seconds). The Resume reading card above the All list is off by default; Documents settings → Show Resume reading on Documents home brings it back. Menu: Resume at…, Start over, Remove from Continue reading. | `documents_test.dart` |
+| DOC-07 | Recently opened | Implemented, tested | Recorded by the viewer's reading tracker once the document has stayed open 8 seconds, so a glance does not add it. "Opened <date>". Clear (confirmed), Remove from Recently opened. | Store: `documents_test.dart` |
 | DOC-08 | Recently added | Implemented | By first-seen date, which refreshes never reset. "Added <date>". | Store: `documents_test.dart` |
 | DOC-09 | Favorites and collections | Partial | Favorites are PORTA's shared Favorites, filtered to documents. Collections are not shown in Documents. | — |
 | DOC-10 | Document search | Implemented, tested | Name, type and folder; family filter chips; "Searches file names, types and folders — not the text inside documents." | `documents_test.dart` |
-| DOC-11 | PDF reader | Partial | Existing reader, plus "Page N of M" (tap for Go to page), bookmark toggle, Contents. No double-page or reflow mode. | Not compiled on this host |
-| DOC-12 | PDF thumbnails | Not implemented | — | — |
+| DOC-11 | PDF reader | Implemented, tested | "Page N of M" (tap for Go to page), a progress slider (jumps on release), bookmark toggle, Contents, Reading options, Page thumbnails. No double-page mode. | `pdf_viewer_test.dart` |
+| DOC-12 | PDF thumbnails | Implemented, tested | Page thumbnails button in the PDF page row opens a grid of every page rendered on demand, current page outlined, tap to jump. `pdf_reading_options.dart`. | `pdf_viewer_test.dart` |
 | DOC-13 | PDF outline | Implemented | Contents sheet with the document outline (indented) and PORTA bookmarks. "This PDF has no outline." | Not compiled on this host |
 | DOC-14 | PDF search | Implemented (earlier milestone) | Unchanged. | Earlier PDF tests |
-| DOC-15 | PDF display modes | Partial | Zoom, fit width, fit page. No reading modes. | — |
+| DOC-15 | PDF display modes | Partial | Zoom, fit width, fit page, plus Reading options: page tone (Original, Warm, Dim, Night, through PDFium's page colour filter so marks and highlights are not tinted), Vertical or Horizontal paging, and Reader view. Remembered. No double-page, keep-screen-on or volume-key paging yet. | `pdf_viewer_test.dart`, `documents_test.dart` |
 | DOC-16 | PDF password | Implemented (earlier milestone) | Unchanged. | Earlier PDF tests |
-| DOC-17/18 | PDF annotations, forms | Not implemented | — | — |
-| DOC-19/20 | Word viewer | Partial | Existing Office preview. New notices for omitted objects and fonts. Labelled "Preview with limitations". | `office_package_test.dart` |
+| DOC-17 | PDF annotations | Partial | Select text: a bar offers Highlight, Underline, Strikethrough and Note. Contents → Highlights and notes lists them by page (tap to jump, remove, Copy all notes) and adds a note to the current page. Kept by PORTA; the PDF is not changed. Only for PDFs that allow text selection and have a stored reference. Tested: creating marks from text ranges, painting, storage, the list and removal. **Not tested or seen:** the real text-selection gesture that opens the bar. | `pdf_marks_test.dart`, `document_notes_test.dart`, `pdf_viewer_test.dart` |
+| DOC-18 | PDF forms | Not implemented | — | — |
+| DOC-19/20 | Word viewer | Implemented, tested | Office preview with notices for omitted objects and fonts, labelled "Preview with limitations". **Reader view** button: paragraphs as reflowed text with headings and list marks and smaller or larger text; "Original layout" returns. | `office_package_test.dart`, `office_reader_test.dart`, `office_text_test.dart` |
 | DOC-21 | Word outline | Not implemented | — | — |
 | DOC-22 | Spreadsheet viewer | Implemented, tested | `spreadsheet_screen.dart`. Notice bar with Details, cell bar (address, value, "=formula · last saved result" or "No saved result", "Stored value", Copy), grid, sheet tabs. | `office_viewer_test.dart`, `documents_test.dart` |
 | DOC-23 | Sheet tabs | Implemented, tested | Chips at the bottom, chart sheets marked, "N hidden sheets are not shown." | `office_viewer_test.dart` |
 | DOC-24 | Cell details | Implemented, tested | As DOC-22; More → Copy stored value. | `office_viewer_test.dart` |
 | DOC-25 | Find and Go to cell | Implemented, tested | "Find on this sheet", match count, previous/next, formulas toggle. Go to cell validates "B12". | `documents_test.dart`, `office_viewer_test.dart` |
 | DOC-26 | Charts and objects | Partial | Not drawn. Notices: "Charts, images or shapes on this sheet are not drawn." | `documents_test.dart` |
-| DOC-27 | Presentation viewer | Partial | Existing Office preview with new omission notices. | — |
-| DOC-28/29/30 | Slide overview, slideshow, notes | Not implemented | — | — |
+| DOC-27 | Presentation viewer | Implemented | Office preview with omission notices; Present and Speaker notes buttons. | `office_reader_test.dart` |
+| DOC-28 | Slide overview | Not implemented | The Go to slide list exists; no thumbnails. | — |
+| DOC-29 | Slideshow | Implemented, tested | Present: full screen; tap left, middle or right for previous, controls or next; swipe; Back leaves the show. Controls: Exit, "Slide N of M", Speaker notes. No animation or transitions. Seen only in a widget test, not on a phone. | `office_reader_test.dart` |
+| DOC-30 | Speaker notes | Implemented, tested | Read in the background; a button appears on slides that have notes; a scrollable, selectable sheet at the reader text size. | `office_text_test.dart`, `office_reader_test.dart` |
 | DOC-31 | Text reader | Implemented, tested | Existing reader plus "Line N of M" (tap for Go to line), the encoding label, and saved line positions. | `document_viewer_test.dart` |
 | DOC-32 | Source code | Implemented (earlier milestone) | Extra extensions: ini, conf, cfg, properties, jsonl, markdown. | — |
 | DOC-33 | JSON and XML tree | Not implemented | Raw view only. | — |
 | DOC-34 | CSV/TSV table | Implemented, tested | The spreadsheet grid. "Read as UTF-8, separated by commas. Values are shown exactly as written." | `documents_test.dart` |
 | DOC-35 | HTML and Markdown | Partial | HTML static preview as before. Markdown as text only. | Earlier tests |
 | DOC-36 | eBooks | Not implemented | Listed as not supported. | — |
-| DOC-37 | Bookmarks | Partial | PDF pages only. Settings → Clear bookmarks. | Store: `documents_test.dart` |
-| DOC-38 | Notes and highlights | Not implemented | — | — |
+| DOC-37 | Bookmarks | Partial | PDF pages, and Office pages and slides. Settings → Clear bookmarks. | Store: `documents_test.dart` |
+| DOC-38 | Notes and highlights | Partial | PDF only (DOC-17). Not for Word, slides or text. | See DOC-17 |
 | DOC-39 | In-document search | Partial | PDF, text and spreadsheet each have their own. No shared pattern yet. | — |
 | DOC-40/41 | Information and rendering status | Implemented | Document information: name, format, size, folder, storage, modified, found by PORTA, saved position, viewer, support tier, known limitations, Copy information. | — |
-| DOC-42 | Sort and display | Partial | Saved sorts. No grid view or filters beyond tabs and search chips. | `documents_test.dart` |
-| DOC-43 | Multiple selection | Partial | Long-press or the Select button. "N selected", Select all N / Deselect all, Add to Favorites, Cancel. Back cancels. | `documents_test.dart` |
+| DOC-42a | Names and details | Implemented, tested | A document's name is one line (ellipsis), heavier and at full strength; the type, size and date line under it is smaller, regular weight and faded. Same in list rows and grid cells. | `document_previews_test.dart` |
+| DOC-42 | Sort and display | Implemented, tested | Sort sheet (six sorts, ascending or descending) saved per list. A list / grid switch (remembered) shows cards. List rows and cards both show a picture of the first page, cells or lines where one can be made (PDF, Word, PowerPoint, Excel, CSV and TSV, text, source and web files), and a type icon otherwise; the **Show previews** setting turns pictures off. The type tabs are plain names and are the only type navigation, as in Audio; the count appears in the list's "N documents" line once a tab is open, so there are no type tiles and no numbers in the tab names. No filters beyond tabs and search chips. | `documents_test.dart`, `document_previews_test.dart` |
+| DOC-43 | Multiple selection | Implemented, tested | Long-press or the Select button. "N selected", Select all N / Deselect all, Add to Favorites, **Merge PDFs** (two or more local PDFs; a confirmation names the order; the result is `name (merged).pdf` next to the first), Cancel. Back cancels. | `documents_test.dart` |
 | DOC-44 | Context actions | Partial | Open, or Resume / Start over; Favorites; Document information; Locate in storage; Remove from Continue reading / Recently opened. No file operations. | — |
-| DOC-45 | Share, print, export | Not implemented | — | — |
+| DOC-45 | Share, print, export | Partial | New files from the page tools and merge are the only export. Share and print are not implemented. | — |
 | DOC-46 | Documents settings | Implemented | Reading, Library, Privacy and data, "What PORTA can show". | Store: `documents_test.dart` |
 | DOC-47 | Cache management | Partial | Refresh library and the Library & storage link. No caches exist yet to manage. | — |
 | DOC-48 | History and positions | Implemented, tested | See DOC-06/07 and Settings. | `documents_test.dart` |
 | DOC-49 | Empty, loading and error states | Partial | Per-list empty messages with actions; viewer errors that say why (damaged, unsafe, too large, sheet missing). | `documents_test.dart` |
+| DOC-53 | PDF reader view | Implemented, tested | Reading options → Reader view: each page's text reflowed to the width (hyphenated words rejoined), selectable, at the reader text size. Starts at the current page with a "Show earlier pages" row. A page with no text says it may be a scan. | `pdf_viewer_test.dart`, `reflow_text_test.dart` |
+| DOC-54 | PDF page tools | Implemented, tested | Page thumbnails → Select: Extract, Rotate and Delete save a new PDF next to the original and say "Saved as …". Delete is disabled when every page is chosen. Select is offered only for local files. Protected PDFs are refused with a message in the tool module (tested); a read-only folder fails with an error message. | `pdf_viewer_test.dart`, `pdf_page_tools_test.dart` |
 | DOC-50 | Tablet and desktop | Partial | Keyboard support in the grid. No side panels. | — |
 | DOC-51/52 | OCR, comparison | Not implemented | — | — |
+
+## Round study: how other document apps do it (2026-12-23)
+
+Observed on the test phone, offline, with test files I generated (no personal documents were opened). Apps: WPS Office, All Document Reader (and a sibling build), three "All PDF Reader" builds, Microsoft Excel, OfficeSuite, CamScanner, Phoenix's Documents page, Files by Google and a "universal file opener". Two readers never got past an ad-loading splash with no network, one opens on a paywall, and the rest show ads or upsells. Nothing here is copied; only the ideas are.
+
+| Pattern | Seen in | PORTA today | Decision |
+| --- | --- | --- | --- |
+| Home grid of types with file counts (All, PDF, Word, Excel, PPT, TXT, Directories with storage used) | All Document Reader, WPS, Phoenix chips, Files | Type tabs without counts | **Round D2** (built) |
+| Sort sheet: Name, Date, Size, Recents plus Ascending/Descending; list or grid switch; thumbnail toggle | PDF Reader #3, Universal opener | The sort sheet already existed (six sorts, ascending or descending, saved per list); no grid | **Round D2**: grid and thumbnails (built) |
+| Reading options: page tone (white, eye-protect, yellow, brown, gray, night), night/invert, scroll direction, keep screen on, lock rotation, turn pages with volume keys | WPS, PDF Reader #3, All Document Reader | Fit and zoom only | **Round D1** (tone, direction); keep screen on and volume keys later |
+| Page thumbnails grid and a reading-progress slider | WPS (Manage Pages), PDF Reader #3 | Go to page by number | **Round D1** (thumbnails); slider with D2 |
+| Reflow / "Mobile view" / Reader mode for small screens | WPS, OfficeSuite, PDF Reader #3 | None | Round D3 (text reflow for PDF and Word) |
+| Page tools that make a new file: extract, rotate, merge, split, add, delete, reorder, images to PDF | WPS, All Document Reader, PDF Reader #3, Universal opener | None | Round D4, **only as "Save as a new file"**, never over the original |
+| Annotations: highlight, underline, strikethrough, ink, text note, shapes, stamps, sign | WPS, PDF Reader #3, Universal opener | None | Round D5, kept as PORTA notes beside the file first, then exported as a copy |
+| Open documents as tabs and a Recently Closed list | WPS | Single viewer | Later |
+| Slideshow in landscape with tap zones (previous, toolbar, next); slide scroll in portrait | WPS | Slides without a slideshow | Round D3 |
+| Spreadsheet: bottom formula bar with fx and expand, sheet tabs and a sheet list, Overview/Details/Hidden data | Excel, All Document Reader | Cell bar at the top, sheet chips | Small polish in D3 |
+| Listen (read aloud) | WPS, PDF Reader #3 | None | Later; needs an offline speech engine decision |
+| Convert, AI summarise, translate, cloud, sign-in, ads, subscriptions | all of them | Not part of PORTA | **Never** in local viewing; any online feature needs its own approved stage |
+
+What the study says about the product, not only the features:
+
+- **Offline is a real advantage.** Two of the three PDF readers hang on their splash screen without a network, WPS shows network errors, and an open from outside often goes through an extra "Open with" step. PORTA opens straight into the viewer.
+- **The three things people reach for first** are a clean home that sorts by type, a reading-comfort sheet (dark and sepia pages, direction, keep awake) and a page overview. PORTA has none of them yet.
+- **Page tools are everywhere but destructive in some apps.** PORTA's rule applies: a tool writes a new file with a new name and asks first.
+
+### Round D1 brief: PDF reading comfort (proposed, implemented in the same round)
+
+Scope: the PDF viewer only. No new package, no file writes, no network.
+
+1. **Reading options sheet** (new app bar button): *Page tone* (Original, Warm, Dim, Night) and *Scroll direction* (Vertical, Horizontal). Both are remembered across documents in the Documents store (`readerTone`, `readerHorizontal`). The tone is a colour filter over the rendered pages; the PDF and its text and search highlights are unchanged.
+2. **Pages grid** (new button in the page row): thumbnails of every page rendered by PDFium on demand, the current page marked, tap to jump.
+3. Existing controls and tooltips stay as they are.
+
+Not in D1: keep screen on (needs a platform piece, so it gets its own interface), volume-key paging, reflow, page slider.
+
+## Rounds D2 to D5: what was built
+
+Each round followed the same rules as D1: no new package, no network, and no change to an original file.
+
+- **D2, library.** Type tiles with counts on All, later removed because they repeated the tabs and each list's own count (`documents_workspace.dart`). A list / grid switch with `DocumentGridTile` cards and a thumbnail service (`document_thumbnails.dart`: local PDFs up to 32 MiB, one render at a time, 48 kept, failures quiet, nothing written to disk). A progress slider in the PDF viewer.
+- **Previews.** Pictures extended from local PDFs to Word, PowerPoint, Excel, CSV, text and web files, shown in list rows as well as the grid (`document_thumbnails.dart`, `document_preview_cards.dart`), with a Show previews setting (`previews` in the Documents store). Pictures nobody waits for any more are skipped.
+- **D3, reading.** Reader view for PDF (`pdf_reader_screen.dart`) and Word (`office_screen.dart`, text from `office_text.dart`), sharing one text size (`readerScale`) and the `reflowText` helper (`reader_text.dart`). A slideshow in `office_screen.dart` and speaker notes from `office_text.dart`. Reading runs in a background isolate through top-level functions: a closure made inside a `State` method also holds the `State`, which cannot be sent to an isolate.
+- **D4, page tools.** `pdf_page_tools.dart` builds a new PDF from chosen pages (`PdfDocument.createNew`, then `assemble`; setting `pages` on an opened document does not change the output). The pages grid has Select with Extract, Rotate and Delete; the list selection has Merge PDFs.
+- **D5, marks.** `document_notes.dart` (store), `pdf_marks.dart` (turning selected ranges into line rectangles and painting them), and `pdf_screen.dart` (selection bar, Contents list).
+
+Checked: automated tests and, for D1 only, a phone (see [Progress](PROGRESS.md#phase-2-documents-rounds)). **Not checked:** D2 to D5 on a phone or an emulator (the phone was unplugged and the emulator crashed on start), the real text-selection gesture feeding the marks, landscape layouts, TalkBack, a protected PDF on screen, and previews on a phone or on a large library.
+
+## How Documents compares with Audio's Library and Explore
+
+Audio is the pattern for a library workspace. Where Documents differs on purpose or is still behind:
+
+| Area | Audio | Documents |
+| --- | --- | --- |
+| Library tabs | Tracks, Albums, Artists, Playlists, Genres, Folders. | All, one tab per type, Folders. Different content, same header, tab strip and collection chips. |
+| Folders tab | Storage sections, one card per folder, pager across folders. | **Matches** (see DOC-02a). |
+| Explore home | "All audio files", a Storage heading, a volume icon per root, Saved in PORTA. | Storage heading and volume icons now match. **Not matched:** an "All documents" entry and a Saved in PORTA entry in Explore (Saved in PORTA is in the Folders tab). |
+| Explore folder | Breadcrumbs, search field inside the folder with an "All audio" chip to widen it, subfolders as list or grid, "N folders · N files". | Breadcrumbs, a "Search this folder" button that opens the search screen, subfolders as a list with counts. **Not matched:** in-place search field, grid choice for subfolders. |
+| Header | The banner, tabs and chips slide away with the list and return as far as the finger moves (floating nested scrolling); pull a list down at the top to refresh the library. | **Matches** (Library workspace, same banner size and `NestedScrollView`). Pull to refresh runs the same reload as Refresh library. The Explore workspace has no header to slide. |
+
+## Refinements left
+
+The section now covers reading, finding, organising and making new files from PDFs, Word, spreadsheets, slides and text. What is left is refinement and checking:
+
+- **Check on a phone** (first): the grid and thumbnails, the selection bar and a real text selection to a saved mark, Extract / Rotate / Delete / Merge on real files, the reader view, a slideshow in landscape, Warm and Dim tones, a protected PDF, TalkBack and large text.
+- **Needs a decision or a vetted piece first:** keep the screen on while reading (a platform piece or a package; video uses its player's own); turning pages with the volume keys (native key handling); read aloud (an offline speech engine); EPUB and other eBooks.
+- **Page tools:** reorder pages by dragging, add pages from another file, split, images to PDF, and a flattened copy that contains the marks.
+- **Marks:** marks for Word, slides and text; marks follow the file's path, not its content.
+- **Slides and sheets:** a slide overview with thumbnails, transitions, a bottom formula bar in the spreadsheet.
+- **Reading:** a Word outline from headings (the reader already knows them), search inside Reader view, better reflow for multi-column PDFs, document tabs.
+- **Sharing:** share and print.
+- **Library:** Explore parity with Audio (an "All documents" entry, a Saved in PORTA entry, an in-folder search field with a widen chip, a grid choice for subfolders). The phone check also found that Refresh library in the Documents menu did not complete a scan, while Library & storage did.

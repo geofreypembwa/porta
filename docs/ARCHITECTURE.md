@@ -213,6 +213,16 @@ PORTA's rule is to preserve originals. The listener asked for deleting songs (to
 - No tag writing, no per-song rename of title, no trash on content-URI files, no cross-volume bin (a bin per volume avoids slow copies).
 - A rename shows the new name at once in the open lists, but the library re-reads the index a moment later, so the song can flicker out of a list for a few seconds on a very large library.
 
+### ADR-006 · Document page tools and marks never change the original
+
+**Status:** Proposed. Chosen by the assistant under the owner's instruction to "go with the best options" while they were away (2026-12-23); the owner has not reviewed it.
+
+- **Page tools** (Extract, Rotate and Delete pages, and Merge PDFs) build a new PDF in memory and save it next to the original with `FileOperations.saveNewNextTo`. It picks a free name (`name (page 2).pdf`, then `name (page 2) (copy).pdf`), writes, checks the length and removes a partial file. It never replaces a file. PDFs with a password are refused; PORTA does not remove passwords.
+- **Highlights, underlines, strikethroughs and notes** are PORTA's own records in `porta-document-notes-v1.json` (app-private storage), keyed by the file's reference and bounded (500 per document, 200 documents). The PDF is not written, so the marks do not travel with the file. The cost is accepted; a flattened copy saved as a new file is a possible later step.
+- **Limits of the key:** the marks follow the file's path. If the file is replaced by a different one at the same path, its marks are drawn on the new content.
+- **Why:** it keeps the rule that files change only by an explicit action and are never overwritten, and it needs no new package.
+- **Revisit when:** the owner wants marks inside the PDF (needs a writing engine and a decision on in-place edits).
+
 ### ADR-005 · All files access in release builds
 
 **Status:** Accepted on the owner's request, 2026-12-22. Replaces the earlier plan to keep `MANAGE_EXTERNAL_STORAGE` in debug builds only.
