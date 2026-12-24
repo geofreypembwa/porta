@@ -72,7 +72,11 @@ class DocumentsWorkspaceScreen extends StatefulWidget {
 }
 
 class _DocumentsWorkspaceScreenState extends State<DocumentsWorkspaceScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+  /// Files arrive from downloads and other apps, so an older scan is not
+  /// shown for long.
+  static const _scanAge = Duration(minutes: 1);
+
   late DocumentServices _services;
   late final TabController _tabs;
   bool _atHome = true;
@@ -90,6 +94,23 @@ class _DocumentsWorkspaceScreenState extends State<DocumentsWorkspaceScreen>
     _services.workspaceChanges.addListener(_workspaceChanged);
     final library = _services.loadedLibrary;
     if (library != null) unawaited(library.ensureLoaded());
+    WidgetsBinding.instance.addObserver(this);
+    unawaited(library?.device?.refreshIfOlder(_scanAge));
+  }
+
+  /// Back from a download or another app, there may be new documents.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_services.loadedLibrary?.device?.refreshIfOlder(_scanAge));
+    }
+  }
+
+  /// Looks for new files on the device when PORTA may read it, otherwise
+  /// re-reads PORTA's own index.
+  Future<void> _refresh(DocumentLibrary library) async {
+    if (await library.device?.rescan() ?? false) return;
+    if (!library.loading) await library.reload();
   }
 
   void _tabChanged() {
@@ -105,6 +126,7 @@ class _DocumentsWorkspaceScreenState extends State<DocumentsWorkspaceScreen>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _services.workspaceChanges.removeListener(_workspaceChanged);
     // Documents always opens on Library, whatever it was left on.
     _services.workspace = DocumentWorkspace.library;
@@ -214,9 +236,7 @@ class _DocumentsWorkspaceScreenState extends State<DocumentsWorkspaceScreen>
         "${library.items.length} ${library.items.length == 1 ? 'document' : 'documents'}";
     return FloatingHeaderScrollView(
       controller: _tabs,
-      onRefresh: () async {
-        if (!library.loading) await library.reload();
-      },
+      onRefresh: () => _refresh(library),
       banner: tall
           ? Padding(
               padding: const EdgeInsets.fromLTRB(12, 4, 12, 2),
@@ -305,7 +325,8 @@ class _DocumentsWorkspaceScreenState extends State<DocumentsWorkspaceScreen>
       case 'pick':
         widget.onPickFile?.call();
       case 'refresh':
-        await _services.loadedLibrary?.reload();
+        final library = _services.loadedLibrary;
+        if (library != null) await _refresh(library);
       case 'settings':
         await Navigator.of(context).push(
           MaterialPageRoute<void>(
@@ -927,7 +948,14 @@ class DocumentSettingsScreen extends StatelessWidget {
                       ? 'Refreshing…'
                       : '${library.items.length} documents known',
                 ),
-                onTap: library.loading ? null : library.reload,
+                onTap: library.loading
+                    ? null
+                    : () async {
+                        // New files on the device when PORTA may read it,
+                        // otherwise PORTA's own index is re-read.
+                        if (await library.device?.rescan() ?? false) return;
+                        await library.reload();
+                      },
               ),
             if (library?.source == DocumentLibrarySource.documentFolders) ...[
               for (final folder in store.folders)

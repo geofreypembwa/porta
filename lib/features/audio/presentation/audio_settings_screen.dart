@@ -237,7 +237,14 @@ class AudioSettingsScreen extends StatelessWidget {
                       ? 'Refreshing…'
                       : '${countLabel(library.tracks.length, 'audio file')} known',
                 ),
-                onTap: library.loading ? null : library.reload,
+                onTap: library.loading
+                    ? null
+                    : () async {
+                        // New files on the device when PORTA may read it,
+                        // otherwise PORTA's own index is re-read.
+                        if (await library.device?.rescan() ?? false) return;
+                        await library.reload();
+                      },
               ),
             SwitchListTile(
               title: const Text('Include music videos in Audio'),

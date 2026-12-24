@@ -76,7 +76,12 @@ class AudioWorkspaceScreen extends StatefulWidget {
   State<AudioWorkspaceScreen> createState() => _AudioWorkspaceScreenState();
 }
 
-class _AudioWorkspaceScreenState extends State<AudioWorkspaceScreen> {
+class _AudioWorkspaceScreenState extends State<AudioWorkspaceScreen>
+    with WidgetsBindingObserver {
+  /// Music arrives from downloads and other apps, so an older scan is not
+  /// shown for long.
+  static const _scanAge = Duration(minutes: 1);
+
   bool _started = false;
   final _selectionBack = AudioBackController();
 
@@ -90,6 +95,16 @@ class _AudioWorkspaceScreenState extends State<AudioWorkspaceScreen> {
       _audio = AudioScope.of(context);
       _audio!.workspaceChanges.addListener(_external);
       unawaited(_audio!.loadedLibrary?.ensureLoaded());
+      WidgetsBinding.instance.addObserver(this);
+      unawaited(_audio!.loadedLibrary?.device?.refreshIfOlder(_scanAge));
+    }
+  }
+
+  /// Back from a download or another app, there may be new music.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_audio?.loadedLibrary?.device?.refreshIfOlder(_scanAge));
     }
   }
 
@@ -99,6 +114,7 @@ class _AudioWorkspaceScreenState extends State<AudioWorkspaceScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _audio?.workspaceChanges.removeListener(_external);
     _selectionBack.dispose();
     super.dispose();
@@ -454,6 +470,9 @@ class _PlayerViewState extends State<_PlayerView>
           // like "Refresh library" in the menu. Only vertical scrolling
           // counts, so swiping between the tabs does not.
           onRefresh: () async {
+            // New files on the device when PORTA may read it; the lists follow
+            // when the scan finishes. Otherwise PORTA's own index is re-read.
+            if (await library.device?.rescan() ?? false) return;
             if (!library.loading) await library.reload();
           },
           // The banner is the start of the list. The tabs and filters come

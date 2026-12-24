@@ -35,6 +35,10 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 - **HEIC photos** open on Android 9 and later.
 - **New, moved and deleted photos** are noticed by themselves when Images opens or you come back to it, and when you pull the list down.
 
+### Documents and Audio: new files show up
+- **New, moved and deleted files** are looked for when Documents or Audio opens and when you come back to PORTA, if the last scan is more than a minute old, as Images already did.
+- **Refresh library** (the Documents menu, and Documents and Audio settings) and **pulling the list down** now rescan the device when PORTA may read it. They used to re-read only PORTA's own list, so files added since the last scan did not appear. Without storage access they still re-read PORTA's list.
+
 ### Documents: PDF reading comfort
 - A new **Reading options** button in the PDF viewer sets the **page tone** (Original, Warm, Dim or Night, which turns pages dark with light text) and the **scroll direction** (Vertical, or Horizontal one page at a time). Both are remembered for every PDF. They only change how pages are drawn; the file is not changed.
 - A new **Page thumbnails** button opens a grid of every page; tap one to jump to it. The page you are on is outlined.

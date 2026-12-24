@@ -293,6 +293,16 @@ class DeviceLibrary extends ChangeNotifier {
 
   Future<void> refresh() => _command('deviceIndexStart', {'refresh': true});
 
+  /// What a refresh gesture does: looks for new, moved and deleted files when
+  /// PORTA may read the device and no scan is already running (a running one
+  /// will find them). False when it cannot, so the caller re-reads PORTA's own
+  /// index instead. The lists follow when a scan finishes.
+  Future<bool> rescan() async {
+    if (access != DeviceAccess.granted) return false;
+    if (!running) await refresh();
+    return true;
+  }
+
   /// Looks for new, moved and deleted files when the last finished scan is
   /// older than [age]. Leaves a running, paused or unfinished scan alone.
   Future<void> refreshIfOlder(Duration age) async {
