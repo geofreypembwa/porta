@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app/porta_theme.dart';
 import '../audio_services.dart';
 import '../../files/file_sharing.dart' show canShareFiles;
+import '../../haven/haven_scope.dart';
 import '../data/track_files.dart';
 import '../domain/audio_track.dart';
 import 'audio_common.dart';
@@ -218,6 +219,14 @@ class MoreOptionsSheet extends StatelessWidget {
                                 copyOrMoveTrackDialog(host, track, move: true),
                               ),
                             ),
+                            if (HavenScope.read(host) != null)
+                              _row(
+                                context,
+                                Icons.lock_outline,
+                                'Move to Haven',
+                                onTap: () =>
+                                    unawaited(moveTracksToHaven(host, [track])),
+                              ),
                             _row(
                               context,
                               Icons.drive_file_rename_outline,

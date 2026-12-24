@@ -6,6 +6,8 @@ import '../../../shared/brisk_library.dart';
 import '../../../shared/dock_insets.dart';
 import '../../bin/delete_files.dart';
 import '../../files/file_operations.dart';
+import '../../haven/haven_scope.dart';
+import '../../haven/move_to_haven.dart';
 import '../data/video_store.dart';
 import '../domain/video_item.dart';
 import '../video_services.dart';
@@ -204,6 +206,23 @@ Future<void> deleteVideos(BuildContext context, List<VideoItem> items) async {
   );
 }
 
+/// Asks, then moves [items] into Haven.
+Future<void> moveVideosToHaven(
+  BuildContext context,
+  List<VideoItem> items,
+) async {
+  final haven = HavenScope.read(context);
+  if (haven == null) return;
+  final video = VideoScope.of(context);
+  await moveToHaven(
+    context,
+    haven: haven,
+    files: [for (final item in items) item.libraryFile],
+    library: video.localLibrary,
+    onChanged: () => unawaited(video.loadedLibrary?.reload()),
+  );
+}
+
 /// The shared overflow menu for a video.
 Future<void> showVideoActions(
   BuildContext context,
@@ -327,6 +346,14 @@ Future<void> showVideoActions(
           title: const Text('Video information'),
           onTap: () => act(() => showVideoInfo(context, item)),
         ),
+        if (HavenScope.read(context) != null &&
+            FileOperations.canModify(item.reference))
+          ListTile(
+            leading: const Icon(Icons.lock_outline),
+            title: const Text('Move to Haven'),
+            onTap: () =>
+                act(() => unawaited(moveVideosToHaven(context, [item]))),
+          ),
         if (FileOperations.canModify(item.reference))
           ListTile(
             leading: Icon(
@@ -883,6 +910,12 @@ class _VideoListViewState extends State<VideoListView> {
         ),
       ),
       ...widget.batchActions,
+      if (HavenScope.read(context) != null)
+        VideoBatchAction(
+          Icons.lock_outline,
+          'Move to Haven',
+          (items) => moveVideosToHaven(context, items),
+        ),
       VideoBatchAction(
         Icons.delete_outline,
         'Delete…',

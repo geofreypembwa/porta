@@ -8,6 +8,7 @@ import '../../../shared/porta_page_route.dart';
 import '../../../shared/text_prompt_dialog.dart';
 
 import '../../files/file_sharing.dart' show canShareFiles;
+import '../../haven/haven_scope.dart';
 import '../../library/local_library.dart';
 import '../../media/media_format.dart' show playbackTime;
 import '../audio_services.dart';
@@ -822,6 +823,14 @@ Future<void> showTrackActions(
                     ),
                   ),
                 ),
+                if (HavenScope.read(context) != null)
+                  ListTile(
+                    leading: const Icon(Icons.lock_outline),
+                    title: const Text('Move to Haven'),
+                    onTap: () => act(
+                      () => unawaited(moveTracksToHaven(context, [track])),
+                    ),
+                  ),
                 ListTile(
                   leading: const Icon(Icons.drive_file_rename_outline),
                   title: const Text('Rename file'),

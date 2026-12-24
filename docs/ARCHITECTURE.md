@@ -240,7 +240,7 @@ Status: accepted on 2026-12-24. Android only.
 
 #### Adding "Move to Haven" to a file type
 
-Haven takes any file type and needs no change for a new one. Menus built on `showFileActions` or `showBatchActions` already have the option. For a menu of your own:
+Haven takes any file type and needs no change for a new one. Menus built on `showFileActions` or `showBatchActions` already have the option, and so do the song, video and document menus (`moveTracksToHaven`, `moveVideosToHaven` and `moveFilesToHaven` are examples to copy). For a menu of your own:
 
 1. Show the row only when `HavenScope.read(context) != null`, and enable it only when `FileOperations.canModify(reference)`. Label it "Move to Haven" with `Icons.lock_outline`, beside "Move to…".
 2. Close your sheet, then make this one call with the screen's `context`, not the sheet's:

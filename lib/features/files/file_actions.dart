@@ -207,7 +207,7 @@ class _FileActionsSheet extends StatelessWidget {
                 enabled: canChange,
                 leading: const Icon(Icons.lock_outline),
                 title: const Text('Move to Haven'),
-                onTap: () => run(() => _toHaven(parent, [file], host)),
+                onTap: () => run(() => moveFilesToHaven(parent, [file], host)),
               ),
             ListTile(
               enabled: canChange,
@@ -225,7 +225,8 @@ class _FileActionsSheet extends StatelessWidget {
   }
 }
 
-Future<bool> _toHaven(
+/// Asks, then moves [files] into Haven. Returns whether any left.
+Future<bool> moveFilesToHaven(
   BuildContext context,
   List<LibraryFile> files,
   FileActionHost host,
@@ -349,7 +350,7 @@ Future<bool> showBatchActions(
           move: action == 'move',
         );
       case 'haven':
-        return await _toHaven(context, modifiable, host);
+        return await moveFilesToHaven(context, modifiable, host);
       case 'delete':
         return await deleteFiles(context, modifiable, host);
     }

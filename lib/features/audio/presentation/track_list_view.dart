@@ -7,12 +7,13 @@ import '../../../shared/quick_return_header.dart';
 import '../../../shared/dock_insets.dart';
 import '../../../shared/library_floating_header.dart';
 import '../../files/file_sharing.dart' show canShareFiles, shareFiles;
+import '../../haven/haven_scope.dart';
 import '../audio_services.dart';
 import '../domain/audio_groups.dart';
 import '../domain/audio_track.dart';
 import '../playback/audio_controller.dart';
 import 'audio_common.dart';
-import 'track_file_actions.dart' show deleteTrackFiles;
+import 'track_file_actions.dart' show deleteTrackFiles, moveTracksToHaven;
 import 'now_playing_screen.dart' show showTrackInfo;
 
 enum TrackSort {
@@ -716,6 +717,10 @@ class _TrackListViewState extends State<TrackListView> {
               'This device could not open the share sheet.',
             );
           }
+        }),
+      if (HavenScope.read(context) != null)
+        TrackBatchAction(Icons.lock_outline, 'Move to Haven', (tracks) async {
+          await moveTracksToHaven(context, tracks);
         }),
       TrackBatchAction(Icons.delete_outline, 'Delete…', (tracks) async {
         await deleteTrackFiles(context, tracks);

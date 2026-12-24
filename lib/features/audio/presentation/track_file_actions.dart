@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../bin/delete_files.dart';
 import '../../files/file_actions.dart' show promptForName;
+import '../../haven/haven_scope.dart';
+import '../../haven/move_to_haven.dart';
 import '../../library/local_library.dart';
 import '../../files/file_operations.dart';
 import '../../files/file_sharing.dart';
@@ -223,6 +225,21 @@ Future<bool> deleteTrackFiles(BuildContext context, List<AudioTrack> tracks) {
     library: audio.localLibrary,
     files: _toDelete(tracks),
     noun: 'song',
+  );
+}
+
+/// Asks, then moves [tracks] into Haven. Returns whether any song left.
+Future<bool> moveTracksToHaven(
+  BuildContext context,
+  List<AudioTrack> tracks,
+) async {
+  final haven = HavenScope.read(context);
+  if (haven == null) return false;
+  return moveToHaven(
+    context,
+    haven: haven,
+    files: [for (final track in tracks) track.libraryFile],
+    library: AudioScope.of(context).localLibrary,
   );
 }
 

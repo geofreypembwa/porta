@@ -9,6 +9,7 @@ import '../../../shared/library_floating_header.dart';
 import '../../files/file_actions.dart';
 import '../../files/file_operations.dart';
 import '../../files/file_sharing.dart';
+import '../../haven/haven_scope.dart';
 import '../../pdf/pdf_page_tools.dart';
 import '../data/document_store.dart';
 import '../document_services.dart';
@@ -986,6 +987,18 @@ Future<void> showDocumentActions(
                     documentActionHost(services),
                     move: move,
                   );
+                }),
+              ),
+            if (HavenScope.read(context) != null)
+              ListTile(
+                enabled: FileOperations.canModify(item.reference),
+                leading: const Icon(Icons.lock_outline),
+                title: const Text('Move to Haven'),
+                onTap: () => Navigator.pop(sheet, () async {
+                  if (!context.mounted || library == null) return;
+                  await moveFilesToHaven(context, [
+                    item.file,
+                  ], documentActionHost(services));
                 }),
               ),
             ListTile(

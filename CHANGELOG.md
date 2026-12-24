@@ -5,10 +5,10 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 ## [Unreleased] — Audio overhaul and release tooling
 
 ### Haven: a locked place for private files (Android)
-- **Move to Haven** in the file menus of Browse and Recent, and in the selection menus there and in Documents, moves files of any type out of their folder, the gallery and PORTA's lists. They open only behind Haven's own **PIN**, or a fingerprint if you allow it.
+- **Move to Haven**, in the file menus and selection menus of Browse, Recent, Audio, Videos and Documents, moves files of any type out of their folder, the gallery and PORTA's lists. They open only behind Haven's own **PIN**, or a fingerprint if you allow it.
 - Each file is copied and compared before the original is deleted. **Move out** puts it back and never overwrites a file.
 - Songs and videos played from Haven leave no history, and the notification says only "Private playback". Haven locks when you leave PORTA, or a little later if you choose, and screenshots are blocked.
-- Files are **locked, not encrypted**, and **uninstalling PORTA deletes what is in Haven**. A recovery code, or the phone's screen lock and a 24-hour wait, helps if you forget the PIN.
+- Files are **locked, not encrypted**, and **uninstalling PORTA deletes what is in Haven**. A recovery code, or the phone's screen lock and a 24-hour wait, helps if you forget the PIN. Settings > Privacy & data says so too.
 
 ### One bin for every file
 - Deleting a **document, picture, video or any other file** now offers **Move to bin** (with **Undo**) or **Delete for good**, as songs already did. Files wait 30 days in one shared **Bin**, found under **More** on a phone and in the sidebar on a wide screen. It lists every type together, grouped by the day they were deleted with the days left for each, can show one type at a time, and restores or removes files one by one or all at once.
