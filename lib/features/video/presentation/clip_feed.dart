@@ -1,0 +1,527 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:media_kit_video/media_kit_video.dart';
+
+import '../../files/file_operations.dart';
+import '../../files/file_sharing.dart';
+import '../../haven/haven_scope.dart';
+import '../../media/playback_session.dart' show PlaybackStatus;
+import '../domain/video_item.dart';
+import '../playback/video_playback.dart';
+import '../video_services.dart';
+import 'clip_cover.dart';
+import 'video_common.dart';
+import 'video_list_view.dart';
+import 'video_player_screen.dart';
+import 'video_sheets.dart';
+
+/// Opens [clips] full screen at [index].
+Future<void> openClips(
+  BuildContext context,
+  List<VideoItem> clips,
+  int index,
+) => Navigator.of(context).push<void>(
+  MaterialPageRoute(
+    builder: (_) => ClipFeedScreen(clips: clips, index: index),
+  ),
+);
+
+/// Clips one swipe apart, each repeating until the next. PORTA's one video
+/// player shows them all, so a clip's thumbnail stands in until its first
+/// frame is ready.
+class ClipFeedScreen extends StatefulWidget {
+  const ClipFeedScreen({super.key, required this.clips, this.index = 0});
+
+  final List<VideoItem> clips;
+  final int index;
+
+  @override
+  State<ClipFeedScreen> createState() => _ClipFeedScreenState();
+}
+
+class _ClipFeedScreenState extends State<ClipFeedScreen> {
+  late final _clips = [...widget.clips];
+  late int _index = widget.index;
+  late final _pages = PageController(initialPage: _index);
+  late VideoPlayback _playback;
+
+  /// The clip this screen started last.
+  Uri? _started;
+  double? _dragging;
+  double? _rateBefore;
+
+  VideoItem get _clip => _clips[_index];
+  bool get _mine => _started != null && _playback.item?.reference == _started;
+
+  /// Whether the clip in view is the one playing. Not so during a swipe: the
+  /// old one plays on until the new page has come to rest.
+  bool get _here => _mine && _started == _clip.reference;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _start();
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _playback = VideoScope.of(context).playback;
+  }
+
+  @override
+  void dispose() {
+    _endFast();
+    _stop();
+    _pages.dispose();
+    super.dispose();
+  }
+
+  void _start() {
+    if (_here) return;
+    _started = _clip.reference;
+    unawaited(
+      _playback.playItems(
+        [_clip],
+        startAt: Duration.zero,
+        casual: true,
+        loop: true,
+      ),
+    );
+  }
+
+  /// Runs after this frame: stopping tells listeners, which may be building.
+  void _stop() {
+    if (!_mine) return;
+    final playback = _playback;
+    final reference = _started;
+    scheduleMicrotask(() {
+      if (playback.item?.reference == reference) unawaited(playback.stop());
+    });
+  }
+
+  void _show(int index) {
+    _endFast();
+    setState(() {
+      _index = index;
+      _dragging = null;
+    });
+  }
+
+  /// Opening a video takes a moment, which would show as a stutter in the
+  /// swipe, so it waits until the page is at rest.
+  bool _settled(ScrollEndNotification end) {
+    if (end.depth == 0) _start();
+    return false;
+  }
+
+  void _step(int by) {
+    final next = _index + by;
+    if (next < 0 || next >= _clips.length) return;
+    unawaited(
+      _pages.animateToPage(
+        next,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOut,
+      ),
+    );
+  }
+
+  /// Goes on without a clip that was deleted, moved or taken out of Clips.
+  void _leave(VideoItem clip) {
+    if (!mounted) return;
+    if (_clips.length == 1) {
+      Navigator.of(context).pop();
+      return;
+    }
+    setState(() {
+      _clips.remove(clip);
+      if (_index >= _clips.length) _index = _clips.length - 1;
+    });
+    _start();
+  }
+
+  void _toggle() {
+    if (_here) {
+      unawaited(_playback.togglePlay());
+    } else {
+      _started = null;
+      _start();
+    }
+  }
+
+  // Holding plays faster, as in the player ------------------------------------
+
+  void _fast() {
+    final settings = VideoScope.of(context).store.settings;
+    if (!_here || !_playback.playing || !settings.longPressSpeedUp) return;
+    if (settings.longPressVibrate) unawaited(HapticFeedback.mediumImpact());
+    setState(() => _rateBefore = _playback.rate);
+    unawaited(_playback.setRate(settings.longPressSpeed, remember: false));
+  }
+
+  void _endFast() {
+    final before = _rateBefore;
+    if (before == null) return;
+    _rateBefore = null;
+    final playback = _playback;
+    scheduleMicrotask(
+      () => unawaited(playback.setRate(before, remember: false)),
+    );
+  }
+
+  // Actions ---------------------------------------------------------------------
+
+  Future<void> _share(VideoItem clip) async {
+    final shared = await shareFiles([clip.reference]);
+    if (!shared && mounted) {
+      showVideoMessage(context, 'PORTA couldn’t open the share sheet.');
+    }
+  }
+
+  Future<void> _delete(VideoItem clip) async {
+    if (await deleteVideos(context, [clip])) _leave(clip);
+  }
+
+  void _more(VideoItem clip) {
+    final video = VideoScope.of(context);
+    unawaited(
+      showVideoSheet<void>(
+        context,
+        title: clip.title,
+        children: (sheet) {
+          Widget row(IconData icon, String title, VoidCallback action) =>
+              ListTile(
+                leading: Icon(icon),
+                title: Text(title),
+                onTap: () {
+                  Navigator.pop(sheet);
+                  action();
+                },
+              );
+          return [
+            row(Icons.open_in_full, 'Open in player', () {
+              unawaited(_playback.watchFully());
+              unawaited(openVideoPlayer(context));
+            }),
+            row(
+              _playback.muted ? Icons.volume_up : Icons.volume_off,
+              _playback.muted ? 'Sound on' : 'Mute',
+              () => unawaited(_playback.toggleMute()),
+            ),
+            row(
+              Icons.playlist_add,
+              'Add to playlist',
+              () => unawaited(addVideosToPlaylist(context, [clip])),
+            ),
+            row(Icons.swipe_vertical_outlined, 'Not a clip', () {
+              video.store.setClip(clip.reference, false);
+              showVideoMessage(
+                context,
+                'Taken out of Clips. It stays in Videos.',
+              );
+              _leave(clip);
+            }),
+            row(
+              Icons.info_outline,
+              'Video information',
+              () => unawaited(showVideoInfo(context, clip)),
+            ),
+            if (HavenScope.read(context) != null &&
+                FileOperations.canModify(clip.reference))
+              row(Icons.lock_outline, 'Move to Haven', () async {
+                if (await moveVideosToHaven(context, [clip])) _leave(clip);
+              }),
+          ];
+        },
+      ),
+    );
+  }
+
+  // Building --------------------------------------------------------------------
+
+  Widget _picture(VideoItem clip) {
+    final surface = _playback.session?.surface;
+    final playing = _mine && _started == clip.reference && surface != null;
+    final settings = VideoScope.of(context).store.settings;
+    // A frame has been drawn once time has moved.
+    final drawn =
+        playing &&
+        _playback.status != PlaybackStatus.loading &&
+        _playback.state.position > Duration.zero;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (playing)
+          Video(
+            key: ObjectKey(surface),
+            controller: surface,
+            controls: NoVideoControls,
+            fill: Colors.black,
+            wakelock: settings.keepScreenOn,
+            pauseUponEnteringBackgroundMode: false,
+            resumeUponEnteringForegroundMode: false,
+            subtitleViewConfiguration: const SubtitleViewConfiguration(
+              visible: false,
+            ),
+          ),
+        if (!drawn)
+          ColoredBox(
+            color: Colors.black,
+            child: ClipCover(clip: clip, fit: BoxFit.contain, dark: true),
+          ),
+      ],
+    );
+  }
+
+  Widget _page(int index) {
+    final clip = _clips[index];
+    return ListenableBuilder(
+      listenable: _playback,
+      builder: (context, _) {
+        final mine = _mine && _started == clip.reference;
+        final failed =
+            mine &&
+            (_playback.status == PlaybackStatus.failed ||
+                _playback.session == null && _playback.message != null);
+        final paused =
+            mine &&
+            !failed &&
+            !_playback.loading &&
+            !_playback.playing &&
+            // Not in the moment between opening and playing.
+            _playback.state.position > Duration.zero;
+        return Semantics(
+          label: clip.title,
+          button: true,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: _toggle,
+            onLongPressStart: (_) => _fast(),
+            onLongPressEnd: (_) => setState(_endFast),
+            onLongPressCancel: _endFast,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                _picture(clip),
+                if (failed)
+                  Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(48),
+                      child: Text(
+                        _playback.message ?? 'This video format is not supported on this device.',
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  )
+                else if (paused)
+                  const Center(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: Color(0x88000000),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Padding(
+                        padding: EdgeInsets.all(12),
+                        child: Icon(Icons.play_arrow, size: 52),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _side(VideoItem clip) {
+    final video = VideoScope.of(context);
+    Widget button(String label, IconData icon, VoidCallback onPressed) =>
+        IconButton(
+          tooltip: label,
+          iconSize: 30,
+          icon: Icon(icon, shadows: _shadows),
+          onPressed: onPressed,
+        );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ListenableBuilder(
+          listenable: video.localLibrary ?? video.store,
+          builder: (context, _) {
+            final marked = isVideoFavorite(video, clip);
+            return button(
+              marked ? 'Remove from Favorites' : 'Add to Favorites',
+              marked ? Icons.star_rounded : Icons.star_outline_rounded,
+              () => unawaited(
+                setVideoFavorite(context, [clip], favorite: !marked),
+              ),
+            );
+          },
+        ),
+        if (canShareFiles)
+          button('Share', Icons.share_outlined, () => unawaited(_share(clip))),
+        if (FileOperations.canModify(clip.reference))
+          button(
+            'Delete…',
+            Icons.delete_outline,
+            () => unawaited(_delete(clip)),
+          ),
+        button('More options', Icons.more_horiz, () => _more(clip)),
+      ],
+    );
+  }
+
+  Widget _timeline() => ListenableBuilder(
+    listenable: _playback,
+    builder: (context, _) {
+      final total = _here
+          ? _playback.state.duration.inMilliseconds.toDouble()
+          : 0.0;
+      final at =
+          _dragging ?? _playback.state.position.inMilliseconds.toDouble();
+      return SizedBox(
+        height: 28,
+        child: SliderTheme(
+          data: SliderTheme.of(context).copyWith(
+            trackHeight: _dragging == null ? 2 : 6,
+            thumbShape: RoundSliderThumbShape(
+              enabledThumbRadius: _dragging == null ? 0 : 8,
+            ),
+            overlayShape: SliderComponentShape.noOverlay,
+          ),
+          child: Slider(
+            max: total <= 0 ? 1 : total,
+            value: total <= 0 ? 0 : at.clamp(0, total),
+            semanticFormatterCallback: (value) =>
+                videoTime(Duration(milliseconds: value.round())),
+            onChanged: total <= 0
+                ? null
+                : (value) => setState(() => _dragging = value),
+            onChangeEnd: (value) {
+              setState(() => _dragging = null);
+              unawaited(_playback.seek(Duration(milliseconds: value.round())));
+            },
+          ),
+        ),
+      );
+    },
+  );
+
+  static const _shadows = [Shadow(blurRadius: 6)];
+
+  @override
+  Widget build(BuildContext context) {
+    final clip = _clip;
+    // Picture-in-picture leaves room for the picture only.
+    final tiny = MediaQuery.sizeOf(context).shortestSide < 200;
+    return AnnotatedRegion(
+      value: SystemUiOverlayStyle.light,
+      child: Theme(
+        data: ThemeData.dark(useMaterial3: true).copyWith(
+          colorScheme: ColorScheme.fromSeed(
+            seedColor: Theme.of(context).colorScheme.primary,
+            brightness: Brightness.dark,
+          ),
+        ),
+        child: CallbackShortcuts(
+          bindings: {
+            const SingleActivator(LogicalKeyboardKey.arrowDown): () => _step(1),
+            const SingleActivator(LogicalKeyboardKey.arrowUp): () => _step(-1),
+            const SingleActivator(LogicalKeyboardKey.space): _toggle,
+            const SingleActivator(LogicalKeyboardKey.escape): () =>
+                Navigator.of(context).maybePop(),
+          },
+          child: Focus(
+            autofocus: true,
+            child: Scaffold(
+              backgroundColor: Colors.black,
+              body: Stack(
+                fit: StackFit.expand,
+                children: [
+                  NotificationListener<ScrollEndNotification>(
+                    onNotification: _settled,
+                    child: PageView.builder(
+                      controller: _pages,
+                      scrollDirection: Axis.vertical,
+                      itemCount: _clips.length,
+                      onPageChanged: _show,
+                      itemBuilder: (_, index) => KeyedSubtree(
+                        key: ValueKey(_clips[index].reference),
+                        child: _page(index),
+                      ),
+                    ),
+                  ),
+                  if (!tiny)
+                    SafeArea(
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          const Align(
+                            alignment: Alignment.topLeft,
+                            child: BackButton(),
+                          ),
+                          if (_rateBefore != null)
+                            Align(
+                              alignment: Alignment.topCenter,
+                              child: Padding(
+                                padding: const EdgeInsets.only(top: 14),
+                                child: Text(
+                                  '${VideoScope.of(context).store.settings.longPressSpeed}×',
+                                  style: const TextStyle(shadows: _shadows),
+                                ),
+                              ),
+                            ),
+                          Align(
+                            alignment: Alignment.bottomCenter,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                  children: [
+                                    Expanded(
+                                      child: IgnorePointer(
+                                        child: Padding(
+                                          padding: const EdgeInsets.fromLTRB(
+                                            16,
+                                            0,
+                                            8,
+                                            8,
+                                          ),
+                                          child: Text(
+                                            clip.title,
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              shadows: _shadows,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    _side(clip),
+                                    const SizedBox(width: 4),
+                                  ],
+                                ),
+                                _timeline(),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

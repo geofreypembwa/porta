@@ -4,27 +4,12 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../shared/load_gate.dart';
-import '../../images/image_thumbnail.dart';
 import '../../media/media_format.dart' show playbackTime;
-import '../../video/data/video_platform.dart';
-import '../../video/domain/video_item.dart';
-import '../../video/video_services.dart';
-import '../domain/gallery_item.dart';
+import '../data/video_platform.dart';
+import '../domain/video_item.dart';
+import '../video_services.dart';
 
 String clipTime(Duration value) => playbackTime(value);
-
-/// A photo's or a clip's thumbnail, filling its space.
-class GalleryCover extends StatelessWidget {
-  const GalleryCover({super.key, required this.item});
-
-  final GalleryItem item;
-
-  @override
-  Widget build(BuildContext context) => switch (item.clip) {
-    final clip? => ClipCover(clip: clip),
-    null => ImageThumbnail(file: item.file, version: item.photo?.signature),
-  };
-}
 
 /// Android reads one clip at a time and a frame of a long one takes a while, so
 /// clips that were scrolled past must not hold up the ones on screen.
@@ -32,10 +17,18 @@ final _gates = Expando<LoadGate>();
 
 /// A frame of a clip, from the cache Videos keeps.
 class ClipCover extends StatefulWidget {
-  const ClipCover({super.key, required this.clip, this.fit = BoxFit.cover});
+  const ClipCover({
+    super.key,
+    required this.clip,
+    this.fit = BoxFit.cover,
+    this.dark = false,
+  });
 
   final VideoItem clip;
   final BoxFit fit;
+
+  /// Plain black while there is no picture, for use full screen.
+  final bool dark;
 
   @override
   State<ClipCover> createState() => _ClipCoverState();
@@ -97,12 +90,14 @@ class _ClipCoverState extends State<ClipCover> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final empty = ColoredBox(
-      color: colors.surfaceContainerHighest,
-      child: Center(
-        child: Icon(Icons.movie_outlined, color: colors.onSurfaceVariant),
-      ),
-    );
+    final empty = widget.dark
+        ? const ColoredBox(color: Colors.black)
+        : ColoredBox(
+            color: colors.surfaceContainerHighest,
+            child: Center(
+              child: Icon(Icons.movie_outlined, color: colors.onSurfaceVariant),
+            ),
+          );
     return switch (_path) {
       final path? => Image.file(
         File(path),

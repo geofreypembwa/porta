@@ -142,6 +142,7 @@ class VideoSettings {
     this.pictureFit = '',
     this.pictureAspect,
     this.screenshotButton = true,
+    this.cameraClips = false,
   });
 
   final ResumeMode resume;
@@ -193,6 +194,9 @@ class VideoSettings {
 
   /// Shows the screenshot button at the edge of the player.
   final bool screenshotButton;
+
+  /// Shows what the camera filmed in Clips too. Gallery always has it.
+  final bool cameraClips;
 
   static VideoSettings decode(Object? value) {
     if (value is! Map<String, dynamic>) return const VideoSettings();
@@ -250,6 +254,7 @@ class VideoSettings {
         _ => null,
       },
       screenshotButton: value['screenshotButton'] != false,
+      cameraClips: value['cameraClips'] == true,
     );
   }
 
@@ -285,6 +290,7 @@ class VideoSettings {
     'pictureFit': pictureFit,
     'pictureAspect': pictureAspect,
     'screenshotButton': screenshotButton,
+    'cameraClips': cameraClips,
   };
 
   /// Returns a copy with [changes] applied through the JSON form, which keeps
@@ -393,6 +399,7 @@ class VideoRecord {
     this.customTitle,
     this.subtitleDelay = Duration.zero,
     this.audioDelay = Duration.zero,
+    this.clip,
   });
 
   final DateTime seen;
@@ -406,6 +413,10 @@ class VideoRecord {
   String? customTitle;
   Duration subtitleDelay;
   Duration audioDelay;
+
+  /// Whether the person put it in Clips or took it out. Null leaves it to its
+  /// length and shape.
+  bool? clip;
 
   static VideoRecord? decode(Object? value) {
     if (value is! Map<String, dynamic> || value['seen'] is! int) return null;
@@ -424,6 +435,7 @@ class VideoRecord {
       customTitle: value['title'] is String ? value['title'] as String : null,
       subtitleDelay: delay('subDelay'),
       audioDelay: delay('audioDelay'),
+      clip: value['clip'] is bool ? value['clip'] as bool : null,
     );
   }
 
@@ -438,6 +450,7 @@ class VideoRecord {
     if (subtitleDelay != Duration.zero)
       'subDelay': subtitleDelay.inMilliseconds,
     if (audioDelay != Duration.zero) 'audioDelay': audioDelay.inMilliseconds,
+    'clip': ?clip,
   };
 }
 
@@ -987,6 +1000,13 @@ class VideoStore extends ChangeNotifier {
     _recordFor(reference).customTitle = trimmed == null || trimmed.isEmpty
         ? null
         : trimmed;
+    _scheduleCatalog();
+    _notify();
+  }
+
+  /// Puts a video in Clips or takes it out, whatever its length and shape.
+  void setClip(Uri reference, bool clip) {
+    _recordFor(reference).clip = clip;
     _scheduleCatalog();
     _notify();
   }

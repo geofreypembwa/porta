@@ -27,6 +27,12 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 - **Albums** holds Camera, Favorites, Clips and each folder you added. While selecting, one tap selects a whole day.
 - Images no longer lists pictures that were opened once and have been deleted since.
 
+### Videos: Clips
+- A **Clips** tab in Videos gathers short upright videos. Tap one to play it full screen, **swipe up for the next**; each repeats until you move on. Tap to pause, hold to play faster, and use the thin line to seek.
+- Got one wrong? **Not a clip** and **Show in Clips**, in the video menus, are remembered. **Camera videos** can be switched on in the tab.
+- Clips stay out of Continue watching and history, in Gallery too, unless you open them in the player.
+- Videos now notices **new, moved and deleted files** by itself and with Refresh library, as Documents and Audio do.
+
 ### Images: thumbnails, dates and a new viewer
 - **Large photos have thumbnails.** Pictures over 2 MB showed a plain icon before. On Android thumbnails are now kept, so they come back at once.
 - Images opens as a **grid, newest first, by month**. The date is when the camera took the picture, so photos copied from an old phone sort where they belong. Sort by Date, Name or Size, in either direction. "Load more" is gone: every picture is there.

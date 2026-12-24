@@ -3,6 +3,8 @@ import '../../images/exif_info.dart' show dateFromName;
 import '../../library/local_library.dart';
 import '../../video/domain/video_item.dart';
 
+export '../../media/camera_folder.dart';
+
 /// One photo or clip. Gallery owns no files: this only points at what Images
 /// and Videos already know, so a favorite or a delete is the same everywhere.
 class GalleryItem {
@@ -26,15 +28,6 @@ class GalleryItem {
 
   Uri get reference => file.reference;
   bool get isClip => clip != null;
-}
-
-final _screens = RegExp(r'screen[ _-]?(shot|record|capture)');
-
-/// Whether [folder] holds what the phone's camera made: anything in `DCIM`,
-/// on any storage volume, except screenshots and screen recordings.
-bool isCameraFolder(String folder) {
-  final parts = folder.toLowerCase().split(RegExp(r'[/\\]'));
-  return parts.contains('dcim') && !parts.any(_screens.hasMatch);
 }
 
 /// Whether [folder] is [parent] or lies below it.

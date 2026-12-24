@@ -6,9 +6,9 @@ import 'package:media_kit_video/media_kit_video.dart';
 import '../../media/playback_session.dart' show PlaybackStatus;
 import '../../video/domain/video_item.dart';
 import '../../video/playback/video_playback.dart';
+import '../../video/presentation/clip_cover.dart';
 import '../../video/presentation/video_player_screen.dart';
 import '../../video/video_services.dart';
-import 'clip_cover.dart';
 
 /// A clip among the photos of the viewer. It plays in place with PORTA's one
 /// video player, so music pauses as it does for any video, and it stops when
@@ -91,7 +91,9 @@ class _ClipPageState extends State<ClipPage> {
     }
     setState(() => _started = true);
     // From the start: a clip is short, and nothing is asked about resuming.
-    unawaited(_playback.playItems([widget.clip], startAt: Duration.zero));
+    unawaited(
+      _playback.playItems([widget.clip], startAt: Duration.zero, casual: true),
+    );
   }
 
   Widget _picture() {
@@ -156,7 +158,10 @@ class _ClipPageState extends State<ClipPage> {
         IconButton(
           tooltip: 'Open in player',
           icon: const Icon(Icons.open_in_full),
-          onPressed: () => unawaited(openVideoPlayer(context)),
+          onPressed: () {
+            unawaited(_playback.watchFully());
+            unawaited(openVideoPlayer(context));
+          },
         ),
       ],
     );

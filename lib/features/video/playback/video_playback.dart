@@ -85,6 +85,11 @@ class VideoPlayback extends ChangeNotifier {
   bool _disposed = false;
 
   bool _continuous = false;
+
+  // What the last call asked for, and what the open session was opened with.
+  bool _casual = false;
+  bool _loop = false;
+  bool _sessionCasual = false;
   bool _playWhenReady = false;
   bool _ended = false;
   bool _softwareRetried = false;
@@ -168,20 +173,36 @@ class VideoPlayback extends ChangeNotifier {
   // Opening ----------------------------------------------------------------
 
   /// Plays [items] from [start]. [continuous] plays the following videos too.
+  /// [casual] is for swiping through clips: nothing goes into Continue
+  /// watching, history or view counts. [loop] repeats the video.
   Future<void> playItems(
     List<VideoItem> items, {
     int? start,
     bool continuous = false,
     bool shuffle = false,
     Duration? startAt,
+    bool casual = false,
+    bool loop = false,
   }) async {
     if (items.isEmpty) return;
+    _casual = casual;
+    _loop = loop;
     queue.replace(items, start: start, shuffle: shuffle);
     final references = {for (final item in items) item.reference};
     _handedOver.removeWhere((reference, _) => !references.contains(reference));
     _unavailable.clear();
     _continuous = continuous || shuffle || store.settings.autoplay;
     await _load(autoplay: true, startAt: startAt);
+  }
+
+  /// Treats the clip that is playing like any other video from here on, for
+  /// when it is opened in the player.
+  Future<void> watchFully() async {
+    _casual = false;
+    _sessionCasual = false;
+    if (!_loop) return;
+    _loop = false;
+    await _session?.setProperty('loop-file', 'no');
   }
 
   /// Plays a file handed over from Browse, Recent or Open with, on its own.
@@ -203,6 +224,7 @@ class VideoPlayback extends ChangeNotifier {
 
   Future<void> playNext(List<VideoItem> items) async {
     if (items.isEmpty) return;
+    await watchFully();
     final idle = !active;
     queue.playNext(items);
     if (idle) {
@@ -214,6 +236,7 @@ class VideoPlayback extends ChangeNotifier {
 
   Future<void> addToQueue(List<VideoItem> items) async {
     if (items.isEmpty) return;
+    await watchFully();
     final idle = !active;
     queue.append(items);
     // Queued videos are meant to play one after another.
@@ -764,6 +787,7 @@ class VideoPlayback extends ChangeNotifier {
     }
     _selection = selection;
     _sessionItem = entry.track;
+    _sessionCasual = _casual;
     _ownsSelection = handedOver == null;
     final session = _session = _createSession(selection, decoder);
     session.addListener(_onSession);
@@ -837,6 +861,8 @@ class VideoPlayback extends ChangeNotifier {
     if (_audioDelay != Duration.zero) {
       await session.setProperty('audio-delay', _seconds(_audioDelay));
     }
+    // The engine starts over without a gap; [_completed] is the fallback.
+    if (_loop) await session.setProperty('loop-file', 'inf');
     await _readChapters(session);
     await _preferTracks(session);
     if (current != null) await _loadSidecar(session, current);
@@ -1003,7 +1029,7 @@ class VideoPlayback extends ChangeNotifier {
     if (delta <= Duration.zero || delta > const Duration(seconds: 3)) return;
     _watched += delta;
     final current = _sessionItem;
-    if (current == null || !_isLibraryItem(current)) return;
+    if (current == null || _sessionCasual || !_isLibraryItem(current)) return;
     final duration = state.duration;
     final half = duration > Duration.zero ? duration ~/ 2 : null;
     final needed = half != null && half < const Duration(seconds: 30)
@@ -1032,6 +1058,7 @@ class VideoPlayback extends ChangeNotifier {
     final current = _sessionItem;
     final state = this.state;
     if (current == null ||
+        _sessionCasual ||
         !_isLibraryItem(current) ||
         ended ||
         state.duration <= Duration.zero) {
@@ -1053,7 +1080,11 @@ class VideoPlayback extends ChangeNotifier {
   Future<void> _completed() async {
     final current = _sessionItem;
     if (current == null) return;
-    if (_isLibraryItem(current)) {
+    if (_loop && !_sleepAfterVideo) {
+      await play();
+      return;
+    }
+    if (_isLibraryItem(current) && !_sessionCasual) {
       if (!_counted && _watched > Duration.zero) {
         _counted = true;
         store.countView(current.reference);

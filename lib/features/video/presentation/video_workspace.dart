@@ -11,6 +11,7 @@ import '../../media/folder_tree.dart';
 import '../data/video_library.dart';
 import '../domain/video_item.dart';
 import '../video_services.dart';
+import 'clips_view.dart';
 import 'video_collections.dart';
 import 'video_common.dart';
 import 'video_list_view.dart';
@@ -51,7 +52,9 @@ class _VideoWorkspaceScreenState extends State<VideoWorkspaceScreen> {
     super.didChangeDependencies();
     if (!_started) {
       _started = true;
-      unawaited(VideoScope.of(context).loadedLibrary?.ensureLoaded());
+      final library = VideoScope.of(context).loadedLibrary;
+      unawaited(library?.ensureLoaded());
+      unawaited(library?.device?.refreshIfOlder(const Duration(minutes: 1)));
     }
   }
 
@@ -104,7 +107,9 @@ class _VideoWorkspaceScreenState extends State<VideoWorkspaceScreen> {
                 onSelected: (value) async {
                   switch (value) {
                     case 'refresh':
-                      await library.reload();
+                      if (!(await library.device?.rescan() ?? false)) {
+                        await library.reload();
+                      }
                     case 'folder':
                       await addVideoFolder(context);
                   }
@@ -293,7 +298,13 @@ class _PlayerView extends StatefulWidget {
 
 class _PlayerViewState extends State<_PlayerView>
     with SingleTickerProviderStateMixin {
-  static const _tabs = ['Videos', 'Playlists', 'Collections', 'Folders'];
+  static const _tabs = [
+    'Videos',
+    'Clips',
+    'Playlists',
+    'Collections',
+    'Folders',
+  ];
   late final TabController _controller = TabController(
     length: _tabs.length,
     vsync: this,
@@ -358,6 +369,7 @@ class _PlayerViewState extends State<_PlayerView>
                       ? 'No videos found yet.'
                       : 'Loading your videos…',
                 ),
+                const ClipsView(),
                 const VideoPlaylistsView(),
                 const VideoCollectionsView(),
                 BriskLibraryFolders(

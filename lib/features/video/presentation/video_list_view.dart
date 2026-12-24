@@ -9,6 +9,7 @@ import '../../files/file_operations.dart';
 import '../../haven/haven_scope.dart';
 import '../../haven/move_to_haven.dart';
 import '../data/video_store.dart';
+import '../domain/clips.dart';
 import '../domain/video_item.dart';
 import '../video_services.dart';
 import 'video_common.dart';
@@ -187,9 +188,10 @@ Future<void> playVideos(
 }
 
 /// Asks how to delete [items]: to PORTA's bin, with an Undo, or for good.
-Future<void> deleteVideos(BuildContext context, List<VideoItem> items) async {
+/// Returns whether they are gone.
+Future<bool> deleteVideos(BuildContext context, List<VideoItem> items) {
   final video = VideoScope.of(context);
-  await confirmAndDelete(
+  return confirmAndDelete(
     context,
     bin: video.bin,
     library: video.localLibrary,
@@ -206,15 +208,15 @@ Future<void> deleteVideos(BuildContext context, List<VideoItem> items) async {
   );
 }
 
-/// Asks, then moves [items] into Haven.
-Future<void> moveVideosToHaven(
+/// Asks, then moves [items] into Haven. Returns whether any moved.
+Future<bool> moveVideosToHaven(
   BuildContext context,
   List<VideoItem> items,
 ) async {
   final haven = HavenScope.read(context);
-  if (haven == null) return;
+  if (haven == null) return false;
   final video = VideoScope.of(context);
-  await moveToHaven(
+  return moveToHaven(
     context,
     haven: haven,
     files: [for (final item in items) item.libraryFile],
@@ -234,6 +236,11 @@ Future<void> showVideoActions(
   final favorite = isVideoFavorite(video, item);
   final saved = store.position(item.reference);
   final watched = store.watchState(item.reference) == WatchState.watched;
+  final clip = clipsAmong(
+    [item],
+    chosen: (reference) => store.record(reference)?.clip,
+    camera: store.settings.cameraClips,
+  ).isNotEmpty;
   return showVideoSheet<void>(
     context,
     title: item.title,
@@ -314,6 +321,11 @@ Future<void> showVideoActions(
                 ),
               ),
             ),
+          ListTile(
+            leading: const Icon(Icons.swipe_vertical_outlined),
+            title: Text(clip ? 'Not a clip' : 'Show in Clips'),
+            onTap: () => act(() => store.setClip(item.reference, !clip)),
+          ),
           ListTile(
             leading: const Icon(Icons.drive_file_rename_outline),
             title: const Text('Edit display title'),

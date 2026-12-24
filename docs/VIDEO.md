@@ -26,6 +26,9 @@ Supporting phrase: *Your videos, within reach.* The screen-by-screen status is i
 | Brightness gesture changes **this window's** brightness only, and is restored when the player closes. ~~Volume gesture changes PORTA's player volume (0–100), never the system volume.~~ | Brief requirement (volume part superseded 2026-12-03) | Distinguishes screen brightness from picture brightness. |
 | **Superseded 2026-12-03:** the player follows the X Player layout the developer asked for. Swipe **left side** up/down for volume and **right side** for brightness. On Android the volume swipe changes the **system media volume** in its own steps (no system panel shown); elsewhere it changes PORTA's player volume. The picture fills the screen in portrait too, and menus are panels over the picture. | Developer request | Matches the gesture layout of common phone players. The system volume is what the phone's buttons change, so the level shown matches them. |
 | Leaving the player keeps the video playing in a floating mini player inside PORTA, with picture, Play/Pause and Close. | Brief (VID-19), adopted | It uses the same texture, so there is no second decoder. |
+| **Clips** is a tab of Videos, for short upright videos in a full-screen feed that is swiped. The Videos tab still lists everything. | Owner decision, 2026-12-24 | People with many reels want to flick through them; the list is for finding one ([ADR-007](ARCHITECTURE.md#adr-007--libraries-and-experiences)). |
+| A clip is upright and at most three minutes long. "Not a clip" and "Show in Clips" correct it and win over the rule. Camera videos join only when asked. | Engineering recommendation, approved in the plan | Shape and length are known for every video and need no network. Camera clips already have Gallery. |
+| Clips play through the one `VideoPlayback`, "casually": repeating, and leaving no position, history or view. | Engineering recommendation, approved in the plan | Fifty swiped clips would bury the film in Continue watching. |
 
 ## Architecture
 
@@ -78,6 +81,15 @@ Example: tapping the third video in Explore calls `playVideos(context, folderVid
 - **Keyboard (desktop):** Space play/pause, ←/→ seek by the skip intervals, ↑/↓ volume, F fullscreen, Esc exits fullscreen or the player, M mute, N/P next/previous, S subtitles, `.`/`,` next/previous frame, Ctrl+F search in the workspace. Shortcuts only act while the player has focus, so they never fire while typing in a dialog.
 - **Motion:** the floating player and the workspace switch resize over 180–200 ms and the controls fade over 220 ms. Panels slide in over 300 ms and out over 220 ms; the quick toolbar slides and fades; Mirror turns the picture over; toggles change colour over 200 ms. All of it is skipped when the system asks for reduced motion.
 - **Video list colours:** each row and grid card in the video lists is washed in its thumbnail's strongest colour (`video_tint.dart`), fading in when the 16 × 9 sample is ready.
+
+## Clips
+
+Code: `domain/clips.dart` (the rule), `presentation/clips_view.dart` (the tab) and `presentation/clip_feed.dart` (the feed).
+
+- **Tab:** a grid of covers, newest first, with the count, Shuffle and a **Camera videos** switch. Long press opens the usual video menu.
+- **Feed:** starts at the clip tapped. Swipe up or down for the next or previous one; each repeats until you move on. Tap to pause, touch and hold for the hold speed, drag the thin line at the bottom to seek. At the side: Favorite, Share, Delete and More (Open in player, Mute, Add to playlist, Not a clip, Information, Move to Haven). ↑/↓, Space and Esc work on a computer.
+- **One player:** the next clip is opened when the swipe comes to rest (opening it earlier made the swipe stutter), with its cover shown until the picture starts. Leaving the feed stops it. "Open in player" turns the repeat off and counts the video as watched from then on (`VideoPlayback.watchFully`). Clips in Gallery play the same way.
+- **Remembered:** the correction in `VideoRecord.clip`, the switch in `VideoSettings.cameraClips`.
 
 ## Capabilities
 
@@ -163,7 +175,7 @@ Test files: `video_test.dart` (domain, store, controller, coordination) and `vid
 
 | ID | Surface | Status | What it does | Empty, loading and error states | Tests |
 | --- | --- | --- | --- | --- | --- |
-| VID-01 | Player workspace | Implemented, tested | Header with Back, Videos, Search and More. Tabs: Videos, Playlists, Collections. Continue watching strip (hidden when empty), collection shortcuts, Play all, Shuffle, Sort, Filter, list/grid, Select. The bottom switch hides on scroll down and returns on scroll up. | No videos, loading, access needed, add folder, reading details, 20,000 limit | Session memory |
+| VID-01 | Player workspace | Implemented, tested | Header with Back, Videos, Search and More. Tabs: Videos, Clips, Playlists, Collections, Folders. Continue watching strip (hidden when empty), collection shortcuts, Play all, Shuffle, Sort, Filter, list/grid, Select. The bottom switch hides on scroll down and returns on scroll up. | No videos, loading, access needed, add folder, reading details, 20,000 limit | Session memory |
 | VID-02 | Explore workspace | Implemented, tested | All video files, one row per storage volume that has videos, and Saved in PORTA. | No folders / loading | Session memory |
 | VID-03 | Storage locations | Implemented | Only volumes that contain indexed videos, with SD card icons. | Missing volume returns to Explore | Folder tree |
 | VID-04 | Folder contents | Implemented | Breadcrumbs, volume subtitle, counts, subfolders first (list or grid), files with original names, size, format and date. Search covers this folder and its subfolders, and can widen to all videos. | No videos directly here; no matches | — |
@@ -206,4 +218,5 @@ Test files: `video_test.dart` (domain, store, controller, coordination) and `vid
 | VID-41 | Settings | Implemented | Playback, Player, Decoding, Subtitles and audio, Library, Privacy, About. Also reachable from PORTA Settings → Video. | Failed saves reported | — |
 | VID-42 | Library management | Partial | Refresh, desktop folders, Library & storage link, refresh details, thumbnails. No excluded folders. | Status banner | — |
 | VID-43 | Empty and error states | Implemented | The states listed in each row. Decoder failure falls back once to software. | — | Fallback tests |
+| VID-45 | Clips | Implemented, tested | A tab of short upright videos and a full-screen feed, see [Clips](#clips). | No clips, with how one is recognised | `clips_test.dart` |
 | VID-44 | Tablet and desktop | Partial | Wide player layout, responsive grids, keyboard shortcuts, native fullscreen. No sidebar, drag and drop or context menus. | — | — |

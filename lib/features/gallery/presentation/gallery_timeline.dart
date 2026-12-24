@@ -7,7 +7,8 @@ import '../../../shared/dock_insets.dart';
 import '../../library/local_library.dart';
 import '../data/gallery_store.dart';
 import '../domain/gallery_item.dart';
-import 'clip_cover.dart';
+import '../../video/presentation/clip_cover.dart';
+import 'gallery_cover.dart';
 
 /// What is selected, or null while nothing is being selected.
 class GallerySelection extends ValueNotifier<Set<Uri>?> {

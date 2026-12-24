@@ -11,7 +11,6 @@ import 'package:porta/features/files/file_details.dart';
 import 'package:porta/features/gallery/data/gallery_store.dart';
 import 'package:porta/features/gallery/domain/gallery_item.dart';
 import 'package:porta/features/gallery/gallery_services.dart';
-import 'package:porta/features/gallery/presentation/clip_cover.dart';
 import 'package:porta/features/gallery/presentation/clip_page.dart';
 import 'package:porta/features/gallery/presentation/gallery_screen.dart';
 import 'package:porta/features/gallery/presentation/gallery_timeline.dart';
@@ -21,6 +20,7 @@ import 'package:porta/features/images/image_viewer_screen.dart';
 import 'package:porta/features/library/local_library.dart';
 import 'package:porta/features/video/data/video_platform.dart';
 import 'package:porta/features/video/domain/video_item.dart';
+import 'package:porta/features/video/presentation/clip_cover.dart';
 import 'package:porta/features/video/video_services.dart';
 
 import 'support/fake_video.dart';

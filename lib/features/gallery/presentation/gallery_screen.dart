@@ -13,7 +13,7 @@ import '../../video/video_services.dart';
 import '../data/gallery_store.dart';
 import '../domain/gallery_item.dart';
 import '../gallery_services.dart';
-import 'clip_cover.dart';
+import 'gallery_cover.dart';
 import 'clip_page.dart';
 import 'gallery_folders.dart';
 import 'gallery_timeline.dart';
