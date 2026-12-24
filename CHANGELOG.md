@@ -62,6 +62,8 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 - **Print** in the file menus (Documents, Browse, Recent, Images lists) for PDFs, pictures, text, Word, Excel, PowerPoint, CSV and TSV. Android's own print dialog opens, so the printer, paper and pages are chosen there. A PDF is sent as it is; Word, sheets, slides and tables are laid out as a PDF in memory first. Nothing is saved.
 - **Convert to PDF** saves a new PDF beside Word, Excel, PowerPoint, CSV, TSV, text and picture files, named after the original, and never overwrites a file. The menu says what the PDF keeps: Word gives text, headings and lists (pictures, tables and fonts are left out), sheets give the cell values, slides give each slide's text on its own page, and pictures are fitted to a page.
 - **PDF tools…** in a PDF's menu: **Split** by page ranges or every few pages, **Make smaller** (a copy made of pictures; it says so, and saves nothing if the copy would not be clearly smaller), **Save pages as pictures** (PNG) and **Extract text** (a text file; a scan with no text says so). Each saves new files and leaves the PDF alone.
+- In the PDF viewer, a **⋮ menu** next to the other buttons offers **Print** and **PDF tools…**, the same as in the file menus. Print is offered when the phone can print; PDF tools only for a PDF PORTA can save beside, not a document handed over by the system picker.
+- The page hints in the Split and Save pages as pictures dialogs wrap instead of being cut off on a narrow phone.
 - Not done: **editing a PDF's title and author**, because PORTA's PDF engine cannot write them and a hand-made writer could corrupt files.
 
 ### Documents: file actions
@@ -71,18 +73,16 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 - In the selection bar, **Select all** is now an icon (its tooltip still says "Select all N" or "Deselect all"), so the bar's ⋮, Favorites and Merge buttons fit on a narrow phone.
 - **Open with…** tells the other app the document's type (PDF, Word, Excel and so on) so the right apps are offered.
 
+### Audio: library header
+- Audio's library top now moves in three parts, like Documents': the **banner** is the start of the list and returns only at the very top; the **tabs and chips** come back first on scrolling the other way, exactly as far as your finger moves; the **count and the Play all, Shuffle, Sort, Filter and Select buttons** come out from under them next, so you can start a selection from anywhere in a long list. While selecting, the selection bar stays at the top. The Albums, Artists and Genres lists have the same count and sort row.
+
 ### Documents: library
 - The **Folders** tab now works like Audio's: folders are grouped by storage (Internal storage, SD card, connected drives), each folder is a card showing how many documents it holds and where it is, and opening one lets you swipe across the other folders. **Show in Explore** opens the folder in Explore. Explore's home also gained the Storage heading and a storage icon per volume.
 - The type tiles at the top of Documents' All tab are gone, because they repeated the tabs and each tab's own "N documents" count. The list starts higher.
 - A **grid view** shows each document as a card. The choice is remembered.
 - Documents no longer count **skimming** as reading: a place is saved, and a document is added to Recently opened, only after you stay on it for 8 seconds. Closing a document never replaces the place you had reached with one you only scrolled past.
-- In the PDF viewer, a **⋮ menu** next to the other buttons offers **Print** and **PDF tools…**, the same as in the file menus. Print is offered when the phone can print; PDF tools only for a PDF PORTA can save beside, not a document handed over by the system picker.
-- The page hints in the Split and Save pages as pictures dialogs wrap instead of being cut off on a narrow phone.
 - The **Resume reading** card at the top of Documents is now off by default, because Home already shows where you left off. **Show Resume reading on Documents home** in Documents settings brings it back; the **Continue reading** chip still lists everything.
 - Documents' **banner** is the start of the list: it scrolls away as you scroll down and comes back only when the list is back at its top, however far you scroll up before that. The **tabs and chips** slide away with the list and slide back in smoothly, by exactly as far as your finger moves, as soon as you scroll up, wherever in the list you are. The **count and the sort, view and select buttons** move on their own, as in Audio: on the way up they come out from under the tabs once the tabs are back, so a selection can start from any point of a long list; on the way down they leave after the tabs. While selecting, the selection bar stays at the top. Pulling a list down at the top **refreshes** the library.
-### Audio: library header
-- Audio's library top now moves in three parts, like Documents': the **banner** is the start of the list and returns only at the very top; the **tabs and chips** come back first on scrolling the other way, exactly as far as your finger moves; the **count and the Play all, Shuffle, Sort, Filter and Select buttons** come out from under them next, so you can start a selection from anywhere in a long list. While selecting, the selection bar stays at the top. The Albums, Artists and Genres lists have the same count and sort row.
-
 - Documents **always opens on Library**, even if you left it in Explore. **Back** in Explore goes up a folder, then to Library, then (as before) through the tabs to All and out.
 - Document names take **one line**, in bold, and the type, size and date line under them is smaller and faded.
 - Messages with an action (such as "Choose file", "Resume" or "Undo") now **hide by themselves** after a few seconds instead of staying on screen.

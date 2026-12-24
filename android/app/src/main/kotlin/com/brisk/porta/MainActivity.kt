@@ -101,9 +101,9 @@ class MainActivity : AudioServiceActivity() {
             "shareFiles" -> shareFiles(call, result)
             "shareText" -> shareText(call, result)
             "openWith" -> openWith(call, result)
-            "takeSharedFile" -> takeSharedFile(result, channel)
             "printFile" -> printFile(call, result)
             "composePdf", "printPlan", "renderPdfPages" -> printSupport().handle(call, result)
+            "takeSharedFile" -> takeSharedFile(result, channel)
             else -> Companion.handleEngineCall(appContext, sharedStorage, channel, call, result)
         }
     }
@@ -266,7 +266,6 @@ class MainActivity : AudioServiceActivity() {
         }
     }
 
-    private fun shareLocalFile(uri: Uri): Uri {
     private fun printSupport() = PrintSupport(this, contentResolver) { uri ->
         when (uri.scheme) {
             "content" -> uri
@@ -301,6 +300,7 @@ class MainActivity : AudioServiceActivity() {
         }
     }
 
+    private fun shareLocalFile(uri: Uri): Uri {
         val file = File(requireNotNull(uri.path)).canonicalFile
         val roots = if (Build.VERSION.SDK_INT >= 30) {
             Companion.storageVolumes(applicationContext).mapNotNull { it.directory?.canonicalFile }
