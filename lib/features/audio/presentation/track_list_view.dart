@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../shared/brisk_library.dart';
 import '../../../shared/quick_return_header.dart';
 import '../../../shared/dock_insets.dart';
+import '../../../shared/library_floating_header.dart';
 import '../../files/file_sharing.dart' show canShareFiles, shareFiles;
 import '../audio_services.dart';
 import '../domain/audio_groups.dart';
@@ -447,7 +448,16 @@ class _TrackListViewState extends State<TrackListView> {
         // Selection stays reachable at every scroll position. Otherwise the
         // controls leave with the list and come back the moment it is scrolled
         // the other way, as far as the finger moves and no further.
-        if (_selecting)
+        if (inFloatingLibrary(context))
+          // In the Library the tabs, filters and these controls float over
+          // the list, each moving on its own; the list only leaves room.
+          LibraryTabTop(
+            selecting: _selecting,
+            row: _selecting
+                ? _selectionBar(context, audio, visible)
+                : _actions(context, audio, visible),
+          )
+        else if (_selecting)
           PinnedHeaderSliver(child: _selectionBar(context, audio, visible))
         else
           SliverQuickReturnHeader(

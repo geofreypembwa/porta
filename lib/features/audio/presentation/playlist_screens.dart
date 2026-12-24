@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../shared/dock_insets.dart';
+import '../../../shared/library_floating_header.dart';
 import '../../../shared/sticky_hero_scroll_view.dart';
 import '../../files/file_details.dart';
 import '../../files/system_file_picker.dart';
@@ -31,6 +32,7 @@ class PlaylistsView extends StatelessWidget {
     return CustomScrollView(
       key: const PageStorageKey('playlists'),
       slivers: [
+        const LibraryTabTop(),
         SliverPadding(
           padding: EdgeInsets.only(bottom: 24 + dockInset),
           sliver: SliverList.list(

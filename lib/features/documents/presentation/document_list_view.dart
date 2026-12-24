@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../shared/brisk_library.dart';
 import '../../../shared/dock_insets.dart';
+import '../../../shared/library_floating_header.dart';
 import '../../files/file_actions.dart';
 import '../../files/file_operations.dart';
 import '../../files/file_sharing.dart';
@@ -14,59 +15,6 @@ import '../document_services.dart';
 import '../domain/document_item.dart';
 import 'document_file_actions.dart';
 import 'document_thumbnails.dart';
-
-/// What a list of the Library hands up to the floating header: its count, sort,
-/// view and select row, or its selection bar while it is selecting. The header
-/// shows the row of the tab that is open under the tabs and chips, so the
-/// buttons come back with them whenever the list is scrolled up.
-class LibraryControls extends ChangeNotifier {
-  final _entries = <int, ({Widget widget, bool selecting})>{};
-
-  ({Widget widget, bool selecting})? entry(int tab) => _entries[tab];
-
-  bool _disposed = false;
-
-  /// Lists hand their row up and take it back after a frame, which can be
-  /// after the whole Library has gone; that is then nothing to do.
-  void publish(int tab, Widget widget, {required bool selecting}) {
-    if (_disposed) return;
-    _entries[tab] = (widget: widget, selecting: selecting);
-    notifyListeners();
-  }
-
-  void withdraw(int tab) {
-    if (_disposed) return;
-    if (_entries.remove(tab) != null) notifyListeners();
-  }
-
-  @override
-  void dispose() {
-    _disposed = true;
-    super.dispose();
-  }
-}
-
-/// What the Library tells its lists about the tabs, chips and controls that
-/// float over them: how tall they are together, so a list leaves that much
-/// room at its top, and where to hand up its own controls. Outside the Library
-/// there is none and lists start at the top.
-class LibraryHeaderScope extends InheritedWidget {
-  const LibraryHeaderScope({
-    super.key,
-    required this.height,
-    required this.controls,
-    required super.child,
-  });
-
-  final double height;
-  final LibraryControls controls;
-
-  static LibraryHeaderScope? maybeOf(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<LibraryHeaderScope>();
-
-  @override
-  bool updateShouldNotify(LibraryHeaderScope old) => old.height != height;
-}
 
 /// Ways to order a document list. Missing values always sort last, and ties
 /// fall back to the name and then the file reference, so the order is stable.
@@ -184,7 +132,6 @@ class DocumentListView extends StatefulWidget {
     this.detailOf,
     this.extraActions,
     this.before = const [],
-    this.libraryTab,
   });
 
   final List<DocumentItem> items;
@@ -206,10 +153,6 @@ class DocumentListView extends StatefulWidget {
 
   /// Slivers shown above the documents, such as folders in Explore.
   final List<Widget> before;
-
-  /// Which tab of the Library this list is, so it can hand its controls up to
-  /// the Library's floating header. Null for lists that stand alone.
-  final int? libraryTab;
 
   @override
   State<DocumentListView> createState() => _DocumentListViewState();
@@ -259,42 +202,12 @@ class _DocumentListViewState extends State<DocumentListView> {
     _selecting = false;
   });
 
-  LibraryControls? _handedTo;
-  int? _handedTab;
-
-  /// Hands [row] up to the Library's floating header, which shows it under the
-  /// tabs and chips.
-  void _handUp(LibraryControls controls, int tab, Widget row) {
-    _handedTo = controls;
-    _handedTab = tab;
-    final selecting = _selecting;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && identical(_handedTo, controls)) {
-        controls.publish(tab, row, selecting: selecting);
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    final controls = _handedTo;
-    final tab = _handedTab;
-    if (controls != null && tab != null) {
-      WidgetsBinding.instance.addPostFrameCallback(
-        (_) => controls.withdraw(tab),
-      );
-    }
-    super.dispose();
-  }
-
   @override
   Widget build(BuildContext context) {
     final services = DocumentScope.of(context);
     final store = services.store;
     final library = services.loadedLibrary?.library;
-    final scope = LibraryHeaderScope.maybeOf(context);
-    final libraryTab = widget.libraryTab;
-    final inLibrary = scope != null && libraryTab != null;
+    final inLibrary = inFloatingLibrary(context);
     return ListenableBuilder(
       listenable: Listenable.merge([store, ?library]),
       builder: (context, _) {
@@ -307,15 +220,6 @@ class _DocumentListViewState extends State<DocumentListView> {
                 descending: descending,
                 store: store,
               );
-        if (inLibrary) {
-          _handUp(
-            scope.controls,
-            libraryTab,
-            _selecting
-                ? _selectionBar(context, items)
-                : _actions(context, items.length, sort, descending),
-          );
-        }
         return PopScope(
           canPop: !_selecting,
           onPopInvokedWithResult: (didPop, _) {
@@ -326,7 +230,12 @@ class _DocumentListViewState extends State<DocumentListView> {
               if (inLibrary) ...[
                 // The Library's tabs, chips and this list's own controls float
                 // over the list, so the list only leaves room for them.
-                SliverToBoxAdapter(child: SizedBox(height: scope.height)),
+                LibraryTabTop(
+                  selecting: _selecting,
+                  row: _selecting
+                      ? _selectionBar(context, items)
+                      : _actions(context, items.length, sort, descending),
+                ),
                 if (widget.header case final header?)
                   SliverToBoxAdapter(child: header),
               ] else if (_selecting)

@@ -2,8 +2,6 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
-import 'document_list_view.dart';
-
 /// A library page laid out like this, from the top of the list:
 ///
 /// * the [banner], which is the start of the list: it scrolls away with the
@@ -289,5 +287,135 @@ class _MeasuredState extends State<_Measured> {
   Widget build(BuildContext context) {
     WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
     return KeyedSubtree(key: _key, child: widget.child);
+  }
+}
+
+/// What a list of the Library hands up to the floating header: its count, sort,
+/// view and select row, or its selection bar while it is selecting. The header
+/// shows the row of the tab that is open under the tabs and chips, so the
+/// buttons come back with them whenever the list is scrolled up.
+class LibraryControls extends ChangeNotifier {
+  final _entries = <int, ({Widget widget, bool selecting})>{};
+
+  ({Widget widget, bool selecting})? entry(int tab) => _entries[tab];
+
+  bool _disposed = false;
+
+  /// Lists hand their row up and take it back after a frame, which can be
+  /// after the whole Library has gone; that is then nothing to do.
+  void publish(int tab, Widget widget, {required bool selecting}) {
+    if (_disposed) return;
+    _entries[tab] = (widget: widget, selecting: selecting);
+    notifyListeners();
+  }
+
+  void withdraw(int tab) {
+    if (_disposed) return;
+    if (_entries.remove(tab) != null) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+}
+
+/// What the Library tells its lists about the tabs, chips and controls that
+/// float over them: how tall they are together, so a list leaves that much
+/// room at its top, and where to hand up its own controls. Outside the Library
+/// there is none and lists start at the top.
+class LibraryHeaderScope extends InheritedWidget {
+  const LibraryHeaderScope({
+    super.key,
+    required this.height,
+    required this.controls,
+    required super.child,
+  });
+
+  final double height;
+  final LibraryControls controls;
+
+  static LibraryHeaderScope? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<LibraryHeaderScope>();
+
+  @override
+  bool updateShouldNotify(LibraryHeaderScope old) => old.height != height;
+}
+
+/// Tells a tab body which tab of the Library it is, so its [LibraryTabTop] can
+/// hand its controls up to the right place. Wrap every page of the tab view.
+class LibraryTab extends InheritedWidget {
+  const LibraryTab({super.key, required this.index, required super.child});
+
+  final int index;
+
+  static int? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<LibraryTab>()?.index;
+
+  @override
+  bool updateShouldNotify(LibraryTab old) => old.index != index;
+}
+
+/// Whether [context] is a tab body of a [FloatingHeaderScrollView], whose
+/// controls float over it instead of being part of the list.
+bool inFloatingLibrary(BuildContext context) =>
+    LibraryHeaderScope.maybeOf(context) != null &&
+    LibraryTab.maybeOf(context) != null;
+
+/// The first sliver of a tab body inside a [FloatingHeaderScrollView]: it
+/// leaves room for the tabs, chips and controls that float over the list, and
+/// hands the list's own [row] (its count and buttons, or its selection bar
+/// while [selecting]) up to be floated with them. Outside a
+/// [FloatingHeaderScrollView] it is nothing.
+class LibraryTabTop extends StatefulWidget {
+  const LibraryTabTop({super.key, this.row, this.selecting = false});
+
+  final Widget? row;
+  final bool selecting;
+
+  @override
+  State<LibraryTabTop> createState() => _LibraryTabTopState();
+}
+
+class _LibraryTabTopState extends State<LibraryTabTop> {
+  LibraryControls? _handedTo;
+  int? _handedTab;
+
+  void _handUp(LibraryControls controls, int tab, Widget? row) {
+    _handedTo = controls;
+    _handedTab = tab;
+    final selecting = widget.selecting;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !identical(_handedTo, controls)) return;
+      if (row == null) {
+        controls.withdraw(tab);
+      } else {
+        controls.publish(tab, row, selecting: selecting);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    final controls = _handedTo;
+    final tab = _handedTab;
+    if (controls != null && tab != null) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => controls.withdraw(tab),
+      );
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scope = LibraryHeaderScope.maybeOf(context);
+    final tab = LibraryTab.maybeOf(context);
+    if (scope == null || tab == null) {
+      return const SliverToBoxAdapter(child: SizedBox.shrink());
+    }
+    _handUp(scope.controls, tab, widget.row);
+    return SliverToBoxAdapter(child: SizedBox(height: scope.height));
   }
 }

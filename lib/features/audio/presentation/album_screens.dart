@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../shared/dock_insets.dart';
+import '../../../shared/library_floating_header.dart';
 import '../../../shared/sticky_hero_scroll_view.dart';
 import '../audio_services.dart';
 import '../data/audio_store.dart';
@@ -108,20 +109,32 @@ class AlbumGrid extends StatelessWidget {
     super.key,
     required this.albums,
     this.storageKey,
-    this.headerSliver,
+    this.header,
   });
 
   final List<AlbumGroup> albums;
   final String? storageKey;
-  final Widget? headerSliver;
+
+  /// The count and sort row. In the Library it floats with the tabs; on its
+  /// own screen it comes back on scrolling the other way.
+  final Widget? header;
 
   @override
   Widget build(BuildContext context) {
     final dockInset = bottomOverlayClearance(context);
+    final animate = !MediaQuery.disableAnimationsOf(context);
     return CustomScrollView(
       key: storageKey == null ? null : PageStorageKey(storageKey),
       slivers: [
-        ?headerSliver,
+        if (inFloatingLibrary(context))
+          LibraryTabTop(row: header)
+        else if (header case final header?)
+          SliverFloatingHeader(
+            animationStyle: animate
+                ? const AnimationStyle(duration: Duration(milliseconds: 200))
+                : AnimationStyle.noAnimation,
+            child: header,
+          ),
         SliverPadding(
           padding: EdgeInsets.fromLTRB(12, 4, 12, 24 + dockInset),
           sliver: SliverGrid.builder(

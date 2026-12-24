@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../shared/brisk_artwork.dart';
 import '../../../shared/brisk_library.dart';
+import '../../../shared/library_floating_header.dart';
 import '../../library/local_library.dart';
 import '../../media/folder_tree.dart';
 import '../data/document_library.dart';
@@ -13,7 +14,6 @@ import '../domain/document_format.dart';
 import '../domain/document_item.dart';
 import 'document_folders.dart';
 import 'document_list_view.dart';
-import 'library_floating_header.dart';
 import '../../../shared/scroll_peek.dart';
 
 /// Opens Documents. [onOpen] is PORTA's shared opening pipeline, so a
@@ -258,20 +258,21 @@ class _DocumentsWorkspaceScreenState extends State<DocumentsWorkspaceScreen>
       body: TabBarView(
         controller: _tabs,
         children: [
-          _LibraryList(
-            tab: 0,
-            family: null,
-            onOpen: _open,
-            onPickFile: widget.onPickFile,
-          ),
-          for (final (i, family) in _libraryFamilies.indexed)
+          for (final (i, page) in [
             _LibraryList(
-              tab: i + 1,
-              family: family,
+              family: null,
               onOpen: _open,
               onPickFile: widget.onPickFile,
             ),
-          DocumentFoldersTab(onOpen: _open),
+            for (final family in _libraryFamilies)
+              _LibraryList(
+                family: family,
+                onOpen: _open,
+                onPickFile: widget.onPickFile,
+              ),
+            DocumentFoldersTab(onOpen: _open),
+          ].indexed)
+            LibraryTab(index: i, child: page),
         ],
       ),
     );
@@ -320,13 +321,11 @@ class _DocumentsWorkspaceScreenState extends State<DocumentsWorkspaceScreen>
 
 class _LibraryList extends StatelessWidget {
   const _LibraryList({
-    required this.tab,
     required this.family,
     required this.onOpen,
     this.onPickFile,
   });
 
-  final int tab;
   final DocumentFamily? family;
   final ValueChanged<DocumentItem> onOpen;
   final VoidCallback? onPickFile;
@@ -349,7 +348,6 @@ class _LibraryList extends StatelessWidget {
           ];
     return DocumentListView(
       key: PageStorageKey('library:${family?.name ?? 'all'}'),
-      libraryTab: tab,
       items: items,
       onOpen: onOpen,
       sortKey: 'library:${family?.name ?? 'all'}',

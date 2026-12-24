@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../shared/dock_insets.dart';
+import '../../../shared/library_floating_header.dart';
 import '../../../shared/sticky_hero_scroll_view.dart';
 import '../audio_services.dart';
 import '../data/audio_store.dart';
@@ -276,25 +277,29 @@ class ArtistList extends StatelessWidget {
   Widget _artistList(BuildContext context, List<ArtistGroup> artists) {
     final animate = !MediaQuery.disableAnimationsOf(context);
     final dockInset = bottomOverlayClearance(context);
+    final header = Material(
+      color: Theme.of(context).colorScheme.surface,
+      child: _GroupHeader(
+        count: countLabel(artists.length, 'artist'),
+        button: const GroupSortButton(
+          storeKey: 'artists',
+          options: [GroupSort.name, GroupSort.tracks],
+          fallback: GroupSort.name,
+        ),
+      ),
+    );
     return CustomScrollView(
       key: const PageStorageKey('artists'),
       slivers: [
-        SliverFloatingHeader(
-          animationStyle: animate
-              ? const AnimationStyle(duration: Duration(milliseconds: 200))
-              : AnimationStyle.noAnimation,
-          child: Material(
-            color: Theme.of(context).colorScheme.surface,
-            child: _GroupHeader(
-              count: countLabel(artists.length, 'artist'),
-              button: const GroupSortButton(
-                storeKey: 'artists',
-                options: [GroupSort.name, GroupSort.tracks],
-                fallback: GroupSort.name,
-              ),
-            ),
+        if (inFloatingLibrary(context))
+          LibraryTabTop(row: header)
+        else
+          SliverFloatingHeader(
+            animationStyle: animate
+                ? const AnimationStyle(duration: Duration(milliseconds: 200))
+                : AnimationStyle.noAnimation,
+            child: header,
           ),
-        ),
         SliverPadding(
           padding: EdgeInsets.only(bottom: 24 + dockInset),
           sliver: SliverList.builder(
@@ -366,25 +371,29 @@ class GenreList extends StatelessWidget {
   Widget _genreList(BuildContext context, List<GenreGroup> genres) {
     final animate = !MediaQuery.disableAnimationsOf(context);
     final dockInset = bottomOverlayClearance(context);
+    final header = Material(
+      color: Theme.of(context).colorScheme.surface,
+      child: _GroupHeader(
+        count: countLabel(genres.length, 'genre'),
+        button: const GroupSortButton(
+          storeKey: 'genres',
+          options: [GroupSort.name, GroupSort.tracks],
+          fallback: GroupSort.name,
+        ),
+      ),
+    );
     return CustomScrollView(
       key: const PageStorageKey('genres'),
       slivers: [
-        SliverFloatingHeader(
-          animationStyle: animate
-              ? const AnimationStyle(duration: Duration(milliseconds: 200))
-              : AnimationStyle.noAnimation,
-          child: Material(
-            color: Theme.of(context).colorScheme.surface,
-            child: _GroupHeader(
-              count: countLabel(genres.length, 'genre'),
-              button: const GroupSortButton(
-                storeKey: 'genres',
-                options: [GroupSort.name, GroupSort.tracks],
-                fallback: GroupSort.name,
-              ),
-            ),
+        if (inFloatingLibrary(context))
+          LibraryTabTop(row: header)
+        else
+          SliverFloatingHeader(
+            animationStyle: animate
+                ? const AnimationStyle(duration: Duration(milliseconds: 200))
+                : AnimationStyle.noAnimation,
+            child: header,
           ),
-        ),
         SliverPadding(
           padding: EdgeInsets.only(bottom: 24 + dockInset),
           sliver: SliverList.builder(

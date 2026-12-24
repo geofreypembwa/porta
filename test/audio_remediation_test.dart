@@ -428,7 +428,11 @@ void main() {
         findsOneWidget,
         reason: 'Explore stays in the top toolbar',
       );
-      expect(find.text('Play all'), findsNothing, reason: 'actions float away');
+      expect(
+        find.text('Play all').hitTestable(),
+        findsNothing,
+        reason: 'actions float away',
+      );
       expect(
         find.widgetWithText(Tab, 'Tracks').hitTestable(),
         findsNothing,
@@ -448,7 +452,7 @@ void main() {
       // Scrolling back brings the tabs back first, as far as the finger moves.
       await tester.drag(
         find.textContaining('Track').at(3),
-        const Offset(0, 120),
+        const Offset(0, 170),
       );
       await tester.pumpAndSettle();
       expect(
@@ -457,14 +461,14 @@ void main() {
         reason: 'returns on reverse',
       );
       expect(
-        find.byType(TabBar),
-        findsOneWidget,
+        tester.getRect(find.byType(TabBar)).bottom,
+        greaterThan(tester.getBottomLeft(find.byType(AppBar)).dy),
         reason: 'category bar returns on the first scroll back',
       );
       expect(
         find.byType(BriskWorkspaceBanner).hitTestable(),
         findsNothing,
-        reason: 'the banner above the tabs is the last to come back',
+        reason: 'the banner is the start of the list: back only at the top',
       );
 
       // Scrolling back all the way to the top brings the hero back.

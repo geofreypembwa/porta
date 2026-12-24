@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../shared/library_floating_header.dart';
 import '../../../shared/scroll_peek.dart';
 import '../../device_library/device_library.dart' show StorageVolumeKind;
 import '../../media/folder_tree.dart';
@@ -124,7 +125,7 @@ class DocumentFoldersTab extends StatelessWidget {
       key: const PageStorageKey('document-folders'),
       slivers: [
         // Room for the Library's tabs and chips, which float over the list.
-        if (inset > 0) SliverToBoxAdapter(child: SizedBox(height: inset)),
+        const LibraryTabTop(),
         SliverPadding(
           padding: EdgeInsets.fromLTRB(
             12,

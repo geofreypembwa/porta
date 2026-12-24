@@ -646,11 +646,11 @@ void main() {
 
       await tester.drag(find.text('Song 03'), const Offset(0, -520));
       await tester.pumpAndSettle();
-      expect(find.text('Play all'), findsNothing);
+      expect(find.text('Play all').hitTestable(), findsNothing);
       expect(find.widgetWithText(Tab, 'Tracks').hitTestable(), findsNothing);
 
       // Scroll slightly back mid-list: the tabs and filters come back with the
-      // finger, and the banner above them has not yet.
+      // finger, and the banner, which is the start of the list, has not.
       final nsv = tester.state<NestedScrollViewState>(
         find.byType(NestedScrollView),
       );
@@ -661,16 +661,15 @@ void main() {
         const Offset(0, 140),
       );
       await tester.pumpAndSettle();
-      expect(find.byType(TabBar), findsOneWidget);
       expect(
-        nsv.outerController.position.pixels,
-        lessThan(hiddenAt),
-        reason: 'the header came back by the distance the finger moved',
+        tester.getRect(find.byType(TabBar)).bottom,
+        greaterThan(tester.getBottomLeft(find.byType(AppBar)).dy),
+        reason: 'the tabs are back',
       );
       expect(
         nsv.outerController.position.pixels,
-        greaterThan(0),
-        reason: 'but not all the way to the top',
+        hiddenAt,
+        reason: 'the banner stays away until the list is back at its top',
       );
 
       await tester.drag(

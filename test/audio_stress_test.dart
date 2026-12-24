@@ -240,17 +240,17 @@ void main() {
       expect(find.byTooltip('Playlist options'), findsOneWidget);
       await tester.pageBack();
       await settle(tester);
-      final tracks = find.widgetWithText(Tab, 'Tracks');
       // The playlist list was scrolled, which took the tabs away with it; the
       // way to bring them back is to scroll the other way.
-      for (var i = 0; i < 4 && tracks.evaluate().isEmpty; i++) {
-        await tester.drag(find.byType(TabBarView), const Offset(0, 500));
+      for (var i = 0; i < 3; i++) {
+        await tester.drag(find.byType(TabBarView), const Offset(0, 800));
         await settle(tester);
       }
-      await tester.ensureVisible(tracks);
-      await settle(tester);
-      await tester.tap(tracks);
-      await settle(tester);
+      // Playlists is the fourth tab: swipe back to Tracks.
+      for (var i = 0; i < 3; i++) {
+        await tester.drag(find.byType(TabBarView), const Offset(700, 0));
+        await settle(tester);
+      }
       await tester.tap(find.byTooltip('Audio settings'));
       await settle(tester);
       await tester.pageBack();

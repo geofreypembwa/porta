@@ -70,11 +70,23 @@ Future<void> _open(WidgetTester tester, int count, Size size) async {
   await tester.pump(const Duration(milliseconds: 600));
 }
 
+/// The tab bar's top, or negative infinity while it is out of sight: it is
+/// always built, and slides up behind the app bar when it is hidden.
 double _tabsTop(WidgetTester tester) {
   final tabs = find.byType(TabBar);
-  return tabs.evaluate().isEmpty
-      ? double.negativeInfinity
-      : tester.getTopLeft(tabs).dy;
+  if (tabs.evaluate().isEmpty) return double.negativeInfinity;
+  final rect = tester.getRect(tabs);
+  final visibleFrom = tester.getBottomLeft(find.byType(AppBar)).dy;
+  return rect.bottom <= visibleFrom ? double.negativeInfinity : rect.top;
+}
+
+/// Whether [finder] is on screen below the app bar. Used for the filter
+/// chips, whose row ignores touches while its scroll hint plays.
+bool _inView(WidgetTester tester, Finder finder) {
+  if (finder.evaluate().isEmpty) return false;
+  final centre = tester.getCenter(finder).dy;
+  return centre > tester.getBottomLeft(find.byType(AppBar)).dy &&
+      centre < tester.view.physicalSize.height;
 }
 
 /// Moves a finger by [dy] in [steps] equal moves and returns the tab bar's
@@ -124,12 +136,13 @@ void main() {
     await _move(tester, gesture, -700, 35);
     expect(_tabsTop(tester), double.negativeInfinity, reason: 'hidden');
     await _move(tester, gesture, 20, 2);
-    // The first little pull already shows part of it.
-    final first = await _move(tester, gesture, 40, 5);
+    // The chips are the lower part of what slides back, so a little more of a
+    // pull shows part of the tab bar above them.
+    final first = await _move(tester, gesture, 60, 6);
     final shown = first.where((t) => t.isFinite).toList();
     expect(shown, isNotEmpty, reason: 'part of the tabs is back');
     for (var i = 1; i < shown.length; i++) {
-      expect(shown[i] - shown[i - 1], closeTo(8, 0.01), reason: 'one for one');
+      expect(shown[i] - shown[i - 1], closeTo(10, 0.01), reason: 'one for one');
     }
     await gesture.up();
     await tester.pump(const Duration(milliseconds: 50));
@@ -137,6 +150,109 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     expect(_tabsTop(tester), resting, reason: 'partly shown, and it stays');
     expect(resting.isFinite, isTrue);
+  });
+
+  testWidgets(
+    'the banner stays at the start, the tabs come back first and the buttons '
+    'after them',
+    (tester) async {
+      await _open(tester, 80, const Size(412, 915));
+      final banner = find.textContaining('on this device');
+      expect(banner.hitTestable(), findsOneWidget);
+      expect(find.text('Play all').hitTestable(), findsOneWidget);
+
+      // A scroll view ignores touches while a finger is dragging it, so each
+      // step lifts the finger, after a pause so that it does not fling.
+      Future<void> pull(double dy, int steps) async {
+        final gesture = await tester.startGesture(const Offset(200, 700));
+        await _move(tester, gesture, dy, steps);
+        await tester.pump(const Duration(milliseconds: 200));
+        await gesture.up();
+        await tester.pump(const Duration(milliseconds: 400));
+      }
+
+      await pull(-900, 45);
+      expect(banner.hitTestable(), findsNothing);
+      expect(_inView(tester, find.text('Favorites')), isFalse);
+      expect(find.text('Play all').hitTestable(), findsNothing);
+
+      // A little way back: the tabs and filters, and only them.
+      await pull(100, 5);
+      expect(_inView(tester, find.text('Favorites')), isTrue);
+      expect(
+        find.text('Play all').hitTestable(),
+        findsNothing,
+        reason: 'the buttons come out from under the tabs afterwards',
+      );
+
+      // Further back, the buttons come out; the banner waits for the top.
+      await pull(150, 8);
+      expect(find.text('Play all').hitTestable(), findsOneWidget);
+      expect(_inView(tester, find.text('Favorites')), isTrue);
+      expect(banner.hitTestable(), findsNothing);
+
+      // And a selection can start from there.
+      await tester.tap(find.byTooltip('Select tracks'));
+      await tester.pump(); // the list hands its bar up after a frame
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byTooltip('Cancel selection').hitTestable(), findsOneWidget);
+      expect(
+        _inView(tester, find.text('Favorites')),
+        isFalse,
+        reason: 'while selecting, only the bar stays and the tabs go',
+      );
+      await tester.tap(find.byTooltip('Cancel selection'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      // All the way back to the top: the banner returns.
+      for (var i = 0; i < 4; i++) {
+        await pull(600, 30);
+      }
+      expect(banner.hitTestable(), findsOneWidget);
+    },
+  );
+
+  testWidgets('every tab starts below the floating tabs and chips', (
+    tester,
+  ) async {
+    await _open(tester, 30, const Size(412, 915));
+    for (final tab in ['Artists', 'Genres', 'Playlists', 'Folders', 'Tracks']) {
+      // The tab bar scrolls sideways: bring far tabs into reach.
+      final bar = find.byType(TabBar);
+      if (tab != 'Artists') {
+        await tester.drag(bar, Offset(tab == 'Tracks' ? 400 : -400, 0));
+        await tester.pump(const Duration(milliseconds: 400));
+      }
+      await tester.tap(find.widgetWithText(Tab, tab));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 400));
+      // The page hands its row up after its first frame.
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 100));
+      final chipsBottom = tester
+          .getBottomLeft(
+            find.descendant(
+              of: find.byType(ActionChip),
+              matching: find.text('Favorites'),
+            ),
+          )
+          .dy;
+      final first = switch (tab) {
+        'Artists' => find.text('1 artist'),
+        'Genres' => find.text('1 genre'),
+        'Playlists' => find.text('Listening collections'),
+        'Folders' => find.text('music'),
+        _ => find.text('Song 000'),
+      };
+      expect(first, findsWidgets, reason: '$tab shows its first item');
+      expect(
+        tester.getTopLeft(first.first).dy,
+        greaterThanOrEqualTo(chipsBottom),
+        reason: '$tab is not covered by the floating header',
+      );
+      expect(tester.takeException(), isNull);
+    }
   });
 
   testWidgets('pulling all the way back restores the screen as it began', (
