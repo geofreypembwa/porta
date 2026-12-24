@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pdfrx/pdfrx.dart';
@@ -9,6 +10,7 @@ import 'package:porta/features/documents/data/document_store.dart';
 import 'package:porta/features/documents/document_services.dart';
 import 'package:porta/features/files/file_access.dart';
 import 'package:porta/features/files/file_details.dart';
+import 'package:porta/features/files/file_printing.dart';
 import 'package:porta/features/files/file_router.dart';
 import 'package:porta/features/pdf/pdf_reader_screen.dart';
 import 'package:porta/features/pdf/pdf_screen.dart';
@@ -496,6 +498,180 @@ void main() {
     await _waitFor(tester, find.textContaining('may be damaged'));
     await _waitForRelease(tester, access);
   });
+
+  group('Print and PDF tools in the viewer', () {
+    const channel = MethodChannel('porta/file_picker');
+    late List<MethodCall> calls;
+
+    setUp(() {
+      calls = [];
+      debugPrintAvailable = true;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            calls.add(call);
+            return call.method == 'printFile' ? true : null;
+          });
+    });
+    tearDown(() {
+      debugPrintAvailable = null;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null);
+    });
+
+    Future<_LeaseAccess> open(WidgetTester tester) async {
+      // A real absolute path, so PORTA can save new files beside it.
+      final directory = (await tester.runAsync(
+        () => Directory.systemTemp.createTemp('porta-viewer-menu'),
+      ))!;
+      addTearDown(() => directory.deleteSync(recursive: true));
+      final path = '${directory.path}/menu.pdf';
+      await tester.runAsync(() => File('$_fixtures/sample.pdf').copy(path));
+      final access = _LeaseAccess(path);
+      await tester.pumpWidget(
+        DocumentScope(
+          services: DocumentServices.inMemory(),
+          child: MaterialApp(
+            home: PdfScreen(file: _selectedWithReference(access)),
+          ),
+        ),
+      );
+      await _waitFor(tester, find.text('Page 1 of 2'));
+      return access;
+    }
+
+    testWidgets('the menu prints the PDF through the system dialog', (
+      tester,
+    ) async {
+      final access = await open(tester);
+      await tester.tap(find.byTooltip('Print and PDF tools'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Print'));
+      await tester.pumpAndSettle();
+      final call = calls.singleWhere((c) => c.method == 'printFile');
+      final arguments = call.arguments as Map;
+      expect(arguments['uri'], _reference.toString());
+      expect(arguments['kind'], 'pdf');
+      expect(arguments['name'], 'test.pdf');
+      await tester.pumpWidget(const SizedBox());
+      await _waitForRelease(tester, access);
+    });
+
+    testWidgets('the menu opens the PDF tools for a file PORTA can reach', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      final access = await open(tester);
+      await tester.tap(find.byTooltip('Print and PDF tools'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('PDF tools…'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('PDF tools. Each one saves a new file.'),
+        findsOneWidget,
+      );
+      for (final tool in [
+        'Split…',
+        'Make smaller…',
+        'Save pages as pictures…',
+        'Extract text',
+      ]) {
+        expect(find.widgetWithText(ListTile, tool), findsOneWidget);
+      }
+      await tester.pumpWidget(const SizedBox());
+      await _waitForRelease(tester, access);
+    });
+
+    testWidgets('a picked document can be printed but not split or saved', (
+      tester,
+    ) async {
+      final directory = (await tester.runAsync(
+        () => Directory.systemTemp.createTemp('porta-viewer-picked'),
+      ))!;
+      addTearDown(() => directory.deleteSync(recursive: true));
+      final path = '${directory.path}/picked.pdf';
+      await tester.runAsync(() => File('$_fixtures/sample.pdf').copy(path));
+      final picked = Uri.parse('content://documents/picked/1');
+      await tester.pumpWidget(
+        DocumentScope(
+          services: DocumentServices.inMemory(),
+          child: MaterialApp(
+            home: PdfScreen(
+              file: SelectedFile(
+                details: const FileDetails(name: 'picked.pdf'),
+                access: _PickedAccess(path),
+                reference: picked,
+              ),
+            ),
+          ),
+        ),
+      );
+      await _waitFor(tester, find.text('Page 1 of 2'));
+      await tester.tap(find.byTooltip('Print and PDF tools'));
+      await tester.pumpAndSettle();
+      expect(find.text('Print'), findsOneWidget);
+      expect(
+        find.text('PDF tools…'),
+        findsNothing,
+        reason: 'PORTA cannot save new files beside a picked document',
+      );
+      await tester.tap(find.text('Print'));
+      await tester.pumpAndSettle();
+      final call = calls.singleWhere((c) => c.method == 'printFile');
+      expect((call.arguments as Map)['uri'], picked.toString());
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(milliseconds: 200));
+    });
+
+    testWidgets(
+      'a PDF opened from the lists by its file address gets the tools',
+      (tester) async {
+        // On the phone the lists open files through the system, so the access is
+        // not a plain local file; the file's own address is what shows that PORTA
+        // can save beside it.
+        final directory = (await tester.runAsync(
+          () => Directory.systemTemp.createTemp('porta-viewer-listed'),
+        ))!;
+        addTearDown(() => directory.deleteSync(recursive: true));
+        final path = '${directory.path}/listed.pdf';
+        await tester.runAsync(() => File('$_fixtures/sample.pdf').copy(path));
+        await tester.pumpWidget(
+          DocumentScope(
+            services: DocumentServices.inMemory(),
+            child: MaterialApp(
+              home: PdfScreen(
+                file: SelectedFile(
+                  details: const FileDetails(name: 'listed.pdf'),
+                  access: _PickedAccess(path),
+                  reference: Uri.file(path),
+                ),
+              ),
+            ),
+          ),
+        );
+        await _waitFor(tester, find.text('Page 1 of 2'));
+        await tester.tap(find.byTooltip('Print and PDF tools'));
+        await tester.pumpAndSettle();
+        expect(find.text('PDF tools…'), findsOneWidget);
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump(const Duration(milliseconds: 200));
+      },
+    );
+
+    testWidgets('Print is not offered where the system cannot print', (
+      tester,
+    ) async {
+      debugPrintAvailable = false;
+      final access = await open(tester);
+      await tester.tap(find.byTooltip('Print and PDF tools'));
+      await tester.pumpAndSettle();
+      expect(find.text('Print'), findsNothing);
+      expect(find.text('PDF tools…'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      await _waitForRelease(tester, access);
+    });
+  });
 }
 
 SelectedFile _selected(LocalFileAccess access) => SelectedFile(
@@ -551,4 +727,22 @@ class _LeaseAccess extends LocalFileAccess {
       release: () async => released.complete(),
     );
   }
+}
+
+/// A document the system picker handed over: readable by path, but not a plain
+/// file PORTA may save beside.
+class _PickedAccess implements FileAccess, DocumentPathAccess {
+  _PickedAccess(String path) : _inner = LocalFileAccess(path);
+
+  final LocalFileAccess _inner;
+
+  @override
+  Future<Uint8List> readPrefix(int length) => _inner.readPrefix(length);
+
+  @override
+  Future<Uint8List> readAll({required int maxBytes}) =>
+      _inner.readAll(maxBytes: maxBytes);
+
+  @override
+  Future<DocumentPathLease> openDocumentPath() => _inner.openDocumentPath();
 }

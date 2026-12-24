@@ -277,6 +277,7 @@ class _SplitDialogState extends State<_SplitDialog> {
                 decoration: const InputDecoration(
                   labelText: 'Pages',
                   helperText: 'Each comma makes a file: 1-3, 5, 7-9',
+                  helperMaxLines: 3,
                 ),
                 onSubmitted: (_) => _submit(),
               )
@@ -367,6 +368,7 @@ class _PicturesDialogState extends State<_PicturesDialog> {
             decoration: const InputDecoration(
               labelText: 'Pages',
               helperText: 'Leave empty for all pages, or type 1-3, 5',
+              helperMaxLines: 3,
             ),
             onSubmitted: (_) => _submit(),
           ),

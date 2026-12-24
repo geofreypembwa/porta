@@ -12,13 +12,16 @@ import '../documents/data/document_notes.dart';
 import '../documents/data/document_store.dart';
 import '../documents/document_services.dart';
 import '../documents/domain/document_item.dart';
+import '../convert/convert_actions.dart';
 import '../documents/reading_tracker.dart';
 import '../files/file_access.dart';
 import '../files/file_operations.dart';
+import '../files/file_printing.dart';
 import 'pdf_marks.dart';
 import 'pdf_page_tools.dart';
 import 'pdf_reader_screen.dart';
 import 'pdf_reading_options.dart';
+import 'pdf_tools_sheet.dart';
 
 class PdfScreen extends StatefulWidget {
   const PdfScreen({super.key, required this.file});
@@ -595,6 +598,40 @@ class _PdfScreenState extends State<PdfScreen> {
     );
   }
 
+  /// Print and the PDF tools, the same as in the file menus. Only what can be
+  /// done with this file is offered.
+  Future<void> _more(String value) async {
+    final reference = _reference;
+    final name = widget.file.details.name;
+    switch (value) {
+      case 'print':
+        if (reference == null) return;
+        await runPrint(context, reference, name: name, extension: 'pdf');
+      case 'tools':
+        final file = _toolsFile;
+        if (file == null) return;
+        final documents = DocumentScope.read(context);
+        await showPdfTools(
+          context,
+          reference: file,
+          name: name,
+          onChanged: () => unawaited(documents?.filesChanged()),
+        );
+    }
+  }
+
+  /// The plain file the PDF tools work on: the file's own address when it
+  /// has one (a PDF opened from the lists), else its local path. Null for a
+  /// document handed over by the system picker.
+  Uri? get _toolsFile {
+    final reference = _reference;
+    if (reference != null && FileOperations.canModify(reference)) {
+      return reference;
+    }
+    final path = _editablePath;
+    return path == null ? null : Uri.file(path);
+  }
+
   /// The path new PDFs are saved beside, or null when the PDF did not come
   /// from a plain file (for example the system picker).
   String? get _editablePath {
@@ -715,6 +752,21 @@ class _PdfScreenState extends State<PdfScreen> {
               tooltip: _searchOpen ? 'Close PDF search' : 'Search PDF',
               onPressed: _toggleSearch,
               icon: Icon(_searchOpen ? Icons.close : Icons.search),
+            ),
+          if (_ready &&
+              ((canPrintFiles && _reference != null) || _toolsFile != null))
+            PopupMenuButton<String>(
+              tooltip: 'Print and PDF tools',
+              onSelected: _more,
+              itemBuilder: (_) => [
+                if (canPrintFiles && _reference != null)
+                  const PopupMenuItem(value: 'print', child: Text('Print')),
+                if (_toolsFile != null)
+                  const PopupMenuItem(
+                    value: 'tools',
+                    child: Text('PDF tools…'),
+                  ),
+              ],
             ),
         ],
       ),

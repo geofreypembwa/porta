@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:porta/features/convert/pdf_plan.dart';
@@ -513,6 +514,47 @@ void main() {
       expect(directory.listSync().map((e) => e.path.split('/').last), [
         'sample.pdf',
       ], reason: 'nothing was saved');
+    });
+
+    // On a narrow phone a one-line hint was cut off ("or type 1…").
+    Future<void> openToolOnNarrowPhone(WidgetTester tester, String tool) async {
+      await tester.runAsync(() async {
+        Pdfrx.cacheDirectoryPath = Directory.systemTemp.path;
+        await pdfrxFlutterInitialize();
+      });
+      tester.view.physicalSize = const Size(360, 740);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await open(tester, name: 'sample.pdf');
+      File('${directory.path}/sample.pdf').writeAsBytesSync(
+        File('test/fixtures/documents/sample.pdf').readAsBytesSync(),
+      );
+      await pick(tester, 'PDF tools…');
+      await pick(
+        tester,
+        tool,
+        () => find.text('This PDF has 2 pages.').evaluate().isNotEmpty,
+      );
+    }
+
+    bool cutOff(WidgetTester tester, String hint) => tester
+        .renderObject<RenderParagraph>(find.textContaining(hint))
+        .didExceedMaxLines;
+
+    testWidgets('the Save pages as pictures hint is not cut off', (
+      tester,
+    ) async {
+      await openToolOnNarrowPhone(tester, 'Save pages as pictures…');
+      expect(find.textContaining('Leave empty for all pages'), findsOneWidget);
+      expect(cutOff(tester, 'Leave empty for all pages'), isFalse);
+    });
+
+    testWidgets('the Split by ranges hint is not cut off', (tester) async {
+      await openToolOnNarrowPhone(tester, 'Split…');
+      await tester.tap(find.text('Page ranges'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Each comma makes a file'), findsOneWidget);
+      expect(cutOff(tester, 'Each comma makes a file'), isFalse);
     });
 
     testWidgets('Convert to PDF is not offered for a PDF', (tester) async {
