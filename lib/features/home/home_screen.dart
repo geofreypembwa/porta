@@ -28,6 +28,8 @@ import '../video/presentation/video_mini_player.dart';
 import '../video/presentation/video_workspace.dart';
 import '../video/video_services.dart';
 import '../files/file_actions.dart';
+import '../haven/haven_scope.dart';
+import '../haven/haven_screen.dart';
 import '../images/image_services.dart';
 import '../images/images_workspace.dart';
 import '../images/presentation/image_settings_screen.dart';
@@ -647,6 +649,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
+  void _showHaven() {
+    final haven = HavenScope.of(context);
+    if (haven != null) unawaited(openHaven(context, haven));
+  }
+
   void _showBin() => unawaited(openBin(context, _audio.bin));
 
   void _fileMenu(LibraryFile file) =>
@@ -1035,6 +1042,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         Icons.collections_bookmark,
         _showCollections,
       ),
+      if (HavenScope.of(context) != null)
+        SidebarItem('Haven', Icons.lock_outline, Icons.lock, _showHaven),
       SidebarItem('Bin', Icons.delete_outline, Icons.delete, _showBin),
     ],
     [
@@ -1118,6 +1127,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             Icons.collections_bookmark_outlined,
             _showCollections,
           ),
+          if (HavenScope.of(context) != null)
+            MoreEntry(
+              'Haven',
+              'Private files behind a PIN',
+              Icons.lock_outline,
+              _showHaven,
+            ),
           MoreEntry(
             'Bin',
             'Files you deleted, for ${BinItem.keepDays} days',

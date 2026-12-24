@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart'
     show LicenseRegistry, LicenseEntryWithLineBreaks;
 import 'package:flutter/services.dart';
@@ -10,6 +12,8 @@ import 'features/library/local_library.dart';
 import 'features/audio/audio_services.dart';
 import 'features/bin/bin.dart';
 import 'features/documents/document_services.dart';
+import 'features/haven/haven_keys.dart';
+import 'features/haven/haven_lock.dart';
 import 'features/images/image_services.dart';
 import 'features/media/media_coordinator.dart';
 import 'features/online/online_services.dart';
@@ -63,6 +67,11 @@ Future<void> main() async {
   final documents = await DocumentServices.start(bin: bin);
   final images = await ImageServices.start(bin: bin);
   final online = await OnlineServices.start();
+  // Haven needs Android's key store; other platforms do not offer it yet.
+  final haven = Platform.isAndroid
+      ? HavenLock.persistent(keys: const AndroidHavenKeys())
+      : null;
+  await haven?.load();
   runApp(
     PortaApp(
       library: library,
@@ -71,6 +80,7 @@ Future<void> main() async {
       documents: documents,
       images: images,
       online: online,
+      haven: haven,
     ),
   );
 }

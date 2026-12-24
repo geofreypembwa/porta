@@ -5,6 +5,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <!-- Used only by the opt-in Online features, through NetworkGateway. -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Fingerprint for Haven, the locked folder, when the person turns it on. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
     <!-- "All files access" (Android 11 and newer). The person turns it on in
          Android's own settings page; PORTA asks and explains, and works with
          the system picker and authorized folders until they do. It lets PORTA
@@ -13,6 +15,7 @@
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"/>
     <application
         android:allowBackup="false"
+        android:hasFragileUserData="true"
         android:usesCleartextTraffic="false"
         android:enableOnBackInvokedCallback="true"
         android:dataExtractionRules="@xml/porta_data_extraction"

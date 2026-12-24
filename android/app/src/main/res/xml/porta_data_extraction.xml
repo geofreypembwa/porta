@@ -26,6 +26,7 @@
         <exclude domain="file" path="porta-document-notes-v1.json.tmp"/>
         <exclude domain="file" path="porta-bin-v1.json"/>
         <exclude domain="file" path="porta-bin-v1.json.tmp"/>
+        <exclude domain="file" path="haven/"/>
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="porta-library-v1.json"/>
@@ -54,5 +55,6 @@
         <exclude domain="file" path="porta-document-notes-v1.json.tmp"/>
         <exclude domain="file" path="porta-bin-v1.json"/>
         <exclude domain="file" path="porta-bin-v1.json.tmp"/>
+        <exclude domain="file" path="haven/"/>
     </device-transfer>
 </data-extraction-rules>

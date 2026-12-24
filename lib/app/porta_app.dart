@@ -9,6 +9,8 @@ import '../features/bin/bin.dart';
 import '../features/documents/document_services.dart';
 import '../features/files/file_access.dart';
 import '../features/files/system_file_picker.dart';
+import '../features/haven/haven_lock.dart';
+import '../features/haven/haven_scope.dart';
 import '../features/images/image_services.dart';
 import '../features/home/home_screen.dart';
 import '../features/library/local_library.dart';
@@ -30,6 +32,7 @@ class PortaApp extends StatefulWidget {
     this.documents,
     this.images,
     this.online,
+    this.haven,
   });
 
   final Future<SelectedFile?> Function() pickFile;
@@ -41,6 +44,9 @@ class PortaApp extends StatefulWidget {
   final DocumentServices? documents;
   final ImageServices? images;
   final OnlineServices? online;
+
+  /// The locked folder, where the platform has one.
+  final HavenLock? haven;
 
   @override
   State<PortaApp> createState() => _PortaAppState();
@@ -94,6 +100,7 @@ class _PortaAppState extends State<PortaApp> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // Video pauses in the background unless it is in picture-in-picture.
     _video.playback.handleLifecycle(state);
+    widget.haven?.handleLifecycle(state);
     // Players without background playback pause when PORTA is hidden.
     _audio.controller.setForeground(
       state == AppLifecycleState.resumed ||
@@ -128,7 +135,10 @@ class _PortaAppState extends State<PortaApp> with WidgetsBindingObserver {
         services: _documents,
         child: ImageScope(
           services: _images,
-          child: OnlineScope(services: _online, child: _app()),
+          child: OnlineScope(
+            services: _online,
+            child: HavenScope(lock: widget.haven, child: _app()),
+          ),
         ),
       ),
     ),

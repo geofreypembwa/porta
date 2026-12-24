@@ -40,6 +40,7 @@ class MainActivity : AudioServiceActivity() {
     private var volumeCallback: StorageManager.StorageVolumeCallback? = null
     private var videoSupport: VideoSupport? = null
     private var imageSupport: ImageSupport? = null
+    private var havenKeys: HavenKeys? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // Draw into the display cutout of a phone held sideways instead of
@@ -63,6 +64,7 @@ class MainActivity : AudioServiceActivity() {
         Companion.setActiveChannel(channel)
         videoSupport = VideoSupport(this, flutterEngine.dartExecutor.binaryMessenger, sharedStorage)
         imageSupport = ImageSupport(this, flutterEngine.dartExecutor.binaryMessenger, sharedStorage)
+        havenKeys = HavenKeys(this, flutterEngine.dartExecutor.binaryMessenger)
         if (Build.VERSION.SDK_INT >= 30 && volumeCallback == null) {
             val callback = object : StorageManager.StorageVolumeCallback() {
                 override fun onStateChanged(volume: StorageVolume) {
@@ -127,6 +129,8 @@ class MainActivity : AudioServiceActivity() {
         videoSupport = null
         imageSupport?.dispose()
         imageSupport = null
+        havenKeys?.dispose()
+        havenKeys = null
         pendingSelection = null
         pendingNotificationResult = null
         pendingCreateContents = null
@@ -409,6 +413,7 @@ class MainActivity : AudioServiceActivity() {
     @Suppress("DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (havenKeys?.activityResult(requestCode, resultCode) == true) return
         if (requestCode !in setOf(OPEN_DOCUMENT_REQUEST, OPEN_MULTIPLE_REQUEST, OPEN_TREE_REQUEST, CREATE_DOCUMENT_REQUEST)) return
         val result = pendingSelection ?: return
         if (resultCode != RESULT_OK) {
