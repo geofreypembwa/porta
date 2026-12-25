@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
+import '../../../shared/sort_sheet.dart';
 import '../../../shared/dock_insets.dart';
 import '../../../shared/library_floating_header.dart';
 import '../../../shared/sticky_hero_scroll_view.dart';
@@ -123,13 +126,22 @@ class ArtistScreen extends StatelessWidget {
 }
 
 /// How Artists, Genres and Playlists are ordered. Saved per list.
-enum GroupSort {
+enum GroupSort implements SortChoice {
   created('Date created'),
   name('Name'),
   tracks('Number of tracks');
 
   const GroupSort(this.label);
+
+  @override
   final String label;
+
+  @override
+  SortWords get words => switch (this) {
+    created => SortWords.date,
+    name => SortWords.text,
+    tracks => SortWords.count,
+  };
 }
 
 (GroupSort, bool) groupSortFor(
@@ -188,40 +200,15 @@ class GroupSortButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final store = AudioScope.of(context).store;
     final (sort, descending) = groupSortFor(store, storeKey, fallback);
-    return PopupMenuButton<GroupSort>(
-      tooltip: 'Sort: ${sort.label}${descending ? ', descending' : ''}',
-      onSelected: (chosen) => runAudioAction(
-        context,
-        () => store.setSort(
-          storeKey,
-          chosen.name,
-          chosen == sort ? !descending : chosen == GroupSort.tracks,
-        ),
-      ),
-      itemBuilder: (_) => [
-        for (final option in options)
-          CheckedPopupMenuItem(
-            value: option,
-            checked: option == sort,
-            child: Text(
-              option == sort
-                  ? '${option.label} (${descending ? 'descending' : 'ascending'})'
-                  : option.label,
-            ),
-          ),
-      ],
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              descending ? Icons.arrow_downward : Icons.arrow_upward,
-              size: 18,
-            ),
-            const SizedBox(width: 4),
-            Text(sort.label),
-          ],
+    return SortButton(
+      options: options,
+      sort: sort,
+      descending: descending,
+      changed: sort != fallback || descending,
+      onChanged: (sort, descending) => unawaited(
+        runAudioAction(
+          context,
+          () => store.setSort(storeKey, sort.name, descending),
         ),
       ),
     );

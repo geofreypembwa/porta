@@ -293,9 +293,7 @@ void main() {
       await tester.tap(find.text('Second.txt'));
       await tester.pumpAndSettle();
       expect(find.text('2 selected'), findsOneWidget);
-      await tester.tap(find.text('Select all'));
-      await tester.pumpAndSettle();
-      expect(find.text('2 selected'), findsOneWidget);
+      expect(find.byTooltip('Select none'), findsOneWidget);
       await tester.tap(find.text('Actions'));
       await tester.pumpAndSettle();
       expect(batches.single.map((item) => item.details.name), [

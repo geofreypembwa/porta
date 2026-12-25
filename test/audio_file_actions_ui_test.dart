@@ -370,8 +370,9 @@ void main() {
     await tester.tap(find.text('Bravo'));
     await tester.pumpAndSettle();
     expect(find.text('2 selected'), findsOneWidget);
-    await tester.tap(find.byTooltip('Actions for selected tracks'));
+    await tester.tap(find.text('Actions'));
     await tester.pumpAndSettle();
+    await reveal(tester, 'Delete…');
     await tester.tap(find.text('Delete…'));
     await tester.pumpAndSettle();
     expect(find.text('Delete 2 songs?'), findsOneWidget);

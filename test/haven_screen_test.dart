@@ -255,10 +255,13 @@ void main() {
       await inside(tester, const Size(412, 915));
       double top(String name) => tester.getTopLeft(find.text(name)).dy;
       expect(top('beach.jpg'), lessThan(top('letter.txt')));
-      await tester.tap(find.byTooltip('Sort'));
+      await tester.tap(find.byTooltip('Sort: Date added, Newest first'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Largest first'));
+      await tester.tap(find.text('Size'));
       await tester.pumpAndSettle();
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Sort: Size, Largest first'), findsOneWidget);
       expect(top('letter.txt'), lessThan(top('beach.jpg')));
       await tester.tap(find.widgetWithText(ChoiceChip, 'Audio'));
       await tester.pumpAndSettle();

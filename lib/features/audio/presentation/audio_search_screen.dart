@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../shared/sort_sheet.dart';
 import '../../../shared/highlighted_text.dart';
 import '../../../shared/porta_page_route.dart';
 
@@ -36,7 +37,7 @@ class _AudioSearchScreenState extends State<AudioSearchScreen> {
   _Scope _scope = _Scope.all;
 
   /// Null means best match first.
-  TrackSort? _sort;
+  _SearchSort _sort = _SearchSort.best;
   bool _descending = false;
   int _shown = 50;
 
@@ -198,9 +199,14 @@ class _AudioSearchScreenState extends State<AudioSearchScreen> {
             for (final track in all)
               if (track.format == _format) track,
           ];
-    final tracks = _sort == null
-        ? rankSearchResults(byFormat, _query)
-        : sortTracks(byFormat, _sort!, descending: _descending, audio: audio);
+    final tracks = sortTracks(
+      _sort == _SearchSort.best
+          ? rankSearchResults(byFormat, _query)
+          : byFormat,
+      _sort.track,
+      descending: _descending,
+      audio: audio,
+    );
     final albums = [
       for (final album in library.albums)
         if (!album.unknown &&
@@ -430,31 +436,15 @@ class _AudioSearchScreenState extends State<AudioSearchScreen> {
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                 ),
-                PopupMenuButton<TrackSort?>(
-                  tooltip: 'Sort results',
-                  icon: const Icon(Icons.sort),
-                  onSelected: (value) => setState(() {
-                    if (value == _sort && value != null) {
-                      _descending = !_descending;
-                    } else {
-                      _sort = value;
-                      _descending = value == TrackSort.added;
-                    }
+                SortButton(
+                  options: _SearchSort.values,
+                  sort: _sort,
+                  descending: _descending,
+                  changed: _sort != _SearchSort.best || _descending,
+                  onChanged: (sort, descending) => setState(() {
+                    _sort = sort;
+                    _descending = descending;
                   }),
-                  itemBuilder: (_) => [
-                    for (final option in _searchSorts)
-                      CheckedPopupMenuItem<TrackSort?>(
-                        value: option,
-                        checked: _sort == option,
-                        child: Text(
-                          option == null
-                              ? 'Best match'
-                              : _sort == option
-                              ? '${option.label} (${_descending ? 'descending' : 'ascending'})'
-                              : option.label,
-                        ),
-                      ),
-                  ],
                 ),
               ],
             ),
@@ -502,11 +492,20 @@ enum _Scope {
 }
 
 /// The orders offered for results. Null is best match first.
-const _searchSorts = <TrackSort?>[
-  null,
-  TrackSort.title,
-  TrackSort.artist,
-  TrackSort.album,
-  TrackSort.duration,
-  TrackSort.added,
-];
+/// The orders for search results: as found, or as in any song list.
+enum _SearchSort implements SortChoice {
+  best(TrackSort.original),
+  title(TrackSort.title),
+  artist(TrackSort.artist),
+  album(TrackSort.album),
+  duration(TrackSort.duration),
+  added(TrackSort.added);
+
+  const _SearchSort(this.track);
+  final TrackSort track;
+
+  @override
+  String get label => this == best ? 'Best match' : track.label;
+  @override
+  SortWords get words => track.words;
+}

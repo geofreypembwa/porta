@@ -19,9 +19,14 @@ class BrowsePreferences extends ChangeNotifier {
 
   JsonFile? _file;
   String _sort = 'name';
+  bool _descending = false;
   bool _grid = false;
 
   String get sort => _sort;
+  bool get descending => _descending;
+
+  /// Before the order could be turned around, these two ran biggest first.
+  static bool _usual(String sort) => sort == 'newest' || sort == 'largest';
   bool get grid => _grid;
 
   /// Saves to PORTA's private storage and loads what was saved earlier.
@@ -38,6 +43,10 @@ class BrowsePreferences extends ChangeNotifier {
       final data = await _file?.read() ?? const <String, dynamic>{};
       final sort = data['sort'];
       _sort = sorts.contains(sort) ? sort as String : 'name';
+      _descending = switch (data['descending']) {
+        final bool saved => saved,
+        _ => _usual(_sort),
+      };
       _grid = data['grid'] == true;
       notifyListeners();
     } on Object {
@@ -45,11 +54,18 @@ class BrowsePreferences extends ChangeNotifier {
     }
   }
 
-  Future<void> update({String? sort, bool? grid}) async {
-    if (sort != null && sorts.contains(sort)) _sort = sort;
+  Future<void> update({String? sort, bool? descending, bool? grid}) async {
+    if (sort != null && sorts.contains(sort)) {
+      _sort = sort;
+      _descending = descending ?? _usual(sort);
+    }
     if (grid != null) _grid = grid;
     notifyListeners();
-    await _file?.write({'sort': _sort, 'grid': _grid});
+    await _file?.write({
+      'sort': _sort,
+      'descending': _descending,
+      'grid': _grid,
+    });
   }
 
   Future<void> reset() => update(sort: 'name', grid: false);

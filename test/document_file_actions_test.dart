@@ -594,7 +594,7 @@ void main() {
       final (_, item) = await open(tester, menu: false);
       await tester.longPress(find.text('report.pdf'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('More actions'));
+      await tester.tap(find.text('Actions'));
       await tester.pumpAndSettle();
       expect(find.text('1 selected'), findsNWidgets(2));
       for (final label in ['Share', 'Copy to…', 'Move to…', 'Delete…']) {
@@ -607,25 +607,22 @@ void main() {
             File('${elsewhere.path}/report.pdf').existsSync() &&
             File('${elsewhere.path}/report.pdf').readAsStringSync().isNotEmpty,
       );
-      await settle(
-        tester,
-        () => find.byTooltip('More actions').evaluate().isEmpty,
-      );
+      await settle(tester, () => find.text('Actions').evaluate().isEmpty);
       expect(File(item.reference.toFilePath()).existsSync(), isTrue);
-      expect(find.byTooltip('More actions'), findsNothing, reason: 'cleared');
+      expect(find.text('Actions'), findsNothing, reason: 'cleared');
     });
 
-    testWidgets('the bar selects and deselects all from its icon', (
+    testWidgets('the bar selects and deselects all from its button', (
       tester,
     ) async {
       await open(tester, menu: false);
       await tester.longPress(find.text('report.pdf'));
       await tester.pumpAndSettle();
       expect(find.text('1 selected'), findsOneWidget);
-      await tester.tap(find.byTooltip('Deselect all'));
+      await tester.tap(find.byTooltip('Select none'));
       await tester.pumpAndSettle();
       expect(find.text('0 selected'), findsOneWidget);
-      await tester.tap(find.byTooltip('Select all 1'));
+      await tester.tap(find.byTooltip('Select all'));
       await tester.pumpAndSettle();
       expect(find.text('1 selected'), findsOneWidget);
     });

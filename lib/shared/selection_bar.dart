@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-/// The bar under a list while files are being selected.
+/// The bar shown while files are being selected, the same in every list.
 class SelectionBar extends StatelessWidget {
   const SelectionBar({
     super.key,
@@ -8,22 +8,32 @@ class SelectionBar extends StatelessWidget {
     required this.allSelected,
     required this.onCancel,
     required this.onToggleAll,
-    required this.onActions,
+    this.onActions,
+    this.buttons,
+    this.atBottom = false,
   });
 
   final int count;
   final bool allSelected;
-  final VoidCallback onCancel;
-  final VoidCallback onToggleAll;
+  final VoidCallback? onCancel;
+  final VoidCallback? onToggleAll;
 
   /// Null when there is nothing to do with the selection.
   final VoidCallback? onActions;
+
+  /// Shown instead of "Actions" where only one or two things can be done, as
+  /// in Haven.
+  final List<Widget>? buttons;
+
+  /// Whether it sits at the bottom of the screen, clear of the system's bar.
+  final bool atBottom;
 
   @override
   Widget build(BuildContext context) => Material(
     color: Theme.of(context).colorScheme.surfaceContainer,
     child: SafeArea(
       top: false,
+      bottom: atBottom,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
         child: Row(
@@ -34,18 +44,26 @@ class SelectionBar extends StatelessWidget {
               icon: const Icon(Icons.close),
             ),
             Expanded(
-              child: Text(
-                '$count selected',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  '$count selected',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
               ),
             ),
-            TextButton(
+            // An icon: two text buttons would not fit on a narrow phone.
+            IconButton(
+              tooltip: allSelected ? 'Select none' : 'Select all',
               onPressed: onToggleAll,
-              child: Text(allSelected ? 'Select none' : 'Select all'),
+              icon: Icon(allSelected ? Icons.deselect : Icons.select_all),
             ),
             const SizedBox(width: 4),
-            FilledButton(onPressed: onActions, child: const Text('Actions')),
+            ...?buttons,
+            if (buttons == null)
+              FilledButton(onPressed: onActions, child: const Text('Actions')),
             const SizedBox(width: 4),
           ],
         ),

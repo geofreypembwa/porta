@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../shared/sort_sheet.dart';
 import '../../../shared/dock_insets.dart';
 import '../../../shared/library_floating_header.dart';
 import '../../../shared/sticky_hero_scroll_view.dart';
@@ -69,22 +70,48 @@ class AlbumCard extends StatelessWidget {
   }
 }
 
-enum AlbumSort {
-  name('Album name'),
+enum AlbumSort implements SortChoice {
+  name('Name'),
   artist('Artist'),
   year('Release year'),
   added('Date added'),
-  tracks('Track count');
+  tracks('Number of tracks');
 
   const AlbumSort(this.label);
+
+  @override
   final String label;
+
+  @override
+  SortWords get words => switch (this) {
+    name || artist => SortWords.text,
+    year || added => SortWords.date,
+    tracks => SortWords.count,
+  };
 }
 
+/// The saved order of the Albums tab. What is kept is whether it was turned
+/// around from its usual direction, so a choice saved before it could be turned
+/// still means the same.
+(AlbumSort, bool descending) savedAlbumOrder(AudioStore store) {
+  final saved = store.sortFor('albums');
+  final sort = AlbumSort.values.asNameMap()[saved?.$1] ?? AlbumSort.name;
+  return (sort, sort.words.bigEndFirst != (saved?.$2 ?? false));
+}
+
+Future<void> saveAlbumOrder(
+  AudioStore store,
+  AlbumSort sort,
+  bool descending,
+) => store.setSort('albums', sort.name, descending != sort.words.bigEndFirst);
+
+/// Sorts [albums]. Ties fall back to the title, and Unknown album stays last.
 List<AlbumGroup> sortAlbums(
   List<AlbumGroup> albums,
   AlbumSort sort,
-  AudioStore store,
-) {
+  AudioStore store, {
+  required bool descending,
+}) {
   DateTime? added(AlbumGroup album) => album.tracks
       .map((track) => store.entry(track.reference)?.seen)
       .whereType<DateTime>()
@@ -92,14 +119,21 @@ List<AlbumGroup> sortAlbums(
   int titles(AlbumGroup a, AlbumGroup b) => compareText(a.title, b.title);
   return [...albums]..sort((a, b) {
     if (a.unknown != b.unknown) return a.unknown ? 1 : -1;
+    final sign = descending ? -1 : 1;
     final result = switch (sort) {
-      AlbumSort.name => titles(a, b),
-      AlbumSort.artist => compareText(a.artist, b.artist),
-      AlbumSort.year => (b.year ?? 0).compareTo(a.year ?? 0),
-      AlbumSort.added => (added(b) ?? DateTime(0)).compareTo(
-        added(a) ?? DateTime(0),
+      AlbumSort.name => sign * titles(a, b),
+      AlbumSort.artist => sign * compareText(a.artist, b.artist),
+      AlbumSort.year => compareKnown<num>(
+        a.year,
+        b.year,
+        descending: descending,
       ),
-      AlbumSort.tracks => b.tracks.length.compareTo(a.tracks.length),
+      AlbumSort.added => compareKnown(
+        added(a),
+        added(b),
+        descending: descending,
+      ),
+      AlbumSort.tracks => sign * a.tracks.length.compareTo(b.tracks.length),
     };
     return result != 0 ? result : titles(a, b);
   });

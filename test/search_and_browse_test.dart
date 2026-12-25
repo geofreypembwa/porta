@@ -66,8 +66,32 @@ void main() {
       final restored = BrowsePreferences(file());
       await restored.load();
       expect(restored.sort, 'largest');
+      expect(restored.descending, isTrue, reason: 'largest first');
       expect(restored.grid, isTrue);
+      await restored.update(sort: 'largest', descending: false);
+      final turned = BrowsePreferences(file());
+      await turned.load();
+      expect(turned.descending, isFalse);
     });
+
+    test(
+      'a choice saved before orders could be turned means the same',
+      () async {
+        for (final (sort, descending) in [
+          ('newest', true),
+          ('largest', true),
+          ('type', false),
+          ('name', false),
+        ]) {
+          File('${directory.path}/browse.json')
+              .writeAsStringSync('{"sort":"$sort","grid":false}');
+          final preferences = BrowsePreferences(file());
+          await preferences.load();
+          expect(preferences.sort, sort);
+          expect(preferences.descending, descending, reason: sort);
+        }
+      },
+    );
 
     test('ignores unknown sorts and damaged files', () async {
       File('${directory.path}/browse.json').writeAsStringSync('{"sort":"x"');

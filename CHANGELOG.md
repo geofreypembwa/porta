@@ -32,6 +32,10 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 - **Copy to… and Move to…** use one folder list with the full path below each name. On a computer, "Another folder…" opens the system's own chooser.
 - **Rename file** brings the extension back when it is left off. Songs, videos and pictures always keep theirs.
 
+### One way to sort and select
+- Every list has the same **Sort** sheet, with the same names and plain directions such as "Newest first". Choose the current order again to turn it around. **Browse**, **Haven** and **Albums** can now be reversed, and **Recent, Favorites and collections** sort by name, size or file type. Saved choices are kept.
+- **Selecting files** shows the same bar everywhere: count, Select all or none, and **Actions**. In Documents, Favorites and Merge PDFs are now under Actions. Haven gained Select all.
+
 ### Gallery: camera photos and clips by day
 - **Gallery** has its own tile at the top of Home, and is in More and the sidebar. It shows the photos and short videos from your **camera**, newest first, under day headings. Screenshots stay out. Images and Videos remain the complete lists.
 - **Choose folders** adds any other folder that holds photos or videos, or switches the camera off. Files stay where they are.

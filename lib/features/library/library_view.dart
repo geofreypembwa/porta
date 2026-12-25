@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../shared/selection_bar.dart';
+import '../../shared/sort_sheet.dart';
 import '../files/file_details.dart';
 import 'local_library.dart';
 
@@ -20,6 +22,22 @@ enum LibraryCategory {
         FileCategory.audio => audio,
         _ => documents,
       };
+}
+
+/// The orders for Recent, Favorites and collections. The first keeps the order
+/// the list came in, such as last opened first.
+enum _ListSort implements SortChoice {
+  original('Default order', SortWords.position),
+  name('Name', SortWords.text),
+  size('Size', SortWords.size),
+  type('File type', SortWords.text);
+
+  const _ListSort(this.label, this.words);
+
+  @override
+  final String label;
+  @override
+  final SortWords words;
 }
 
 class LibraryView extends StatefulWidget {
@@ -54,7 +72,8 @@ class _LibraryViewState extends State<LibraryView> {
   late String _query = widget.query;
   LibraryCategory? _category;
   bool _grid = false;
-  bool _alphabetical = false;
+  _ListSort _sort = _ListSort.original;
+  bool _descending = false;
   final _selected = <Uri, LibraryFile>{};
   bool _updating = false;
 
@@ -88,13 +107,30 @@ class _LibraryViewState extends State<LibraryView> {
               (_category == null || LibraryCategory.of(file) == _category),
         )
         .toList();
-    if (_alphabetical) {
-      filtered.sort(
-        (a, b) => a.details.name.toLowerCase().compareTo(
-          b.details.name.toLowerCase(),
-        ),
-      );
+    int byName(LibraryFile a, LibraryFile b) =>
+        a.details.name.toLowerCase().compareTo(b.details.name.toLowerCase());
+    if (_sort != _ListSort.original) {
+      filtered.sort((a, b) {
+        final order = switch (_sort) {
+          _ListSort.size => compareKnown<num>(
+            a.details.byteLength,
+            b.details.byteLength,
+            descending: _descending,
+          ),
+          _ListSort.type => compareKnown(
+            a.details.extension,
+            b.details.extension,
+            descending: _descending,
+          ),
+          _ => _descending ? byName(b, a) : byName(a, b),
+        };
+        return order != 0 ? order : byName(a, b);
+      });
     }
+    final shown = _sort == _ListSort.original && _descending
+        ? filtered.reversed.toList()
+        : filtered;
+    final all = filtered.every((file) => _selected.containsKey(file.reference));
     return PopScope(
       canPop: _selected.isEmpty,
       onPopInvokedWithResult: (popped, _) {
@@ -106,33 +142,20 @@ class _LibraryViewState extends State<LibraryView> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (_selected.isNotEmpty)
-            Wrap(
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text('${_selected.length} selected'),
-                TextButton(
-                  onPressed: _updating || filtered.isEmpty
-                      ? null
-                      : () => setState(() {
-                          _selected
-                            ..clear()
-                            ..addEntries(
-                              filtered.map(
-                                (file) => MapEntry(file.reference, file),
-                              ),
-                            );
-                        }),
-                  child: const Text('Select all'),
-                ),
-                TextButton(
-                  onPressed: _updating ? null : _apply,
-                  child: const Text('Actions'),
-                ),
-                TextButton(
-                  onPressed: _updating ? null : () => setState(_selected.clear),
-                  child: const Text('Cancel selection'),
-                ),
-              ],
+            SelectionBar(
+              count: _selected.length,
+              allSelected: all,
+              onCancel: _updating ? null : () => setState(_selected.clear),
+              onToggleAll: _updating
+                  ? null
+                  : () => setState(() {
+                      for (final file in filtered) {
+                        all
+                            ? _selected.remove(file.reference)
+                            : _selected[file.reference] = file;
+                      }
+                    }),
+              onActions: _updating ? null : _apply,
             ),
           if (widget.search)
             TextFormField(
@@ -167,15 +190,15 @@ class _LibraryViewState extends State<LibraryView> {
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                IconButton(
-                  tooltip: _alphabetical
-                      ? 'Use original order'
-                      : 'Sort by name',
-                  onPressed: () =>
-                      setState(() => _alphabetical = !_alphabetical),
-                  icon: Icon(
-                    _alphabetical ? Icons.history : Icons.sort_by_alpha,
-                  ),
+                SortButton(
+                  options: _ListSort.values,
+                  sort: _sort,
+                  descending: _descending,
+                  changed: _sort != _ListSort.original || _descending,
+                  onChanged: (sort, descending) => setState(() {
+                    _sort = sort;
+                    _descending = descending;
+                  }),
                 ),
                 IconButton(
                   tooltip: _grid ? 'List view' : 'Grid view',
@@ -202,14 +225,14 @@ class _LibraryViewState extends State<LibraryView> {
                   spacing: 8,
                   runSpacing: 8,
                   children: [
-                    for (final file in filtered)
+                    for (final file in shown)
                       SizedBox(width: width, child: fileRow(file)),
                   ],
                 );
               },
             )
           else
-            for (final file in filtered) fileRow(file),
+            for (final file in shown) fileRow(file),
         ],
       ),
     );

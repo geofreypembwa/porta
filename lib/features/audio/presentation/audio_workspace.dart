@@ -1,3 +1,4 @@
+import '../../../shared/sort_sheet.dart';
 import '../../../shared/brisk_artwork.dart';
 import '../../../shared/brisk_library.dart';
 import '../../../shared/dock_insets.dart';
@@ -568,15 +569,18 @@ class _PlayerViewState extends State<_PlayerView>
     AudioServices audio,
     AudioLibrary library,
   ) {
-    final albumSort =
-        AlbumSort.values.asNameMap()[audio.store.sortFor('albums')?.$1] ??
-        AlbumSort.name;
+    final (albumSort, descending) = savedAlbumOrder(audio.store);
     if (library.albums.isEmpty) {
       return const _Empty('Albums appear when your audio has album tags.');
     }
     return AlbumGrid(
       storageKey: 'albums',
-      albums: sortAlbums(library.albums, albumSort, audio.store),
+      albums: sortAlbums(
+        library.albums,
+        albumSort,
+        audio.store,
+        descending: descending,
+      ),
       header: Material(
         color: Theme.of(context).colorScheme.surface,
         child: Padding(
@@ -584,19 +588,17 @@ class _PlayerViewState extends State<_PlayerView>
           child: Row(
             children: [
               Expanded(child: Text(countLabel(library.albums.length, 'album'))),
-              PopupMenuButton<AlbumSort>(
-                tooltip: 'Sort albums: ${albumSort.label}',
-                icon: const Icon(Icons.sort),
-                initialValue: albumSort,
-                // Saved, so the album order survives restarts.
-                onSelected: (sort) => runAudioAction(
-                  context,
-                  () => audio.store.setSort('albums', sort.name, false),
+              SortButton(
+                options: AlbumSort.values,
+                sort: albumSort,
+                descending: descending,
+                changed: albumSort != AlbumSort.name || descending,
+                onChanged: (sort, descending) => unawaited(
+                  runAudioAction(
+                    context,
+                    () => saveAlbumOrder(audio.store, sort, descending),
+                  ),
                 ),
-                itemBuilder: (_) => [
-                  for (final sort in AlbumSort.values)
-                    PopupMenuItem(value: sort, child: Text(sort.label)),
-                ],
               ),
             ],
           ),

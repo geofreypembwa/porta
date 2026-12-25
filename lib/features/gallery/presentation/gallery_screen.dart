@@ -153,6 +153,7 @@ mixin _GalleryPage<T extends StatefulWidget> on State<T> {
       final references = [for (final item in shown) item.reference];
       final chosen = references.where(selection.contains).length;
       return SelectionBar(
+        atBottom: true,
         count: chosen,
         allSelected: references.isNotEmpty && chosen == references.length,
         onCancel: selection.end,

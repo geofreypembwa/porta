@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../shared/selection_bar.dart';
+import '../../shared/sort_sheet.dart';
 import '../files/file_action_list.dart';
 import '../audio/audio_services.dart';
 import '../bin/delete_files.dart' show confirmRemoval;
@@ -18,13 +20,18 @@ import 'move_to_haven.dart';
 import '../../shared/messages.dart';
 import '../../shared/file_labels.dart';
 
-enum _Sort {
-  newest('Newest first'),
-  name('Name'),
-  largest('Largest first');
+enum _Sort implements SortChoice {
+  added('Date added', SortWords.date),
+  name('Name', SortWords.text),
+  size('Size', SortWords.size),
+  type('File type', SortWords.text);
 
-  const _Sort(this.label);
+  const _Sort(this.label, this.words);
+
+  @override
   final String label;
+  @override
+  final SortWords words;
 }
 
 /// Stops a file from Haven that is still playing.
@@ -51,7 +58,8 @@ class HavenList extends StatefulWidget {
 
 class _HavenListState extends State<HavenList> {
   LibraryCategory? _filter;
-  _Sort _sort = _Sort.newest;
+  _Sort _sort = _Sort.added;
+  bool _descending = true;
   final _selected = <String>{};
   bool _opening = false;
 
@@ -275,23 +283,39 @@ class _HavenListState extends State<HavenList> {
         for (final item in all)
           if (shown == null || item.category == shown) item,
       ];
-      switch (_sort) {
-        case _Sort.newest:
-          break;
-        case _Sort.name:
-          items.sort(
-            (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
-          );
-        case _Sort.largest:
-          items.sort((a, b) => (b.bytes ?? 0).compareTo(a.bytes ?? 0));
-      }
+      int byName(HavenItem a, HavenItem b) =>
+          a.name.toLowerCase().compareTo(b.name.toLowerCase());
+      items.sort((a, b) {
+        final order = switch (_sort) {
+          _Sort.added => compareKnown(
+            a.addedAt,
+            b.addedAt,
+            descending: _descending,
+          ),
+          _Sort.name => _descending ? byName(b, a) : byName(a, b),
+          _Sort.size => compareKnown<num>(
+            a.bytes,
+            b.bytes,
+            descending: _descending,
+          ),
+          _Sort.type => compareKnown(
+            a.details.extension,
+            b.details.extension,
+            descending: _descending,
+          ),
+        };
+        return order != 0 ? order : byName(a, b);
+      });
       final chosen = [
         for (final item in all)
           if (_selected.contains(item.id)) item,
       ];
       return Column(
         children: [
-          if (chosen.isEmpty) _bar(items, kinds, shown) else _choice(chosen),
+          if (chosen.isEmpty)
+            _bar(items, kinds, shown)
+          else
+            _choice(chosen, items),
           Expanded(
             child: ListView.builder(
               itemCount: items.length,
@@ -331,30 +355,32 @@ class _HavenListState extends State<HavenList> {
             ),
           ),
         ),
-        PopupMenuButton<_Sort>(
-          tooltip: 'Sort',
-          icon: const Icon(Icons.sort),
-          initialValue: _sort,
-          onSelected: (value) => setState(() => _sort = value),
-          itemBuilder: (_) => [
-            for (final sort in _Sort.values)
-              PopupMenuItem(value: sort, child: Text(sort.label)),
-          ],
+        SortButton(
+          options: _Sort.values,
+          sort: _sort,
+          descending: _descending,
+          changed: _sort != _Sort.added || !_descending,
+          onChanged: (sort, descending) => setState(() {
+            _sort = sort;
+            _descending = descending;
+          }),
         ),
       ],
     ),
   );
 
-  Widget _choice(List<HavenItem> chosen) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-    child: Row(
-      children: [
-        IconButton(
-          tooltip: 'Cancel selection',
-          onPressed: () => setState(_selected.clear),
-          icon: const Icon(Icons.close),
-        ),
-        Expanded(child: Text('${chosen.length} selected')),
+  Widget _choice(List<HavenItem> chosen, List<HavenItem> shown) {
+    final all = shown.every((item) => _selected.contains(item.id));
+    return SelectionBar(
+      count: chosen.length,
+      allSelected: all,
+      onCancel: () => setState(_selected.clear),
+      onToggleAll: () => setState(() {
+        for (final item in shown) {
+          all ? _selected.remove(item.id) : _selected.add(item.id);
+        }
+      }),
+      buttons: [
         IconButton(
           tooltip: 'Move out of Haven',
           onPressed: () => unawaited(_moveOut(chosen)),
@@ -367,8 +393,8 @@ class _HavenListState extends State<HavenList> {
           icon: const Icon(Icons.delete_forever_outlined),
         ),
       ],
-    ),
-  );
+    );
+  }
 
   Widget _tile(HavenItem item, {required bool choosing}) => ListTile(
     key: ValueKey(item.id),

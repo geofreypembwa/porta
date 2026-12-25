@@ -107,21 +107,22 @@ Finder _filterButton() => find.byWidgetPredicate(
 void main() {
   group('sort words and defaults', () {
     test('dates and plays start with the big end, words with A to Z', () {
-      expect(TrackSort.added.startsDescending, isTrue);
-      expect(TrackSort.modified.startsDescending, isTrue);
-      expect(TrackSort.plays.startsDescending, isTrue);
-      expect(TrackSort.title.startsDescending, isFalse);
-      expect(TrackSort.duration.startsDescending, isFalse);
+      expect(TrackSort.added.words.bigEndFirst, isTrue);
+      expect(TrackSort.modified.words.bigEndFirst, isTrue);
+      expect(TrackSort.plays.words.bigEndFirst, isTrue);
+      expect(TrackSort.title.words.bigEndFirst, isFalse);
+      expect(TrackSort.duration.words.bigEndFirst, isTrue);
     });
 
     test('each order says what up and down mean', () {
-      expect(TrackSort.title.directions, ('A to Z', 'Z to A'));
-      expect(TrackSort.added.directions, ('Oldest first', 'Newest first'));
-      expect(TrackSort.duration.directions, (
-        'Smallest first',
-        'Largest first',
-      ));
-      expect(TrackSort.plays.directions, ('Fewest first', 'Most first'));
+      expect(TrackSort.title.words.ascending, 'A to Z');
+      expect(TrackSort.title.words.descending, 'Z to A');
+      expect(TrackSort.added.words.ascending, 'Oldest first');
+      expect(TrackSort.added.words.descending, 'Newest first');
+      expect(TrackSort.duration.words.ascending, 'Shortest first');
+      expect(TrackSort.duration.words.descending, 'Longest first');
+      expect(TrackSort.plays.words.ascending, 'Fewest first');
+      expect(TrackSort.plays.words.descending, 'Most first');
     });
   });
 
@@ -191,34 +192,26 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Sort by'), findsOneWidget, reason: 'the sheet stays');
         // The chosen order names its direction; the segments show both.
-        expect(find.text('Smallest first'), findsWidgets);
-        expect(find.text('Largest first'), findsOneWidget);
-        expect(
-          tester
-              .widget<SegmentedButton<bool>>(find.byType(SegmentedButton<bool>))
-              .selected,
-          {false},
-        );
-        // The list behind the sheet already follows: shortest (Delta) first.
-        expect(_top(tester, 'Delta'), lessThan(_top(tester, 'Echo')));
+        expect(find.text('Longest first'), findsNWidgets(2));
+        expect(find.text('Shortest first'), findsOneWidget);
+        Set<bool> segment() => tester
+            .widget<SegmentedButton<bool>>(find.byType(SegmentedButton<bool>))
+            .selected;
+        expect(segment(), {true});
+        // The list behind the sheet already follows: Echo is 15 minutes.
+        expect(_top(tester, 'Echo'), lessThan(_top(tester, 'Delta')));
 
         await tester.tap(find.text('Duration'));
         await tester.pumpAndSettle();
-        expect(
-          tester
-              .widget<SegmentedButton<bool>>(find.byType(SegmentedButton<bool>))
-              .selected,
-          {true},
-        );
+        expect(segment(), {false});
 
         await tester.tap(find.text('Done'));
         await tester.pumpAndSettle();
         expect(find.text('Sort by'), findsNothing);
-        // Largest first: Echo (15 min) comes before Delta (2 min).
-        expect(_top(tester, 'Echo'), lessThan(_top(tester, 'Delta')));
+        expect(_top(tester, 'Delta'), lessThan(_top(tester, 'Echo')));
         expect(
           tester.widget<IconButton>(_sortButton()).tooltip,
-          'Sort: Duration, descending',
+          'Sort: Duration, Shortest first',
         );
       },
     );

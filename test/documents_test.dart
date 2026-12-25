@@ -992,9 +992,11 @@ void main() {
       ]);
       double top(String text) => tester.getTopLeft(find.text(text)).dy;
       expect(top('a.txt'), lessThan(top('b.txt')));
+      await tester.tap(find.byTooltip('Sort: Name, A to Z'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Name'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Name').last);
+      await tester.tap(find.text('Done'));
       await tester.pumpAndSettle();
       expect(documents.store.sortFor('library:all'), ('name', true));
       expect(top('c.txt'), lessThan(top('a.txt')));
@@ -1041,10 +1043,16 @@ void main() {
       await openWorkspace(tester, ['a.pdf', 'b.pdf'], folder: directory.path);
       await tester.longPress(find.text('a.pdf'));
       await tester.pumpAndSettle();
-      expect(find.byTooltip('Merge PDFs'), findsNothing, reason: 'only one');
+      await tester.tap(find.text('Actions'));
+      await tester.pumpAndSettle();
+      expect(find.text('Merge PDFs'), findsNothing, reason: 'only one');
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('b.pdf'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Merge PDFs'));
+      await tester.tap(find.text('Actions'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Merge PDFs'));
       await tester.pumpAndSettle();
       expect(find.text('Merge 2 PDFs?'), findsOneWidget);
       await tester.tap(find.text('Merge'));
@@ -1223,14 +1231,17 @@ void main() {
         await tester.drag(find.text('doc 03.txt'), const Offset(0, -900));
         await tester.pumpAndSettle();
         expect(find.byTooltip('Select documents').hitTestable(), findsNothing);
-        expect(find.text('Name').hitTestable(), findsNothing);
+        expect(
+          find.byTooltip('Sort: Name, A to Z').hitTestable(),
+          findsNothing,
+        );
 
         // A little scrolling back, mid-list, and they are there again.
         await tester.drag(find.text('doc 12.txt'), const Offset(0, 300));
         await tester.pumpAndSettle();
         expect(find.byTooltip('Select documents').hitTestable(), findsOne);
         expect(find.byTooltip('Show as grid').hitTestable(), findsOne);
-        expect(find.text('Name').hitTestable(), findsOne);
+        expect(find.byTooltip('Sort: Name, A to Z').hitTestable(), findsOne);
         expect(find.text('40 documents').hitTestable(), findsOne);
 
         // Selecting from there needs no trip to the top, and the bar stays

@@ -276,12 +276,12 @@ void main() {
       await tester.longPress(find.text('Sunrise'));
       await tester.pumpAndSettle();
       expect(find.text('1 selected'), findsOneWidget);
-      expect(find.text('Select all 2'), findsOneWidget);
+      expect(find.byTooltip('Select all'), findsOneWidget);
 
-      await tester.tap(find.text('Select all 2'));
+      await tester.tap(find.byTooltip('Select all'));
       await tester.pumpAndSettle();
       expect(find.text('2 selected'), findsOneWidget);
-      expect(find.text('Deselect all'), findsOneWidget);
+      expect(find.byTooltip('Select none'), findsOneWidget);
 
       // System Back cancels the selection instead of leaving the screen.
       expect(await tester.binding.handlePopRoute(), isTrue);

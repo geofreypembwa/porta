@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../../shared/selection_bar.dart';
+import '../../shared/sort_sheet.dart';
 import '../bin/bin_files.dart';
 import '../device_library/device_library.dart';
 import '../device_library/device_library_screen.dart';
@@ -512,7 +514,20 @@ Future<void> openBrowserFolder(
   ),
 );
 
-enum _FolderSort { name, largest, type, newest }
+/// The orders Browse offers. The name is what [BrowsePreferences] keeps.
+enum _FolderSort implements SortChoice {
+  name('Name', SortWords.text),
+  newest('Date modified', SortWords.date),
+  largest('Size', SortWords.size),
+  type('File type', SortWords.text);
+
+  const _FolderSort(this.label, this.words);
+
+  @override
+  final String label;
+  @override
+  final SortWords words;
+}
 
 class BrowserFolderPage extends StatefulWidget {
   const BrowserFolderPage({
@@ -618,9 +633,9 @@ class _BrowserFolderPageState extends State<BrowserFolderPage>
   FileCategory? _category;
   final _preferences = BrowsePreferences.shared;
 
-  Future<void> _saveView({String? sort, bool? grid}) async {
+  Future<void> _saveView({String? sort, bool? descending, bool? grid}) async {
     try {
-      await _preferences.update(sort: sort, grid: grid);
+      await _preferences.update(sort: sort, descending: descending, grid: grid);
     } on Exception {
       if (mounted) {
         showMessage(context, 'Couldn’t save the Browse layout.');
@@ -731,50 +746,21 @@ class _BrowserFolderPageState extends State<BrowserFolderPage>
     },
     child: Scaffold(
       appBar: AppBar(
-        leading: _selecting
-            ? IconButton(
-                tooltip: 'Cancel selection',
-                onPressed: _updating ? null : _cancel,
-                icon: const Icon(Icons.close),
-              )
-            : null,
-        title: Text(
-          _selecting
-              ? '${_selected.length} selected'
-              : widget.path.last.file.details.name,
-        ),
+        title: Text(widget.path.last.file.details.name),
         actions: [
-          if (_selecting)
-            TextButton(
-              onPressed: _updating ? null : _apply,
-              child: const Text('Actions'),
-            )
-          else ...[
-            IconButton(
-              tooltip: _grid ? 'List view' : 'Grid view',
-              onPressed: () => _saveView(grid: !_grid),
-              icon: Icon(_grid ? Icons.view_list_outlined : Icons.grid_view),
-            ),
-            PopupMenuButton<_FolderSort>(
-              tooltip: 'Sort',
-              onSelected: (value) => _saveView(sort: value.name),
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: _FolderSort.name, child: Text('Name')),
-                PopupMenuItem(
-                  value: _FolderSort.type,
-                  child: Text('File type'),
-                ),
-                PopupMenuItem(
-                  value: _FolderSort.newest,
-                  child: Text('Newest first'),
-                ),
-                PopupMenuItem(
-                  value: _FolderSort.largest,
-                  child: Text('Largest first'),
-                ),
-              ],
-            ),
-          ],
+          IconButton(
+            tooltip: _grid ? 'List view' : 'Grid view',
+            onPressed: () => _saveView(grid: !_grid),
+            icon: Icon(_grid ? Icons.view_list_outlined : Icons.grid_view),
+          ),
+          SortButton(
+            options: _FolderSort.values,
+            sort: _sort,
+            descending: _preferences.descending,
+            changed: _sort != _FolderSort.name || _preferences.descending,
+            onChanged: (sort, descending) =>
+                unawaited(_saveView(sort: sort.name, descending: descending)),
+          ),
         ],
       ),
       body: SafeArea(
@@ -831,29 +817,56 @@ class _BrowserFolderPageState extends State<BrowserFolderPage>
                 .toList();
             visible.sort((a, b) {
               if (a.directory != b.directory) return a.directory ? -1 : 1;
-              if (!a.directory && _sort == _FolderSort.largest) {
-                final size = (b.file.details.byteLength ?? -1).compareTo(
-                  a.file.details.byteLength ?? -1,
-                );
-                if (size != 0) return size;
-              }
-              if (!a.directory && _sort == _FolderSort.type) {
-                final type = (a.file.details.extension ?? '').compareTo(
-                  b.file.details.extension ?? '',
-                );
-                if (type != 0) return type;
-              }
-              if (_sort == _FolderSort.newest) {
-                final modified = (b.modified?.millisecondsSinceEpoch ?? -1)
-                    .compareTo(a.modified?.millisecondsSinceEpoch ?? -1);
-                if (modified != 0) return modified;
-              }
-              return a.file.details.name.toLowerCase().compareTo(
+              final down = _preferences.descending;
+              final byName = a.file.details.name.toLowerCase().compareTo(
                 b.file.details.name.toLowerCase(),
               );
+              final order = switch (_sort) {
+                _FolderSort.name => down ? -byName : byName,
+                _FolderSort.newest => compareKnown(
+                  a.modified,
+                  b.modified,
+                  descending: down,
+                ),
+                // A folder has no size or type of its own.
+                _ when a.directory => 0,
+                _FolderSort.largest => compareKnown<num>(
+                  a.file.details.byteLength,
+                  b.file.details.byteLength,
+                  descending: down,
+                ),
+                _FolderSort.type => compareKnown(
+                  a.file.details.extension,
+                  b.file.details.extension,
+                  descending: down,
+                ),
+              };
+              return order != 0 ? order : byName;
+            });
+            final files = [
+              for (final entry in visible)
+                if (!entry.directory) entry.file,
+            ];
+            final all = files.every(
+              (file) => _selected.containsKey(file.reference),
+            );
+            void selectAll() => setState(() {
+              for (final file in files) {
+                all
+                    ? _selected.remove(file.reference)
+                    : _selected[file.reference] = file;
+              }
             });
             return Column(
               children: [
+                if (_selecting)
+                  SelectionBar(
+                    count: _selected.length,
+                    allSelected: all,
+                    onCancel: _updating ? null : _cancel,
+                    onToggleAll: _updating ? null : selectAll,
+                    onActions: _updating ? null : _apply,
+                  ),
                 Align(
                   alignment: Alignment.centerLeft,
                   child: SingleChildScrollView(
@@ -929,20 +942,11 @@ class _BrowserFolderPageState extends State<BrowserFolderPage>
                         child: Text(_category?.label ?? 'All types'),
                       ),
                     ),
-                    TextButton(
-                      onPressed:
-                          _updating || visible.every((entry) => entry.directory)
-                          ? null
-                          : () => setState(() {
-                              _selected.clear();
-                              for (final entry in visible.where(
-                                (entry) => !entry.directory,
-                              )) {
-                                _selected[entry.file.reference] = entry.file;
-                              }
-                            }),
-                      child: const Text('Select all'),
-                    ),
+                    if (!_selecting)
+                      TextButton(
+                        onPressed: files.isEmpty ? null : selectAll,
+                        child: const Text('Select all'),
+                      ),
                   ],
                 ),
                 if (listing.nextOffset != null)

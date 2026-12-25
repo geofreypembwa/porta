@@ -212,7 +212,7 @@ Test files: `video_test.dart` (domain, store, controller, coordination) and `vid
 | VID-35 | Diagnostics | Implemented | Engine-reported values, speed, copy summary without paths. | "Not reporting values right now." | — |
 | VID-36 | Metadata and thumbnails | Partial | Display title kept in PORTA only, Refresh video details, clear and disable thumbnails. No custom thumbnail and no in-file writing. | — | — |
 | VID-37 | Sort and filter | Implemented | 11 sorts plus default order, descending, persisted per list. Filters for Favorites, watched state, length, orientation and format. | No matches, with Clear filters | Sort test |
-| VID-38 | Multiple selection | Implemented | Long-press, count, "Select all N" scope, cancel, Back cancels. Play, shuffle, play next, queue, playlist, Favorites, mark watched or unwatched. | — | — |
+| VID-38 | Multiple selection | Implemented | Long-press, count, Select all / Select none, cancel, Back cancels. Play, shuffle, play next, queue, playlist, Favorites, mark watched or unwatched. | — | — |
 | VID-39 | File actions | Implemented, tested | Resume, Start over, Play next, Add to queue, watched state, Continue watching removal, display title, then the shared file actions (ADR-010). | — | — |
 | VID-40 | Watch history | Implemented | Separate switches for history and positions; clear history, views and positions. | — | Store tests |
 | VID-41 | Settings | Implemented | Playback, Player, Decoding, Subtitles and audio, Library, Privacy, About. Also reachable from PORTA Settings → Video. | Failed saves reported | — |

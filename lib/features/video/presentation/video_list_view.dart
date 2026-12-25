@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../shared/selection_bar.dart';
+import '../../../shared/sort_sheet.dart';
 import '../../../shared/brisk_library.dart';
 import '../../../shared/dock_insets.dart';
 import '../../bin/delete_files.dart';
@@ -21,22 +23,34 @@ import 'video_workspace.dart' show locateVideoFolder;
 import '../../../shared/messages.dart';
 import '../../../shared/file_labels.dart';
 
-enum VideoSort {
+enum VideoSort implements SortChoice {
   original('Default order'),
   title('Title'),
-  filename('Filename'),
+  filename('Name'),
   duration('Duration'),
-  size('File size'),
+  size('Size'),
   added('Date added'),
   modified('Date modified'),
   resolution('Resolution'),
-  format('File format'),
+  format('File type'),
   lastWatched('Last watched'),
   views('Views'),
   progress('Progress');
 
   const VideoSort(this.label);
+
+  @override
   final String label;
+
+  @override
+  SortWords get words => switch (this) {
+    added || modified || lastWatched => SortWords.date,
+    size || resolution => SortWords.size,
+    duration => SortWords.length,
+    views || progress => SortWords.count,
+    original => SortWords.position,
+    _ => SortWords.text,
+  };
 }
 
 /// Sorts [items]. Missing values sort last in either direction, and ties
@@ -151,14 +165,6 @@ class VideoFilter {
     }
     return true;
   }
-}
-
-class VideoBatchAction {
-  const VideoBatchAction(this.icon, this.label, this.onSelected);
-
-  final IconData icon;
-  final String label;
-  final Future<void> Function(List<VideoItem> items) onSelected;
 }
 
 class VideoMenuAction {
@@ -428,7 +434,6 @@ class VideoListView extends StatefulWidget {
     this.continuous = false,
     this.resumeOnTap = false,
     this.menuActions,
-    this.batchActions = const [],
     this.trailing,
   });
 
@@ -451,7 +456,6 @@ class VideoListView extends StatefulWidget {
   /// Tapping continues from the saved position, as Continue watching does.
   final bool resumeOnTap;
   final List<VideoMenuAction> Function(VideoItem item, int index)? menuActions;
-  final List<VideoBatchAction> batchActions;
   final Widget? trailing;
 
   @override
@@ -842,10 +846,19 @@ class _VideoListViewState extends State<VideoListView> {
                 ),
           icon: const Icon(Icons.shuffle),
         ),
-        IconButton(
-          tooltip: 'Sort: ${sort.label}${descending ? ', descending' : ''}',
-          icon: const Icon(Icons.sort),
-          onPressed: () => _chooseSort(context, video, sort, descending),
+        SortButton(
+          options: widget.sorts,
+          sort: sort,
+          descending: descending,
+          changed:
+              sort != widget.defaultSort ||
+              descending != widget.defaultDescending,
+          onChanged: (sort, descending) => unawaited(
+            runVideoAction(
+              context,
+              () => video.store.setSort(widget.listKey, sort.name, descending),
+            ),
+          ),
         ),
         IconButton(
           tooltip: _filter.active ? 'Filters on' : 'Filter',
@@ -883,149 +896,72 @@ class _VideoListViewState extends State<VideoListView> {
         if (_selected.contains(item.reference)) item,
     ];
     final allSelected = selection.length == visible.length;
-    final store = video.store;
-    final actions = <VideoBatchAction>[
-      VideoBatchAction(
-        Icons.play_arrow_rounded,
-        'Play selected',
-        (items) => playVideos(context, items, continuous: true),
-      ),
-      VideoBatchAction(
-        Icons.shuffle,
-        'Shuffle selected',
-        (items) => playVideos(context, items, continuous: true, shuffle: true),
-      ),
-      VideoBatchAction(Icons.queue_play_next, 'Play next', (items) async {
-        await video.playback.playNext(items);
-        if (context.mounted) showMessage(context, 'Playing next.');
+    return SelectionBar(
+      count: selection.length,
+      allSelected: allSelected,
+      onCancel: _end,
+      // Every video this list shows, after its filters.
+      onToggleAll: () => setState(() {
+        if (allSelected) {
+          _selected.clear();
+        } else {
+          _selected.addAll(visible.map((item) => item.reference));
+        }
       }),
-      VideoBatchAction(Icons.add_to_queue, 'Add to queue', (items) async {
-        await video.playback.addToQueue(items);
-        if (context.mounted) showMessage(context, 'Added to queue.');
-      }),
-      VideoBatchAction(
-        Icons.done_all,
-        'Mark as watched',
-        (items) => runVideoAction(
-          context,
-          () => store.setWatched([
-            for (final item in items)
-              if (isLibraryVideo(item)) item.reference,
-          ], true),
-        ),
-      ),
-      VideoBatchAction(
-        Icons.remove_done,
-        'Mark as unwatched',
-        (items) => runVideoAction(
-          context,
-          () => store.setWatched([
-            for (final item in items)
-              if (isLibraryVideo(item)) item.reference,
-          ], false),
-        ),
-      ),
-      ...widget.batchActions,
-      for (final MapEntry(key: action, value: run) in inOrder(
-        videoFileActions(context, selection, selection: true),
-      ))
-        VideoBatchAction(action.icon, action.label, (_) => run()),
-    ];
-    return Material(
-      color: Theme.of(context).colorScheme.surfaceContainer,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(4, 4, 8, 4),
-        child: Row(
-          children: [
-            IconButton(
-              tooltip: 'Cancel selection',
-              icon: const Icon(Icons.close),
-              onPressed: _end,
-            ),
-            Expanded(
-              child: Semantics(
-                liveRegion: true,
-                child: Text(
-                  '${selection.length} selected',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-              ),
-            ),
-            TextButton(
-              onPressed: () => setState(() {
-                if (allSelected) {
-                  _selected.clear();
-                } else {
-                  _selected.addAll(visible.map((item) => item.reference));
-                }
-              }),
-              // The scope is every video this list shows, after its filters.
-              child: Text(
-                allSelected ? 'Deselect all' : 'Select all ${visible.length}',
-              ),
-            ),
-            PopupMenuButton<VideoBatchAction>(
-              tooltip: 'Actions for selected videos',
-              enabled: selection.isNotEmpty,
-              icon: const Icon(Icons.more_vert),
-              onSelected: (action) async {
-                await action.onSelected(selection);
-                if (mounted) _end();
-              },
-              itemBuilder: (_) => [
-                for (final action in actions)
-                  PopupMenuItem(
-                    value: action,
-                    child: Row(
-                      children: [
-                        Icon(action.icon),
-                        const SizedBox(width: 12),
-                        Text(action.label),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
-          ],
-        ),
-      ),
+      onActions: selection.isEmpty
+          ? null
+          : () => unawaited(_batch(context, video, selection)),
     );
   }
 
-  Future<void> _chooseSort(
+  Future<void> _batch(
     BuildContext context,
     VideoServices video,
-    VideoSort sort,
-    bool descending,
+    List<VideoItem> items,
   ) async {
-    final result = await showVideoSheet<(VideoSort, bool)>(
+    final watchable = [
+      for (final item in items)
+        if (isLibraryVideo(item)) item.reference,
+    ];
+    final done = await showBatchActions(
       context,
-      title: 'Sort by',
-      children: (sheet) => [
-        for (final option in widget.sorts)
-          ListTile(
-            leading: Icon(
-              option == sort
-                  ? Icons.radio_button_checked
-                  : Icons.radio_button_unchecked,
+      [for (final item in items) item.libraryFile],
+      videoActionHost(context, video),
+      actions: videoFileActions(context, items, selection: true),
+      own: [
+        SelectionAction(Icons.play_arrow_rounded, 'Play selected', () async {
+          await playVideos(context, items, continuous: true);
+          return true;
+        }),
+        SelectionAction(Icons.shuffle, 'Shuffle selected', () async {
+          await playVideos(context, items, continuous: true, shuffle: true);
+          return true;
+        }),
+        SelectionAction(Icons.queue_play_next, 'Play next', () async {
+          await video.playback.playNext(items);
+          if (context.mounted) showMessage(context, 'Playing next.');
+          return true;
+        }),
+        SelectionAction(Icons.add_to_queue, 'Add to queue', () async {
+          await video.playback.addToQueue(items);
+          if (context.mounted) showMessage(context, 'Added to queue.');
+          return true;
+        }),
+        for (final (icon, label, watched) in const [
+          (Icons.done_all, 'Mark as watched', true),
+          (Icons.remove_done, 'Mark as unwatched', false),
+        ])
+          SelectionAction(
+            icon,
+            label,
+            () => runVideoAction(
+              context,
+              () => video.store.setWatched(watchable, watched),
             ),
-            title: Text(option.label),
-            selected: option == sort,
-            onTap: () => Navigator.pop(sheet, (option, descending)),
           ),
-        const Divider(),
-        SwitchListTile(
-          title: const Text('Descending'),
-          value: descending,
-          onChanged: (value) => Navigator.pop(sheet, (sort, value)),
-        ),
       ],
     );
-    if (result == null || !context.mounted) return;
-    await runVideoAction(
-      context,
-      () => video.store.setSort(widget.listKey, result.$1.name, result.$2),
-    );
+    if (done && mounted) _end();
   }
 
   Future<void> _chooseFilter(BuildContext context) async {

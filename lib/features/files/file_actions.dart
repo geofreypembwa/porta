@@ -322,15 +322,28 @@ String _libraryMessage(Object error) => error is LibraryFailure
     ? error.message
     : 'This list is full, or the name is already in use.';
 
-/// Actions for several selected files. Returns true when the selection can
-/// be cleared.
+/// Something a section can do with a selection besides the shared actions,
+/// such as Play or Merge. Answers whether the selection can end.
+class SelectionAction {
+  const SelectionAction(this.icon, this.label, this.run);
+
+  final IconData icon;
+  final String label;
+  final Future<bool> Function() run;
+}
+
+/// Actions for several selected files: the section's [own] first, then the
+/// shared ones, or [actions] where a section replaces some. Returns true when
+/// the selection can be cleared.
 Future<bool> showBatchActions(
   BuildContext context,
   List<LibraryFile> files,
-  FileActionHost host,
-) async {
+  FileActionHost host, {
+  List<SelectionAction> own = const [],
+  FileActions? actions,
+}) async {
   if (files.isEmpty) return false;
-  final actions = fileActions(context, files, host, selection: true);
+  final shared = actions ?? fileActions(context, files, host, selection: true);
   final changeable = files
       .where((file) => FileOperations.canModify(file.reference))
       .length;
@@ -339,29 +352,40 @@ Future<bool> showBatchActions(
     showDragHandle: true,
     isScrollControlled: true,
     builder: (sheet) => SafeArea(
-      child: ListView(
-        shrinkWrap: true,
-        children: [
-          ListTile(
-            title: Text('${files.length} selected'),
-            subtitle: changeable == files.length
-                ? null
-                : Text(
-                    changeable == 0
-                        ? 'PORTA cannot copy, move or delete these.'
-                        : 'PORTA can copy, move or delete '
-                              '$changeable of them.',
-                  ),
-          ),
-          const Divider(height: 1),
-          ...fileActionTiles(sheet, {
-            for (final MapEntry(:key, :value) in actions.entries)
-              key: () async {
-                Navigator.pop(sheet, value);
-                return true;
-              },
-          }, close: () {}),
-        ],
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(sheet).height * .85,
+        ),
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            ListTile(
+              title: Text('${files.length} selected'),
+              subtitle: changeable == files.length
+                  ? null
+                  : Text(
+                      changeable == 0
+                          ? 'PORTA cannot copy, move or delete these.'
+                          : 'PORTA can copy, move or delete '
+                                '$changeable of them.',
+                    ),
+            ),
+            const Divider(height: 1),
+            for (final action in own)
+              ListTile(
+                leading: Icon(action.icon),
+                title: Text(action.label),
+                onTap: () => Navigator.pop(sheet, action.run),
+              ),
+            ...fileActionTiles(sheet, {
+              for (final MapEntry(:key, :value) in shared.entries)
+                key: () async {
+                  Navigator.pop(sheet, value);
+                  return true;
+                },
+            }, close: () {}),
+          ],
+        ),
       ),
     ),
   );

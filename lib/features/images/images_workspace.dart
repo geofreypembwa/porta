@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../shared/sort_sheet.dart';
 import '../../shared/brisk_artwork.dart';
 import '../../shared/brisk_library.dart';
 import '../../shared/dock_insets.dart';
@@ -18,14 +19,17 @@ import '../../shared/messages.dart';
 import '../../shared/file_labels.dart';
 
 /// The orders Images offers. The name is what [ImageStore] keeps.
-enum ImageSort {
-  date('Date', descendingFirst: true),
-  name('Name'),
-  size('Size', descendingFirst: true);
+enum ImageSort implements SortChoice {
+  date('Date', SortWords.date),
+  name('Name', SortWords.text),
+  size('Size', SortWords.size);
 
-  const ImageSort(this.label, {this.descendingFirst = false});
+  const ImageSort(this.label, this.words);
+
+  @override
   final String label;
-  final bool descendingFirst;
+  @override
+  final SortWords words;
 
   static ImageSort of(String? name) => values.asNameMap()[name] ?? date;
 }
@@ -243,7 +247,7 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
   (ImageSort, bool) get _order {
     final saved = _services?.store.sortFor('all');
     final sort = ImageSort.of(saved?.$1);
-    return (sort, saved?.$2 ?? sort.descendingFirst);
+    return (sort, saved?.$2 ?? sort.words.bigEndFirst);
   }
 
   List<ImageSection> get _sections {
@@ -543,6 +547,7 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
     ];
     final all = shown.isNotEmpty && shown.every(_selected.contains);
     return SelectionBar(
+      atBottom: true,
       count: _selected.length,
       allSelected: all,
       onCancel: _endSelection,
@@ -580,38 +585,13 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
                 style: Theme.of(context).textTheme.titleLarge,
               ),
             ),
-            PopupMenuButton<ImageSort>(
-              tooltip: 'Sort images',
-              icon: const Icon(Icons.sort),
-              onSelected: (value) => _savePreference(
-                store.setSort(
-                  'all',
-                  value.name,
-                  // Choosing the current order again turns it around.
-                  value == sort ? !descending : value.descendingFirst,
-                ),
-              ),
-              itemBuilder: (_) => [
-                for (final value in ImageSort.values)
-                  PopupMenuItem(
-                    value: value,
-                    child: Row(
-                      children: [
-                        Expanded(child: Text(value.label)),
-                        if (value == sort)
-                          Icon(
-                            descending
-                                ? Icons.arrow_downward
-                                : Icons.arrow_upward,
-                            size: 18,
-                            semanticLabel: descending
-                                ? 'Descending'
-                                : 'Ascending',
-                          ),
-                      ],
-                    ),
-                  ),
-              ],
+            SortButton(
+              options: ImageSort.values,
+              sort: sort,
+              descending: descending,
+              changed: sort != ImageSort.date || !descending,
+              onChanged: (sort, descending) =>
+                  _savePreference(store.setSort('all', sort.name, descending)),
             ),
             IconButton(
               tooltip: 'Select images',

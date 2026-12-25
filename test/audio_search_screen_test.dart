@@ -197,30 +197,33 @@ void main() {
   ) async {
     await _open(tester);
     await _search(tester, 'sunrise');
-    await tester.tap(find.byTooltip('Sort results'));
+    await tester.tap(find.byTooltip(RegExp('^Sort:')));
     await tester.pumpAndSettle();
     // The row, not its text, takes the touch.
     await tester.tap(find.text('Title'), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
     // A to Z: Before, Morning, Quiet, Sunrise Song.
     expect(_top(tester, 'Before Sunrise'), lessThan(_top(tester, 'Morning')));
     expect(_top(tester, 'Morning'), lessThan(_top(tester, 'Quiet')));
     expect(_top(tester, 'Quiet'), lessThan(_top(tester, 'Sunrise Song')));
 
-    await tester.tap(find.byTooltip('Sort results'));
+    await tester.tap(find.byTooltip(RegExp('^Sort:')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Title (ascending)'), findsOneWidget);
-    await tester.tap(
-      find.textContaining('Title (ascending)'),
-      warnIfMissed: false,
-    );
+    expect(find.text('A to Z'), findsNWidgets(2));
+    await tester.tap(find.widgetWithText(ListTile, 'Title'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
     expect(_top(tester, 'Sunrise Song'), lessThan(_top(tester, 'Quiet')));
     expect(_top(tester, 'Quiet'), lessThan(_top(tester, 'Morning')));
 
-    await tester.tap(find.byTooltip('Sort results'));
+    await tester.tap(find.byTooltip(RegExp('^Sort:')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Best match'), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
     expect(
       _top(tester, 'Sunrise Song'),
@@ -295,7 +298,7 @@ void main() {
         final audio = await _open(tester, size: size);
         await _search(tester, 'sunrise');
         expect(tester.takeException(), isNull);
-        await tester.tap(find.byTooltip('Sort results'));
+        await tester.tap(find.byTooltip(RegExp('^Sort:')));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
         await tester.tapAt(const Offset(2, 2));

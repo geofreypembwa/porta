@@ -2,23 +2,25 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../shared/selection_bar.dart';
+import '../../../shared/sort_sheet.dart';
 import '../../../shared/brisk_library.dart';
 import '../../../shared/quick_return_header.dart';
 import '../../../shared/dock_insets.dart';
 import '../../../shared/library_floating_header.dart';
-import '../../files/file_action_list.dart';
+import '../../files/file_actions.dart';
 import '../audio_services.dart';
 import '../domain/audio_groups.dart';
 import '../domain/audio_track.dart';
 import '../playback/audio_controller.dart';
 import 'audio_common.dart';
-import 'track_file_actions.dart' show trackFileActions;
+import 'track_file_actions.dart' show trackActionHost, trackFileActions;
 import '../../../shared/messages.dart';
 
-enum TrackSort {
+enum TrackSort implements SortChoice {
   original('Default order'),
   title('Title'),
-  filename('Filename'),
+  filename('Name'),
   artist('Artist'),
   album('Album'),
   trackNumber('Disc and track number'),
@@ -27,25 +29,21 @@ enum TrackSort {
   added('Date added'),
   modified('Date modified'),
   size('Size'),
-  format('Format'),
+  format('File type'),
   plays('Play count');
 
   const TrackSort(this.label);
+  @override
   final String label;
 
-  /// Whether the usual way to read this order is the big end first: newest,
-  /// most played. Picking it starts there.
-  bool get startsDescending =>
-      this == added || this == modified || this == plays;
-
-  /// What ascending and descending mean for this order, in plain words.
-  (String, String) get directions => switch (this) {
-    added || modified => ('Oldest first', 'Newest first'),
-    year => ('Oldest first', 'Newest first'),
-    size || duration => ('Smallest first', 'Largest first'),
-    plays => ('Fewest first', 'Most first'),
-    trackNumber || original => ('First to last', 'Last to first'),
-    _ => ('A to Z', 'Z to A'),
+  @override
+  SortWords get words => switch (this) {
+    added || modified || year => SortWords.date,
+    size => SortWords.size,
+    duration => SortWords.length,
+    plays => SortWords.count,
+    trackNumber || original => SortWords.position,
+    _ => SortWords.text,
   };
 }
 
@@ -176,15 +174,6 @@ class TrackFilter {
                   const Duration(days: recentDays)));
 }
 
-/// Actions available for a selection of tracks.
-class TrackBatchAction {
-  const TrackBatchAction(this.icon, this.label, this.onSelected);
-
-  final IconData icon;
-  final String label;
-  final Future<void> Function(List<AudioTrack> tracks) onSelected;
-}
-
 /// Coordinates selection-mode Back handling with [AudioWorkspaceScreen] and
 /// ignores post-frame cleanup callbacks after the workspace disposes.
 class AudioBackController extends ValueNotifier<VoidCallback?> {
@@ -257,7 +246,6 @@ class TrackListView extends StatefulWidget {
     this.numbered = false,
     this.sectionOf,
     this.trackActions,
-    this.batchActions = const [],
     this.showAlbum = true,
     this.filterable = true,
     this.onOpenAlbum,
@@ -296,7 +284,6 @@ class TrackListView extends StatefulWidget {
   /// Groups rows under headings such as "Disc 2".
   final String? Function(AudioTrack track)? sectionOf;
   final List<TrackAction> Function(AudioTrack track, int index)? trackActions;
-  final List<TrackBatchAction> batchActions;
   final bool showAlbum;
   final bool filterable;
   final void Function(AudioTrack track)? onOpenAlbum;
@@ -613,17 +600,16 @@ class _TrackListViewState extends State<TrackListView> {
           icon: const Icon(Icons.shuffle),
         ),
         if (widget.sorts.isNotEmpty)
-          IconButton(
-            tooltip: 'Sort: ${sort.label}${descending ? ', descending' : ''}',
+          SortButton(
+            options: {widget.initialSort, ...widget.sorts}.toList(),
+            sort: sort,
+            descending: descending,
             visualDensity: compact,
-            // A list in another order than its own default is marked, like
-            // a filter that is on.
-            isSelected:
+            changed:
                 sort != widget.initialSort ||
                 descending != widget.initialDescending,
-            icon: const Icon(Icons.sort),
-            selectedIcon: Icon(Icons.sort, color: colors.primary),
-            onPressed: () => _chooseSort(context, audio, sort, descending),
+            onChanged: (sort, descending) =>
+                unawaited(_setSort(audio, sort, descending)),
           ),
         if (widget.filterable)
           IconButton(
@@ -658,213 +644,63 @@ class _TrackListViewState extends State<TrackListView> {
     List<AudioTrack> visible,
   ) {
     final selection = _selection(visible);
-    final controller = audio.controller;
     final allSelected = selection.length == visible.length;
-    Future<void> run(Future<void> Function() action) async {
-      await action();
-      if (mounted) _endSelection();
-    }
-
-    final actions = <TrackBatchAction>[
-      TrackBatchAction(
-        Icons.play_arrow_rounded,
-        'Play selected',
-        (tracks) =>
-            controller.playTracks(tracks, sourceLabel: widget.queueSourceLabel),
-      ),
-      TrackBatchAction(
-        Icons.shuffle_rounded,
-        'Shuffle selected',
-        (tracks) => controller.playTracks(
-          tracks,
-          shuffle: true,
-          sourceLabel: widget.queueSourceLabel,
-        ),
-      ),
-      TrackBatchAction(Icons.playlist_play, 'Play next', (tracks) async {
-        await controller.playNext(tracks);
-        if (context.mounted) showMessage(context, 'Playing next.');
+    return SelectionBar(
+      count: selection.length,
+      allSelected: allSelected,
+      onCancel: _endSelection,
+      // Every track this list currently shows, after its filters.
+      onToggleAll: () => setState(() {
+        if (allSelected) {
+          _selected.clear();
+        } else {
+          _selected.addAll(visible.map((track) => track.reference));
+        }
       }),
-      TrackBatchAction(Icons.queue_music, 'Add to queue', (tracks) async {
-        await controller.addToQueue(tracks);
-        if (context.mounted) showMessage(context, 'Added to queue.');
-      }),
-      ...widget.batchActions,
-      for (final MapEntry(key: action, value: run) in inOrder(
-        trackFileActions(context, selection, selection: true),
-      ))
-        TrackBatchAction(action.icon, action.label, (_) => run()),
-    ];
-    return Material(
-      color: Theme.of(context).colorScheme.surfaceContainer,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(4, 4, 8, 4),
-        child: Row(
-          children: [
-            IconButton(
-              tooltip: 'Cancel selection',
-              icon: const Icon(Icons.close),
-              onPressed: _endSelection,
-            ),
-            Expanded(
-              child: Semantics(
-                liveRegion: true,
-                child: Text(
-                  '${selection.length} selected',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-              ),
-            ),
-            TextButton(
-              onPressed: () => setState(() {
-                if (allSelected) {
-                  _selected.clear();
-                } else {
-                  _selected.addAll(visible.map((track) => track.reference));
-                }
-              }),
-              // The scope is explicit: every track this list currently shows,
-              // after its filters.
-              child: Text(
-                allSelected ? 'Deselect all' : 'Select all ${visible.length}',
-              ),
-            ),
-            PopupMenuButton<TrackBatchAction>(
-              tooltip: 'Actions for selected tracks',
-              enabled: selection.isNotEmpty,
-              icon: const Icon(Icons.more_vert),
-              onSelected: (action) => run(() => action.onSelected(selection)),
-              itemBuilder: (_) => [
-                for (final action in actions)
-                  PopupMenuItem(
-                    value: action,
-                    child: Row(
-                      children: [
-                        Icon(action.icon),
-                        const SizedBox(width: 12),
-                        Flexible(
-                          child: Text(
-                            action.label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
-          ],
-        ),
-      ),
+      onActions: selection.isEmpty
+          ? null
+          : () => unawaited(_batch(context, audio, selection)),
     );
   }
 
-  Future<void> _chooseSort(
+  Future<void> _batch(
     BuildContext context,
     AudioServices audio,
-    TrackSort current,
-    bool descending,
+    List<AudioTrack> tracks,
   ) async {
-    var sort = current;
-    var down = descending;
-    await showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (sheet) => StatefulBuilder(
-        builder: (sheet, setSheet) {
-          void choose(TrackSort next, bool nextDown) {
-            setSheet(() {
-              sort = next;
-              down = nextDown;
-            });
-            unawaited(_setSort(audio, next, nextDown));
-          }
-
-          final (ascending, descendingLabel) = sort.directions;
-          return SafeArea(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxHeight: MediaQuery.sizeOf(sheet).height * 0.85,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 0, 12, 4),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Sort by',
-                            style: Theme.of(sheet).textTheme.titleMedium,
-                          ),
-                        ),
-                        TextButton(
-                          onPressed: () => Navigator.pop(sheet),
-                          child: const Text('Done'),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Flexible(
-                    child: ListView(
-                      shrinkWrap: true,
-                      children: [
-                        for (final option in {
-                          widget.initialSort,
-                          ...widget.sorts,
-                        })
-                          ListTile(
-                            dense: true,
-                            title: Text(option.label),
-                            leading: Icon(
-                              option == sort
-                                  ? Icons.radio_button_checked
-                                  : Icons.radio_button_unchecked,
-                            ),
-                            selected: option == sort,
-                            // The chosen one says which way it runs; tapping
-                            // it again turns it around.
-                            trailing: option == sort
-                                ? Text(down ? descendingLabel : ascending)
-                                : null,
-                            onTap: () => option == sort
-                                ? choose(option, !down)
-                                : choose(option, option.startsDescending),
-                          ),
-                      ],
-                    ),
-                  ),
-                  const Divider(height: 1),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                    child: SegmentedButton<bool>(
-                      showSelectedIcon: false,
-                      segments: [
-                        ButtonSegment(
-                          value: false,
-                          icon: const Icon(Icons.arrow_upward, size: 18),
-                          label: Text(ascending),
-                        ),
-                        ButtonSegment(
-                          value: true,
-                          icon: const Icon(Icons.arrow_downward, size: 18),
-                          label: Text(descendingLabel),
-                        ),
-                      ],
-                      selected: {down},
-                      onSelectionChanged: (value) => choose(sort, value.first),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+    final controller = audio.controller;
+    final label = widget.queueSourceLabel;
+    final done = await showBatchActions(
+      context,
+      [for (final track in tracks) track.libraryFile],
+      trackActionHost(audio),
+      actions: trackFileActions(context, tracks, selection: true),
+      own: [
+        SelectionAction(Icons.play_arrow_rounded, 'Play selected', () async {
+          await controller.playTracks(tracks, sourceLabel: label);
+          return true;
+        }),
+        SelectionAction(Icons.shuffle_rounded, 'Shuffle selected', () async {
+          await controller.playTracks(
+            tracks,
+            shuffle: true,
+            sourceLabel: label,
           );
-        },
-      ),
+          return true;
+        }),
+        SelectionAction(Icons.playlist_play, 'Play next', () async {
+          await controller.playNext(tracks);
+          if (context.mounted) showMessage(context, 'Playing next.');
+          return true;
+        }),
+        SelectionAction(Icons.queue_music, 'Add to queue', () async {
+          await controller.addToQueue(tracks);
+          if (context.mounted) showMessage(context, 'Added to queue.');
+          return true;
+        }),
+      ],
     );
+    if (done && mounted) _endSelection();
   }
 
   Future<void> _chooseFilter(BuildContext context, AudioServices audio) async {

@@ -245,7 +245,7 @@ PORTA's rule is to preserve originals. The listener asked for deleting songs (to
 
 ### ADR-010 · Shared features look and work the same everywhere
 
-Status: accepted on 2026-12-24. C1 (moved files), C2 (dates, sizes, messages) and C3 (menus) are built; C4 (sorting, selecting) is next.
+Status: accepted on 2026-12-24. All four parts are built: moved files, dates and messages, menus, and sorting and selecting.
 
 #### Context
 
@@ -258,9 +258,10 @@ Audio, Videos, Images, Documents, Browse and Haven each grew their own menus, da
 - **Asking for a name** uses `showTextPrompt`; `fileName: true` selects the name without its extension.
 - **File actions** use these words, in this order, after the workspace's own actions (Play, Resume, playlists): Add to Favorites / Remove from Favorites, Add to a collection (songs and videos: Add to playlist), Share, Open with…, Print, Convert to PDF, PDF tools…, Copy to…, Move to…, Rename file, Locate in storage, File information, Move to Haven, Delete…. An action that cannot work for a file is left out. Haven keeps its own shorter list.
   - The words, icons and order live once, in the `FileAction` enum (`lib/features/files/file_action_list.dart`). `fileActions` (`file_actions.dart`) says what each does for any file; a workspace replaces only what it does differently (`trackFileActions`, `videoFileActions`, `documentFileActions`) and shows them with `fileActionTiles`. To add an action everywhere, add it to those two places.
-- **Sorting** uses the names Name, Title, Date modified, Date added, Size and File type. Choosing the current order again reverses it.
+- **Sorting** uses the names Name, Title, Date modified, Date added, Size and File type. Choosing the current order again reverses it. Orders are an enum that implements `SortChoice`, shown by `SortButton` (`lib/shared/sort_sheet.dart`); the enum's names are what is saved, so never rename them. Dates, sizes, lengths and counts start with the big end. A value that is not known comes last both ways (`compareKnown`).
+- **Selecting** uses `SelectionBar` (`lib/shared/selection_bar.dart`), and `showBatchActions` for its Actions sheet; a section passes what only it can do as `own`.
 
-`test/shared_style_test.dart` fails when a screen writes its own date, size or plain message. `test/file_menus_test.dart` opens the file menus and fails when one differs from the list.
+`test/shared_style_test.dart` fails when a screen writes its own date, size or plain message. `test/file_menus_test.dart` opens the file menus and fails when one differs from the list. `test/sort_and_select_test.dart` does so for a sort menu or selection bar of its own.
 
 ### ADR-008 · Haven: a locked place for private files
 

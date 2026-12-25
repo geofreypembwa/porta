@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../shared/selection_bar.dart';
+import '../../../shared/sort_sheet.dart';
 import '../../../shared/brisk_library.dart';
 import '../../../shared/dock_insets.dart';
 import '../../../shared/library_floating_header.dart';
@@ -20,18 +22,25 @@ import '../../../shared/file_labels.dart';
 
 /// Ways to order a document list. Missing values always sort last, and ties
 /// fall back to the name and then the file reference, so the order is stable.
-enum DocumentSort {
+enum DocumentSort implements SortChoice {
   name('Name'),
   modified('Date modified'),
   added('Date added'),
   lastRead('Last read'),
   size('Size'),
-  type('Type');
+  type('File type');
 
   const DocumentSort(this.label);
+
+  @override
   final String label;
 
-  bool get descendingByDefault => this != name && this != type;
+  @override
+  SortWords get words => switch (this) {
+    name || type => SortWords.text,
+    size => SortWords.size,
+    _ => SortWords.date,
+  };
 }
 
 int _compareText(String a, String b) =>
@@ -147,7 +156,7 @@ class _DocumentListViewState extends State<DocumentListView> {
     if (sort == null) {
       return (
         widget.initialSort,
-        widget.initialSort.descendingByDefault &&
+        widget.initialSort.words.bigEndFirst &&
             widget.initialSort != DocumentSort.name,
       );
     }
@@ -320,13 +329,13 @@ class _DocumentListViewState extends State<DocumentListView> {
     title: count == 1 ? '1 document' : '$count documents',
     actions: [
       if (widget.sortKey != null)
-        TextButton.icon(
-          onPressed: () => _chooseSort(context, sort, descending),
-          icon: Icon(
-            descending ? Icons.arrow_downward : Icons.arrow_upward,
-            size: 18,
-          ),
-          label: Text(sort.label),
+        SortButton(
+          options: DocumentSort.values,
+          sort: sort,
+          descending: descending,
+          visualDensity: VisualDensity.compact,
+          onChanged: (sort, descending) =>
+              unawaited(_setSort(context, sort, descending)),
         ),
       IconButton(
         tooltip: DocumentScope.of(context).store.gridView
@@ -361,52 +370,14 @@ class _DocumentListViewState extends State<DocumentListView> {
     }
   }
 
-  Future<void> _chooseSort(
+  Future<void> _setSort(
     BuildContext context,
-    DocumentSort current,
+    DocumentSort sort,
     bool descending,
   ) async {
-    final store = DocumentScope.of(context).store;
-    final key = widget.sortKey!;
-    final chosen = await showModalBottomSheet<(DocumentSort, bool)>(
-      context: context,
-      showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          children: [
-            const ListTile(title: Text('Sort by')),
-            for (final sort in DocumentSort.values)
-              ListTile(
-                leading: Icon(
-                  sort == current
-                      ? Icons.radio_button_checked
-                      : Icons.radio_button_off,
-                ),
-                title: Text(sort.label),
-                trailing: sort == current
-                    ? Text(descending ? 'Descending' : 'Ascending')
-                    : null,
-                onTap: () => Navigator.pop(
-                  context,
-                  sort == current
-                      ? (sort, !descending)
-                      : (sort, sort.descendingByDefault),
-                ),
-              ),
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 4, 16, 12),
-              child: Text(
-                'Tap the current choice to reverse it. Documents without a value are listed last.',
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (chosen == null || !context.mounted) return;
     try {
-      await store.setSort(key, chosen.$1.name, chosen.$2);
+      await DocumentScope.of(context).store
+          .setSort(widget.sortKey!, sort.name, descending);
     } on Exception {
       if (context.mounted) {
         showMessage(context, 'The sort order could not be saved.');
@@ -419,7 +390,7 @@ class _DocumentListViewState extends State<DocumentListView> {
 
   /// Puts the selected PDFs, in the order listed, into one new PDF beside the
   /// first. None of them is changed.
-  Future<void> _merge(BuildContext context, List<DocumentItem> selected) async {
+  Future<bool> _merge(BuildContext context, List<DocumentItem> selected) async {
     final stem = selected.first.name.replaceFirst(
       RegExp(r'\.pdf$', caseSensitive: false),
       '',
@@ -445,7 +416,7 @@ class _DocumentListViewState extends State<DocumentListView> {
         ],
       ),
     );
-    if (confirmed != true || !context.mounted) return;
+    if (confirmed != true || !context.mounted) return false;
     String message;
     try {
       final bytes = await PdfPageTools.merge([
@@ -464,111 +435,48 @@ class _DocumentListViewState extends State<DocumentListView> {
     } on Object {
       message = 'PORTA could not merge these PDFs.';
     }
-    if (!context.mounted) return;
-    showMessage(context, message);
-    _cancelSelection();
+    if (context.mounted) showMessage(context, message);
+    return true;
   }
 
   Widget _selectionBar(BuildContext context, List<DocumentItem> items) {
-    final library = DocumentScope.of(context).loadedLibrary?.library;
     final selected = [
       for (final item in items)
         if (_selected.contains(item.reference)) item,
     ];
     final all = selected.length == items.length;
-    final allFavorited =
-        library != null &&
-        selected.isNotEmpty &&
-        selected.every((item) => library.isFavorite(item.file));
-    return Material(
-      color: Theme.of(context).colorScheme.secondaryContainer,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-        child: Row(
-          children: [
-            IconButton(
-              tooltip: 'Cancel selection',
-              onPressed: _cancelSelection,
-              icon: const Icon(Icons.close),
-            ),
-            Expanded(
-              child: Text(
-                '${selected.length} selected',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.titleSmall,
-              ),
-            ),
-            // An icon, because the bar also holds Merge, Favorites and More
-            // actions, and a text button would not fit on a narrow phone.
-            IconButton(
-              tooltip: all ? 'Deselect all' : 'Select all ${items.length}',
-              onPressed: () => setState(() {
-                if (all) {
-                  _selected.clear();
-                } else {
-                  _selected.addAll(items.map((item) => item.reference));
-                }
-              }),
-              icon: Icon(all ? Icons.deselect : Icons.select_all),
-            ),
-            if (selected.length >= 2 && selected.every(_isLocalPdf))
-              IconButton(
-                tooltip: 'Merge PDFs',
-                onPressed: () => unawaited(_merge(context, selected)),
-                icon: const Icon(Icons.merge_type),
-              ),
-            if (library != null)
-              IconButton(
-                tooltip: allFavorited
-                    ? 'Remove from Favorites'
-                    : 'Add to Favorites',
-                onPressed: selected.isEmpty
-                    ? null
-                    : () async {
-                        final include = !allFavorited;
-                        try {
-                          await library.setMembership([
-                            for (final item in selected) item.file,
-                          ], include: include);
-                          if (context.mounted) {
-                            showMessage(
-                              context,
-                              include
-                                  ? 'Added to Favorites.'
-                                  : 'Removed from Favorites.',
-                            );
-                          }
-                        } on Object {
-                          if (context.mounted) {
-                            showMessage(
-                              context,
-                              'Favorites could not be updated. Favorites hold up to 100 files.',
-                            );
-                          }
-                        }
-                        _cancelSelection();
-                      },
-                icon: Icon(allFavorited ? Icons.star : Icons.star_outline),
-              ),
-            if (library != null)
-              IconButton(
-                tooltip: 'More actions',
-                onPressed: selected.isEmpty
-                    ? null
-                    : () async {
-                        final services = DocumentScope.of(context);
-                        final done = await showBatchActions(context, [
-                          for (final item in selected) item.file,
-                        ], documentActionHost(services));
-                        if (done && mounted) _cancelSelection();
-                      },
-                icon: const Icon(Icons.more_vert),
-              ),
-          ],
-        ),
-      ),
+    return SelectionBar(
+      count: selected.length,
+      allSelected: all,
+      onCancel: _cancelSelection,
+      onToggleAll: () => setState(() {
+        if (all) {
+          _selected.clear();
+        } else {
+          _selected.addAll(items.map((item) => item.reference));
+        }
+      }),
+      onActions: selected.isEmpty
+          ? null
+          : () => unawaited(_batch(context, selected)),
     );
+  }
+
+  Future<void> _batch(BuildContext context, List<DocumentItem> items) async {
+    final done = await showBatchActions(
+      context,
+      [for (final item in items) item.file],
+      documentActionHost(DocumentScope.of(context)),
+      own: [
+        if (items.length >= 2 && items.every(_isLocalPdf))
+          SelectionAction(
+            Icons.merge_type,
+            'Merge PDFs',
+            () => _merge(context, items),
+          ),
+      ],
+    );
+    if (done && mounted) _cancelSelection();
   }
 }
 
