@@ -1,3 +1,6 @@
+import '../../continue/continue_actions.dart';
+import '../../continue/continue_card.dart';
+import '../../continue/continue_entries.dart';
 import '../../../shared/sort_sheet.dart';
 import '../../../shared/brisk_artwork.dart';
 import '../../../shared/brisk_library.dart';
@@ -533,6 +536,20 @@ class _PlayerViewState extends State<_PlayerView>
                   tracks: library.tracks,
                   usePrimaryScroll: true,
                   active: widget.active,
+                  header: !audio.store.continueRow
+                      ? null
+                      : ContinueSection(
+                          kind: ContinueKind.listening,
+                          actions: ContinueActions(
+                            source: ContinueSource(audio: audio),
+                            open: (file) => audio.controller.playTracks([
+                              AudioTrack(
+                                reference: file.reference,
+                                details: file.details,
+                              ),
+                            ]),
+                          ),
+                        ),
                   emptyMessage: library.loaded
                       ? 'No audio found yet.'
                       : 'Loading your audio library…',

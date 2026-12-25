@@ -666,15 +666,15 @@ void main() {
     test('the Resume reading card starts off and the choice is kept', () async {
       final store = open();
       await store.load();
-      expect(store.resumeCard, isFalse);
-      await store.setResumeCard(true);
+      expect(store.resumeCard, isTrue);
+      await store.setResumeCard(false);
       final reopened = open();
       await reopened.load();
-      expect(reopened.resumeCard, isTrue);
-      await reopened.setResumeCard(false);
+      expect(reopened.resumeCard, isFalse);
+      await reopened.setResumeCard(true);
       final again = open();
       await again.load();
-      expect(again.resumeCard, isFalse);
+      expect(again.resumeCard, isTrue);
     });
 
     test('privacy switches stop recording and clear what was kept', () async {
@@ -1393,10 +1393,9 @@ void main() {
           name: 'Thesis.pdf',
         ),
       );
+      // Without the Continue row, All opens straight on its list.
+      await documents.store.setResumeCard(false);
       await tester.pumpAndSettle();
-      // The card is off by default: Home resumes across everything, so the
-      // All tab opens straight on its list.
-      expect(find.text('Resume reading'), findsNothing);
       expect(find.text('Page 5 of 20'), findsNothing);
       expect(find.textContaining('Page 5 of 20'), findsOneWidget);
       await tester.tap(find.text('Continue reading'));
@@ -1416,10 +1415,8 @@ void main() {
     });
   });
 
-  group('Resume reading card', () {
-    testWidgets('appears on All when switched on and goes away again', (
-      tester,
-    ) async {
+  group('Continue reading row', () {
+    testWidgets('is on All unless switched off', (tester) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 3;
       addTearDown(tester.view.reset);
@@ -1454,17 +1451,13 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(documents.store.resumeCard, isFalse);
-      expect(find.text('Resume reading'), findsNothing);
-
-      await documents.store.setResumeCard(true);
-      await tester.pumpAndSettle();
-      expect(find.text('Resume reading'), findsOneWidget);
+      // On unless turned off.
+      expect(find.text('Continue reading'), findsWidgets);
       expect(find.text('Page 5 of 20'), findsOneWidget);
 
       await documents.store.setResumeCard(false);
       await tester.pumpAndSettle();
-      expect(find.text('Resume reading'), findsNothing);
+      expect(find.text('Page 5 of 20'), findsNothing);
     });
   });
 
@@ -1496,8 +1489,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(SpreadsheetGrid), findsOneWidget);
     expect(find.text('name'), findsOneWidget, reason: 'A1 in the cell bar');
-    await tester.tap(find.byTooltip('Find in sheet'));
-    await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), '042');
     await tester.pumpAndSettle();
     expect(find.text('1 of 1'), findsOneWidget);

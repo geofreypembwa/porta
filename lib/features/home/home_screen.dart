@@ -11,7 +11,8 @@ import '../device_library/device_library.dart';
 import '../device_library/device_library_screen.dart';
 import '../documents/document_services.dart';
 import '../documents/presentation/documents_workspace.dart';
-import '../documents/reading_tracker.dart';
+import '../continue/continue_actions.dart';
+import '../continue/continue_screen.dart';
 import '../files/file_access.dart';
 import '../files/file_details.dart';
 import '../files/file_route_message.dart';
@@ -821,7 +822,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     viewRecent: () => _selectTab(2),
     openSaved: _openSaved,
     fileMenu: _fileMenu,
-    resume: _resume,
+    continuing: _continuing,
+    viewContinue: _viewContinue,
     viewFavorites: _showFavorites,
     viewCollections: _showCollections,
     openCollection: _openCollection,
@@ -833,47 +835,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     deviceSettings: Platform.isAndroid ? _deviceSettings : null,
   );
 
-  /// Resumes a Continue card. Music plays from its saved position through the
-  /// shared controller; everything else opens through the normal pipeline,
-  /// which offers to continue or start over.
-  void _resume(ContinueEntry entry) {
-    final reference = entry.file.reference;
-    switch (entry.kind) {
-      case ContinueKind.listening:
-        if (reference == _audio.controller.track?.reference) {
-          unawaited(_audio.controller.play());
-          return;
-        }
-        final track = _audio.loadedLibrary?.track(reference);
-        if (track != null) {
-          unawaited(_audio.controller.playTracks([track]));
-          _offerStartOver(entry.title);
-          return;
-        }
-      case ContinueKind.watching:
-        _video.playback.resumeNext(reference);
-      case ContinueKind.reading:
-        ReadingTracker.resumeNext(reference);
-    }
-    _openSaved(entry.file);
-  }
+  ContinueActions get _continuing => ContinueActions(
+    source: _homeData.continuing,
+    open: _openSaved,
+    locate: _locate,
+  );
 
-  /// A long recording continues by itself; this is the way back to its start.
-  void _offerStartOver(String title) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text('Continuing $title.'),
-          persist: false,
-          duration: const Duration(seconds: 8),
-          action: SnackBarAction(
-            label: 'Start over',
-            onPressed: () => unawaited(_audio.controller.seek(Duration.zero)),
-          ),
-        ),
-      );
-  }
+  void _viewContinue() => Navigator.of(context).push<void>(
+    MaterialPageRoute(builder: (_) => ContinueScreen(actions: _continuing)),
+  );
 
   @override
   Widget build(BuildContext context) {

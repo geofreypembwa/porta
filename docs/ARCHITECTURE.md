@@ -265,12 +265,12 @@ Audio, Videos, Images, Documents, Browse and Haven each grew their own menus, da
 
 ### ADR-011 · Continue where you left off
 
-Status: proposed, approved as a design on 2026-12-26; R1 (resume at once) and R2 (the music queue) are built ([Product](PRODUCT.md#continue-where-you-left-off-approved-not-built)).
+Status: proposed, approved as a design on 2026-12-26; R1 to R4 are built except the Videos section row ([Product](PRODUCT.md#continue-where-you-left-off-approved-not-built)).
 
 - **One source:** the saved positions in the Audio, Video and Documents stores. Home, the section rows and the full list read the same entries and draw the same card, from `lib/features/continue/`.
 - **Resume means resume:** a Continue card starts at the saved spot and offers Start over. The Resume setting governs files opened from lists.
 - **The music queue** is saved on the device and restored paused: no sound, audio focus or notification before Play. Haven files and files opened from outside the library are never written to it.
-- **Forgetting is not deleting:** Remove and Clear all drop saved positions only, and can be undone without changing their order.
+- **Forgetting is not deleting:** Remove and Clear all drop saved positions only, and can be undone without changing their order. A card is only hidden while Undo is on screen (`ContinueRemovals`); the store is written after it closes.
 
 ### ADR-008 · Haven: a locked place for private files
 

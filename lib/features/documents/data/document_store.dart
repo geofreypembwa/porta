@@ -78,7 +78,7 @@ class DocumentStore extends ChangeNotifier {
 
   /// Whether the All tab opens with a Resume reading card. Home already
   /// resumes across audio, video and documents, so it starts off.
-  bool resumeCard = false;
+  bool resumeCard = true;
 
   /// Whether the screen stays lit while a document is open.
   bool keepScreenOn = true;
@@ -133,7 +133,8 @@ class DocumentStore extends ChangeNotifier {
       pagesHorizontal = data['horizontal'] == true;
       gridView = data['grid'] == true;
       previews = data['previews'] != false;
-      resumeCard = data['resumeCard'] == true;
+      // A new name: the older, off-by-default setting was saved for everyone.
+      resumeCard = data['continueRow'] != false;
       keepScreenOn = data['keepScreenOn'] != false;
       readerScale = switch (data['reader']) {
         final num value when value.isFinite => value.toDouble().clamp(
@@ -446,7 +447,7 @@ class DocumentStore extends ChangeNotifier {
     'horizontal': pagesHorizontal,
     'grid': gridView,
     'previews': previews,
-    'resumeCard': resumeCard,
+    'continueRow': resumeCard,
     'keepScreenOn': keepScreenOn,
     'reader': readerScale,
     'folders': _folders,

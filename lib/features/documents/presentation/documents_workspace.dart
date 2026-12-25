@@ -2,6 +2,9 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../continue/continue_actions.dart';
+import '../../continue/continue_card.dart';
+import '../../continue/continue_entries.dart';
 import '../../../shared/brisk_artwork.dart';
 import '../../../shared/brisk_library.dart';
 import '../../../shared/library_floating_header.dart';
@@ -368,12 +371,6 @@ class _LibraryList extends StatelessWidget {
   Widget build(BuildContext context) {
     final services = DocumentScope.of(context);
     final library = services.loadedLibrary!;
-    final resume = family == null && services.store.resumeCard
-        ? collectionItems(
-            DocumentCollection.continueReading,
-            services,
-          ).firstOrNull
-        : null;
     final items = family == null
         ? library.items
         : [
@@ -385,36 +382,16 @@ class _LibraryList extends StatelessWidget {
       items: items,
       onOpen: onOpen,
       sortKey: 'library:${family?.name ?? 'all'}',
-      header: resume == null
+      header: family != null || !services.store.resumeCard
           ? null
-          : Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  ListTile(
-                    title: const Text('Resume reading'),
-                    trailing: TextButton(
-                      onPressed: () => _openCollection(
-                        context,
-                        DocumentCollection.continueReading,
-                        onOpen,
-                      ),
-                      child: const Text('View all'),
-                    ),
-                  ),
-                  Card(
-                    child: ListTile(
-                      leading: const Icon(Icons.auto_stories_outlined),
-                      title: Text(resume.name),
-                      subtitle: Text(
-                        services.store.position(resume.reference)?.label ?? '',
-                      ),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () => onOpen(resume),
-                    ),
-                  ),
-                ],
+          : ContinueSection(
+              kind: ContinueKind.reading,
+              actions: ContinueActions(
+                source: ContinueSource(documents: services),
+                open: (file) async => onOpen(
+                  library.item(file.reference) ??
+                      DocumentItem.fromLibraryFile(file),
+                ),
               ),
             ),
       emptyMessage: library.loading
@@ -777,10 +754,9 @@ class DocumentSettingsScreen extends StatelessWidget {
                 ),
             ],
             SwitchListTile(
-              title: const Text('Show Resume reading on Documents home'),
+              title: const Text('Show Continue reading on Documents'),
               subtitle: const Text(
-                'A card for the document you read last. Home already shows '
-                'where you left off; Continue reading lists them all.',
+                'The documents you stopped part-way through. Home shows them too.',
               ),
               value: store.resumeCard,
               onChanged: (value) =>

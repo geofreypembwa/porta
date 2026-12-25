@@ -89,6 +89,15 @@ class AudioSettingsScreen extends StatelessWidget {
                   runAudioAction(context, () => store.setRememberQueue(value)),
             ),
             SwitchListTile(
+              title: const Text('Show Continue listening'),
+              subtitle: const Text(
+                'Unfinished long recordings, above your tracks.',
+              ),
+              value: store.continueRow,
+              onChanged: (value) =>
+                  runAudioAction(context, () => store.setContinueRow(value)),
+            ),
+            SwitchListTile(
               title: const Text('Resume long recordings'),
               subtitle: const Text(
                 'Audiobooks, lectures and other files of 10 minutes or more continue where you left off.',

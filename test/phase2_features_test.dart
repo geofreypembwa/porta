@@ -15,6 +15,7 @@ import 'package:porta/features/audio/domain/m3u.dart';
 import 'package:porta/features/audio/domain/tag_reader.dart';
 import 'package:porta/features/audio/playback/audio_controller.dart';
 import 'package:porta/features/audio/presentation/audio_settings_screen.dart';
+import 'package:porta/features/continue/continue_actions.dart';
 import 'package:porta/features/device_library/device_library.dart';
 import 'package:porta/features/documents/document_services.dart';
 import 'package:porta/features/files/file_access.dart';
@@ -172,7 +173,11 @@ void main() {
                   viewRecent: () {},
                   openSaved: (_) {},
                   fileMenu: (_) {},
-                  resume: (_) {},
+                  continuing: ContinueActions(
+                    source: const ContinueSource(),
+                    open: (_) async {},
+                  ),
+                  viewContinue: () {},
                   viewFavorites: () {},
                   viewCollections: () {},
                   openCollection: (_) {},

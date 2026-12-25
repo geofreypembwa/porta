@@ -6,6 +6,8 @@ import '../../shared/porta_brand.dart';
 import '../device_library/device_library.dart';
 import '../library/library_view.dart';
 import '../library/local_library.dart';
+import '../continue/continue_actions.dart';
+import '../continue/continue_card.dart';
 import 'home_data.dart';
 
 /// Everything the Home page needs from the screen that owns it.
@@ -20,7 +22,8 @@ class HomeActions {
     required this.viewRecent,
     required this.openSaved,
     required this.fileMenu,
-    required this.resume,
+    required this.continuing,
+    required this.viewContinue,
     required this.viewFavorites,
     required this.viewCollections,
     required this.openCollection,
@@ -41,7 +44,8 @@ class HomeActions {
   final VoidCallback viewRecent;
   final ValueChanged<LibraryFile> openSaved;
   final ValueChanged<LibraryFile> fileMenu;
-  final ValueChanged<ContinueEntry> resume;
+  final ContinueActions continuing;
+  final VoidCallback viewContinue;
   final VoidCallback viewFavorites;
   final VoidCallback viewCollections;
   final ValueChanged<String> openCollection;
@@ -88,8 +92,14 @@ class HomePage extends StatelessWidget {
           const SizedBox(height: 12),
           _SearchBar(onTap: actions.search),
           if (data.continueEntries().isNotEmpty) ...[
-            const _Heading('Continue where you left off'),
-            _ContinueRow(data: data, actions: actions),
+            _Heading(
+              'Continue where you left off',
+              action: ('See all', actions.viewContinue),
+            ),
+            ContinueRow(
+              entries: data.continueEntries(),
+              actions: actions.continuing,
+            ),
           ],
           _Heading(
             'Explore your library',
@@ -301,114 +311,6 @@ class _SearchBar extends StatelessWidget {
       onTap: onTap,
     ),
   );
-}
-
-class _ContinueRow extends StatelessWidget {
-  const _ContinueRow({required this.data, required this.actions});
-
-  final HomeData data;
-  final HomeActions actions;
-
-  @override
-  Widget build(BuildContext context) {
-    final entries = data.continueEntries();
-    if (entries.isEmpty) {
-      return const LibraryEmpty(
-        message: 'Nothing in progress yet. Long recordings, videos and documents you stop part-way appear here.',
-      );
-    }
-    final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
-    return SizedBox(
-      height: 148 + (scale - 1).clamp(0, 2) * 84,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: entries.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 10),
-        itemBuilder: (context, index) =>
-            _ContinueCard(entry: entries[index], onTap: actions.resume),
-      ),
-    );
-  }
-}
-
-class _ContinueCard extends StatelessWidget {
-  const _ContinueCard({required this.entry, required this.onTap});
-
-  final ContinueEntry entry;
-  final ValueChanged<ContinueEntry> onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final palette = PortaPalette.of(context);
-    final (icon, tint) = switch (entry.kind) {
-      ContinueKind.listening => (Icons.headphones_outlined, palette.amber),
-      ContinueKind.watching => (Icons.play_circle_outline, palette.clay),
-      ContinueKind.reading => (Icons.auto_stories_outlined, palette.moss),
-    };
-    return SizedBox(
-      width: 252,
-      child: Semantics(
-        button: true,
-        label:
-            'Continue ${entry.kind.label.toLowerCase()} ${entry.title}, ${entry.detail}',
-        child: Material(
-          color: palette.surface,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-            side: BorderSide(color: palette.border),
-          ),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(20),
-            onTap: () => onTap(entry),
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Icon(icon, color: tint, size: 20),
-                      const SizedBox(width: 8),
-                      Text(
-                        entry.kind.label,
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: tint,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    entry.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleMedium,
-                  ),
-                  const Spacer(),
-                  Text(
-                    entry.detail,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(4),
-                    child: LinearProgressIndicator(
-                      value: entry.progress,
-                      minHeight: 5,
-                      color: tint,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 class _Explore extends StatelessWidget {
