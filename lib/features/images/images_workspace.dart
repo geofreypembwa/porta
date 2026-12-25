@@ -807,7 +807,7 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
           )
         : IconButton(
             icon: const Icon(Icons.more_vert),
-            tooltip: 'File actions',
+            tooltip: 'More options for ${item.file.details.name}',
             onPressed: () => widget.onMenu(item.file),
           ),
   );

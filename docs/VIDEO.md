@@ -129,7 +129,7 @@ Code: `domain/clips.dart` (the rule), `presentation/clips_view.dart` (the tab) a
 | In-app floating player | Implemented (widget test) |
 | Audio-only video playback with the screen off; video in the media notification | Implemented: shared `PortaMediaSession` + `Continue video audio in background` toggle in Video settings (default Off) |
 | Audio effects or equalizer for video, output-device information | Not implemented |
-| Rename, copy, move, delete, share of video files | Not implemented; PORTA has no file-operations framework yet |
+| Rename, copy, move, delete, share of video files | Implemented with the shared file actions ([ADR-010](ARCHITECTURE.md#adr-010--shared-features-look-and-work-the-same-everywhere)) |
 | Edit display title (PORTA only, file unchanged) | Implemented |
 | Custom thumbnail selection | Not implemented |
 | HDR tone-mapping settings | Not implemented; HDR is shown only as source metadata |
@@ -208,12 +208,12 @@ Test files: `video_test.dart` (domain, store, controller, coordination) and `vid
 | VID-31 | Bookmarks | Implemented, tested | Add at the current position with a name, rename, note, delete, seek. | None yet | Store tests |
 | VID-32 | A–B repeat | Implemented, tested | Set A, set B (must come after A), clear, markers on the timeline. | "Point B must come after point A." | A–B test |
 | VID-33 | Sleep timer | Implemented | 5–60 minutes, custom, end of video, off. Pauses the video only. | Invalid custom value | Sleep test |
-| VID-34 | Video information | Implemented | General, Video, Audio, Subtitles and Chapters groups with present values only. Copy, Add to playlist. | Explains when codecs appear | — |
+| VID-34 | File information | Implemented | General, Video, Audio, Subtitles and Chapters groups with present values only. Copy, Add to playlist. | Explains when codecs appear | — |
 | VID-35 | Diagnostics | Implemented | Engine-reported values, speed, copy summary without paths. | "Not reporting values right now." | — |
 | VID-36 | Metadata and thumbnails | Partial | Display title kept in PORTA only, Refresh video details, clear and disable thumbnails. No custom thumbnail and no in-file writing. | — | — |
 | VID-37 | Sort and filter | Implemented | 11 sorts plus default order, descending, persisted per list. Filters for Favorites, watched state, length, orientation and format. | No matches, with Clear filters | Sort test |
 | VID-38 | Multiple selection | Implemented | Long-press, count, "Select all N" scope, cancel, Back cancels. Play, shuffle, play next, queue, playlist, Favorites, mark watched or unwatched. | — | — |
-| VID-39 | File actions | Partial | Resume, Start over, Play next, Add to queue, playlist, Favorites, watched state, Continue watching removal, display title, information. Share, rename, copy, move and delete are not implemented. | — | — |
+| VID-39 | File actions | Implemented, tested | Resume, Start over, Play next, Add to queue, watched state, Continue watching removal, display title, then the shared file actions (ADR-010). | — | — |
 | VID-40 | Watch history | Implemented | Separate switches for history and positions; clear history, views and positions. | — | Store tests |
 | VID-41 | Settings | Implemented | Playback, Player, Decoding, Subtitles and audio, Library, Privacy, About. Also reachable from PORTA Settings → Video. | Failed saves reported | — |
 | VID-42 | Library management | Partial | Refresh, desktop folders, Library & storage link, refresh details, thumbnails. No excluded folders. | Status banner | — |

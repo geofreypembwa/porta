@@ -35,7 +35,7 @@ Home → Images ──► ImagesWorkspace ──► ImageLibrary ◄── Devic
 
 - **Grid and list:** tap opens, long press selects. The selection bar has Select all and Actions (Favorites, collection, Share, Copy, Move, Delete to the shared bin).
 - **Sort:** Date, Name or Size; choosing the current one again turns it around.
-- **Viewer:** swipe for the next picture, pinch or double-tap to zoom (100% to 800%), tap to hide the bars, drag down to close. The bar holds Share, Favorites, Rotate (view only), Edit, File information, More (zoom, Open with, Move to Haven) and Delete.
+- **Viewer:** swipe for the next picture, pinch or double-tap to zoom (100% to 800%), tap to hide the bars, drag down to close. The bar holds Share, Favorites, Rotate (view only), Edit, File information, More (zoom, Add to a collection, Open with…, Copy to…, Move to…, Rename file, Move to Haven) and Delete.
 - **Keyboard:** ←/→ pictures, +/− zoom, 0 fit, R rotate, Esc close, Ctrl+K search.
 
 ## Editing

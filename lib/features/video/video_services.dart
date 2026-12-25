@@ -121,11 +121,16 @@ class VideoServices {
   /// Every new session opens Video on Player.
   VideoWorkspace workspace = VideoWorkspace.player;
   String? exploreFolder;
+
+  /// Tells an open Video workspace that [workspace] or [exploreFolder]
+  /// changed from outside it.
+  final workspaceChanges = ValueNotifier<int>(0);
   int playerTab = 0;
   final scrollOffsets = <String, double>{};
   final recentSearches = <String>[];
 
   void dispose() {
+    workspaceChanges.dispose();
     playback.dispose();
     _library?.dispose();
     store.dispose();

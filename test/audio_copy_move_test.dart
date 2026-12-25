@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:porta/features/audio/audio_services.dart';
 import 'package:porta/features/audio/domain/audio_track.dart';
 import 'package:porta/features/audio/presentation/track_file_actions.dart';
+import 'package:porta/features/files/file_actions.dart';
 import 'package:porta/features/files/file_details.dart';
 import 'package:porta/features/files/file_operations.dart';
 
@@ -37,11 +38,19 @@ void main() {
   AudioServices services(Harness h) =>
       AudioServices(store: h.store, controller: h.controller);
 
+  Future<Uri> moveSong(Harness h, AudioTrack track) async {
+    final (moved, _) = await moveFileTo(
+      track.libraryFile,
+      to.path,
+      trackActionHost(services(h)),
+    );
+    return moved.reference;
+  }
+
   test('copying keeps the original and never overwrites', () async {
-    final h = Harness();
     final track = await makeTrack('a.mp3');
     await File('${to.path}/a.mp3').writeAsBytes([9, 9]);
-    final copy = await copyTrackFile(services(h), track, to.path);
+    final copy = await FileOperations.copy(track.reference, to.path);
     expect(File.fromUri(track.reference).existsSync(), isTrue);
     expect(File('${to.path}/a.mp3').readAsBytesSync(), [9, 9]);
     expect(copy.toFilePath(), isNot('${to.path}/a.mp3'));
@@ -57,7 +66,7 @@ void main() {
         'Road trip',
         files: [track.libraryFile],
       );
-      final moved = await moveTrackFile(services(h), track, to.path);
+      final moved = await moveSong(h, track);
       expect(File.fromUri(track.reference).existsSync(), isFalse);
       expect(File('${to.path}/a.mp3').readAsBytesSync(), [1, 2, 3, 4]);
       expect(moved, File('${to.path}/a.mp3').uri);
@@ -70,7 +79,7 @@ void main() {
     final track = await makeTrack('a.mp3');
     await File('${to.path}/a.mp3').writeAsBytes([9, 9]);
     await expectLater(
-      moveTrackFile(services(h), track, to.path),
+      moveSong(h, track),
       throwsA(
         isA<FileOperationException>().having(
           (e) => e.failure,
@@ -83,7 +92,7 @@ void main() {
     expect(File('${to.path}/a.mp3').readAsBytesSync(), [9, 9]);
   });
 
-  test('destination folders are the other music folders, sorted', () {
+  test('destination folders are those of the files, sorted', () {
     AudioTrack at(String folder) => AudioTrack(
       reference: Uri.file('$folder/x.mp3'),
       details: const FileDetails(name: 'x.mp3', byteLength: 1),
@@ -100,44 +109,54 @@ void main() {
         folder: '/m/Cloud',
       ),
     ];
-    expect(destinationFolders(tracks, except: '/m/Mine'), [
+    expect(foldersOf([for (final track in tracks) track.libraryFile]), [
       '/m/alpha',
+      '/m/Mine',
       '/m/Zulu',
     ]);
   });
 
-  testWidgets('the Move to dialog says when there is nowhere else to go', (
-    tester,
-  ) async {
-    final h = Harness();
-    final track = AudioTrack(
-      reference: Uri.file('/music/a.mp3'),
-      details: const FileDetails(name: 'a.mp3', byteLength: 1),
-      folder: '/music',
-    );
-    final audio = AudioServices(store: h.store, controller: h.controller);
-    addTearDown(() {
-      h.controller.dispose();
-      h.store.dispose();
-    });
-    late BuildContext context;
-    await tester.pumpWidget(
-      MaterialApp(
-        builder: (c, child) => AudioScope(services: audio, child: child!),
-        home: Scaffold(
-          body: Builder(
-            builder: (c) {
-              context = c;
-              return const SizedBox();
-            },
+  testWidgets(
+    'with no other folder known, Move to offers only the system chooser',
+    (tester) async {
+      final h = Harness();
+      final track = AudioTrack(
+        reference: Uri.file('/music/a.mp3'),
+        details: const FileDetails(name: 'a.mp3', byteLength: 1),
+        folder: '/music',
+      );
+      final audio = AudioServices(store: h.store, controller: h.controller);
+      addTearDown(() {
+        h.controller.dispose();
+        h.store.dispose();
+      });
+      late BuildContext context;
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (c, child) => AudioScope(services: audio, child: child!),
+          home: Scaffold(
+            body: Builder(
+              builder: (c) {
+                context = c;
+                return const SizedBox();
+              },
+            ),
           ),
         ),
-      ),
-    );
-    // Without a loaded library the song's own folder is the only one known.
-    unawaited(copyOrMoveTrackDialog(context, track, move: true));
-    await tester.pumpAndSettle();
-    expect(find.text('Move to'), findsOneWidget);
-    expect(find.text('No other music folder to choose from.'), findsOneWidget);
-  });
+      );
+      // Without a loaded library the song's own folder is the only one known.
+      unawaited(
+        transferFiles(
+          context,
+          [track.libraryFile],
+          trackActionHost(audio),
+          move: true,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Move to'), findsOneWidget);
+      expect(find.text('Another folder…'), findsOneWidget);
+      expect(find.byIcon(Icons.folder_outlined), findsNothing);
+    },
+  );
 }

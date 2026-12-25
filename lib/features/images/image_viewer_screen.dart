@@ -6,18 +6,17 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/porta_theme.dart';
-import '../bin/delete_files.dart';
 import '../files/file_access.dart';
+import '../files/file_action_list.dart';
+import '../files/file_actions.dart';
 import '../files/file_details.dart';
 import '../files/file_operations.dart';
 import '../files/file_router.dart';
-import '../files/file_sharing.dart';
 import '../files/system_file_picker.dart' show reopenFile;
-import '../haven/haven_scope.dart';
-import '../haven/move_to_haven.dart';
 import '../library/local_library.dart';
 import '../viewers/viewer_chrome.dart';
 import 'edit/image_editor_screen.dart';
+import 'domain/image_item.dart';
 import 'image_services.dart';
 import 'image_thumbnail.dart';
 import 'viewer_image.dart';
@@ -77,8 +76,9 @@ class ImageViewerScreen extends StatefulWidget {
 class _Entry {
   _Entry(this.details, this.reference, {this.opened, this.format});
 
-  final FileDetails details;
-  final Uri? reference;
+  // A renamed or moved picture stays on screen under its new name.
+  FileDetails details;
+  Uri? reference;
 
   /// The first picture arrives already open; its caller releases it.
   final SelectedFile? opened;
@@ -214,22 +214,41 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
 
   // Actions -------------------------------------------------------------------
 
-  Future<void> _share(LibraryFile file) async {
-    final shared = await shareFiles([file.reference]);
-    if (!shared && mounted) _say('PORTA couldn’t open the share sheet.');
-  }
-
-  Future<void> _openWith(LibraryFile file) async {
-    final opened = await openFileWith(file.reference);
-    if (!opened && mounted) _say('No other app can open this picture.');
-  }
-
-  Future<void> _favorite(LocalLibrary library, LibraryFile file) async {
-    try {
-      await library.toggleFavorite(file);
-    } on Exception {
-      if (mounted) _say('Couldn’t update Favorites.');
+  /// The shared file actions for the page in view.
+  FileActions _fileActions(ImageServices images, _Entry entry) {
+    final actions = fileActions(
+      context,
+      [entry.file!],
+      FileActionHost(
+        library: images.loadedLibrary?.library,
+        bin: images.bin,
+        noun: _other(entry, current: true) == null ? 'image' : 'clip',
+        keepsType: true,
+        known: () => [
+          for (final item in images.loadedLibrary?.items ?? const <ImageItem>[])
+            item.file,
+        ],
+        onChanged: () => _reload(images),
+        onMoved: (_, to) {
+          if (!mounted) return;
+          setState(() {
+            entry
+              ..details = to.details
+              ..reference = to.reference;
+          });
+        },
+      ),
+    );
+    for (final leaves in const [FileAction.delete, FileAction.haven]) {
+      if (actions[leaves] case final run?) {
+        actions[leaves] = () async {
+          final gone = await run();
+          if (gone) _leave(entry);
+          return gone;
+        };
+      }
     }
+    return actions;
   }
 
   Widget? _other(_Entry entry, {required bool current}) => switch (entry.file) {
@@ -241,29 +260,6 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
     ),
     null => null,
   };
-
-  Future<void> _delete(ImageServices images, _Entry entry) async {
-    final gone = await confirmAndDelete(
-      context,
-      bin: images.bin,
-      library: images.loadedLibrary?.library,
-      files: [FileToDelete.of(entry.file!)],
-      noun: _other(entry, current: true) == null ? 'image' : 'clip',
-      onChanged: () => _reload(images),
-    );
-    if (gone) _leave(entry);
-  }
-
-  Future<void> _moveToHaven(ImageServices images, _Entry entry) async {
-    final moved = await moveToHaven(
-      context,
-      haven: HavenScope.read(context)!,
-      files: [entry.file!],
-      library: images.loadedLibrary?.library,
-      onChanged: () => _reload(images),
-    );
-    if (moved) _leave(entry);
-  }
 
   /// Opens the editor. What it saves is a new file, which becomes the next
   /// page and is shown.
@@ -493,7 +489,21 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
     final wide = MediaQuery.sizeOf(context).width >= 700;
     // A clip has its own controls; zoom and rotation are for pictures.
     final picture = _other(entry, current: true) == null;
-    final haven = HavenScope.read(context) != null;
+    final actions = file == null
+        ? const <FileAction, Future<bool> Function()>{}
+        : _fileActions(images, entry);
+    // The rest have a button in the bar.
+    final inMenu = inOrder({
+      for (final MapEntry(:key, :value) in actions.entries)
+        if (!const {
+          FileAction.share,
+          FileAction.favorite,
+          FileAction.unfavorite,
+          FileAction.info,
+          FileAction.delete,
+        }.contains(key))
+          key: value,
+    });
     return Material(
       color: _shade,
       child: SafeArea(
@@ -513,11 +523,11 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
             return Row(
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: [
-                if (file != null && canShareFiles)
+                if (actions[FileAction.share] case final share?)
                   IconButton(
                     tooltip: 'Share',
                     icon: const Icon(Icons.share_outlined),
-                    onPressed: () => unawaited(_share(file)),
+                    onPressed: () => unawaited(share()),
                   ),
                 if (file != null && library != null)
                   ListenableBuilder(
@@ -527,9 +537,16 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
                       return IconButton(
                         tooltip: marked
                             ? 'Remove from Favorites'
-                            : 'Save to Favorites',
+                            : 'Add to Favorites',
                         icon: Icon(marked ? Icons.star : Icons.star_outline),
-                        onPressed: () => unawaited(_favorite(library, file)),
+                        onPressed: () => unawaited(
+                          markFavorite(
+                            context,
+                            [file],
+                            library,
+                            include: !marked,
+                          ),
+                        ),
                       );
                     },
                   ),
@@ -575,8 +592,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
                   icon: const Icon(Icons.info_outline),
                   onPressed: _information,
                 ),
-                if ((picture && !wide) ||
-                    (file != null && (canShareFiles || haven)))
+                if ((picture && !wide) || inMenu.isNotEmpty)
                   PopupMenuButton<VoidCallback>(
                     tooltip: 'More options',
                     icon: const Icon(Icons.more_horiz),
@@ -599,24 +615,18 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
                           child: const Text('Fit to screen'),
                         ),
                       ],
-                      if (file != null && canShareFiles)
+                      for (final MapEntry(key: action, value: run) in inMenu)
                         PopupMenuItem(
-                          value: () => unawaited(_openWith(file)),
-                          child: const Text('Open with…'),
-                        ),
-                      if (file != null && haven)
-                        PopupMenuItem(
-                          enabled: FileOperations.canModify(file.reference),
-                          value: () => unawaited(_moveToHaven(images, entry)),
-                          child: const Text('Move to Haven'),
+                          value: () => unawaited(run()),
+                          child: Text(action.label),
                         ),
                     ],
                   ),
-                if (file != null && FileOperations.canModify(file.reference))
+                if (actions[FileAction.delete] case final delete?)
                   IconButton(
                     tooltip: 'Delete…',
                     icon: const Icon(Icons.delete_outline),
-                    onPressed: () => unawaited(_delete(images, entry)),
+                    onPressed: () => unawaited(delete()),
                   ),
               ],
             );

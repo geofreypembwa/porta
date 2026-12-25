@@ -3,18 +3,15 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../bin/delete_files.dart';
-import '../../files/file_actions.dart'
-    show followMovedFile, movedButNotKept, promptForName;
-import '../../haven/haven_scope.dart';
-import '../../haven/move_to_haven.dart';
+import '../../files/file_action_list.dart';
+import '../../files/file_actions.dart';
 import '../../files/file_operations.dart';
 import '../../files/file_sharing.dart';
 import '../audio_services.dart';
-import '../data/audio_store.dart';
-import '../data/track_files.dart';
-import '../domain/audio_groups.dart' show splitPath;
 import '../domain/audio_track.dart';
 import 'audio_common.dart';
+import 'audio_workspace.dart' show locateInExplore;
+import 'now_playing_sheets.dart' show showTrackInfo;
 import '../../../shared/messages.dart';
 
 List<FileToDelete> _toDelete(List<AudioTrack> tracks) => [
@@ -47,141 +44,80 @@ Future<DeleteOutcome> deleteTracksForGood(
   forGood: true,
 );
 
-/// Renames the file behind [track] and moves everything PORTA knows about it
-/// to the new name. Returns the new location, or throws a
-/// [FileOperationException] that says what went wrong.
-Future<Uri> renameTrackFile(
-  AudioServices audio,
-  AudioTrack track,
-  String name,
-) async {
-  final moved = await TrackFiles.rename(track, name);
-  await _trackMoved(audio, track, moved);
-  return moved;
-}
-
-/// Everything PORTA knows about [track] follows its file to [moved].
-Future<void> _trackMoved(
-  AudioServices audio,
-  AudioTrack track,
-  Uri moved,
-) async {
-  final kept = await followMovedFile(
-    audio.bin,
-    audio.localLibrary,
-    track.reference,
-    track.movedTo(moved).libraryFile,
-  );
-  await audio.bin.findChanged();
-  if (!kept) {
-    throw const AudioStoreFailure('The file is in place. $movedButNotKept');
-  }
-}
-
-/// Moves the song's file into [folder], keeping playlists, favorites,
-/// bookmarks and the queue pointing at it. Never overwrites a file there.
-/// Returns the new location, or throws a [FileOperationException].
-Future<Uri> moveTrackFile(
-  AudioServices audio,
-  AudioTrack track,
-  String folder,
-) async {
-  final moved = await FileOperations.move(track.reference, folder);
-  await _trackMoved(audio, track, moved);
+/// What the shared file actions need to know about Audio.
+FileActionHost trackActionHost(AudioServices audio) => FileActionHost(
+  library: audio.localLibrary,
+  bin: audio.bin,
+  noun: 'song',
+  keepsType: true,
+  known: () => [
+    for (final track in audio.loadedLibrary?.tracks ?? const <AudioTrack>[])
+      track.libraryFile,
+  ],
   // The song now belongs to another folder in every grouping.
-  unawaited(audio.loadedLibrary?.reload());
-  return moved;
-}
+  onChanged: () => unawaited(audio.loadedLibrary?.reload()),
+);
 
-/// Copies the song's file into [folder] under a name that is free there. The
-/// original stays where it is. Returns the copy.
-Future<Uri> copyTrackFile(
-  AudioServices audio,
-  AudioTrack track,
-  String folder,
-) async {
-  final copy = await FileOperations.copy(track.reference, folder);
-  await audio.bin.findChanged();
-  unawaited(audio.loadedLibrary?.reload());
-  return copy;
-}
-
-/// The folders a song can be copied or moved to: every folder PORTA lists
-/// music from, by path, without [except]. Sorted by name.
-List<String> destinationFolders(Iterable<AudioTrack> tracks, {String? except}) {
-  final folders = <String>{
-    for (final track in tracks)
-      if (track.reference.scheme == 'file' && track.folder != null)
-        track.folder!,
-  }..remove(except);
-  return folders.toList()
-    ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
-}
-
-/// Asks where to put [track], then copies or moves it there.
-Future<bool> copyOrMoveTrackDialog(
+/// The shared file actions for [tracks], with what Audio does its own way:
+/// playlists instead of collections, and songs named by their title.
+FileActions trackFileActions(
   BuildContext context,
-  AudioTrack track, {
-  required bool move,
-}) async {
-  final audio = AudioScope.of(context);
-  final folders = destinationFolders(
-    audio.loadedLibrary?.tracks ?? [track],
-    except:
-        track.folder ??
-        (track.reference.scheme == 'file'
-            ? splitPath(track.reference.toFilePath()).$1
-            : null),
-  );
-  final folder = await showDialog<String>(
-    context: context,
-    builder: (dialog) => SimpleDialog(
-      title: Text(move ? 'Move to' : 'Copy to'),
-      children: [
-        SizedBox(
-          width: double.maxFinite,
-          height: 320,
-          child: folders.isEmpty
-              ? const Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Text('No other music folder to choose from.'),
-                )
-              : ListView(
-                  children: [
-                    for (final path in folders)
-                      ListTile(
-                        key: ValueKey('destination-$path'),
-                        leading: const Icon(Icons.folder_outlined),
-                        title: Text(splitPath(path).$2, maxLines: 1),
-                        subtitle: Text(path, maxLines: 1),
-                        onTap: () => Navigator.of(dialog).pop(path),
-                      ),
-                  ],
-                ),
-        ),
-      ],
-    ),
-  );
-  if (folder == null || !context.mounted) return false;
-  try {
-    if (move) {
-      await moveTrackFile(audio, track, folder);
-    } else {
-      await copyTrackFile(audio, track, folder);
-    }
-    if (context.mounted) {
-      showMessage(
-        context,
-        '${move ? 'Moved' : 'Copied'} to ${splitPath(folder).$2}.',
-      );
-    }
-    return true;
-  } on FileOperationException catch (error) {
-    if (context.mounted) showMessage(context, error.message);
-  } on AudioStoreFailure catch (error) {
-    if (context.mounted) showMessage(context, error.message);
+  List<AudioTrack> tracks, {
+  bool selection = false,
+}) {
+  final host = trackActionHost(AudioScope.of(context));
+  final actions = fileActions(
+    context,
+    [for (final track in tracks) track.libraryFile],
+    host,
+    selection: selection,
+  )..remove(FileAction.collection);
+  if (tracks.every(canFavorite)) {
+    actions[FileAction.playlist] = () async {
+      await addToPlaylist(context, tracks);
+      return true;
+    };
   }
-  return false;
+  if (actions.containsKey(FileAction.delete)) {
+    actions[FileAction.delete] = () => deleteTrackFiles(context, [
+      for (final track in tracks)
+        if (FileOperations.canModify(track.reference)) track,
+    ]);
+  }
+  if (selection) return actions;
+  final track = tracks.single;
+  if (actions.containsKey(FileAction.openWith)) {
+    actions[FileAction.openWith] = () => openWithOrSay(
+      context,
+      track.reference,
+      mimeType:
+          track.details.mimeType ?? (track.isVideo ? 'video/*' : 'audio/*'),
+    );
+  }
+  if (actions.containsKey(FileAction.rename)) {
+    actions[FileAction.rename] = () => renameFile(
+      context,
+      track.libraryFile,
+      host,
+      // With no title tag the song is listed by its file name, so the new
+      // name shows. Otherwise the tags decide what is listed.
+      note: track.tags.title == null
+          ? null
+          : 'Title, artist and album are unchanged: use Edit track details '
+                'to change those.',
+    );
+  }
+  if (track.folder != null) {
+    actions[FileAction.locate] = () async {
+      locateInExplore(context, track);
+      return true;
+    };
+  }
+  actions[FileAction.info] = () async {
+    await showTrackInfo(context, track);
+    return true;
+  };
+  return actions;
 }
 
 // Screens and dialogs ------------------------------------------------------
@@ -196,67 +132,6 @@ Future<bool> deleteTrackFiles(BuildContext context, List<AudioTrack> tracks) {
     files: _toDelete(tracks),
     noun: 'song',
   );
-}
-
-/// Asks, then moves [tracks] into Haven. Returns whether any song left.
-Future<bool> moveTracksToHaven(
-  BuildContext context,
-  List<AudioTrack> tracks,
-) async {
-  final haven = HavenScope.read(context);
-  if (haven == null) return false;
-  return moveToHaven(
-    context,
-    haven: haven,
-    files: [for (final track in tracks) track.libraryFile],
-    library: AudioScope.of(context).localLibrary,
-  );
-}
-
-/// Asks for a new name and renames the file behind [track].
-Future<bool> renameTrackDialog(BuildContext context, AudioTrack track) async {
-  final audio = AudioScope.of(context);
-  final name = track.details.name;
-  final dot = name.lastIndexOf('.');
-  final stem = dot > 0 ? name.substring(0, dot) : name;
-  final entered = await promptForName(
-    context,
-    title: 'Rename file',
-    label: 'File name',
-    action: 'Rename',
-    initial: stem,
-  );
-  if (entered == null || entered.trim() == stem || !context.mounted) {
-    return false;
-  }
-  try {
-    await renameTrackFile(audio, track, entered);
-    if (context.mounted) {
-      showMessage(
-        context,
-        // With no title tag the song is listed by its file name, so the new
-        // name shows. Otherwise the tags decide what is listed.
-        track.tags.title == null
-            ? 'Renamed.'
-            : 'Renamed. Title, artist and album are unchanged: use Edit '
-                  'track details to change those.',
-      );
-    }
-    return true;
-  } on FileOperationException catch (error) {
-    if (context.mounted) showMessage(context, error.message);
-  } on AudioStoreFailure catch (error) {
-    if (context.mounted) showMessage(context, error.message);
-  }
-  return false;
-}
-
-/// Opens the system share sheet for one song.
-Future<void> shareTrack(BuildContext context, AudioTrack track) async {
-  final shared = await shareFiles([track.reference]);
-  if (!shared && context.mounted) {
-    showMessage(context, 'This device could not open the share sheet.');
-  }
 }
 
 /// The text shared by "Share track info": what the song is, never where the
@@ -297,17 +172,6 @@ Future<void> shareTrackInfo(BuildContext context, AudioTrack track) async {
     ),
   );
   if (!shared && context.mounted) {
-    showMessage(context, 'This device could not open the share sheet.');
-  }
-}
-
-/// Offers one song to other apps through the system "Open with" list.
-Future<void> openTrackWith(BuildContext context, AudioTrack track) async {
-  final opened = await openFileWith(
-    track.reference,
-    mimeType: track.details.mimeType ?? (track.isVideo ? 'video/*' : 'audio/*'),
-  );
-  if (!opened && context.mounted) {
-    showMessage(context, 'No other app on this device can open this song.');
+    showMessage(context, couldNotShare);
   }
 }

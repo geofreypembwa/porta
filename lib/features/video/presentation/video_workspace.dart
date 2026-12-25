@@ -19,18 +19,40 @@ import 'video_mini_player.dart';
 import 'video_search_screen.dart';
 import 'video_settings_screen.dart';
 
+const videoWorkspaceRoute = '/video';
+
 Future<void> openVideoWorkspace(
   BuildContext context, {
   VoidCallback? onDeviceSettings,
   Widget Function(Widget)? wrap,
 }) => Navigator.of(context).push<void>(
   MaterialPageRoute(
+    settings: const RouteSettings(name: videoWorkspaceRoute),
     builder: (_) {
       final screen = VideoWorkspaceScreen(onDeviceSettings: onDeviceSettings);
       return wrap?.call(screen) ?? screen;
     },
   ),
 );
+
+/// Shows [folder] in Explore, returning to the open Video workspace or
+/// opening one.
+void locateVideoFolder(BuildContext context, String folder) {
+  final video = VideoScope.of(context);
+  video
+    ..workspace = VideoWorkspace.explore
+    ..exploreFolder = folder;
+  var found = false;
+  Navigator.of(context).popUntil((route) {
+    found = route.settings.name == videoWorkspaceRoute;
+    return found || route.isFirst;
+  });
+  if (found) {
+    video.workspaceChanges.value++;
+  } else {
+    unawaited(openVideoWorkspace(context));
+  }
+}
 
 /// Video: Player for viewing-oriented browsing and Explore for folders. Both
 /// share one library and one playback session.
@@ -46,13 +68,24 @@ class VideoWorkspaceScreen extends StatefulWidget {
 class _VideoWorkspaceScreenState extends State<VideoWorkspaceScreen> {
   bool _started = false;
   final _collapse = ScrollCollapseTracker();
+  ValueNotifier<int>? _changes;
+
+  void _external() => setState(_collapse.reset);
+
+  @override
+  void dispose() {
+    _changes?.removeListener(_external);
+    super.dispose();
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (!_started) {
       _started = true;
-      final library = VideoScope.of(context).loadedLibrary;
+      final video = VideoScope.of(context);
+      _changes = video.workspaceChanges..addListener(_external);
+      final library = video.loadedLibrary;
       unawaited(library?.ensureLoaded());
       unawaited(library?.device?.refreshIfOlder(const Duration(minutes: 1)));
     }
@@ -418,7 +451,12 @@ class _ExploreViewState extends State<_ExploreView> {
     final video = VideoScope.of(context);
     final library = video.loadedLibrary!;
     return ListenableBuilder(
-      listenable: Listenable.merge([library, video.store, library.library]),
+      listenable: Listenable.merge([
+        library,
+        video.store,
+        library.library,
+        video.workspaceChanges,
+      ]),
       builder: (context, _) {
         final roots = library.folders;
         final path = video.exploreFolder;

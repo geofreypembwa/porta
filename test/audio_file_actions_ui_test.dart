@@ -87,8 +87,16 @@ void main() {
       folderExists: (folder) async => true,
       // What is on disk now, like a real scan.
       listFolder: (folder) async* {
-        for (final song in songs) {
-          if (File.fromUri(song.reference).existsSync()) yield song;
+        final known = {for (final song in songs) song.reference: song};
+        for (final file in Directory(root.path).listSync(recursive: true)) {
+          if (file is! File || !file.path.endsWith('.mp3')) continue;
+          final name = file.uri.pathSegments.last;
+          yield known[file.absolute.uri] ??
+              AudioTrack(
+                reference: file.absolute.uri,
+                details: FileDetails(name: name, byteLength: 2048),
+                folder: file.parent.path,
+              );
         }
       },
     );
@@ -218,11 +226,10 @@ void main() {
     await reveal(tester, 'Rename file');
     await tester.tap(find.text('Rename file'));
     await tester.pumpAndSettle();
-    // The extension is not part of what is edited.
-    expect(
-      tester.widget<TextField>(find.byType(TextField)).controller?.text,
-      'Alpha',
-    );
+    // The whole name shows; typing replaces only what is before the extension.
+    final field = tester.widget<TextField>(find.byType(TextField)).controller!;
+    expect(field.text, 'Alpha.mp3');
+    expect(field.selection.textInside(field.text), 'Alpha');
     await tester.enterText(find.byType(TextField), 'Zulu');
     await tester.tap(find.widgetWithText(FilledButton, 'Rename'));
     await io(tester);
@@ -247,7 +254,7 @@ void main() {
       await tester.enterText(find.byType(TextField), 'Yankee');
       await tester.tap(find.widgetWithText(FilledButton, 'Rename'));
       await io(tester);
-      expect(find.text('Renamed.'), findsOneWidget);
+      expect(find.text('Renamed to Yankee.mp3.'), findsOneWidget);
       expect(find.text('Yankee'), findsOneWidget);
       expect(find.text('Bravo'), findsNothing);
     },

@@ -4,9 +4,10 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
+import '../../files/file_action_list.dart';
+import '../../files/file_actions.dart' show shareOrSay;
 import '../../files/file_operations.dart';
 import '../../files/file_sharing.dart';
-import '../../haven/haven_scope.dart';
 import '../../media/playback_session.dart' show PlaybackStatus;
 import '../domain/video_item.dart';
 import '../playback/video_playback.dart';
@@ -15,7 +16,6 @@ import 'clip_cover.dart';
 import 'video_common.dart';
 import 'video_list_view.dart';
 import 'video_player_screen.dart';
-import 'video_sheets.dart';
 import '../../../shared/messages.dart';
 
 /// Opens [clips] full screen at [index].
@@ -177,11 +177,38 @@ class _ClipFeedScreenState extends State<ClipFeedScreen> {
 
   // Actions ---------------------------------------------------------------------
 
-  Future<void> _share(VideoItem clip) async {
-    final shared = await shareFiles([clip.reference]);
-    if (!shared && mounted) {
-      showMessage(context, 'PORTA couldn’t open the share sheet.');
+  /// The file actions that have no button of their own beside the clip.
+  FileActions _fileActions(VideoItem clip) {
+    final actions = videoFileActions(context, [
+      clip,
+    ], onMoved: (from, to) => _moved(clip, to.reference));
+    for (final shown in const [
+      FileAction.favorite,
+      FileAction.unfavorite,
+      FileAction.share,
+      FileAction.delete,
+    ]) {
+      actions.remove(shown);
     }
+    if (actions[FileAction.haven] case final move?) {
+      actions[FileAction.haven] = () async {
+        final moved = await move();
+        if (moved) _leave(clip);
+        return moved;
+      };
+    }
+    return actions;
+  }
+
+  /// The clip has a new name or folder and plays on. PORTA's player already
+  /// knows it by its new place.
+  void _moved(VideoItem clip, Uri to) {
+    final at = _clips.indexOf(clip);
+    if (!mounted || at < 0) return;
+    setState(() {
+      _clips[at] = clip.movedTo(to);
+      if (_started == clip.reference) _started = to;
+    });
   }
 
   Future<void> _delete(VideoItem clip) async {
@@ -214,26 +241,17 @@ class _ClipFeedScreenState extends State<ClipFeedScreen> {
               _playback.muted ? 'Sound on' : 'Mute',
               () => unawaited(_playback.toggleMute()),
             ),
-            row(
-              Icons.playlist_add,
-              'Add to playlist',
-              () => unawaited(addVideosToPlaylist(context, [clip])),
-            ),
             row(Icons.swipe_vertical_outlined, 'Not a clip', () {
               video.store.setClip(clip.reference, false);
               showMessage(context, 'Taken out of Clips. It stays in Videos.');
               _leave(clip);
             }),
-            row(
-              Icons.info_outline,
-              'Video information',
-              () => unawaited(showVideoInfo(context, clip)),
+            ...fileActionTiles(
+              sheet,
+              _fileActions(clip),
+              notes: {FileAction.locate: ?clip.folder},
+              close: () => Navigator.pop(sheet),
             ),
-            if (HavenScope.read(context) != null &&
-                FileOperations.canModify(clip.reference))
-              row(Icons.lock_outline, 'Move to Haven', () async {
-                if (await moveVideosToHaven(context, [clip])) _leave(clip);
-              }),
           ];
         },
       ),
@@ -363,7 +381,11 @@ class _ClipFeedScreenState extends State<ClipFeedScreen> {
           },
         ),
         if (canShareFiles)
-          button('Share', Icons.share_outlined, () => unawaited(_share(clip))),
+          button(
+            'Share',
+            Icons.share_outlined,
+            () => unawaited(shareOrSay(context, [clip.reference])),
+          ),
         if (FileOperations.canModify(clip.reference))
           button(
             'Delete…',

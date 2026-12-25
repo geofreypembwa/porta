@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
@@ -304,6 +305,56 @@ void main() {
       await tester.tap(find.byTooltip('Add to Favorites'));
       await _settle(tester);
       expect(library.isFavorite(clips[1].libraryFile), isTrue);
+    });
+
+    testWidgets('a clip renamed while it plays, plays on under its new name', (
+      tester,
+    ) async {
+      final folder = Directory.systemTemp.createTempSync('porta-clip-');
+      addTearDown(() => folder.deleteSync(recursive: true));
+      final file = File('${folder.path}/mine.mp4')..writeAsBytesSync([1]);
+      final before = clips[0];
+      clips[0] = VideoItem(
+        reference: file.uri,
+        details: const FileDetails(name: 'mine.mp4', byteLength: 1),
+      );
+      addTearDown(() => clips[0] = before);
+      await open(tester);
+      expect(playing(), 'mine.mp4');
+      await tester.tap(find.byTooltip('More options'));
+      await tester.pumpAndSettle();
+      for (final beside in ['Add to Favorites', 'Share', 'Delete…']) {
+        expect(find.widgetWithText(ListTile, beside), findsNothing);
+      }
+      await tester.scrollUntilVisible(
+        find.text('Rename file'),
+        100,
+        scrollable: find.descendant(
+          of: find.byType(BottomSheet),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      await tester.tap(find.text('Rename file'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'beach');
+      await tester.tap(find.widgetWithText(FilledButton, 'Rename'));
+      for (var i = 0; playing() != 'beach.mp4' && i < 120; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 25)),
+        );
+        await tester.pump();
+      }
+      await _settle(tester);
+      expect(playing(), 'beach.mp4');
+      expect(sessions, hasLength(1), reason: 'it was not started again');
+      // The screen still knows this clip as the one playing.
+      await tester.tap(find.byTooltip('More options'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Mute'));
+      await _settle(tester);
+      await tester.pageBack();
+      await _settle(tester);
+      expect(playing(), isNull, reason: 'leaving stops the clip');
     });
 
     testWidgets('the tab opens the clip tapped, and the camera joins', (

@@ -174,6 +174,15 @@ void main() {
       // Track overflow, then Add to playlist and a cancelled dialog.
       await tester.tap(find.byTooltip('More options for Charlie').first);
       await settle(tester);
+      await tester.scrollUntilVisible(
+        find.text('Add to playlist'),
+        100,
+        scrollable: find.descendant(
+          of: find.byType(BottomSheet),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      await settle(tester);
       await tester.tap(find.text('Add to playlist'));
       await settle(tester);
       await tester.tap(find.text('New playlist').last);

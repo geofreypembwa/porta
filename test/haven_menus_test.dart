@@ -155,7 +155,10 @@ void main() {
         );
     await show(tester, open, offered: false);
     expect(find.textContaining('1 of 2'), findsOneWidget);
-    expect(find.byTooltip('More options'), findsNothing);
+    await tester.tap(find.byTooltip('More options'));
+    await tester.pumpAndSettle();
+    expect(find.text('Copy to…'), findsOneWidget);
+    expect(find.text('Move to Haven'), findsNothing);
 
     await show(tester, open, offered: true);
     await tester.tap(find.byTooltip('More options'));

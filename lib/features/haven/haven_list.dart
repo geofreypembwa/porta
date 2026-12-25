@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../files/file_action_list.dart';
 import '../audio/audio_services.dart';
 import '../bin/delete_files.dart' show confirmRemoval;
 import '../files/file_access.dart';
@@ -218,7 +219,7 @@ class _HavenListState extends State<HavenList> {
   Future<void> _rename(HavenItem item) async {
     final name = await promptForName(
       context,
-      title: 'Rename',
+      title: 'Rename file',
       label: 'File name',
       action: 'Rename',
       initial: item.name,
@@ -382,7 +383,7 @@ class _HavenListState extends State<HavenList> {
     trailing: choosing
         ? null
         : PopupMenuButton<Future<void> Function()>(
-            tooltip: 'Actions for ${item.name}',
+            tooltip: 'More options for ${item.name}',
             onSelected: (action) => unawaited(action()),
             itemBuilder: (_) => [
               PopupMenuItem(
@@ -395,11 +396,11 @@ class _HavenListState extends State<HavenList> {
               ),
               PopupMenuItem(
                 value: () => _rename(item),
-                child: const Text('Rename'),
+                child: Text(FileAction.rename.label),
               ),
               PopupMenuItem(
                 value: () => _details(item),
-                child: const Text('Details'),
+                child: Text(FileAction.info.label),
               ),
               PopupMenuItem(
                 value: () => _delete([item]),

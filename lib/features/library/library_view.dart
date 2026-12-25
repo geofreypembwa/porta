@@ -269,7 +269,7 @@ class LibraryRow extends StatelessWidget {
         ].nonNulls.join(' · '),
       ),
       trailing: IconButton(
-        tooltip: 'File actions',
+        tooltip: 'More options for ${file.details.name}',
         onPressed: onMenu,
         icon: const Icon(Icons.more_vert),
       ),

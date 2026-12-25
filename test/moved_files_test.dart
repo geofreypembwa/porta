@@ -142,7 +142,12 @@ void main() {
       Uri.file('${to.path}/c.pdf'),
     );
     expect(from.listSync(), isEmpty);
-    expect(find.text('Moved 3 files.'), findsOneWidget);
+    expect(
+      find.text(
+        'Moved 3 files to ${to.uri.pathSegments[to.uri.pathSegments.length - 2]}.',
+      ),
+      findsOneWidget,
+    );
     expect(reloads, 1);
   });
 

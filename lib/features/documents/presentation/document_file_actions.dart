@@ -2,25 +2,53 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../files/file_action_list.dart';
 import '../../files/file_actions.dart';
-import '../../files/file_sharing.dart';
 import '../document_services.dart';
 import '../domain/document_item.dart';
-import '../../../shared/messages.dart';
+import 'document_list_view.dart';
 
-/// Why rename, copy and move are unavailable for a document.
-const documentNotChangeable =
-    'Not available for files opened through the system picker.';
-
-/// The hooks Documents gives the shared rename, copy and move code: the
-/// library reloads afterwards.
+/// What the shared file actions need to know about Documents.
 FileActionHost documentActionHost(DocumentServices services) => FileActionHost(
-  library: services.loadedLibrary!.library,
+  library: services.loadedLibrary?.library,
   bin: services.bin,
-  onOpen: (_) {},
   onChanged: () => unawaited(services.filesChanged()),
   chooseFolder: services.folderChooser,
+  known: () => [
+    for (final item in services.loadedLibrary?.items ?? const <DocumentItem>[])
+      item.file,
+  ],
 );
+
+/// The shared file actions for [item], with what Documents knows better.
+FileActions documentFileActions(BuildContext context, DocumentItem item) {
+  final services = DocumentScope.of(context);
+  final actions = fileActions(context, [
+    item.file,
+  ], documentActionHost(services));
+  if (actions.containsKey(FileAction.openWith)) {
+    actions[FileAction.openWith] = () => openWithOrSay(
+      context,
+      item.reference,
+      mimeType: documentMimeType(item.extension),
+    );
+  }
+  if (item.folder case final folder?) {
+    actions[FileAction.locate] = () async {
+      services.locate(folder);
+      Navigator.of(context).popUntil(
+        (route) =>
+            route.settings.name == documentsWorkspaceRoute || route.isFirst,
+      );
+      return true;
+    };
+  }
+  actions[FileAction.info] = () async {
+    await showDocumentInfo(context, item);
+    return true;
+  };
+  return actions;
+}
 
 /// What Android needs to find apps that can open a document. Without it the
 /// system would guess from the file alone.
@@ -47,26 +75,3 @@ String documentMimeType(String? extension) => switch (extension) {
   'txt' || 'log' => 'text/plain',
   _ => 'application/octet-stream',
 };
-
-/// Opens the system share sheet for [items]. The files stay where they are.
-Future<bool> shareDocuments(
-  BuildContext context,
-  List<DocumentItem> items,
-) async {
-  final shared = await shareFiles([for (final item in items) item.reference]);
-  if (!shared && context.mounted) {
-    showMessage(context, 'PORTA couldn’t open the share sheet.');
-  }
-  return shared;
-}
-
-/// Offers [item] to other apps that can open it.
-Future<void> openDocumentWith(BuildContext context, DocumentItem item) async {
-  final opened = await openFileWith(
-    item.reference,
-    mimeType: documentMimeType(item.extension),
-  );
-  if (!opened && context.mounted) {
-    showMessage(context, 'No other app on this device can open this document.');
-  }
-}

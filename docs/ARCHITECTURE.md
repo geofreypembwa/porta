@@ -245,7 +245,7 @@ PORTA's rule is to preserve originals. The listener asked for deleting songs (to
 
 ### ADR-010 · Shared features look and work the same everywhere
 
-Status: accepted on 2026-12-24. C1 (moved files) and C2 (dates, sizes, messages) are built; C3 (menus) and C4 (sorting, selecting) are next.
+Status: accepted on 2026-12-24. C1 (moved files), C2 (dates, sizes, messages) and C3 (menus) are built; C4 (sorting, selecting) is next.
 
 #### Context
 
@@ -257,9 +257,10 @@ Audio, Videos, Images, Documents, Browse and Haven each grew their own menus, da
 - **Short messages** use `showMessage` (`lib/shared/messages.dart`), or `ScaffoldMessengerState.say` when the screen may be gone. Only a message with a button builds its own `SnackBar`.
 - **Asking for a name** uses `showTextPrompt`; `fileName: true` selects the name without its extension.
 - **File actions** use these words, in this order, after the workspace's own actions (Play, Resume, playlists): Add to Favorites / Remove from Favorites, Add to a collection (songs and videos: Add to playlist), Share, Open with…, Print, Convert to PDF, PDF tools…, Copy to…, Move to…, Rename file, Locate in storage, File information, Move to Haven, Delete…. An action that cannot work for a file is left out. Haven keeps its own shorter list.
+  - The words, icons and order live once, in the `FileAction` enum (`lib/features/files/file_action_list.dart`). `fileActions` (`file_actions.dart`) says what each does for any file; a workspace replaces only what it does differently (`trackFileActions`, `videoFileActions`, `documentFileActions`) and shows them with `fileActionTiles`. To add an action everywhere, add it to those two places.
 - **Sorting** uses the names Name, Title, Date modified, Date added, Size and File type. Choosing the current order again reverses it.
 
-`test/shared_style_test.dart` fails when a screen writes its own date, size or plain message.
+`test/shared_style_test.dart` fails when a screen writes its own date, size or plain message. `test/file_menus_test.dart` opens the file menus and fails when one differs from the list.
 
 ### ADR-008 · Haven: a locked place for private files
 
@@ -276,7 +277,7 @@ Status: accepted on 2026-12-24. Android only.
 
 #### Adding "Move to Haven" to a file type
 
-Haven takes any file type and needs no change for a new one. Menus built on `showFileActions` or `showBatchActions` already have the option, and so do the song, video and document menus (`moveTracksToHaven`, `moveVideosToHaven` and `moveFilesToHaven` are examples to copy). For a menu of your own:
+Haven takes any file type and needs no change for a new one. Every menu built on `fileActions` already has the option (see ADR-010). For a button of your own:
 
 1. Show the row only when `HavenScope.read(context) != null`, and enable it only when `FileOperations.canModify(reference)`. Label it "Move to Haven" with `Icons.lock_outline`, beside "Move to…".
 2. Close your sheet, then make this one call with the screen's `context`, not the sheet's:

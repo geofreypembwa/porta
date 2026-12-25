@@ -888,7 +888,7 @@ Future<void> showVideoInfo(BuildContext context, VideoItem item) async {
   }..removeWhere((_, facts) => facts.isEmpty);
   await showVideoSheet<void>(
     context,
-    title: 'Video information',
+    title: 'File information',
     children: (sheet) => [
       for (final MapEntry(key: group, value: facts) in groups.entries) ...[
         Padding(

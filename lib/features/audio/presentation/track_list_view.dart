@@ -6,15 +6,13 @@ import '../../../shared/brisk_library.dart';
 import '../../../shared/quick_return_header.dart';
 import '../../../shared/dock_insets.dart';
 import '../../../shared/library_floating_header.dart';
-import '../../files/file_sharing.dart' show canShareFiles, shareFiles;
-import '../../haven/haven_scope.dart';
+import '../../files/file_action_list.dart';
 import '../audio_services.dart';
 import '../domain/audio_groups.dart';
 import '../domain/audio_track.dart';
 import '../playback/audio_controller.dart';
 import 'audio_common.dart';
-import 'track_file_actions.dart' show deleteTrackFiles, moveTracksToHaven;
-import 'now_playing_screen.dart' show showTrackInfo;
+import 'track_file_actions.dart' show trackFileActions;
 import '../../../shared/messages.dart';
 
 enum TrackSort {
@@ -529,7 +527,6 @@ class _TrackListViewState extends State<TrackListView> {
                   context,
                   track,
                   extra: widget.trackActions?.call(track, index) ?? const [],
-                  onShowInfo: (track) => showTrackInfo(context, track),
                   onOpenAlbum: widget.onOpenAlbum,
                   onOpenArtist: widget.onOpenArtist,
                   onPlayFromHere: () => controller.playTracks(
@@ -692,38 +689,11 @@ class _TrackListViewState extends State<TrackListView> {
         await controller.addToQueue(tracks);
         if (context.mounted) showMessage(context, 'Added to queue.');
       }),
-      TrackBatchAction(
-        Icons.playlist_add,
-        'Add to playlist',
-        (tracks) => addToPlaylist(context, tracks),
-      ),
-      TrackBatchAction(
-        Icons.star_outline_rounded,
-        'Add to Favorites',
-        (tracks) => setFavorite(context, tracks, favorite: true),
-      ),
-      TrackBatchAction(
-        Icons.star_border_purple500_outlined,
-        'Remove from Favorites',
-        (tracks) => setFavorite(context, tracks, favorite: false),
-      ),
-      if (canShareFiles)
-        TrackBatchAction(Icons.share_outlined, 'Share', (tracks) async {
-          final shared = await shareFiles([
-            for (final track in tracks) track.reference,
-          ]);
-          if (!shared && context.mounted) {
-            showMessage(context, 'This device could not open the share sheet.');
-          }
-        }),
-      if (HavenScope.read(context) != null)
-        TrackBatchAction(Icons.lock_outline, 'Move to Haven', (tracks) async {
-          await moveTracksToHaven(context, tracks);
-        }),
-      TrackBatchAction(Icons.delete_outline, 'Delete…', (tracks) async {
-        await deleteTrackFiles(context, tracks);
-      }),
       ...widget.batchActions,
+      for (final MapEntry(key: action, value: run) in inOrder(
+        trackFileActions(context, selection, selection: true),
+      ))
+        TrackBatchAction(action.icon, action.label, (_) => run()),
     ];
     return Material(
       color: Theme.of(context).colorScheme.surfaceContainer,

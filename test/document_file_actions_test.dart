@@ -224,9 +224,9 @@ void main() {
         'Open with…',
         'Copy to…',
         'Move to…',
-        'Rename',
-        'Delete',
-        'Document information',
+        'Rename file',
+        'Delete…',
+        'File information',
       ]) {
         final tile = find.widgetWithText(ListTile, label);
         await tester.ensureVisible(tile);
@@ -243,7 +243,7 @@ void main() {
         item.reference,
         _position('report.pdf'),
       );
-      await pick(tester, 'Rename');
+      await pick(tester, 'Rename file');
       await tester.enterText(find.byType(TextField), 'final.pdf');
       await tester.tap(find.text('Rename').last);
       await settle(
@@ -265,7 +265,7 @@ void main() {
     ) async {
       final (_, item) = await open(tester);
       File('${directory.path}/taken.pdf').writeAsStringSync('keep me');
-      await pick(tester, 'Rename');
+      await pick(tester, 'Rename file');
       await tester.enterText(find.byType(TextField), 'taken.pdf');
       await tester.tap(find.text('Rename').last);
       await settle(tester); // nothing changes, so there is nothing to wait for
@@ -315,7 +315,7 @@ void main() {
 
     testWidgets('Delete asks first, and Cancel keeps the file', (tester) async {
       final (_, item) = await open(tester);
-      await pick(tester, 'Delete');
+      await pick(tester, 'Delete…');
       expect(find.text('Delete this file?'), findsOneWidget);
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
@@ -331,7 +331,7 @@ void main() {
         item.reference,
         _position('report.pdf'),
       );
-      await pick(tester, 'Delete');
+      await pick(tester, 'Delete…');
       await tester.tap(find.text('Delete for good'));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, 'Delete for good'));
@@ -353,7 +353,7 @@ void main() {
         _position('report.pdf'),
       );
       await services.store.recordOpened(item.reference, 'report.pdf');
-      await pick(tester, 'Delete');
+      await pick(tester, 'Delete…');
       await tester.tap(find.text('Move to bin'));
       await settle(
         tester,
@@ -597,7 +597,7 @@ void main() {
       await tester.tap(find.byTooltip('More actions'));
       await tester.pumpAndSettle();
       expect(find.text('1 selected'), findsNWidgets(2));
-      for (final label in ['Share', 'Copy to…', 'Move to…', 'Delete']) {
+      for (final label in ['Share', 'Copy to…', 'Move to…', 'Delete…']) {
         expect(find.widgetWithText(ListTile, label), findsOneWidget);
       }
       await pick(
@@ -634,10 +634,9 @@ void main() {
       tester,
     ) async {
       await open(tester, reference: Uri.parse('content://provider/doc/1'));
-      for (final label in ['Rename', 'Copy to…', 'Move to…', 'Delete']) {
-        final tile = find.widgetWithText(ListTile, label);
-        await tester.ensureVisible(tile);
-        expect(tester.widget<ListTile>(tile).enabled, isFalse, reason: label);
+      expect(find.widgetWithText(ListTile, 'File information'), findsOneWidget);
+      for (final label in ['Rename file', 'Copy to…', 'Move to…', 'Delete…']) {
+        expect(find.widgetWithText(ListTile, label), findsNothing);
       }
     });
   });

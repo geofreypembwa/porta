@@ -6,14 +6,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../../shared/brisk_library.dart';
 import '../../../shared/dock_insets.dart';
 import '../../../shared/library_floating_header.dart';
-import '../../convert/convert_actions.dart';
-import '../../convert/document_plans.dart' show ConvertKind;
+import '../../files/file_action_list.dart';
 import '../../files/file_actions.dart';
-import '../../pdf/pdf_tools_sheet.dart';
 import '../../files/file_operations.dart';
-import '../../files/file_printing.dart';
-import '../../files/file_sharing.dart';
-import '../../haven/haven_scope.dart';
 import '../../pdf/pdf_page_tools.dart';
 import '../data/document_store.dart';
 import '../document_services.dart';
@@ -826,7 +821,6 @@ Future<void> showDocumentActions(
 }) async {
   final services = DocumentScope.of(context);
   final store = services.store;
-  final library = services.loadedLibrary?.library;
   final position = store.position(item.reference);
   final canOpen = item.format?.tier.opens ?? false;
   final chosen = await showModalBottomSheet<Future<void> Function()>(
@@ -861,198 +855,13 @@ Future<void> showDocumentActions(
               ),
             ] else
               ListTile(
-                leading: const Icon(Icons.open_in_new),
+                leading: const Icon(Icons.visibility_outlined),
                 title: const Text('Open'),
                 subtitle: canOpen
                     ? null
                     : const Text('PORTA will explain what it can show.'),
                 onTap: () => Navigator.pop(sheet, () async => onOpen(item)),
               ),
-            if (library != null)
-              ListTile(
-                leading: Icon(
-                  library.isFavorite(item.file)
-                      ? Icons.star
-                      : Icons.star_outline,
-                ),
-                title: Text(
-                  library.isFavorite(item.file)
-                      ? 'Remove from Favorites'
-                      : 'Add to Favorites',
-                ),
-                onTap: () => Navigator.pop(
-                  sheet,
-                  () => library.toggleFavorite(item.file),
-                ),
-              ),
-            ListTile(
-              leading: const Icon(Icons.info_outline),
-              title: const Text('Document information'),
-              onTap: () => Navigator.pop(sheet, () async {
-                if (context.mounted) await showDocumentInfo(context, item);
-              }),
-            ),
-            if (item.folder case final folder?)
-              ListTile(
-                leading: const Icon(Icons.folder_open_outlined),
-                title: const Text('Locate in storage'),
-                subtitle: Text(
-                  folder,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                onTap: () => Navigator.pop(sheet, () async {
-                  services.locate(folder);
-                  if (context.mounted) {
-                    Navigator.of(context).popUntil(
-                      (route) =>
-                          route.settings.name == documentsWorkspaceRoute ||
-                          route.isFirst,
-                    );
-                  }
-                }),
-              ),
-            if (library != null)
-              ListTile(
-                leading: const Icon(Icons.collections_bookmark_outlined),
-                title: const Text('Add to a collection'),
-                onTap: () => Navigator.pop(sheet, () async {
-                  if (context.mounted) {
-                    await addToCollection(context, [item.file], library);
-                  }
-                }),
-              ),
-            if (canShareFiles)
-              ListTile(
-                leading: const Icon(Icons.share_outlined),
-                title: const Text('Share'),
-                onTap: () => Navigator.pop(sheet, () async {
-                  if (context.mounted) await shareDocuments(context, [item]);
-                }),
-              ),
-            if (canPrintFiles &&
-                isPrintable(
-                  item.extension,
-                  byteLength: item.details.byteLength,
-                ))
-              ListTile(
-                leading: const Icon(Icons.print_outlined),
-                title: const Text('Print'),
-                onTap: () => Navigator.pop(sheet, () async {
-                  if (!context.mounted) return;
-                  await runPrint(
-                    context,
-                    item.reference,
-                    name: item.details.name,
-                    extension: item.extension,
-                  );
-                }),
-              ),
-            if (FileOperations.canModify(item.reference) &&
-                canConvert(item.extension, byteLength: item.details.byteLength))
-              ListTile(
-                leading: const Icon(Icons.picture_as_pdf_outlined),
-                title: const Text('Convert to PDF'),
-                subtitle: Text(ConvertKind.of(item.extension)!.keeps),
-                onTap: () => Navigator.pop(sheet, () async {
-                  if (!context.mounted) return;
-                  await runConvertToPdf(
-                    context,
-                    item.reference,
-                    name: item.details.name,
-                    onSaved: (_) => unawaited(services.filesChanged()),
-                  );
-                }),
-              ),
-            if (item.extension == 'pdf' &&
-                FileOperations.canModify(item.reference))
-              ListTile(
-                leading: const Icon(Icons.handyman_outlined),
-                title: const Text('PDF tools…'),
-                subtitle: const Text('Split, make smaller, pictures, text.'),
-                onTap: () => Navigator.pop(sheet, () async {
-                  if (!context.mounted) return;
-                  await showPdfTools(
-                    context,
-                    reference: item.reference,
-                    name: item.details.name,
-                    onChanged: () => unawaited(services.filesChanged()),
-                  );
-                }),
-              ),
-            if (canShareFiles && FileOperations.canModify(item.reference))
-              ListTile(
-                leading: const Icon(Icons.open_in_new_outlined),
-                title: const Text('Open with…'),
-                subtitle: const Text('Another app on this device.'),
-                onTap: () => Navigator.pop(sheet, () async {
-                  if (context.mounted) await openDocumentWith(context, item);
-                }),
-              ),
-            const Divider(height: 1),
-            for (final (icon, label, move) in [
-              (Icons.copy_outlined, 'Copy to…', false),
-              (Icons.drive_file_move_outline, 'Move to…', true),
-            ])
-              ListTile(
-                enabled: FileOperations.canModify(item.reference),
-                leading: Icon(icon),
-                title: Text(label),
-                onTap: () => Navigator.pop(sheet, () async {
-                  if (!context.mounted || library == null) return;
-                  await transferFiles(
-                    context,
-                    [item.file],
-                    documentActionHost(services),
-                    move: move,
-                  );
-                }),
-              ),
-            if (HavenScope.read(context) != null)
-              ListTile(
-                enabled: FileOperations.canModify(item.reference),
-                leading: const Icon(Icons.lock_outline),
-                title: const Text('Move to Haven'),
-                onTap: () => Navigator.pop(sheet, () async {
-                  if (!context.mounted || library == null) return;
-                  await moveFilesToHaven(context, [
-                    item.file,
-                  ], documentActionHost(services));
-                }),
-              ),
-            ListTile(
-              enabled: FileOperations.canModify(item.reference),
-              leading: const Icon(Icons.drive_file_rename_outline),
-              title: const Text('Rename'),
-              subtitle: FileOperations.canModify(item.reference)
-                  ? null
-                  : const Text(documentNotChangeable),
-              onTap: () => Navigator.pop(sheet, () async {
-                if (!context.mounted || library == null) return;
-                await renameFile(
-                  context,
-                  item.file,
-                  documentActionHost(services),
-                );
-              }),
-            ),
-            ListTile(
-              enabled: FileOperations.canModify(item.reference),
-              leading: Icon(
-                Icons.delete_outline,
-                color: FileOperations.canModify(item.reference)
-                    ? Theme.of(context).colorScheme.error
-                    : null,
-              ),
-              title: const Text('Delete'),
-              onTap: () => Navigator.pop(sheet, () async {
-                if (!context.mounted || library == null) return;
-                await deleteFiles(context, [
-                  item.file,
-                ], documentActionHost(services));
-              }),
-            ),
-            const Divider(height: 1),
             if (position != null && position.meaningful)
               ListTile(
                 leading: const Icon(Icons.bookmark_remove_outlined),
@@ -1069,6 +878,15 @@ Future<void> showDocumentActions(
                 title: Text(action.label),
                 onTap: () => Navigator.pop(sheet, action.run),
               ),
+            ...fileActionTiles(
+              sheet,
+              documentFileActions(context, item),
+              notes: {
+                ...fileActionNotes(item.file),
+                FileAction.locate: ?item.folder,
+              },
+              close: () => Navigator.pop(sheet),
+            ),
           ],
         ),
       ),
@@ -1119,7 +937,7 @@ Future<void> showDocumentInfo(BuildContext context, DocumentItem item) {
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
         children: [
           Text(
-            'Document information',
+            'File information',
             style: Theme.of(context).textTheme.titleLarge,
           ),
           const SizedBox(height: 12),

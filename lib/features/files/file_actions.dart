@@ -12,43 +12,220 @@ import '../haven/haven_scope.dart';
 import '../haven/move_to_haven.dart';
 import '../library/local_library.dart';
 import '../convert/document_plans.dart' show ConvertKind;
+import 'file_action_list.dart';
 import 'file_operations.dart';
 import 'file_printing.dart';
 import 'file_sharing.dart';
+import '../../shared/file_labels.dart';
 import '../../shared/messages.dart';
 import '../../shared/text_prompt_dialog.dart';
 
-/// What the actions sheet needs from the screen that shows it.
+/// What the file actions need from the screen that offers them.
 class FileActionHost {
   const FileActionHost({
     required this.library,
     required this.bin,
-    required this.onOpen,
+    this.onOpen,
     this.onLocate,
+    this.onInfo,
     this.onChanged,
+    this.onMoved,
     this.chooseFolder,
+    this.known,
+    this.noun = 'file',
+    this.keepsType = false,
   });
 
-  final LocalLibrary library;
+  /// Favorites and collections. Null before a section has loaded.
+  final LocalLibrary? library;
 
   /// Where deleted files wait. Whatever else is kept about a file follows it
   /// through a [BinFollower].
   final Bin bin;
-  final ValueChanged<LibraryFile> onOpen;
+  final ValueChanged<LibraryFile>? onOpen;
 
   /// Shows the file's folder in Explore or Browse, when the screen can.
   final ValueChanged<LibraryFile>? onLocate;
 
+  /// Shows what the section knows about the file. The general facts when null.
+  final Future<void> Function(LibraryFile file)? onInfo;
+
   /// Called after a rename, move, copy or delete, so lists reload.
   final VoidCallback? onChanged;
 
-  /// Asks where to copy or move to. The system's own chooser when null;
+  /// For a screen that is showing the file while it is renamed or moved.
+  /// Whatever is stored about it follows by itself.
+  final void Function(Uri from, LibraryFile to)? onMoved;
+
+  /// Asks where to copy or move to. [chooseDestinationFolder] when null;
   /// tests give a fixed answer.
   final Future<String?> Function(BuildContext context)? chooseFolder;
+
+  /// The section's files. Their folders are offered as places to copy or move
+  /// to, beside those of the files in [library].
+  final Iterable<LibraryFile> Function()? known;
+
+  /// What one file is called in questions and messages: "song", "video".
+  final String noun;
+
+  /// Whether a new name always keeps the old extension. Where a file without
+  /// its type would drop out of the list, as in Audio, it does.
+  final bool keepsType;
 }
 
-/// The actions for one file: open, favorite, collections, details, share,
-/// locate and, for files PORTA reaches by path, rename, copy, move and delete.
+/// The actions that work for [files] everywhere in PORTA. A section adds or
+/// replaces what it does differently, and shows them with [fileActionTiles].
+///
+/// With [selection], only the actions that make sense for several files.
+FileActions fileActions(
+  BuildContext context,
+  List<LibraryFile> files,
+  FileActionHost host, {
+  bool selection = false,
+}) {
+  final library = host.library;
+  final single = selection ? null : files.single;
+  final details = single?.details;
+  final changeable = [
+    for (final file in files)
+      if (FileOperations.canModify(file.reference)) file,
+  ];
+  // A link or a stream has nothing that could be kept in a list.
+  final listed = files.every(
+    (file) => const {'file', 'content'}.contains(file.reference.scheme),
+  );
+  Future<bool> favorite(bool include) =>
+      markFavorite(context, files, library!, include: include);
+  final marked = single != null && (library?.isFavorite(single) ?? false);
+
+  return {
+    if (library != null && listed) ...{
+      if (!marked) FileAction.favorite: () => favorite(true),
+      if (marked || selection) FileAction.unfavorite: () => favorite(false),
+      FileAction.collection: () => addToCollection(context, files, library),
+    },
+    if (canShareFiles) ...{
+      FileAction.share: () =>
+          shareOrSay(context, [for (final file in files) file.reference]),
+      if (single != null)
+        FileAction.openWith: () => openWithOrSay(
+          context,
+          single.reference,
+          mimeType: details!.mimeType,
+        ),
+    },
+    if (single != null &&
+        canPrintFiles &&
+        isPrintable(details!.extension, byteLength: details.byteLength))
+      FileAction.print: () async {
+        await runPrint(
+          context,
+          single.reference,
+          name: details.name,
+          extension: details.extension,
+        );
+        return true;
+      },
+    if (single != null && changeable.isNotEmpty) ...{
+      if (canConvert(details!.extension, byteLength: details.byteLength) &&
+          ConvertKind.of(details.extension) != null)
+        FileAction.convert: () async {
+          await runConvertToPdf(
+            context,
+            single.reference,
+            name: details.name,
+            onSaved: (_) => host.onChanged?.call(),
+          );
+          return true;
+        },
+      if (details.extension == 'pdf')
+        FileAction.pdfTools: () async {
+          await showPdfTools(
+            context,
+            reference: single.reference,
+            name: details.name,
+            onChanged: host.onChanged,
+          );
+          return true;
+        },
+      FileAction.rename: () => renameFile(context, single, host),
+    },
+    if (changeable.isNotEmpty) ...{
+      FileAction.copy: () =>
+          transferFiles(context, changeable, host, move: false),
+      FileAction.move: () =>
+          transferFiles(context, changeable, host, move: true),
+      if (HavenScope.read(context) != null)
+        FileAction.haven: () => moveFilesToHaven(context, changeable, host),
+      FileAction.delete: () => deleteFiles(context, changeable, host),
+    },
+    if (single != null) ...{
+      if (host.onLocate != null && single.reference.scheme == 'file')
+        FileAction.locate: () async {
+          host.onLocate!(single);
+          return true;
+        },
+      FileAction.info: () async {
+        await (host.onInfo?.call(single) ??
+            showFileInformationFor(context, single));
+        return true;
+      },
+    },
+  };
+}
+
+/// The second lines that depend on the file.
+Map<FileAction, String> fileActionNotes(LibraryFile file) => {
+  FileAction.convert: ?ConvertKind.of(file.details.extension)?.keeps,
+  if (file.reference.scheme == 'file')
+    FileAction.locate: File.fromUri(file.reference).parent.path,
+};
+
+/// Adds [files] to Favorites, or takes them out, and says so.
+Future<bool> markFavorite(
+  BuildContext context,
+  List<LibraryFile> files,
+  LocalLibrary library, {
+  required bool include,
+}) async {
+  String message;
+  var done = false;
+  try {
+    await library.setMembership(files, include: include);
+    message = include ? 'Added to Favorites.' : 'Removed from Favorites.';
+    done = true;
+  } on LibraryLimit {
+    message = 'Favorites is full. Remove some favorites first.';
+  } on LibraryFailure catch (error) {
+    message = error.message;
+  }
+  if (context.mounted) showMessage(context, message);
+  return done;
+}
+
+/// Opens the system share sheet, or says that it did not open.
+Future<bool> shareOrSay(BuildContext context, List<Uri> files) async {
+  final shared = await shareFiles(files);
+  if (!shared && context.mounted) showMessage(context, couldNotShare);
+  return shared;
+}
+
+const couldNotShare = 'PORTA couldn’t open the share sheet.';
+
+/// Offers a file to other apps, or says that none can open it.
+Future<bool> openWithOrSay(
+  BuildContext context,
+  Uri file, {
+  String? mimeType,
+}) async {
+  final opened = await openFileWith(file, mimeType: mimeType);
+  if (!opened && context.mounted) {
+    showMessage(context, 'No other app on this device can open this file.');
+  }
+  return opened;
+}
+
+/// The menu for one file in Browse, Recent, Favorites and collections.
 Future<void> showFileActions(
   BuildContext context,
   LibraryFile file,
@@ -57,35 +234,22 @@ Future<void> showFileActions(
   context: context,
   showDragHandle: true,
   isScrollControlled: true,
-  builder: (sheet) =>
-      _FileActionsSheet(file: file, host: host, parent: context),
-);
-
-class _FileActionsSheet extends StatelessWidget {
-  const _FileActionsSheet({
-    required this.file,
-    required this.host,
-    required this.parent,
-  });
-
-  final LibraryFile file;
-  final FileActionHost host;
-  final BuildContext parent;
-
-  @override
-  Widget build(BuildContext context) {
+  builder: (sheet) {
     final library = host.library;
-    final canChange = FileOperations.canModify(file.reference);
-    const why = 'Not available for files opened through the system picker.';
-    Future<void> run(Future<void> Function() action) async {
-      Navigator.pop(context);
-      await action();
+    void close() => Navigator.pop(sheet);
+    Future<void> change(Future<void> Function() action) async {
+      close();
+      try {
+        await action();
+      } on Exception catch (error) {
+        if (context.mounted) showMessage(context, _libraryMessage(error));
+      }
     }
 
     return SafeArea(
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(context).height * .85,
+          maxHeight: MediaQuery.sizeOf(sheet).height * .85,
         ),
         child: ListView(
           shrinkWrap: true,
@@ -94,187 +258,48 @@ class _FileActionsSheet extends StatelessWidget {
               title: Text(file.details.name, maxLines: 2),
               subtitle: Text(file.details.sizeLabel),
             ),
-            ListTile(
-              leading: const Icon(Icons.open_in_new),
-              title: const Text('Open'),
-              onTap: () => run(() async => host.onOpen(file)),
-            ),
-            ListTile(
-              leading: Icon(
-                library.isFavorite(file) ? Icons.star : Icons.star_outline,
-              ),
-              title: Text(
-                library.isFavorite(file)
-                    ? 'Remove from favorites'
-                    : 'Add to favorites',
-              ),
-              onTap: () => run(() async {
-                try {
-                  await library.toggleFavorite(file);
-                } on Exception catch (error) {
-                  if (parent.mounted) {
-                    showMessage(parent, _libraryMessage(error));
-                  }
-                }
-              }),
-            ),
-            if (library.recent.any(
-              (entry) => entry.reference == file.reference,
-            ))
+            const Divider(height: 1),
+            if (host.onOpen case final open?)
               ListTile(
-                leading: const Icon(Icons.history_outlined),
-                title: const Text('Remove from Recent'),
-                onTap: () => run(() async {
-                  try {
-                    await library.removeRecent(file.reference);
-                  } on Exception catch (error) {
-                    if (parent.mounted) {
-                      showMessage(parent, _libraryMessage(error));
-                    }
-                  }
-                }),
+                leading: const Icon(Icons.visibility_outlined),
+                title: const Text('Open'),
+                onTap: () {
+                  close();
+                  open(file);
+                },
               ),
-            for (final name in library.collections)
-              ListTile(
-                leading: const Icon(Icons.collections_bookmark_outlined),
-                title: Text(
-                  library
-                          .members(name)
-                          .any((item) => item.reference == file.reference)
-                      ? 'Remove from $name'
-                      : 'Add to $name',
+            if (library != null) ...[
+              if (library.recent.any(
+                (entry) => entry.reference == file.reference,
+              ))
+                ListTile(
+                  leading: const Icon(Icons.history_outlined),
+                  title: const Text('Remove from Recent'),
+                  onTap: () =>
+                      change(() => library.removeRecent(file.reference)),
                 ),
-                onTap: () => run(() async {
-                  try {
-                    await library.toggleMember(name, file);
-                  } on Exception catch (error) {
-                    if (parent.mounted) {
-                      showMessage(parent, _libraryMessage(error));
-                    }
-                  }
-                }),
-              ),
-            ListTile(
-              leading: const Icon(Icons.collections_bookmark_outlined),
-              title: const Text('Choose or create a collection'),
-              onTap: () => run(() => addToCollection(parent, [file], library)),
-            ),
-            ListTile(
-              leading: const Icon(Icons.info_outline),
-              title: const Text('Details'),
-              onTap: () => run(() => showFileDetailsDialog(parent, file)),
-            ),
-            if (canShareFiles)
-              ListTile(
-                leading: const Icon(Icons.share_outlined),
-                title: const Text('Share'),
-                onTap: () => run(() async {
-                  final shared = await shareFiles([file.reference]);
-                  if (!shared && parent.mounted) {
-                    showMessage(parent, 'PORTA couldn’t open the share sheet.');
-                  }
-                }),
-              ),
-            if (canPrintFiles &&
-                isPrintable(
-                  file.details.extension,
-                  byteLength: file.details.byteLength,
-                ))
-              ListTile(
-                leading: const Icon(Icons.print_outlined),
-                title: const Text('Print'),
-                onTap: () => run(
-                  () => runPrint(
-                    parent,
-                    file.reference,
-                    name: file.details.name,
-                    extension: file.details.extension,
+              for (final name in library.collections)
+                if (library
+                    .members(name)
+                    .any((item) => item.reference == file.reference))
+                  ListTile(
+                    leading: const Icon(Icons.bookmark_remove_outlined),
+                    title: Text('Remove from $name'),
+                    onTap: () => change(() => library.toggleMember(name, file)),
                   ),
-                ),
-              ),
-            if (canChange &&
-                canConvert(
-                  file.details.extension,
-                  byteLength: file.details.byteLength,
-                ) &&
-                ConvertKind.of(file.details.extension) != null)
-              ListTile(
-                leading: const Icon(Icons.picture_as_pdf_outlined),
-                title: const Text('Convert to PDF'),
-                subtitle: Text(ConvertKind.of(file.details.extension)!.keeps),
-                onTap: () => run(
-                  () => runConvertToPdf(
-                    parent,
-                    file.reference,
-                    name: file.details.name,
-                    onSaved: (_) => host.onChanged?.call(),
-                  ),
-                ),
-              ),
-            if (canChange && file.details.extension?.toLowerCase() == 'pdf')
-              ListTile(
-                leading: const Icon(Icons.handyman_outlined),
-                title: const Text('PDF tools…'),
-                subtitle: const Text('Split, make smaller, pictures, text.'),
-                onTap: () => run(
-                  () => showPdfTools(
-                    parent,
-                    reference: file.reference,
-                    name: file.details.name,
-                    onChanged: host.onChanged,
-                  ),
-                ),
-              ),
-            if (host.onLocate != null)
-              ListTile(
-                leading: const Icon(Icons.folder_open_outlined),
-                title: const Text('Locate in storage'),
-                onTap: () => run(() async => host.onLocate!(file)),
-              ),
-            const Divider(),
-            ListTile(
-              enabled: canChange,
-              leading: const Icon(Icons.drive_file_rename_outline),
-              title: const Text('Rename'),
-              subtitle: canChange ? null : const Text(why),
-              onTap: () => run(() => renameFile(parent, file, host)),
-            ),
-            ListTile(
-              enabled: canChange,
-              leading: const Icon(Icons.copy_outlined),
-              title: const Text('Copy to…'),
-              onTap: () =>
-                  run(() => transferFiles(parent, [file], host, move: false)),
-            ),
-            ListTile(
-              enabled: canChange,
-              leading: const Icon(Icons.drive_file_move_outline),
-              title: const Text('Move to…'),
-              onTap: () =>
-                  run(() => transferFiles(parent, [file], host, move: true)),
-            ),
-            if (HavenScope.read(parent) != null)
-              ListTile(
-                enabled: canChange,
-                leading: const Icon(Icons.lock_outline),
-                title: const Text('Move to Haven'),
-                onTap: () => run(() => moveFilesToHaven(parent, [file], host)),
-              ),
-            ListTile(
-              enabled: canChange,
-              leading: Icon(
-                Icons.delete_outline,
-                color: canChange ? Theme.of(context).colorScheme.error : null,
-              ),
-              title: const Text('Delete'),
-              onTap: () => run(() => deleteFiles(parent, [file], host)),
+            ],
+            ...fileActionTiles(
+              sheet,
+              fileActions(context, [file], host),
+              notes: fileActionNotes(file),
+              close: close,
             ),
           ],
         ),
       ),
     );
-  }
-}
+  },
+);
 
 /// Asks, then moves [files] into Haven. Returns whether any left.
 Future<bool> moveFilesToHaven(
@@ -305,12 +330,11 @@ Future<bool> showBatchActions(
   FileActionHost host,
 ) async {
   if (files.isEmpty) return false;
-  final library = host.library;
-  final modifiable = files
+  final actions = fileActions(context, files, host, selection: true);
+  final changeable = files
       .where((file) => FileOperations.canModify(file.reference))
-      .toList();
-  final shareable = canShareFiles;
-  final action = await showModalBottomSheet<String>(
+      .length;
+  final action = await showModalBottomSheet<Future<bool> Function()>(
     context: context,
     showDragHandle: true,
     isScrollControlled: true,
@@ -318,97 +342,31 @@ Future<bool> showBatchActions(
       child: ListView(
         shrinkWrap: true,
         children: [
-          ListTile(title: Text('${files.length} selected')),
           ListTile(
-            leading: const Icon(Icons.star_outline),
-            title: const Text('Add to Favorites'),
-            onTap: () => Navigator.pop(sheet, 'favorite'),
-          ),
-          ListTile(
-            leading: const Icon(Icons.star_border),
-            title: const Text('Remove from Favorites'),
-            onTap: () => Navigator.pop(sheet, 'unfavorite'),
-          ),
-          ListTile(
-            leading: const Icon(Icons.collections_bookmark_outlined),
-            title: const Text('Add to a collection'),
-            onTap: () => Navigator.pop(sheet, 'collection'),
-          ),
-          if (shareable)
-            ListTile(
-              leading: const Icon(Icons.share_outlined),
-              title: const Text('Share'),
-              onTap: () => Navigator.pop(sheet, 'share'),
-            ),
-          const Divider(),
-          ListTile(
-            enabled: modifiable.isNotEmpty,
-            leading: const Icon(Icons.copy_outlined),
-            title: const Text('Copy to…'),
-            subtitle: modifiable.length == files.length
+            title: Text('${files.length} selected'),
+            subtitle: changeable == files.length
                 ? null
-                : Text('${modifiable.length} of ${files.length} can be copied'),
-            onTap: () => Navigator.pop(sheet, 'copy'),
+                : Text(
+                    changeable == 0
+                        ? 'PORTA cannot copy, move or delete these.'
+                        : 'PORTA can copy, move or delete '
+                              '$changeable of them.',
+                  ),
           ),
-          ListTile(
-            enabled: modifiable.isNotEmpty,
-            leading: const Icon(Icons.drive_file_move_outline),
-            title: const Text('Move to…'),
-            onTap: () => Navigator.pop(sheet, 'move'),
-          ),
-          if (HavenScope.read(context) != null)
-            ListTile(
-              enabled: modifiable.isNotEmpty,
-              leading: const Icon(Icons.lock_outline),
-              title: const Text('Move to Haven'),
-              onTap: () => Navigator.pop(sheet, 'haven'),
-            ),
-          ListTile(
-            enabled: modifiable.isNotEmpty,
-            leading: Icon(
-              Icons.delete_outline,
-              color: modifiable.isEmpty
-                  ? null
-                  : Theme.of(sheet).colorScheme.error,
-            ),
-            title: const Text('Delete'),
-            onTap: () => Navigator.pop(sheet, 'delete'),
-          ),
+          const Divider(height: 1),
+          ...fileActionTiles(sheet, {
+            for (final MapEntry(:key, :value) in actions.entries)
+              key: () async {
+                Navigator.pop(sheet, value);
+                return true;
+              },
+          }, close: () {}),
         ],
       ),
     ),
   );
   if (action == null || !context.mounted) return false;
-  try {
-    switch (action) {
-      case 'favorite' || 'unfavorite':
-        await library.setMembership(files, include: action == 'favorite');
-        if (context.mounted) showMessage(context, 'Favorites updated.');
-        return true;
-      case 'collection':
-        return await addToCollection(context, files, library);
-      case 'share':
-        final shared = await shareFiles([for (final f in files) f.reference]);
-        if (!shared && context.mounted) {
-          showMessage(context, 'PORTA couldn’t open the share sheet.');
-        }
-        return shared;
-      case 'copy' || 'move':
-        return await transferFiles(
-          context,
-          modifiable,
-          host,
-          move: action == 'move',
-        );
-      case 'haven':
-        return await moveFilesToHaven(context, modifiable, host);
-      case 'delete':
-        return await deleteFiles(context, modifiable, host);
-    }
-  } on Exception catch (error) {
-    if (context.mounted) showMessage(context, _libraryMessage(error));
-  }
-  return false;
+  return action();
 }
 
 /// Asks which collection to add [files] to, or creates one.
@@ -480,39 +438,97 @@ Future<String?> promptForName(
   fileName: true,
 );
 
-Future<void> renameFile(
+/// Asks for a new name for [file], then gives it that name. [note] is added
+/// to the message when it worked.
+Future<bool> renameFile(
   BuildContext context,
   LibraryFile file,
-  FileActionHost host,
-) async {
-  final name = await promptForName(
+  FileActionHost host, {
+  String? note,
+}) async {
+  final old = file.details.name;
+  final typed = await promptForName(
     context,
     title: 'Rename file',
     label: 'File name',
     action: 'Rename',
-    initial: file.details.name,
+    initial: old,
   );
-  if (name == null || !context.mounted) return;
+  if (typed == null || typed.trim() == old || !context.mounted) return false;
+  String message;
+  var done = false;
   try {
-    final moved = await FileOperations.rename(file.reference, name);
-    final kept = await followMovedFile(
-      host.bin,
-      host.library,
-      file.reference,
-      LibraryFile(moved, file.details.copyWithName(name.trim())),
-    );
-    _changed(host);
-    if (context.mounted) {
-      showMessage(
-        context,
-        'Renamed to ${name.trim()}.${kept ? '' : ' $movedButNotKept'}',
-      );
-    }
+    final (moved, kept) = await renameFileTo(file, typed, host);
+    message = [
+      'Renamed to ${moved.details.name}.',
+      if (!kept) movedButNotKept,
+      ?note,
+    ].join(' ');
+    done = true;
   } on FileOperationException catch (error) {
-    if (context.mounted) showMessage(context, error.message);
-  } on Exception catch (error) {
-    if (context.mounted) showMessage(context, _libraryMessage(error));
+    message = error.message;
   }
+  if (context.mounted) showMessage(context, message);
+  return done;
+}
+
+/// The name [file] gets when [typed] was entered: the extension comes back
+/// when it was left off, so a file never loses its type by accident.
+String nameToUse(String old, String typed, {bool keepsType = false}) {
+  final name = typed.trim();
+  final dot = old.lastIndexOf('.');
+  if (name.isEmpty || dot <= 0 || dot == old.length - 1) return name;
+  final extension = old.substring(dot);
+  if (name.toLowerCase().endsWith(extension.toLowerCase())) return name;
+  // "notes.md" says what it is; "Track 1.5" and "Mr. Smith" do not.
+  final typedOne = RegExp(r'[^.]\.(?=\w*[A-Za-z])[A-Za-z0-9]{1,8}$');
+  return !keepsType && typedOne.hasMatch(name) ? name : '$name$extension';
+}
+
+/// Renames [file] and lets everything PORTA knows about it follow. Returns
+/// the renamed file, and whether all of that could be saved. Throws a
+/// [FileOperationException] when the file itself could not be renamed.
+Future<(LibraryFile, bool kept)> renameFileTo(
+  LibraryFile file,
+  String typed,
+  FileActionHost host,
+) async {
+  final name = nameToUse(file.details.name, typed, keepsType: host.keepsType);
+  final result = await _follow(
+    file,
+    await FileOperations.rename(file.reference, name),
+    host,
+  );
+  _changed(host);
+  return result;
+}
+
+/// Moves [file] into [folder], never over another file. Otherwise as
+/// [renameFileTo]; the caller reloads the lists after its last file.
+Future<(LibraryFile, bool kept)> moveFileTo(
+  LibraryFile file,
+  String folder,
+  FileActionHost host,
+) async =>
+    _follow(file, await FileOperations.move(file.reference, folder), host);
+
+Future<(LibraryFile, bool kept)> _follow(
+  LibraryFile file,
+  Uri to,
+  FileActionHost host,
+) async {
+  final moved = LibraryFile(
+    to,
+    file.details.copyWithName(to.pathSegments.last),
+  );
+  final kept = await followMovedFile(
+    host.bin,
+    host.library,
+    file.reference,
+    moved,
+  );
+  host.onMoved?.call(file.reference, moved);
+  return (moved, kept);
 }
 
 /// Added when a file was renamed or moved but its lists could not be saved.
@@ -554,12 +570,19 @@ Future<bool> transferFiles(
   required bool move,
 }) async {
   if (files.isEmpty) return false;
+  final from = foldersOf(files);
   final chooser = host.chooseFolder;
   final folder = chooser != null
       ? await chooser(context)
       : await chooseDestinationFolder(
           context,
-          suggestions: _foldersOf(host.library),
+          title: move ? 'Move to' : 'Copy to',
+          suggestions: foldersOf([
+            ...?host.known?.call(),
+            ...?host.library?.knownFiles,
+          ]),
+          // Moving files to where they all are would change nothing.
+          except: move && from.length == 1 ? from.single : null,
         );
   if (folder == null || !context.mounted) return false;
   var done = 0;
@@ -568,15 +591,8 @@ Future<bool> transferFiles(
   for (final file in files) {
     try {
       if (move) {
-        final target = await FileOperations.move(file.reference, folder);
-        if (!await followMovedFile(
-          host.bin,
-          host.library,
-          file.reference,
-          LibraryFile(target, file.details),
-        )) {
-          kept = false;
-        }
+        final (_, all) = await moveFileTo(file, folder, host);
+        kept = kept && all;
       } else {
         await FileOperations.copy(file.reference, folder);
       }
@@ -590,11 +606,14 @@ Future<bool> transferFiles(
   _changed(host);
   if (context.mounted) {
     final verb = move ? 'Moved' : 'Copied';
+    final what = files.length == 1 ? '' : '$done ${host.noun}s ';
     showMessage(
       context,
       done == files.length
-          ? '$verb $done ${done == 1 ? 'file' : 'files'}.'
+          ? '$verb ${what}to ${_lastPart(folder)}.'
                 '${kept ? '' : ' $movedButNotKept'}'
+          : files.length == 1
+          ? problem!
           : '$verb $done of ${files.length}. $problem',
     );
   }
@@ -611,79 +630,103 @@ Future<bool> deleteFiles(
   bin: host.bin,
   library: host.library,
   files: [for (final file in files) FileToDelete.of(file)],
+  noun: host.noun,
   onChanged: host.onChanged,
 );
 
-List<String> _foldersOf(LocalLibrary library) {
-  final folders = <String>{};
-  for (final file in library.knownFiles) {
-    if (file.reference.scheme != 'file') continue;
-    final path = file.reference.toFilePath();
-    final index = path.lastIndexOf(RegExp(r'[/\\]'));
-    if (index > 0) folders.add(path.substring(0, index));
-  }
-  return folders.toList()..sort();
-}
+String _lastPart(String path) => path
+    .split(RegExp(r'[/\\]'))
+    .lastWhere((p) => p.isNotEmpty, orElse: () => path);
 
-/// Chooses a destination folder. Desktop uses the system folder chooser.
-/// Android has none that returns a path, so PORTA lists the standard shared
-/// folders that exist and the folders of files it already knows.
+/// The folders that hold [files], sorted by path. Files PORTA cannot reach by
+/// path have none.
+List<String> foldersOf(Iterable<LibraryFile> files) => {
+  for (final file in files)
+    if (file.reference.scheme == 'file')
+      File.fromUri(file.reference).parent.path,
+}.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+
+/// Chooses a destination folder: the standard shared folders on Android, and
+/// the folders of files PORTA already knows. Computers can also choose any
+/// other folder; Android has no chooser that returns a path.
 Future<String?> chooseDestinationFolder(
   BuildContext context, {
+  String title = 'Choose a folder',
   List<String> suggestions = const [],
+  String? except,
 }) async {
-  if (!Platform.isAndroid) {
-    try {
-      return await getDirectoryPath(confirmButtonText: 'Choose folder');
-    } on Exception {
-      return null;
-    }
-  }
   const root = '/storage/emulated/0';
-  final candidates = <String>[
-    for (final name in [
-      'Download',
-      'Documents',
-      'DCIM',
-      'Pictures',
-      'Movies',
-      'Music',
-    ])
-      '$root/$name',
+  final folders = <String>{
+    if (Platform.isAndroid)
+      for (final name in const [
+        'Download',
+        'Documents',
+        'DCIM',
+        'Pictures',
+        'Movies',
+        'Music',
+      ])
+        '$root/$name',
     ...suggestions,
-  ];
-  final existing = <String>[];
-  for (final path in candidates.toSet()) {
-    if (await Directory(path).exists()) existing.add(path);
-  }
-  if (!context.mounted) return null;
-  return showDialog<String>(
+  }.where((path) => path != except && Directory(path).existsSync()).toList();
+  const other = '';
+  final chosen = await showDialog<String>(
     context: context,
-    builder: (dialog) => SimpleDialog(
-      title: const Text('Choose a folder'),
-      children: [
-        if (existing.isEmpty)
-          const Padding(
-            padding: EdgeInsets.all(24),
-            child: Text(
-              'PORTA can only reach folders after shared storage access is allowed in Library & storage.',
-            ),
-          ),
-        for (final path in existing)
-          SimpleDialogOption(
-            onPressed: () => Navigator.pop(dialog, path),
-            child: Text(
-              path.startsWith(root) ? path.substring(root.length + 1) : path,
-            ),
-          ),
+    builder: (dialog) => AlertDialog(
+      title: Text(title),
+      contentPadding: const EdgeInsets.symmetric(vertical: 12),
+      content: SizedBox(
+        width: double.maxFinite,
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            if (folders.isEmpty && Platform.isAndroid)
+              const Padding(
+                padding: EdgeInsets.all(24),
+                child: Text(
+                  'PORTA can only reach folders after shared storage access is allowed in Library & storage.',
+                ),
+              ),
+            for (final path in folders)
+              ListTile(
+                key: ValueKey('destination-$path'),
+                leading: const Icon(Icons.folder_outlined),
+                title: Text(_lastPart(path), maxLines: 1),
+                subtitle: Text(
+                  path,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                onTap: () => Navigator.pop(dialog, path),
+              ),
+            if (!Platform.isAndroid)
+              ListTile(
+                leading: const Icon(Icons.create_new_folder_outlined),
+                title: const Text('Another folder…'),
+                onTap: () => Navigator.pop(dialog, other),
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialog),
+          child: const Text('Cancel'),
+        ),
       ],
     ),
   );
+  if (chosen != other) return chosen;
+  try {
+    return await getDirectoryPath(confirmButtonText: 'Choose folder');
+  } on Exception {
+    return null;
+  }
 }
 
 /// Shows what PORTA knows about [file]. Facts that need the file to be
 /// reachable by path are read only when it is.
-Future<void> showFileDetailsDialog(
+Future<void> showFileInformationFor(
   BuildContext context,
   LibraryFile file,
 ) async {
@@ -702,7 +745,7 @@ Future<void> showFileDetailsDialog(
     ('Type', details.extension?.toUpperCase() ?? 'Unknown'),
     ('Size', details.sizeLabel),
     if (stat != null && stat.type == FileSystemEntityType.file)
-      ('Modified', stat.modified.toLocal().toString().split('.').first),
+      ('Modified', dateTimeLabel(stat.modified)),
     if (file.reference.scheme == 'file')
       ('Location', File.fromUri(file.reference).parent.path)
     else
@@ -712,7 +755,7 @@ Future<void> showFileDetailsDialog(
   await showDialog<void>(
     context: context,
     builder: (dialog) => AlertDialog(
-      title: const Text('File details'),
+      title: const Text('File information'),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,

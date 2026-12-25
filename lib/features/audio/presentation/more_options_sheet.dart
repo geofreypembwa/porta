@@ -5,9 +5,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/porta_theme.dart';
 import '../audio_services.dart';
+import '../../files/file_action_list.dart';
 import '../../files/file_sharing.dart' show canShareFiles;
-import '../../haven/haven_scope.dart';
-import '../data/track_files.dart';
 import '../domain/audio_track.dart';
 import 'audio_common.dart';
 import 'now_playing_sheets.dart';
@@ -162,27 +161,7 @@ class MoreOptionsSheet extends StatelessWidget {
                             'Sleep timer',
                             onTap: () => unawaited(showSleepTimerSheet(host)),
                           ),
-                          _row(
-                            context,
-                            Icons.info_outline,
-                            'File information',
-                            onTap: () => unawaited(showTrackInfo(host, track)),
-                          ),
-                          if (canFavorite(track))
-                            _row(
-                              context,
-                              Icons.playlist_add,
-                              'Add to playlist',
-                              onTap: () =>
-                                  unawaited(addToPlaylist(host, [track])),
-                            ),
-                          if (canShareFiles) ...[
-                            _row(
-                              context,
-                              Icons.share_outlined,
-                              'Share',
-                              onTap: () => unawaited(shareTrack(host, track)),
-                            ),
+                          if (canShareFiles)
                             _row(
                               context,
                               Icons.short_text,
@@ -191,58 +170,12 @@ class MoreOptionsSheet extends StatelessWidget {
                               onTap: () =>
                                   unawaited(shareTrackInfo(host, track)),
                             ),
-                            _row(
-                              context,
-                              Icons.open_in_new,
-                              'Open with…',
-                              onTap: () =>
-                                  unawaited(openTrackWith(host, track)),
-                            ),
-                          ],
-                          if (TrackFiles.canChange(track) &&
-                              audio.loadedLibrary != null) ...[
-                            _row(
-                              context,
-                              Icons.file_copy_outlined,
-                              'Copy to…',
-                              key: const ValueKey('copy-to'),
-                              onTap: () => unawaited(
-                                copyOrMoveTrackDialog(host, track, move: false),
-                              ),
-                            ),
-                            _row(
-                              context,
-                              Icons.drive_file_move_outlined,
-                              'Move to…',
-                              key: const ValueKey('move-to'),
-                              onTap: () => unawaited(
-                                copyOrMoveTrackDialog(host, track, move: true),
-                              ),
-                            ),
-                            if (HavenScope.read(host) != null)
-                              _row(
-                                context,
-                                Icons.lock_outline,
-                                'Move to Haven',
-                                onTap: () =>
-                                    unawaited(moveTracksToHaven(host, [track])),
-                              ),
-                            _row(
-                              context,
-                              Icons.drive_file_rename_outline,
-                              'Rename file',
-                              onTap: () =>
-                                  unawaited(renameTrackDialog(host, track)),
-                            ),
-                            _row(
-                              context,
-                              Icons.delete_outline,
-                              'Delete…',
-                              color: colors.error,
-                              onTap: () =>
-                                  unawaited(deleteTrackFiles(host, [track])),
-                            ),
-                          ],
+                          ...fileActionTiles(
+                            context,
+                            trackFileActions(host, [track]),
+                            notes: {FileAction.locate: ?track.folder},
+                            close: onClose,
+                          ),
                           const Divider(height: 24),
                           _row(
                             context,

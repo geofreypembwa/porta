@@ -303,7 +303,7 @@ void main() {
     testWidgets('go to Downloads when the old folder is gone', (tester) async {
       await inside(tester, const Size(412, 915));
       files.folderGone = true;
-      await tester.tap(find.byTooltip('Actions for song.mp3'));
+      await tester.tap(find.byTooltip('More options for song.mp3'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Move out of Haven'));
       await tester.pumpAndSettle();
@@ -315,7 +315,7 @@ void main() {
     testWidgets('are deleted for good only after a question', (tester) async {
       await inside(tester, const Size(412, 915));
       for (final answer in ['Cancel', 'Delete for good']) {
-        await tester.tap(find.byTooltip('Actions for song.mp3'));
+        await tester.tap(find.byTooltip('More options for song.mp3'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Delete for good'));
         await tester.pumpAndSettle();

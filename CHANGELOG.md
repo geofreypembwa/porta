@@ -26,6 +26,12 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 - **Dates** read `24 Dec 2026` and **sizes** `19 KB` on every screen. Before, there were seven ways to write a date and four for a size.
 - A new **message** at the bottom replaces the old one on every screen, instead of waiting for it to go.
 
+### The same file menu everywhere
+- Every file menu now uses the **same words, icons and order**: Favorites, Share, Open with…, Copy to…, Move to…, Rename file, Locate in storage, File information, Move to Haven, Delete…. An action that cannot work for a file is left out instead of greyed.
+- **Videos** gained Share, Open with…, Copy to…, Move to…, Rename file and Locate in storage. The **picture viewer** gained Copy, Move, Rename and Add to a collection. **Browse and Recent** gained Open with…. **Selected songs** can be copied and moved, and **selected videos** shared, copied and moved.
+- **Copy to… and Move to…** use one folder list with the full path below each name. On a computer, "Another folder…" opens the system's own chooser.
+- **Rename file** brings the extension back when it is left off. Songs, videos and pictures always keep theirs.
+
 ### Gallery: camera photos and clips by day
 - **Gallery** has its own tile at the top of Home, and is in More and the sidebar. It shows the photos and short videos from your **camera**, newest first, under day headings. Screenshots stay out. Images and Videos remain the complete lists.
 - **Choose folders** adds any other folder that holds photos or videos, or switches the camera off. Files stay where they are.

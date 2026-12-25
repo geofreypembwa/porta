@@ -443,7 +443,7 @@ void main() {
       await tester.tap(find.text('Recent'));
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('First.txt'));
-      await tester.tap(find.byTooltip('File actions').last);
+      await tester.tap(find.byTooltip(RegExp('^More options for')).last);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Remove from Recent'));
       await tester.pumpAndSettle();

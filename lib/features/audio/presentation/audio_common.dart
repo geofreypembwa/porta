@@ -7,19 +7,16 @@ import '../../../shared/highlighted_text.dart';
 import '../../../shared/porta_page_route.dart';
 import '../../../shared/text_prompt_dialog.dart';
 
-import '../../files/file_sharing.dart' show canShareFiles;
-import '../../haven/haven_scope.dart';
 import '../../library/local_library.dart';
 import '../../media/media_format.dart' show playbackTime;
 import '../audio_services.dart';
 import '../data/audio_store.dart';
-import '../data/track_files.dart';
+import '../../files/file_action_list.dart';
 import '../domain/audio_track.dart';
 import '../playback/audio_controller.dart';
 import 'track_details_editor.dart';
 import 'track_file_actions.dart';
 import 'now_playing_screen.dart' show LyricsScreen, pickAndSaveOfflineLyrics;
-import 'audio_workspace.dart' show locateInExplore;
 import '../../../shared/messages.dart';
 import '../../../shared/file_labels.dart';
 
@@ -626,14 +623,12 @@ Future<void> showTrackActions(
   BuildContext context,
   AudioTrack track, {
   List<TrackAction> extra = const [],
-  void Function(AudioTrack track)? onShowInfo,
   void Function(AudioTrack track)? onOpenAlbum,
   void Function(AudioTrack track)? onOpenArtist,
   VoidCallback? onPlayFromHere,
 }) {
   final audio = AudioScope.of(context);
   final controller = audio.controller;
-  final favorite = isFavorite(audio, track);
   return showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
@@ -687,24 +682,6 @@ Future<void> showTrackActions(
                   showMessage(context, 'Added to queue.');
                 }),
               ),
-              if (canFavorite(track)) ...[
-                ListTile(
-                  leading: const Icon(Icons.playlist_add),
-                  title: const Text('Add to playlist'),
-                  onTap: () => act(() => addToPlaylist(context, [track])),
-                ),
-                ListTile(
-                  leading: Icon(
-                    favorite ? Icons.star_rounded : Icons.star_outline_rounded,
-                  ),
-                  title: Text(
-                    favorite ? 'Remove from Favorites' : 'Add to Favorites',
-                  ),
-                  onTap: () => act(
-                    () => setFavorite(context, [track], favorite: !favorite),
-                  ),
-                ),
-              ],
               if (onOpenAlbum != null && track.tags.album != null)
                 ListTile(
                   leading: const Icon(Icons.album_outlined),
@@ -752,23 +729,6 @@ Future<void> showTrackActions(
                   ),
                 ),
               ),
-              if (track.folder != null)
-                ListTile(
-                  leading: const Icon(Icons.folder_open_outlined),
-                  title: const Text('Locate in storage'),
-                  subtitle: Text(
-                    track.folder!,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  onTap: () => act(() => locateInExplore(context, track)),
-                ),
-              if (onShowInfo != null)
-                ListTile(
-                  leading: const Icon(Icons.info_outline),
-                  title: const Text('File information'),
-                  onTap: () => act(() => onShowInfo(track)),
-                ),
               if (audio.loadedLibrary != null)
                 ListTile(
                   leading: const Icon(Icons.edit_outlined),
@@ -778,64 +738,6 @@ Future<void> showTrackActions(
                   ),
                   onTap: () => act(() => editTrackDetails(context, track)),
                 ),
-              if (canShareFiles) ...[
-                ListTile(
-                  leading: const Icon(Icons.share_outlined),
-                  title: const Text('Share'),
-                  onTap: () => act(() => unawaited(shareTrack(context, track))),
-                ),
-                ListTile(
-                  leading: const Icon(Icons.open_in_new),
-                  title: const Text('Open with…'),
-                  onTap: () =>
-                      act(() => unawaited(openTrackWith(context, track))),
-                ),
-              ],
-              if (TrackFiles.canChange(track) &&
-                  audio.loadedLibrary != null) ...[
-                ListTile(
-                  leading: const Icon(Icons.file_copy_outlined),
-                  title: const Text('Copy to…'),
-                  onTap: () => act(
-                    () => unawaited(
-                      copyOrMoveTrackDialog(context, track, move: false),
-                    ),
-                  ),
-                ),
-                ListTile(
-                  leading: const Icon(Icons.drive_file_move_outlined),
-                  title: const Text('Move to…'),
-                  onTap: () => act(
-                    () => unawaited(
-                      copyOrMoveTrackDialog(context, track, move: true),
-                    ),
-                  ),
-                ),
-                if (HavenScope.read(context) != null)
-                  ListTile(
-                    leading: const Icon(Icons.lock_outline),
-                    title: const Text('Move to Haven'),
-                    onTap: () => act(
-                      () => unawaited(moveTracksToHaven(context, [track])),
-                    ),
-                  ),
-                ListTile(
-                  leading: const Icon(Icons.drive_file_rename_outline),
-                  title: const Text('Rename file'),
-                  onTap: () =>
-                      act(() => unawaited(renameTrackDialog(context, track))),
-                ),
-                ListTile(
-                  leading: Icon(
-                    Icons.delete_outline,
-                    color: Theme.of(sheet).colorScheme.error,
-                  ),
-                  title: const Text('Delete…'),
-                  subtitle: const Text('Move to the bin, or delete for good.'),
-                  onTap: () =>
-                      act(() => unawaited(deleteTrackFiles(context, [track]))),
-                ),
-              ],
               if (audio.loadedLibrary != null)
                 ListTile(
                   leading: const Icon(Icons.visibility_off_outlined),
@@ -845,6 +747,12 @@ Future<void> showTrackActions(
                   ),
                   onTap: () => act(() => hideFromLibrary(context, track)),
                 ),
+              ...fileActionTiles(
+                sheet,
+                trackFileActions(context, [track]),
+                notes: {FileAction.locate: ?track.folder},
+                close: () => Navigator.pop(sheet),
+              ),
             ],
           ),
         ),

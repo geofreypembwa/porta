@@ -5,9 +5,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../../shared/brisk_library.dart';
 import '../../../shared/dock_insets.dart';
 import '../../bin/delete_files.dart';
+import '../../files/file_action_list.dart';
+import '../../files/file_actions.dart';
 import '../../files/file_operations.dart';
-import '../../haven/haven_scope.dart';
-import '../../haven/move_to_haven.dart';
+import '../../library/local_library.dart';
 import '../data/video_store.dart';
 import '../domain/clips.dart';
 import '../domain/video_item.dart';
@@ -16,6 +17,7 @@ import 'video_common.dart';
 import 'video_player_screen.dart';
 import 'video_sheets.dart' show showVideoInfo;
 import 'video_tint.dart';
+import 'video_workspace.dart' show locateVideoFolder;
 import '../../../shared/messages.dart';
 import '../../../shared/file_labels.dart';
 
@@ -210,21 +212,70 @@ Future<bool> deleteVideos(BuildContext context, List<VideoItem> items) {
   );
 }
 
-/// Asks, then moves [items] into Haven. Returns whether any moved.
-Future<bool> moveVideosToHaven(
+/// What the shared file actions need to know about Videos.
+FileActionHost videoActionHost(
   BuildContext context,
-  List<VideoItem> items,
-) async {
-  final haven = HavenScope.read(context);
-  if (haven == null) return false;
-  final video = VideoScope.of(context);
-  return moveToHaven(
+  VideoServices video, {
+  void Function(Uri from, LibraryFile to)? onMoved,
+}) => FileActionHost(
+  library: video.localLibrary,
+  bin: video.bin,
+  noun: 'video',
+  keepsType: true,
+  known: () => [
+    for (final item in video.loadedLibrary?.items ?? const <VideoItem>[])
+      item.libraryFile,
+  ],
+  onMoved: onMoved,
+  onChanged: () => unawaited(video.loadedLibrary?.reload()),
+);
+
+/// The shared file actions for [items], with what Videos does its own way:
+/// playlists instead of collections, and videos named by their title.
+FileActions videoFileActions(
+  BuildContext context,
+  List<VideoItem> items, {
+  bool selection = false,
+  void Function(Uri from, LibraryFile to)? onMoved,
+}) {
+  final actions = fileActions(
     context,
-    haven: haven,
-    files: [for (final item in items) item.libraryFile],
-    library: video.localLibrary,
-    onChanged: () => unawaited(video.loadedLibrary?.reload()),
-  );
+    [for (final item in items) item.libraryFile],
+    videoActionHost(context, VideoScope.of(context), onMoved: onMoved),
+    selection: selection,
+  )..remove(FileAction.collection);
+  if (items.every(isLibraryVideo)) {
+    actions[FileAction.playlist] = () async {
+      await addVideosToPlaylist(context, items);
+      return true;
+    };
+  }
+  if (actions.containsKey(FileAction.delete)) {
+    actions[FileAction.delete] = () => deleteVideos(context, [
+      for (final item in items)
+        if (FileOperations.canModify(item.reference)) item,
+    ]);
+  }
+  if (selection) return actions;
+  final item = items.single;
+  if (actions.containsKey(FileAction.openWith)) {
+    actions[FileAction.openWith] = () => openWithOrSay(
+      context,
+      item.reference,
+      mimeType: item.details.mimeType ?? 'video/*',
+    );
+  }
+  if (item.folder case final folder?) {
+    actions[FileAction.locate] = () async {
+      locateVideoFolder(context, folder);
+      return true;
+    };
+  }
+  actions[FileAction.info] = () async {
+    await showVideoInfo(context, item);
+    return true;
+  };
+  return actions;
 }
 
 /// The shared overflow menu for a video.
@@ -235,7 +286,6 @@ Future<void> showVideoActions(
 }) {
   final video = VideoScope.of(context);
   final store = video.store;
-  final favorite = isVideoFavorite(video, item);
   final saved = store.position(item.reference);
   final watched = store.watchState(item.reference) == WatchState.watched;
   final clip = clipsAmong(
@@ -285,22 +335,6 @@ Future<void> showVideoActions(
           }),
         ),
         if (isLibraryVideo(item)) ...[
-          ListTile(
-            leading: const Icon(Icons.playlist_add),
-            title: const Text('Add to playlist'),
-            onTap: () => act(() => addVideosToPlaylist(context, [item])),
-          ),
-          ListTile(
-            leading: Icon(
-              favorite ? Icons.star_rounded : Icons.star_outline_rounded,
-            ),
-            title: Text(
-              favorite ? 'Remove from Favorites' : 'Add to Favorites',
-            ),
-            onTap: () => act(
-              () => setVideoFavorite(context, [item], favorite: !favorite),
-            ),
-          ),
           ListTile(
             leading: Icon(watched ? Icons.remove_done : Icons.done_all),
             title: Text(watched ? 'Mark as unwatched' : 'Mark as watched'),
@@ -355,29 +389,12 @@ Future<void> showVideoActions(
             title: Text(action.label),
             onTap: () => act(action.onSelected),
           ),
-        ListTile(
-          leading: const Icon(Icons.info_outline),
-          title: const Text('Video information'),
-          onTap: () => act(() => showVideoInfo(context, item)),
+        ...fileActionTiles(
+          sheet,
+          videoFileActions(context, [item]),
+          notes: {FileAction.locate: ?item.folder},
+          close: () => Navigator.pop(sheet),
         ),
-        if (HavenScope.read(context) != null &&
-            FileOperations.canModify(item.reference))
-          ListTile(
-            leading: const Icon(Icons.lock_outline),
-            title: const Text('Move to Haven'),
-            onTap: () =>
-                act(() => unawaited(moveVideosToHaven(context, [item]))),
-          ),
-        if (FileOperations.canModify(item.reference))
-          ListTile(
-            leading: Icon(
-              Icons.delete_outline,
-              color: Theme.of(context).colorScheme.error,
-            ),
-            title: const Text('Delete…'),
-            subtitle: const Text('Move to the bin, or delete for good.'),
-            onTap: () => act(() => unawaited(deleteVideos(context, [item]))),
-          ),
       ];
     },
   );
@@ -887,21 +904,6 @@ class _VideoListViewState extends State<VideoListView> {
         if (context.mounted) showMessage(context, 'Added to queue.');
       }),
       VideoBatchAction(
-        Icons.playlist_add,
-        'Add to playlist',
-        (items) => addVideosToPlaylist(context, items),
-      ),
-      VideoBatchAction(
-        Icons.star_outline_rounded,
-        'Add to Favorites',
-        (items) => setVideoFavorite(context, items, favorite: true),
-      ),
-      VideoBatchAction(
-        Icons.star_border_purple500_outlined,
-        'Remove from Favorites',
-        (items) => setVideoFavorite(context, items, favorite: false),
-      ),
-      VideoBatchAction(
         Icons.done_all,
         'Mark as watched',
         (items) => runVideoAction(
@@ -924,17 +926,10 @@ class _VideoListViewState extends State<VideoListView> {
         ),
       ),
       ...widget.batchActions,
-      if (HavenScope.read(context) != null)
-        VideoBatchAction(
-          Icons.lock_outline,
-          'Move to Haven',
-          (items) => moveVideosToHaven(context, items),
-        ),
-      VideoBatchAction(
-        Icons.delete_outline,
-        'Delete…',
-        (items) => deleteVideos(context, items),
-      ),
+      for (final MapEntry(key: action, value: run) in inOrder(
+        videoFileActions(context, selection, selection: true),
+      ))
+        VideoBatchAction(action.icon, action.label, (_) => run()),
     ];
     return Material(
       color: Theme.of(context).colorScheme.surfaceContainer,

@@ -9,13 +9,13 @@ import 'package:porta/features/device_library/device_library.dart';
 import 'package:porta/features/audio/data/audio_library.dart';
 import 'package:porta/features/audio/data/audio_store.dart';
 import 'package:porta/features/audio/data/json_file.dart';
-import 'package:porta/features/audio/data/track_files.dart';
 import 'package:porta/features/audio/domain/audio_track.dart';
 import 'package:porta/features/audio/domain/lyrics.dart';
 import 'package:porta/features/audio/domain/tag_reader.dart';
 import 'package:porta/features/audio/playback/audio_controller.dart';
 import 'package:porta/features/audio/presentation/track_file_actions.dart';
 import 'package:porta/features/files/file_access.dart';
+import 'package:porta/features/files/file_actions.dart';
 import 'package:porta/features/files/file_details.dart';
 import 'package:porta/features/files/file_operations.dart';
 import 'package:porta/features/library/local_library.dart';
@@ -43,6 +43,35 @@ void main() {
       folder: directory.path,
       tags: AudioTags(title: name.replaceAll('.mp3', ''), artist: 'The Band'),
     );
+  }
+
+  /// What a real scan of the music folder finds: [songs] still in place, and
+  /// files with a new name.
+  Stream<AudioTrack> onDisk(List<AudioTrack> songs) async* {
+    final known = {for (final song in songs) song.reference: song};
+    for (final file in Directory('${root.path}/Music').listSync()) {
+      if (file is! File) continue;
+      yield known[file.absolute.uri] ??
+          AudioTrack(
+            reference: file.absolute.uri,
+            details: FileDetails(name: file.uri.pathSegments.last),
+            folder: file.parent.path,
+          );
+    }
+  }
+
+  Future<Uri> renameSong(
+    AudioTrack song,
+    String name, [
+    AudioServices? audio,
+  ]) async {
+    final services = audio ?? AudioServices.inMemory();
+    final (renamed, _) = await renameFileTo(
+      song.libraryFile,
+      name,
+      trackActionHost(services),
+    );
+    return renamed.reference;
   }
 
   group('the bin', () {
@@ -74,7 +103,7 @@ void main() {
         reference: Uri.parse('content://media/external/audio/media/9'),
         details: const FileDetails(name: 'Phone.mp3'),
       );
-      expect(TrackFiles.canChange(song), isFalse);
+      expect(FileOperations.canModify(song.reference), isFalse);
     });
   });
 
@@ -83,13 +112,13 @@ void main() {
       final song = await makeSong('Morning.mp3');
       final taken = await makeSong('Evening.mp3');
 
-      final renamed = await TrackFiles.rename(song, 'Sunrise');
+      final renamed = await renameSong(song, 'Sunrise');
       expect(renamed.pathSegments.last, 'Sunrise.mp3');
       expect(await File.fromUri(song.reference).exists(), isFalse);
       expect(await File.fromUri(renamed).exists(), isTrue);
 
       // Typing the extension does not double it.
-      final again = await TrackFiles.rename(
+      final again = await renameSong(
         AudioTrack(
           reference: renamed,
           details: const FileDetails(name: 'Sunrise.mp3'),
@@ -99,13 +128,13 @@ void main() {
       expect(again.pathSegments.last, 'Dawn.MP3');
 
       await expectLater(
-        TrackFiles.rename(taken, 'Dawn'),
+        renameSong(taken, 'Dawn'),
         completes,
         reason: 'a different folder name is fine',
       );
       final other = await makeSong('Other.mp3');
       await expectLater(
-        TrackFiles.rename(other, 'Dawn'),
+        renameSong(other, 'Dawn'),
         throwsA(
           isA<FileOperationException>().having(
             (e) => e.failure,
@@ -115,7 +144,7 @@ void main() {
         ),
       );
       await expectLater(
-        TrackFiles.rename(other, 'a/b'),
+        renameSong(other, 'a/b'),
         throwsA(isA<FileOperationException>()),
       );
       expect(
@@ -156,7 +185,7 @@ void main() {
         source: AudioLibrarySource.musicFolders,
         readTags: (path, {artwork = false}) async => ParsedAudio.empty,
         folderExists: (folder) async => true,
-        listFolder: (folder) => Stream.fromIterable([a, b, c]),
+        listFolder: (folder) => onDisk([a, b, c]),
       );
       audio.useLibrary(library);
       await store.addMusicFolder('${root.path}/Music');
@@ -273,7 +302,7 @@ void main() {
       await audio.store.addToPlaylist(id, [b.libraryFile]);
       await audio.controller.playTracks([a, b, c], start: 0);
 
-      final moved = await renameTrackFile(audio, b, 'Brave');
+      final moved = await renameSong(b, 'Brave', audio);
       expect(moved.pathSegments.last, 'Brave.mp3');
       expect(await File.fromUri(b.reference).exists(), isFalse);
       expect(await File.fromUri(moved).exists(), isTrue);
@@ -324,7 +353,7 @@ void main() {
         source: AudioLibrarySource.musicFolders,
         readTags: (path, {artwork = false}) async => ParsedAudio.empty,
         folderExists: (folder) async => true,
-        listFolder: (folder) => Stream.fromIterable([a, b, c]),
+        listFolder: (folder) => onDisk([a, b, c]),
       );
       final services = AudioServices(store: store, controller: audio.controller)
         ..useLibrary(withIndex);
@@ -334,7 +363,7 @@ void main() {
       expect(calls, ['forget ${a.reference.toFilePath()}']);
 
       calls.clear();
-      final moved = await renameTrackFile(services, b, 'Brave');
+      final moved = await renameSong(b, 'Brave', services);
       expect(calls.first, 'forget ${b.reference.toFilePath()}');
       expect(calls, contains('scan'), reason: 'the new name is found');
       expect(moved.pathSegments.last, 'Brave.mp3');
@@ -356,7 +385,7 @@ void main() {
         final id = await store.createPlaylist('Odd');
         await store.addToPlaylist(id, [odd.libraryFile]);
 
-        final moved = await renameTrackFile(audio, odd, '50% Pure #2');
+        final moved = await renameSong(odd, '50% Pure #2', audio);
         expect(moved.pathSegments.last, '50% Pure #2.mp3');
         expect(await File.fromUri(moved).exists(), isTrue);
         final entry = store.playlists
