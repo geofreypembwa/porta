@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../../../shared/picture_timeline.dart' show PictureTimeline;
 import '../../audio/data/json_file.dart';
 
 /// Images' own data: saved sorts, list or grid choice, desktop folders and
@@ -46,6 +47,7 @@ class ImageStore extends ChangeNotifier {
   final _sorts = <String, (String, bool)>{};
   final _grid = <String, bool>{};
   final _folders = <String>[];
+  int _density = 0;
   final _seen = <String, int>{};
 
   /// What the camera wrote, by file: the file's signature and the date text,
@@ -85,6 +87,10 @@ class ImageStore extends ChangeNotifier {
         for (final MapEntry(:key, :value) in grid.entries) {
           if (key.length <= 80 && value is bool) _grid[key] = value;
         }
+      }
+      if (data['density'] case final int density
+          when density >= 0 && density < PictureTimeline.densities) {
+        _density = density;
       }
       if (data['folders'] case final List<dynamic> folders) {
         _folders.addAll(
@@ -137,10 +143,21 @@ class ImageStore extends ChangeNotifier {
     return _save();
   }
 
+  /// How large pictures are in the grid, 0 being the largest.
+  int get density => _density;
+
+  Future<void> setDensity(int value) {
+    final next = value.clamp(0, PictureTimeline.densities - 1);
+    if (next == _density) return Future.value();
+    _density = next;
+    return _save();
+  }
+
   /// Forgets every saved sort and view choice. Folders are kept.
   Future<void> resetPreferences() {
     _sorts.clear();
     _grid.clear();
+    _density = 0;
     return _save();
   }
 
@@ -196,6 +213,7 @@ class ImageStore extends ChangeNotifier {
   Map<String, Object?> _toJson() => {
     'folders': _folders,
     'grid': _grid,
+    'density': _density,
     'sorts': {
       for (final MapEntry(:key, :value) in _sorts.entries)
         key: [value.$1, value.$2],

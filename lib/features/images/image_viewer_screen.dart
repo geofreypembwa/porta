@@ -222,6 +222,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
       FileActionHost(
         library: images.loadedLibrary?.library,
         bin: images.bin,
+        onLocate: images.onLocate,
         noun: _other(entry, current: true) == null ? 'image' : 'clip',
         keepsType: true,
         known: () => [

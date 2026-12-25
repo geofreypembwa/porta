@@ -5,6 +5,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:porta/app/porta_app.dart';
 import 'package:porta/features/files/file_details.dart';
+import 'package:porta/features/images/domain/image_item.dart';
+import 'package:porta/shared/cover_card.dart';
+import 'package:porta/shared/picture_timeline.dart';
 import 'package:porta/features/library/local_library.dart';
 import 'package:porta/shared/brisk_library.dart';
 import 'package:porta/features/home/premium_dock.dart';
@@ -80,13 +83,15 @@ void main() {
       await tester.pumpAndSettle();
 
       // Pictures start as a grid without names.
-      expect(find.byType(SliverGrid), findsOneWidget);
+      expect(find.byType(PictureTimeline<ImageItem>), findsOneWidget);
       expect(find.text('sample.png'), findsNothing);
       expect(find.byType(PremiumDock), findsNothing);
       expect(find.text('Browse'), findsOneWidget);
-      await tester.tap(find.byTooltip('List view'));
+      await tester.tap(find.byTooltip('View'));
       await tester.pumpAndSettle();
-      expect(find.byType(SliverGrid), findsNothing);
+      await tester.tap(find.text('List'));
+      await tester.pumpAndSettle();
+      expect(find.byType(PictureTimeline<ImageItem>), findsNothing);
       expect(find.text('sample.png'), findsOneWidget);
       await tester.tap(find.byTooltip('Images settings'));
       await tester.pumpAndSettle();
@@ -95,8 +100,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.pageBack();
       await tester.pumpAndSettle();
-      expect(find.byType(SliverGrid), findsOneWidget);
-      await tester.tap(find.byTooltip('List view'));
+      expect(find.byType(PictureTimeline<ImageItem>), findsOneWidget);
+      await tester.tap(find.byTooltip('View'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('List'));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(ActionChip, 'Favorites'));
       await tester.pumpAndSettle();
@@ -107,7 +114,7 @@ void main() {
 
       await tester.tap(find.widgetWithText(Tab, 'Folders'));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(ListTile, 'images'));
+      await tester.tap(find.widgetWithText(CoverCard, 'images'));
       await tester.pumpAndSettle();
       expect(find.text('sample.png'), findsOneWidget);
       await tester.tap(find.text('Search this folder'));

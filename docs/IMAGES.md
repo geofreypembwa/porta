@@ -12,6 +12,8 @@ Images is the complete list of pictures on the device. Gallery is the place for 
 | Pictures open as a grid without names, newest first, under month headings. | Engineering recommendation | People recognise a picture, not `IMG_20240501.jpg`. The list view keeps names, size and date. |
 | The date of a picture is the camera's date, then a date in its name, then when the file last changed. | Engineering recommendation | Copying or restoring a phone resets the last one for every photo. |
 | Android makes thumbnails and reads HEIC; no new package. | Engineering recommendation | The system decoder reads every format the phone supports and scales while decoding. |
+| Finding and moving through pictures comes before new tools: folder covers, quick filters, pinch sizes, a month handle and drag selection. | Owner approval, 2026-12-25 | A big collection was hard to move through. |
+| The grid is one widget for Images and Gallery (`lib/shared/picture_timeline.dart`). | Engineering recommendation | Pinch, the side handle and selecting behave the same in both. |
 | The picture viewer gets an editor. An edit is always saved as a new file. | Owner request, 2026-12-24; saving as a copy is PORTA's rule | Files are never overwritten, so an edit can never cost someone the original. |
 | The editor draws with Flutter and Android's JPEG writer; no new package. | Engineering recommendation | One function (`paintEdited`) draws both the screen and the saved file, so they match. |
 
@@ -33,9 +35,14 @@ Home → Images ──► ImagesWorkspace ──► ImageLibrary ◄── Devic
 
 ## Interactions
 
-- **Grid and list:** tap opens, long press selects. The selection bar has Select all and Actions (Favorites, collection, Share, Copy, Move, Delete to the shared bin).
+- **Grid and list:** tap opens, long press selects. The selection bar has Select all and Actions (Favorites, collection, Share, Copy, Move, Delete to the shared bin), and acts only on what is shown.
+- **Dragging to select:** in the grid, touch and hold a picture and drag. Everything from there to the finger is selected, and dragging back gives it up again. Starting on a selected picture takes away instead. Near the top or bottom the list moves along. While selecting, the circle beside a month selects that month.
+- **Picture size:** pinch, or the View menu (Large, Medium, Small, List), which also serves a mouse, a keyboard and a screen reader. The size is remembered.
+- **Moving fast:** in a long grid a handle at the right edge jumps through it, and names the month, letter or size it has reached, following the order.
+- **Quick filters:** Camera (`DCIM` without screenshots), Screenshots (by folder or name), GIFs and Over 10 MB, beside Favorites on All images. A filter that would show nothing is left out. Over 10 MB starts largest first.
+- **Folders:** cards with the newest picture and the count. Camera, screenshots, WhatsApp and Downloads folders come first, then the rest by name; two folders with one name say which folder they are in. The same cards serve Gallery's albums.
 - **Sort:** Date, Name or Size; choosing the current one again turns it around.
-- **Viewer:** swipe for the next picture, pinch or double-tap to zoom (100% to 800%), tap to hide the bars, drag down to close. The bar holds Share, Favorites, Rotate (view only), Edit, File information, More (zoom, Add to a collection, Open with…, Copy to…, Move to…, Rename file, Move to Haven) and Delete.
+- **Viewer:** swipe for the next picture, pinch or double-tap to zoom (100% to 800%), tap to hide the bars, drag down to close. The bar holds Share, Favorites, Rotate (view only), Edit, File information, More (zoom, Add to a collection, Open with…, Copy to…, Move to…, Rename file, Locate in storage, Move to Haven) and Delete.
 - **Keyboard:** ←/→ pictures, +/− zoom, 0 fit, R rotate, Esc close, Ctrl+K search.
 
 ## Editing
@@ -66,7 +73,7 @@ Code: `lib/features/gallery/`. Gallery has no scanner, index or copy of its own:
 
 - **What it shows:** `DCIM` on every volume, without screenshots and screen recordings, plus folders the person chooses. The camera can be switched off. A chosen folder brings the folders below it. On a computer, adding a folder also adds it to Images and Videos, because they do the looking.
 - **Remembered:** the camera switch, the folders and the picture size, in `porta-gallery-v1.json`, which is left out of Android backups. Favorites are the shared ones.
-- **Photos:** day headings (month headings at the smallest size), no names. Pinch or the Picture size menu changes the size and keeps the place; the handle at the right jumps by month. **On this day** shows the same date in earlier years; 29 February is shown on the 28th when a year has no 29th.
+- **Photos:** day headings (month headings at the smallest size), no names. Pinch or the Picture size menu changes the size and keeps the place; the handle at the right jumps by month, and touching, holding and dragging selects, as in Images. **On this day** (faded while selecting) shows the same date in earlier years; 29 February is shown on the 28th when a year has no 29th.
 - **Albums:** Camera, Favorites, Clips and each chosen folder. "Take out of Gallery" only forgets the folder.
 - **Selecting:** long press, or Select; the circle beside a day selects that day. Actions are the ones Images and Browse use. Back ends the selection.
 - **Viewer:** the Images viewer (`ImageViewerScreen.browse`), with `ClipPage` for clips through `otherPage`. A tapped clip plays at once and one swiped to waits for a tap. It uses PORTA's one video player, so music pauses, and it stops when the page changes or the viewer closes. "Open in player" goes to the full player.

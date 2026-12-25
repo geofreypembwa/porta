@@ -14,6 +14,7 @@ import 'package:porta/features/gallery/gallery_services.dart';
 import 'package:porta/features/gallery/presentation/clip_page.dart';
 import 'package:porta/features/gallery/presentation/gallery_screen.dart';
 import 'package:porta/features/gallery/presentation/gallery_timeline.dart';
+import 'package:porta/shared/picture_timeline.dart';
 import 'package:porta/features/images/domain/image_item.dart';
 import 'package:porta/features/images/image_services.dart';
 import 'package:porta/features/images/image_viewer_screen.dart';
@@ -321,7 +322,10 @@ void main() {
       await tester.longPress(cell('Photo, 24 December 2026'));
       await tester.pump();
       expect(find.text('1 selected'), findsOneWidget);
-      expect(find.text('On this day'), findsNothing);
+      await tester.tap(find.text('2 years ago'), warnIfMissed: false);
+      await tester.pump();
+      expect(find.byType(GalleryScreen), findsOneWidget);
+      expect(find.byType(ImageViewerScreen), findsNothing);
       await tester.tap(find.byTooltip('Select Today'));
       await tester.pump();
       expect(find.text('2 selected'), findsOneWidget);
@@ -520,14 +524,14 @@ void main() {
 
   group('timeline', () {
     late GalleryStore store;
-    late GallerySelection selection;
+    late PictureSelection selection;
 
     Future<void> show(WidgetTester tester) async {
       tester.view.physicalSize = const Size(412, 892);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       store = GalleryStore();
-      selection = GallerySelection();
+      selection = PictureSelection();
       final items = [
         for (var i = 0; i < 3000; i++)
           _photo('$i.png', date: DateTime(2026, 12, 24 - i ~/ 5, 12)),
@@ -562,7 +566,7 @@ void main() {
       tester,
     ) async {
       await show(tester);
-      final handle = find.byKey(const ValueKey('gallery date handle'));
+      final handle = find.byKey(const ValueKey('place handle'));
       final finger = await tester.startGesture(tester.getCenter(handle));
       await finger.moveBy(const Offset(0, 30));
       await finger.moveBy(const Offset(0, 400));

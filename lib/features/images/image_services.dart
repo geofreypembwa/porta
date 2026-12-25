@@ -9,8 +9,6 @@ import 'data/image_library.dart';
 import 'data/image_platform.dart';
 import 'data/image_store.dart';
 
-enum ImageWorkspace { library, explore }
-
 /// The images a viewer can step through, in the order the list showed them.
 class ImageGallery {
   const ImageGallery(this.files, this.index);
@@ -20,8 +18,7 @@ class ImageGallery {
 }
 
 /// The application-wide Images objects: one store and, once needed, one
-/// library. Workspace choice, tab and Explore folder are remembered only in
-/// memory, so every new session opens Images on Library.
+/// library.
 class ImageServices {
   ImageServices({required this.store, Bin? bin, ImagePlatform? platform})
     : bin = bin ?? Bin(),
@@ -48,11 +45,9 @@ class ImageServices {
   final Bin bin;
   ImageLibrary? _library;
 
-  /// Session-only state.
-  ImageWorkspace workspace = ImageWorkspace.library;
-  int libraryTab = 0;
-  String? exploreFolder;
-  final workspaceChanges = ValueNotifier<int>(0);
+  /// Opens the folder a file is in, for Locate in storage. Set by the app,
+  /// which owns Browse.
+  ValueChanged<LibraryFile>? onLocate;
 
   ImageLibrary library({
     required LocalLibrary library,
@@ -85,17 +80,9 @@ class ImageServices {
 
   void clearGallery() => _pending = null;
 
-  /// Shows [folder] in Explore, for Locate in storage.
-  void locate(String folder) {
-    workspace = ImageWorkspace.explore;
-    exploreFolder = folder;
-    workspaceChanges.value++;
-  }
-
   void dispose() {
     _library?.dispose();
     store.dispose();
-    workspaceChanges.dispose();
   }
 }
 

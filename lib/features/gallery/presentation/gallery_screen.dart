@@ -2,7 +2,9 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../shared/cover_card.dart';
 import '../../../shared/dock_insets.dart';
+import '../../../shared/picture_timeline.dart';
 import '../../../shared/selection_bar.dart';
 import '../../device_library/device_library.dart';
 import '../../images/image_services.dart';
@@ -49,7 +51,7 @@ typedef GalleryFilter = bool Function(GalleryItem item);
 mixin _GalleryPage<T extends StatefulWidget> on State<T> {
   GalleryHost get host;
 
-  final selection = GallerySelection();
+  final selection = PictureSelection();
   late GalleryServices gallery;
   late ImageServices images;
   late VideoServices video;
@@ -301,56 +303,54 @@ class _GalleryScreenState extends State<GalleryScreen>
         item.folder != null && isCameraFolder(item.folder!);
     bool favorite(GalleryItem item) => host.library.isFavorite(item.file);
     bool clip(GalleryItem item) => item.isClip;
-    return GridView.extent(
+    final cards = [
+      if (store.camera)
+        _AlbumCard(
+          title: 'Camera',
+          icon: Icons.photo_camera_outlined,
+          items: where(camera),
+          onTap: () => _album('Camera', camera),
+        ),
+      _AlbumCard(
+        title: 'Favorites',
+        icon: Icons.star_outline,
+        items: where(favorite),
+        onTap: () => _album('Favorites', favorite),
+      ),
+      _AlbumCard(
+        title: 'Clips',
+        icon: Icons.play_circle_outline,
+        items: where(clip),
+        onTap: () => _album('Clips', clip),
+      ),
+      for (final folder in store.folders)
+        _AlbumCard(
+          title: folderName(folder),
+          icon: Icons.folder_outlined,
+          items: where(
+            (item) => item.folder != null && isInFolder(item.folder!, folder),
+          ),
+          onTap: () => _album(
+            folderName(folder),
+            (item) => item.folder != null && isInFolder(item.folder!, folder),
+            folder: folder,
+          ),
+        ),
+      _AlbumCard(
+        title: 'Choose folders',
+        icon: Icons.create_new_folder_outlined,
+        onTap: _folders,
+      ),
+    ];
+    return CoverGrid(
       padding: EdgeInsets.fromLTRB(
         12,
         12,
         12,
         12 + bottomOverlayClearance(context),
       ),
-      maxCrossAxisExtent: 220,
-      mainAxisSpacing: 12,
-      crossAxisSpacing: 12,
-      childAspectRatio: .82,
-      children: [
-        if (store.camera)
-          _AlbumCard(
-            title: 'Camera',
-            icon: Icons.photo_camera_outlined,
-            items: where(camera),
-            onTap: () => _album('Camera', camera),
-          ),
-        _AlbumCard(
-          title: 'Favorites',
-          icon: Icons.star_outline,
-          items: where(favorite),
-          onTap: () => _album('Favorites', favorite),
-        ),
-        _AlbumCard(
-          title: 'Clips',
-          icon: Icons.play_circle_outline,
-          items: where(clip),
-          onTap: () => _album('Clips', clip),
-        ),
-        for (final folder in store.folders)
-          _AlbumCard(
-            title: folderName(folder),
-            icon: Icons.folder_outlined,
-            items: where(
-              (item) => item.folder != null && isInFolder(item.folder!, folder),
-            ),
-            onTap: () => _album(
-              folderName(folder),
-              (item) => item.folder != null && isInFolder(item.folder!, folder),
-              folder: folder,
-            ),
-          ),
-        _AlbumCard(
-          title: 'Choose folders',
-          icon: Icons.create_new_folder_outlined,
-          onTap: _folders,
-        ),
-      ],
+      itemCount: cards.length,
+      itemBuilder: (_, index) => cards[index],
     );
   }
 
@@ -609,50 +609,16 @@ class _AlbumCard extends StatelessWidget {
   final List<GalleryItem>? items;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final cover = items?.firstOrNull;
-    final count = items == null ? null : countOf(items!.length);
-    return Semantics(
-      button: true,
-      label: [title, ?count].join(', '),
-      excludeSemantics: true,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: onTap,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(16),
-                child: SizedBox.expand(
-                  child: cover == null
-                      ? ColoredBox(
-                          color: theme.colorScheme.surfaceContainerHighest,
-                          child: Icon(icon, size: 36),
-                        )
-                      : GalleryCover(
-                          key: ValueKey(cover.reference),
-                          item: cover,
-                        ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.titleSmall,
-            ),
-            if (count != null)
-              Text(count, maxLines: 1, style: theme.textTheme.bodySmall),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => CoverCard(
+    title: title,
+    icon: icon,
+    detail: items == null ? null : countOf(items!.length),
+    cover: switch (items?.firstOrNull) {
+      final cover? => GalleryCover(key: ValueKey(cover.reference), item: cover),
+      null => null,
+    },
+    onTap: onTap,
+  );
 }
 
 class _Empty extends StatelessWidget {

@@ -4,6 +4,13 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 
 ## [Unreleased] — Audio overhaul and release tooling
 
+### Images: finding your way around
+- **Drag to select:** touch and hold a picture, then drag across others, in Images and Gallery.
+- Images now has **pinch to change the picture size** and a **side handle** for moving through a long list, as Gallery does.
+- **Folders** are cards with a picture, with Camera, screenshots, WhatsApp and Downloads first.
+- One-tap filters for **Camera, Screenshots, GIFs** and pictures **over 10 MB**.
+- The picture viewer's menu has **Locate in storage**.
+
 ### Haven: a locked place for private files (Android)
 - **Move to Haven**, in the file menus and selection menus of Browse, Recent, Audio, Videos and Documents, moves files of any type out of their folder, the gallery and PORTA's lists. They open only behind Haven's own **PIN**, or a fingerprint if you allow it.
 - Each file is copied and compared before the original is deleted. **Move out** puts it back and never overwrites a file.

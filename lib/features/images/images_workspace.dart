@@ -6,12 +6,15 @@ import '../../shared/sort_sheet.dart';
 import '../../shared/brisk_artwork.dart';
 import '../../shared/brisk_library.dart';
 import '../../shared/dock_insets.dart';
+import '../../shared/cover_card.dart';
+import '../../shared/picture_timeline.dart';
 import '../../shared/scroll_peek.dart';
 import '../../shared/selection_bar.dart';
 import '../device_library/device_library.dart';
 import '../library/library_view.dart';
 import '../library/local_library.dart';
 import 'data/image_library.dart';
+import 'domain/image_groups.dart';
 import 'domain/image_item.dart';
 import 'image_services.dart';
 import 'image_thumbnail.dart';
@@ -35,7 +38,10 @@ enum ImageSort implements SortChoice {
 }
 
 /// Pictures in the order they are shown, with a heading above each group.
-typedef ImageSection = ({String? title, List<ImageItem> items});
+typedef ImageSection = PictureSection<ImageItem>;
+
+String _monthOf(DateTime? date) =>
+    date == null ? 'No date' : '${monthNames[date.month - 1]} ${date.year}';
 
 /// Sorts [items] and, for [ImageSort.date], groups them by month. Pictures
 /// without a date come last in either direction.
@@ -73,9 +79,7 @@ List<ImageSection> arrangeImages(
   }
   final sections = <ImageSection>[];
   for (final (item, date) in keyed) {
-    final title = date == null
-        ? 'No date'
-        : '${monthNames[date.month - 1]} ${date.year}';
+    final title = _monthOf(date);
     if (sections.isEmpty || sections.last.title != title) {
       sections.add((title: title, items: []));
     }
@@ -126,7 +130,7 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
   static const _scanAge = Duration(minutes: 1);
 
   late final TabController _tabs = TabController(length: 2, vsync: this);
-  final _selected = <Uri>{};
+  final _selection = PictureSelection();
   final _search = TextEditingController();
   final _focus = FocusNode();
   final _collapse = ScrollCollapseTracker();
@@ -135,8 +139,8 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
   String _query = '';
   bool _exploring = false;
   bool _favorites = false;
+  ImageKind? _kind;
   bool _searching = false;
-  bool _selecting = false;
   String? _folder;
   String? _format;
 
@@ -144,8 +148,12 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
   /// [_images] are worked out again only then.
   int _revision = 0;
   (int, List<ImageItem>)? _imagesFor;
+  (int, List<ImageKind>)? _kindsFor;
+  (int, List<ImageFolder>)? _foldersFor;
   Object? _sectionsKey;
   List<ImageSection> _sectionsFor = const [];
+
+  bool get _filtered => _favorites || _kind != null;
 
   ImageLibrary? get _catalog => _services?.loadedLibrary;
 
@@ -153,6 +161,7 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
   void initState() {
     super.initState();
     widget.library.addListener(_changed);
+    _selection.addListener(_selectionChanged);
     WidgetsBinding.instance.addObserver(this);
     unawaited(widget.device.refreshIfOlder(_scanAge));
   }
@@ -188,6 +197,8 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
     _catalog?.removeListener(_changed);
   }
 
+  void _selectionChanged() => setState(() {});
+
   void _changed() {
     if (mounted) setState(() => _revision++);
   }
@@ -198,6 +209,7 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
     widget.library.removeListener(_changed);
     _stopListening();
     _debounce?.cancel();
+    _selection.dispose();
     _search.dispose();
     _focus.dispose();
     _tabs.dispose();
@@ -244,9 +256,39 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
     return list;
   }
 
+  /// The filters that would show something.
+  List<ImageKind> get _kinds {
+    if (_kindsFor case (final revision, final kinds)
+        when revision == _revision) {
+      return kinds;
+    }
+    final kinds = [
+      for (final kind in ImageKind.values)
+        if (_images.any(kind.includes)) kind,
+    ];
+    _kindsFor = (_revision, kinds);
+    return kinds;
+  }
+
+  List<ImageFolder> get _allFolders {
+    if (_foldersFor case (final revision, final folders)
+        when revision == _revision) {
+      return folders;
+    }
+    final folders = imageFolders(_images);
+    _foldersFor = (_revision, folders);
+    return folders;
+  }
+
+  /// Large pictures are looked for by size, so that list has its own order.
+  String get _sortContext => _kind == ImageKind.large ? 'large' : 'all';
+
+  ImageSort get _usualSort =>
+      _kind == ImageKind.large ? ImageSort.size : ImageSort.date;
+
   (ImageSort, bool) get _order {
-    final saved = _services?.store.sortFor('all');
-    final sort = ImageSort.of(saved?.$1);
+    final saved = _services?.store.sortFor(_sortContext);
+    final sort = saved == null ? _usualSort : ImageSort.of(saved.$1);
     return (sort, saved?.$2 ?? sort.words.bigEndFirst);
   }
 
@@ -260,6 +302,7 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
       _folder,
       _format,
       _favorites,
+      _kind,
     );
     if (key == _sectionsKey) return _sectionsFor;
     final query = _query.toLowerCase();
@@ -267,6 +310,7 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
       _images.where(
         (item) =>
             (!_favorites || widget.library.isFavorite(item.file)) &&
+            (_kind?.includes(item) ?? true) &&
             (_folder == null || item.folder == _folder) &&
             (_format == null ||
                 (item.extension == 'jpg' ? 'jpeg' : item.extension) ==
@@ -289,12 +333,17 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
       _searching = true;
       _exploring = inFolder;
       if (!inFolder) _folder = null;
-      _favorites = false;
+      _clearFilter();
     });
     _tabs.index = 0;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _focus.requestFocus();
     });
+  }
+
+  void _clearFilter() {
+    _favorites = false;
+    _kind = null;
   }
 
   void _closeSearch() {
@@ -315,28 +364,19 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
   void _browseFolder(String folder) => setState(() {
     _exploring = true;
     _folder = folder;
-    _favorites = false;
+    _clearFilter();
     _collapse.reset();
-  });
-
-  void _endSelection() => setState(() {
-    _selecting = false;
-    _selected.clear();
-  });
-
-  void _toggle(ImageItem item) => setState(() {
-    _selecting = true;
-    if (!_selected.remove(item.reference)) _selected.add(item.reference);
   });
 
   Future<void> _actions() async {
     final files = [
-      for (final item in _images)
-        if (_selected.contains(item.reference)) item.file,
+      for (final section in _sections)
+        for (final item in section.items)
+          if (_selection.contains(item.reference)) item.file,
     ];
     if (files.isEmpty) return;
     final done = await widget.onBatch?.call(files) ?? false;
-    if (done && mounted) _endSelection();
+    if (done && mounted) _selection.end();
   }
 
   void _open(ImageItem item) {
@@ -362,18 +402,19 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
   Widget build(BuildContext context) => BriskLibrarySearchShortcut(
     onSearch: () => _showSearch(),
     child: PopScope(
-      canPop: _folder == null && !_favorites && !_selecting && !_searching,
+      canPop:
+          _folder == null && !_filtered && !_selection.active && !_searching,
       onPopInvokedWithResult: (popped, _) {
         if (popped) return;
-        if (_selecting) {
-          _endSelection();
+        if (_selection.active) {
+          _selection.end();
         } else {
           setState(() {
             if (_searching) {
               _closeSearch();
             } else {
               _folder = null;
-              _favorites = false;
+              _clearFilter();
             }
           });
         }
@@ -384,15 +425,16 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
           title: 'Images',
           exploring: _exploring,
           onSearch: () => _showSearch(),
-          onSwitch: () => setState(() {
-            _folder = null;
-            _favorites = false;
-            _closeSearch();
-            _exploring = !_exploring;
-            _selecting = false;
-            _selected.clear();
-            _collapse.reset();
-          }),
+          onSwitch: () {
+            _selection.end();
+            setState(() {
+              _folder = null;
+              _clearFilter();
+              _closeSearch();
+              _exploring = !_exploring;
+              _collapse.reset();
+            });
+          },
           onSettings: widget.onSettings,
         ),
         body: SafeArea(
@@ -403,7 +445,7 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (!_exploring && !_favorites && !_searching)
+                if (!_exploring && !_filtered && !_searching)
                   BriskLibraryHeader(
                     title: 'Images',
                     detail:
@@ -417,11 +459,16 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
                         label: const Text('Favorites'),
                         onPressed: () => setState(() => _favorites = true),
                       ),
+                      for (final kind in _kinds)
+                        ActionChip(
+                          label: Text(kind.label),
+                          onPressed: () => setState(() => _kind = kind),
+                        ),
                     ],
                   ),
                 if (_searching) ..._searchBar(),
                 Expanded(
-                  child: _exploring || _favorites || _searching
+                  child: _exploring || _filtered || _searching
                       ? _exploring && _folder == null && _query.isEmpty
                             ? _folders()
                             : _files()
@@ -430,7 +477,7 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
                           children: [_files(), _folders()],
                         ),
                 ),
-                if (_selecting) _selectionBar(),
+                if (_selection.active) _selectionBar(),
               ],
             ),
           ),
@@ -449,7 +496,7 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
         decoration: InputDecoration(
           labelText: _folder == null
               ? 'Search images'
-              : 'Search ${_folderName(_folder!)}',
+              : 'Search ${imageFolderName(_folder!)}',
           prefixIcon: const Icon(Icons.search),
           suffixIcon: IconButton(
             tooltip: 'Close search',
@@ -497,70 +544,78 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
   ];
 
   Widget _folders() {
-    final folders = <String, int>{};
-    for (final item in _images) {
-      final folder = item.folder;
-      if (folder != null && folder.isNotEmpty) {
-        folders.update(folder, (count) => count + 1, ifAbsent: () => 1);
-      }
-    }
-    final entries = folders.keys.toList()
-      ..sort(
-        (a, b) =>
-            _folderName(a)
-                .toLowerCase()
-                .compareTo(_folderName(b).toLowerCase()),
-      );
+    final folders = _allFolders;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (_exploring) const BriskExploreHeading(title: 'images'),
         Expanded(
-          child: BriskLibraryFolders(
-            folders: [
-              for (final folder in entries)
-                (
-                  name: _folderName(folder),
-                  count: folders[folder]!,
-                  open: () => _browseFolder(folder),
+          child: folders.isEmpty
+              ? const BriskLibraryFolders(folders: [])
+              : CoverGrid(
+                  padding: EdgeInsets.fromLTRB(
+                    12,
+                    12,
+                    12,
+                    12 + bottomOverlayClearance(context),
+                  ),
+                  itemCount: folders.length,
+                  itemBuilder: (context, index) {
+                    final folder = folders[index];
+                    return CoverCard(
+                      key: ValueKey(folder.path),
+                      title: folder.name,
+                      detail: [
+                        '${folder.count} '
+                            '${folder.count == 1 ? 'image' : 'images'}',
+                        if (folder.within case final above?) 'in $above',
+                      ].join(' · '),
+                      icon: Icons.folder_outlined,
+                      cover: ImageThumbnail(
+                        file: folder.cover.file,
+                        version: folder.cover.signature,
+                      ),
+                      onTap: () => _browseFolder(folder.path),
+                    );
+                  },
                 ),
-            ],
-          ),
         ),
       ],
     );
   }
 
-  String _folderName(String folder) =>
-      folder
-          .split(RegExp(r'[/\\]'))
-          .where((part) => part.isNotEmpty)
-          .lastOrNull ??
-      folder;
-
   // Selecting -----------------------------------------------------------------
 
+  /// Counts only what is shown, so a file that went away is not acted on.
   Widget _selectionBar() {
     final shown = [
       for (final section in _sections)
         for (final item in section.items) item.reference,
     ];
-    final all = shown.isNotEmpty && shown.every(_selected.contains);
+    final chosen = shown.where(_selection.contains).length;
     return SelectionBar(
       atBottom: true,
-      count: _selected.length,
-      allSelected: all,
-      onCancel: _endSelection,
-      onToggleAll: () => setState(
-        () => all ? _selected.removeAll(shown) : _selected.addAll(shown),
-      ),
-      onActions: _selected.isEmpty || widget.onBatch == null
+      count: chosen,
+      allSelected: shown.isNotEmpty && chosen == shown.length,
+      onCancel: _selection.end,
+      onToggleAll: () => _selection.toggleAll(shown),
+      onActions: chosen == 0 || widget.onBatch == null
           ? null
           : () => unawaited(_actions()),
     );
   }
 
   // The pictures --------------------------------------------------------------
+
+  static const _asList = -1;
+
+  void _setView(int view) => unawaited(
+    _savePreference(() async {
+      final store = _services!.store;
+      await store.setGrid('all', view != _asList);
+      if (view != _asList) await store.setDensity(view);
+    }()),
+  );
 
   Widget _controls(int count) {
     final (sort, descending) = _order;
@@ -575,8 +630,10 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
               child: Text(
                 _favorites
                     ? 'Favorite images'
+                    : _kind != null
+                    ? '${_kind!.label} · $count'
                     : _folder != null
-                    ? _folderName(_folder!)
+                    ? imageFolderName(_folder!)
                     : _searching
                     ? '$count found'
                     : 'All images · $count',
@@ -589,21 +646,32 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
               options: ImageSort.values,
               sort: sort,
               descending: descending,
-              changed: sort != ImageSort.date || !descending,
-              onChanged: (sort, descending) =>
-                  _savePreference(store.setSort('all', sort.name, descending)),
+              changed:
+                  sort != _usualSort || descending != sort.words.bigEndFirst,
+              onChanged: (sort, descending) => _savePreference(
+                store.setSort(_sortContext, sort.name, descending),
+              ),
             ),
             IconButton(
               tooltip: 'Select images',
               icon: const Icon(Icons.check_box_outlined),
-              onPressed: count == 0 || _selecting
+              onPressed: count == 0 || _selection.active
                   ? null
-                  : () => setState(() => _selecting = true),
+                  : _selection.start,
             ),
-            IconButton(
-              tooltip: grid ? 'List view' : 'Grid view',
-              icon: Icon(grid ? Icons.view_list_outlined : Icons.grid_view),
-              onPressed: () => _savePreference(store.setGrid('all', !grid)),
+            // The sizes are also a pinch away, but not with a mouse, a
+            // keyboard or a screen reader.
+            PopupMenuButton<int>(
+              tooltip: 'View',
+              icon: Icon(grid ? Icons.grid_view : Icons.view_list_outlined),
+              initialValue: grid ? store.density : _asList,
+              onSelected: _setView,
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 0, child: Text('Large pictures')),
+                PopupMenuItem(value: 1, child: Text('Medium pictures')),
+                PopupMenuItem(value: 2, child: Text('Small pictures')),
+                PopupMenuItem(value: _asList, child: Text('List')),
+              ],
             ),
           ],
         ),
@@ -617,49 +685,75 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
     );
   }
 
-  Widget _files() {
-    final sections = _sections;
-    final count = sections.fold(0, (total, s) => total + s.items.length);
+  /// What stands above the pictures, in the grid and in the list.
+  Widget _top(int count) {
     final catalog = _catalog;
     final loading = catalog?.loading ?? false;
-    final grid = _services!.store.gridFor('all');
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 8, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _controls(count),
+          if (loading || widget.device.running)
+            const LinearProgressIndicator(minHeight: 2),
+          if (catalog?.truncated ?? false)
+            const Text('Showing the first ${ImageLibrary.maxImages} images.'),
+          if (widget.device.access == DeviceAccess.limited &&
+              widget.onStorage != null)
+            TextButton(
+              onPressed: widget.onStorage,
+              child: const Text('Library & storage'),
+            ),
+          if (count == 0 && !loading)
+            LibraryEmpty(
+              message: _query.isNotEmpty || _format != null
+                  ? 'No matching images.'
+                  : 'No images here yet.',
+              onOpen: widget.onPick,
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _files() {
+    final sections = _sections;
+    final store = _services!.store;
+    final count = sections.fold(0, (total, s) => total + s.items.length);
+    final place = '$_folder:$_favorites:$_kind:$_searching';
+    if (store.gridFor('all')) {
+      return PictureTimeline<ImageItem>(
+        key: ValueKey(place),
+        storageKey: 'images:$place',
+        sections: sections,
+        referenceOf: (item) => item.reference,
+        placeOf: _placeOf,
+        density: store.density,
+        onDensity: (value) =>
+            unawaited(_savePreference(store.setDensity(value))),
+        selection: _selection,
+        onRefresh: _refresh,
+        header: _top(count),
+        cell: (item, size) => PictureCell(
+          reference: item.reference,
+          label: item.name,
+          size: size,
+          cover: ImageThumbnail(file: item.file, version: item.signature),
+          selection: _selection,
+          favorite: widget.library.isFavorite(item.file),
+          onOpen: () => _open(item),
+        ),
+      );
+    }
     final theme = Theme.of(context);
     return RefreshIndicator(
       onRefresh: _refresh,
       child: CustomScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
-        key: PageStorageKey('images:$_folder:$_favorites:$_searching'),
+        key: PageStorageKey('images list:$place'),
         slivers: [
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 8, 8),
-            sliver: SliverToBoxAdapter(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _controls(count),
-                  if (loading || widget.device.running)
-                    const LinearProgressIndicator(minHeight: 2),
-                  if (catalog?.truncated ?? false)
-                    const Text(
-                      'Showing the first ${ImageLibrary.maxImages} images.',
-                    ),
-                  if (widget.device.access == DeviceAccess.limited &&
-                      widget.onStorage != null)
-                    TextButton(
-                      onPressed: widget.onStorage,
-                      child: const Text('Library & storage'),
-                    ),
-                  if (count == 0 && !loading)
-                    LibraryEmpty(
-                      message: _query.isNotEmpty || _format != null
-                          ? 'No matching images.'
-                          : 'No images here yet.',
-                      onOpen: widget.onPick,
-                    ),
-                ],
-              ),
-            ),
-          ),
+          SliverToBoxAdapter(child: _top(count)),
           for (final section in sections) ...[
             if (section.title case final title?)
               SliverPadding(
@@ -671,21 +765,10 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
                   ),
                 ),
               ),
-            if (grid)
-              SliverGrid.builder(
-                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                  maxCrossAxisExtent: 140,
-                  mainAxisSpacing: 2,
-                  crossAxisSpacing: 2,
-                ),
-                itemCount: section.items.length,
-                itemBuilder: (context, index) => _cell(section.items[index]),
-              )
-            else
-              SliverList.builder(
-                itemCount: section.items.length,
-                itemBuilder: (context, index) => _row(section.items[index]),
-              ),
+            SliverList.builder(
+              itemCount: section.items.length,
+              itemBuilder: (context, index) => _row(section.items[index]),
+            ),
           ],
           SliverToBoxAdapter(
             child: SizedBox(height: bottomOverlayClearance(context)),
@@ -695,74 +778,16 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
     );
   }
 
-  Widget _cell(ImageItem item) {
-    final colors = Theme.of(context).colorScheme;
-    final chosen = _selected.contains(item.reference);
-    return Semantics(
-      label: item.name,
-      image: true,
-      button: true,
-      selected: _selecting ? chosen : null,
-      child: Stack(
-        key: ValueKey(item.reference),
-        fit: StackFit.expand,
-        children: [
-          AnimatedPadding(
-            duration: const Duration(milliseconds: 120),
-            padding: EdgeInsets.all(chosen ? 10 : 0),
-            child: ImageThumbnail(file: item.file, version: item.signature),
-          ),
-          Material(
-            type: MaterialType.transparency,
-            child: InkWell(
-              onTap: () => _selecting ? _toggle(item) : _open(item),
-              onLongPress: () => _toggle(item),
-            ),
-          ),
-          if (_selecting)
-            IgnorePointer(
-              child: Align(
-                alignment: Alignment.topRight,
-                child: Padding(
-                  padding: const EdgeInsets.all(6),
-                  child: DecoratedBox(
-                    decoration: const BoxDecoration(
-                      color: Color(0x66000000),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      chosen
-                          ? Icons.check_circle
-                          : Icons.radio_button_unchecked,
-                      color: chosen ? colors.primary : Colors.white,
-                    ),
-                  ),
-                ),
-              ),
-            )
-          else if (widget.library.isFavorite(item.file))
-            const IgnorePointer(
-              child: Align(
-                alignment: Alignment.bottomRight,
-                child: Padding(
-                  padding: EdgeInsets.all(5),
-                  child: Icon(
-                    Icons.star,
-                    size: 16,
-                    color: Colors.white,
-                    shadows: [Shadow(blurRadius: 4)],
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
+  /// Where the handle at the side has got to, in the words of the order.
+  String _placeOf(ImageItem item) => switch (_order.$1) {
+    ImageSort.date => _monthOf(item.date),
+    ImageSort.name => item.name.characters.first.toUpperCase(),
+    ImageSort.size => item.details.sizeLabel,
+  };
 
   Widget _row(ImageItem item) => ListTile(
     key: ValueKey(item.reference),
-    selected: _selected.contains(item.reference),
+    selected: _selection.contains(item.reference),
     leading: ClipRRect(
       borderRadius: BorderRadius.circular(8),
       child: SizedBox.square(
@@ -778,12 +803,13 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
         if (item.date case final date?) dateLabel(date),
       ].nonNulls.join(' · '),
     ),
-    onTap: () => _selecting ? _toggle(item) : _open(item),
-    onLongPress: () => _toggle(item),
-    trailing: _selecting
+    onTap: () =>
+        _selection.active ? _selection.toggle(item.reference) : _open(item),
+    onLongPress: () => _selection.toggle(item.reference),
+    trailing: _selection.active
         ? Checkbox(
-            value: _selected.contains(item.reference),
-            onChanged: (_) => _toggle(item),
+            value: _selection.contains(item.reference),
+            onChanged: (_) => _selection.toggle(item.reference),
           )
         : IconButton(
             icon: const Icon(Icons.more_vert),

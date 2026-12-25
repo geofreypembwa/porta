@@ -3,6 +3,7 @@ import '../../images/exif_info.dart' show dateFromName;
 import '../../library/local_library.dart';
 import '../../video/domain/video_item.dart';
 import '../../../shared/file_labels.dart';
+import '../../../shared/picture_timeline.dart' show PictureSection;
 
 export '../../media/camera_folder.dart';
 
@@ -78,7 +79,7 @@ String dayTitle(DateTime? date, DateTime now) {
       : '$day ${date.year}';
 }
 
-typedef GallerySection = ({String title, List<GalleryItem> items});
+typedef GallerySection = PictureSection<GalleryItem>;
 
 /// Groups [items], which are already in order, by day or by month.
 List<GallerySection> gallerySections(

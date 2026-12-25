@@ -204,7 +204,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       library: widget.library,
       device: Platform.isAndroid ? _deviceLibrary : null,
     );
-    _images = ImageScope.of(context);
+    _images = ImageScope.of(context)..onLocate = _locate;
     _images.library(
       library: widget.library,
       device: Platform.isAndroid ? _deviceLibrary : null,

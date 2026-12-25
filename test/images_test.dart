@@ -18,6 +18,8 @@ import 'package:porta/features/images/image_thumbnail.dart';
 import 'package:porta/features/images/image_viewer_screen.dart';
 import 'package:porta/features/images/images_workspace.dart';
 import 'package:porta/features/images/zoomable_image.dart';
+import 'package:porta/shared/cover_card.dart';
+import 'package:porta/shared/picture_timeline.dart';
 import 'package:porta/features/library/local_library.dart';
 
 const _fixture = 'test/fixtures/images/sample.png';
@@ -472,7 +474,7 @@ void main() {
           onStorage: null,
         ),
       );
-      expect(find.byType(SliverGrid), findsOneWidget);
+      expect(find.byType(PictureTimeline<ImageItem>), findsOneWidget);
       final one = find.bySemanticsLabel('one.png');
       await tester.tap(one);
       expect(among, hasLength(3), reason: 'the viewer gets the whole list');
@@ -489,6 +491,133 @@ void main() {
         {'one.png', 'two.png'},
       );
       expect(find.text('2 selected'), findsNothing);
+    });
+
+    group('finding pictures', () {
+      late DeviceLibrary device;
+      List<LibraryFile>? chosen;
+      List<LibraryFile>? among;
+
+      ImagesWorkspace workspace() => ImagesWorkspace(
+        library: library,
+        device: device,
+        onOpen: (_) {},
+        onOpenIn: (_, list) => among = list,
+        onBatch: (files) async {
+          chosen = files;
+          return true;
+        },
+        onPick: () {},
+        onMenu: (_) {},
+        onSettings: () {},
+        onStorage: null,
+      );
+
+      /// The screen over real files, one in each of [paths].
+      Future<void> openWith(WidgetTester tester, List<String> paths) async {
+        device = DeviceLibrary(android: false);
+        addTearDown(device.dispose);
+        for (final path in paths) {
+          final file = File('${root.path}/$path')
+            ..parent.createSync(recursive: true);
+          File(_fixture).copySync(file.path);
+        }
+        await open(tester, workspace);
+      }
+
+      testWidgets('one tap shows one kind, and Back returns', (tester) async {
+        await openWith(tester, [
+          'DCIM/Camera/IMG_1.png',
+          'Screenshots/Screenshot_2.png',
+        ]);
+        expect(find.widgetWithText(ActionChip, 'Camera'), findsOneWidget);
+        expect(
+          find.widgetWithText(ActionChip, 'GIFs'),
+          findsNothing,
+          reason: 'there are none',
+        );
+        await tester.tap(find.widgetWithText(ActionChip, 'Screenshots'));
+        await tester.pumpAndSettle();
+        expect(find.text('Screenshots · 1'), findsOneWidget);
+        expect(find.bySemanticsLabel('IMG_1.png'), findsNothing);
+        await tester.tap(find.bySemanticsLabel('Screenshot_2.png'));
+        expect(among, hasLength(1));
+
+        await tester.longPress(find.bySemanticsLabel('Screenshot_2.png'));
+        await tester.pump();
+        expect(find.text('1 selected'), findsOneWidget);
+        expect(
+          find.byTooltip('Select none'),
+          findsOneWidget,
+          reason: 'only what is shown counts',
+        );
+        await tester.binding.handlePopRoute();
+        await tester.pump();
+        expect(find.text('Screenshots · 1'), findsOneWidget);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.bySemanticsLabel('IMG_1.png'), findsOneWidget);
+      });
+
+      testWidgets('folders show their newest picture and open', (tester) async {
+        await openWith(tester, [
+          'Zoo/z.png',
+          'DCIM/Camera/a.png',
+          'DCIM/Camera/b.png',
+        ]);
+        await tester.tap(find.widgetWithText(Tab, 'Folders'));
+        await tester.pumpAndSettle();
+        final cards = tester
+            .widgetList<CoverCard>(find.byType(CoverCard))
+            .toList();
+        expect(cards.first.title, 'Camera');
+        expect(cards.first.detail, '2 images');
+        expect(cards.last.title, 'Zoo');
+        expect(find.byType(ImageThumbnail), findsNWidgets(cards.length));
+        await tester.tap(find.widgetWithText(CoverCard, 'Camera'));
+        await tester.pumpAndSettle();
+        expect(find.bySemanticsLabel('a.png'), findsOneWidget);
+        expect(find.bySemanticsLabel('z.png'), findsNothing);
+      });
+
+      testWidgets('dragging selects, and the size is remembered', (
+        tester,
+      ) async {
+        await openWith(tester, const []);
+        await tester.tap(find.byTooltip('View'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Medium pictures'));
+        await tester.pumpAndSettle();
+        expect(services.store.density, 1);
+
+        final cells = find.byType(PictureCell);
+        final finger = await tester.startGesture(tester.getCenter(cells.first));
+        await tester.pump(const Duration(milliseconds: 600));
+        await finger.moveTo(tester.getCenter(cells.at(2)));
+        await finger.up();
+        await tester.pumpAndSettle();
+        expect(find.text('3 selected'), findsOneWidget);
+        await tester.tap(find.widgetWithText(FilledButton, 'Actions'));
+        await tester.pumpAndSettle();
+        expect(chosen, hasLength(3));
+        expect(find.textContaining('selected'), findsNothing);
+      });
+    });
+
+    testWidgets('the viewer can show where a picture is', (tester) async {
+      LibraryFile? located;
+      await open(tester, () {
+        services.onLocate = (file) => located = file;
+        return viewer(1);
+      });
+      await _settle(tester, () => shows('2 of 3'));
+      await tester.tap(find.byTooltip('More options'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Locate in storage'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Locate in storage'));
+      await tester.pumpAndSettle();
+      expect(located?.reference, files[1].reference);
     });
 
     testWidgets('looks for new photos when opened, resumed and pulled', (

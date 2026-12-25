@@ -6,3 +6,12 @@ bool isCameraFolder(String folder) {
   final parts = folder.toLowerCase().split(RegExp(r'[/\\]'));
   return parts.contains('dcim') && !parts.any(_screens.hasMatch);
 }
+
+final _screenshots = RegExp(r'screen[ _-]?shot');
+
+/// Whether a picture called [name] in [folder] is a screenshot. Phones say so
+/// in the folder, the name or both.
+bool isScreenshot(String name, String? folder) =>
+    _screenshots.hasMatch(name.toLowerCase()) ||
+    folder != null &&
+        folder.toLowerCase().split(RegExp(r'[/\\]')).any(_screenshots.hasMatch);
