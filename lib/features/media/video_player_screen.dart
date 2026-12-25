@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../files/file_access.dart';
+import '../video/presentation/video_common.dart';
 import '../video/presentation/video_player_screen.dart';
 import '../video/video_services.dart';
 import 'media_format.dart';
@@ -36,7 +37,28 @@ class _VideoFileScreenState extends State<VideoFileScreen> {
     super.didChangeDependencies();
     if (_started) return;
     _started = true;
-    unawaited(VideoScope.of(context).playback.playSelection(widget.file));
+    unawaited(_play());
+  }
+
+  Future<void> _play() async {
+    final playback = VideoScope.of(context).playback;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    await playback.playSelection(widget.file);
+    final resumed = playback.resumedAt;
+    if (!mounted || resumed == null) return;
+    messenger
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text('Resumed at ${videoTime(resumed)}.'),
+          persist: false,
+          duration: const Duration(seconds: 8),
+          action: SnackBarAction(
+            label: 'Start over',
+            onPressed: playback.startOver,
+          ),
+        ),
+      );
   }
 
   @override

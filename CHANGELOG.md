@@ -4,6 +4,9 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 
 ## [Unreleased] — Audio overhaul and release tooling
 
+### Continue where you left off
+- A **Continue** card on Home now goes straight to where you stopped, without asking again, for videos, documents and long recordings. **Start over** is offered for a few seconds. Opening the same file from a list still follows your Resume setting.
+
 ### Images: finding your way around
 - **Drag to select:** touch and hold a picture, then drag across others, in Images and Gallery.
 - Images now has **pinch to change the picture size** and a **side handle** for moving through a long list, as Gallery does.

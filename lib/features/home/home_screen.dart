@@ -11,6 +11,7 @@ import '../device_library/device_library.dart';
 import '../device_library/device_library_screen.dart';
 import '../documents/document_services.dart';
 import '../documents/presentation/documents_workspace.dart';
+import '../documents/reading_tracker.dart';
 import '../files/file_access.dart';
 import '../files/file_details.dart';
 import '../files/file_route_message.dart';
@@ -836,14 +837,38 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   /// shared controller; everything else opens through the normal pipeline,
   /// which offers to continue or start over.
   void _resume(ContinueEntry entry) {
-    if (entry.kind == ContinueKind.listening) {
-      final track = _audio.loadedLibrary?.track(entry.file.reference);
-      if (track != null) {
-        unawaited(_audio.controller.playTracks([track]));
-        return;
-      }
+    final reference = entry.file.reference;
+    switch (entry.kind) {
+      case ContinueKind.listening:
+        final track = _audio.loadedLibrary?.track(reference);
+        if (track != null) {
+          unawaited(_audio.controller.playTracks([track]));
+          _offerStartOver(entry.title);
+          return;
+        }
+      case ContinueKind.watching:
+        _video.playback.resumeNext(reference);
+      case ContinueKind.reading:
+        ReadingTracker.resumeNext(reference);
     }
     _openSaved(entry.file);
+  }
+
+  /// A long recording continues by itself; this is the way back to its start.
+  void _offerStartOver(String title) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text('Continuing $title.'),
+          persist: false,
+          duration: const Duration(seconds: 8),
+          action: SnackBarAction(
+            label: 'Start over',
+            onPressed: () => unawaited(_audio.controller.seek(Duration.zero)),
+          ),
+        ),
+      );
   }
 
   @override

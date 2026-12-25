@@ -100,6 +100,16 @@ class VideoPlayback extends ChangeNotifier {
   /// A saved position the viewer has not yet chosen to resume or ignore.
   Duration? pendingResume;
 
+  Uri? _resumeRequest;
+
+  /// Where the video just loaded continued from because a Continue card asked
+  /// for it, so the viewer can be offered to start over.
+  Duration? resumedAt;
+
+  /// A Continue card asks the next video loaded to go straight to its saved
+  /// position, whatever the Resume setting says. One load ends the request.
+  void resumeNext(Uri reference) => _resumeRequest = reference;
+
   // Watch accounting for the current video.
   Duration _watched = Duration.zero;
   Duration? _lastPosition;
@@ -215,7 +225,13 @@ class VideoPlayback extends ChangeNotifier {
               : 'porta-selection',
           path: '${DateTime.now().microsecondsSinceEpoch}',
         );
-    if (item?.reference == reference && _session != null) return;
+    if (item?.reference == reference && _session != null) {
+      // Already open: only a video still waiting for an answer has to move.
+      final asked = _resumeRequest == reference;
+      _resumeRequest = null;
+      if (asked && pendingResume != null) await resumeSaved();
+      return;
+    }
     _handedOver[reference] = selection;
     await playItems([
       VideoItem(reference: reference, details: selection.details),
@@ -768,7 +784,12 @@ class VideoPlayback extends ChangeNotifier {
     final saved = store.settings.savePositions
         ? store.position(entry.track.reference)
         : null;
-    if (startAt == null && saved != null) {
+    final asked = _resumeRequest == entry.track.reference;
+    _resumeRequest = null;
+    resumedAt = null;
+    if (asked && saved != null) {
+      _startAt = resumedAt = saved.position;
+    } else if (startAt == null && saved != null) {
       switch (store.settings.resume) {
         case ResumeMode.automatic:
           _startAt = saved.position;

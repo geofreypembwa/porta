@@ -21,7 +21,8 @@ import '../../shared/messages.dart';
 /// one-off picker selection, are not tracked.
 class ReadingTracker {
   ReadingTracker._(this._store, this.reference, this._name, this._bytes)
-    : dwell = defaultDwell {
+    : dwell = defaultDwell,
+      _resumeNow = _takeRequest(reference) {
     _openedTimer = Timer(dwell, _recordOpened);
   }
 
@@ -55,10 +56,24 @@ class ReadingTracker {
     this._name,
     this._bytes, {
     this.dwell = defaultDwell,
-  }) {
+  }) : _resumeNow = _takeRequest(reference) {
     _openedTimer = Timer(dwell, _recordOpened);
   }
 
+  static Uri? _requested;
+
+  /// A Continue card asks the next viewer to go straight to the saved place.
+  /// The request is for one opening: any viewer that opens ends it, so it
+  /// cannot wait around for a file opened from a list later.
+  static void resumeNext(Uri reference) => _requested = reference;
+
+  static bool _takeRequest(Uri reference) {
+    final requested = _requested == reference;
+    _requested = null;
+    return requested;
+  }
+
+  final bool _resumeNow;
   final DocumentStore _store;
   final Uri reference;
   final String _name;
@@ -128,13 +143,38 @@ class ReadingTracker {
   }
 
   /// Applies the Resume setting: jumps straight to the saved position, offers
-  /// it in a message with a Resume action, or does nothing.
+  /// it in a message with a Resume action, or does nothing. A file opened from
+  /// a Continue card always jumps, and offers to start over instead.
   void offerResume(
     BuildContext context,
     void Function(ReadingPosition position) resume,
   ) {
     final position = saved;
     if (position == null) return;
+    if (_resumeNow) {
+      resume(position);
+      ScaffoldMessenger.maybeOf(context)
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text('Resumed at ${position.label}.'),
+            persist: false,
+            duration: const Duration(seconds: 8),
+            action: SnackBarAction(
+              label: 'Start over',
+              onPressed: () => resume(
+                ReadingPosition(
+                  unit: position.unit,
+                  index: 0,
+                  total: position.total,
+                  updated: DateTime.now(),
+                ),
+              ),
+            ),
+          ),
+        );
+      return;
+    }
     switch (_store.resume) {
       case ResumeMode.beginning:
         return;
