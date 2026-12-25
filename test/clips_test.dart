@@ -363,7 +363,16 @@ void main() {
       await open(tester);
       await tester.tap(find.byType(BackButton));
       await _settle(tester);
-      final items = [...clips, _video('mine.mp4', folder: '/s/DCIM/Camera')];
+      // Real files: one that is gone from the device is not listed.
+      final folder = Directory.systemTemp.createTempSync('porta-clips-');
+      addTearDown(() => folder.deleteSync(recursive: true));
+      final items = [
+        for (final n in ['a', 'b', 'c']) _video('$n.mp4', folder: folder.path),
+        _video('mine.mp4', folder: '${folder.path}/DCIM/Camera'),
+      ];
+      for (final item in items) {
+        File.fromUri(item.reference).createSync(recursive: true);
+      }
       for (final item in items) {
         await library.record(item.libraryFile);
         video.store.saveInfo(

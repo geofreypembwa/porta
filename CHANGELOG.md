@@ -39,6 +39,10 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 - **Copy to… and Move to…** use one folder list with the full path below each name. On a computer, "Another folder…" opens the system's own chooser.
 - **Rename file** brings the extension back when it is left off. Songs, videos and pictures always keep theirs.
 
+### Videos keeps up with your files
+- **New videos appear** when you come back to PORTA, not only when you open Videos. **Pull down** any Videos tab, or Explore, to look for them, and **Refresh library** in Video settings now searches the device.
+- Videos **no longer disappear from the list while PORTA is scanning**, and a video you opened once and deleted since is no longer listed.
+
 ### One way to sort and select
 - Every list has the same **Sort** sheet, with the same names and plain directions such as "Newest first". Choose the current order again to turn it around. **Browse**, **Haven** and **Albums** can now be reversed, and **Recent, Favorites and collections** sort by name, size or file type. Saved choices are kept.
 - **Selecting files** shows the same bar everywhere: count, Select all or none, and **Actions**. In Documents, Favorites and Merge PDFs are now under Actions. Haven gained Select all.

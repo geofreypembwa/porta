@@ -1,17 +1,19 @@
 import 'dart:io';
-import 'dart:typed_data';
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart'
     show Brightness, ColorScheme, Colors, HSLColor, Icons;
 import 'package:porta/features/audio/data/json_file.dart';
+import 'package:porta/features/device_library/device_library.dart';
 import 'package:porta/features/files/file_access.dart';
 import 'package:porta/features/files/file_details.dart';
 import 'package:porta/features/library/local_library.dart';
 import 'package:porta/features/media/folder_tree.dart';
 import 'package:porta/features/media/media_coordinator.dart';
 import 'package:porta/features/media/play_queue.dart';
+import 'package:porta/features/video/data/video_library.dart';
 import 'package:porta/features/video/data/video_platform.dart';
 import 'package:porta/features/video/data/video_store.dart';
 import 'package:porta/features/video/domain/subtitle_files.dart';
@@ -736,6 +738,101 @@ void main() {
       expect(h.session.disposed, isTrue);
       expect(h.released, ['a.mp4']);
       expect(coordinator.unregistered, MediaKind.video);
+    });
+  });
+
+  group('VideoLibrary', () {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    late Directory root;
+    setUp(() => root = Directory.systemTemp.createTempSync('porta-videos'));
+    tearDown(() => root.deleteSync(recursive: true));
+
+    VideoLibrary build(LocalLibrary known, {DeviceLibrary? device}) {
+      final library = VideoLibrary(
+        store: VideoStore(),
+        library: known,
+        platform: VideoPlatform(android: false),
+        device: device,
+        readDesktopInfo: (_) async => null,
+      );
+      addTearDown(library.dispose);
+      return library;
+    }
+
+    Set<String> names(VideoLibrary library) => {
+      for (final item in library.items) item.filename,
+    };
+
+    test('a scan in progress does not empty the list', () async {
+      const channel = MethodChannel('test/videos-partial');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final paths = [
+        for (final name in ['a.mp4', 'b.mp4', 'c.mp4', 'out/d.mp4'])
+          (File('${root.path}/$name')..createSync(recursive: true)).path,
+      ];
+      var reached = paths;
+      var partial = false;
+      var broken = false;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method != 'deviceIndexPage') return null;
+        if (broken) throw PlatformException(code: 'index_unavailable');
+        return {
+          'items': [
+            for (final path in reached)
+              {
+                'uri': '${Uri.file(path)}',
+                'name': path.split('/').last,
+                'bytes': 1,
+                'parent': root.path,
+                'modified': 1,
+              },
+          ],
+          'partial': partial,
+        };
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final device = DeviceLibrary(android: true, channel: channel)
+        ..access = DeviceAccess.granted;
+      addTearDown(device.dispose);
+      final library = build(LocalLibrary(), device: device);
+      await library.reload();
+      expect(names(library), {'a.mp4', 'b.mp4', 'c.mp4', 'd.mp4'});
+
+      // The scan has only reached a; c was deleted and out/ is now left out.
+      File(paths[2]).deleteSync();
+      device.excluded = ['${root.path}/out'];
+      reached = [paths[0]];
+      partial = true;
+      await library.reload();
+      expect(names(library), {'a.mp4', 'b.mp4'});
+
+      broken = true;
+      await library.reload();
+      expect(names(library), {
+        'a.mp4',
+        'b.mp4',
+      }, reason: 'the index could not be read');
+
+      // A finished scan has the last word.
+      broken = partial = false;
+      await library.reload();
+      expect(names(library), {'a.mp4'});
+    });
+
+    test('a video opened once and deleted since is not listed', () async {
+      final here = File('${root.path}/here.mp4')..createSync();
+      final known = LocalLibrary();
+      for (final (uri, name) in [
+        (here.absolute.uri, 'here.mp4'),
+        (Uri.file('${root.path}/gone.mp4'), 'gone.mp4'),
+        (Uri.parse('content://picker/7'), 'picked.mp4'),
+      ]) {
+        await known.record(LibraryFile(uri, FileDetails(name: name)));
+      }
+      final library = build(known);
+      await library.reload();
+      expect(names(library), {'here.mp4', 'picked.mp4'});
     });
   });
 

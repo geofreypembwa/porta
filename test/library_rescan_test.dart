@@ -17,6 +17,10 @@ import 'package:porta/features/documents/presentation/documents_workspace.dart';
 import 'package:porta/features/files/file_access.dart';
 import 'package:porta/features/files/file_details.dart';
 import 'package:porta/features/library/local_library.dart';
+import 'package:porta/features/video/data/video_library.dart';
+import 'package:porta/features/video/presentation/video_settings_screen.dart';
+import 'package:porta/features/video/presentation/video_workspace.dart';
+import 'package:porta/features/video/video_services.dart';
 
 import 'support/fake_audio.dart';
 import 'support/test_file_access.dart';
@@ -332,6 +336,111 @@ void main() {
       await tester.tap(find.text('Refresh library'));
       await tester.pumpAndSettle();
       expect(index.scans, before + 1);
+    });
+  });
+
+  group('Videos', () {
+    late _Index index;
+    late DeviceLibrary device;
+
+    Future<VideoLibrary> open(
+      WidgetTester tester, {
+      String access = 'granted',
+      Widget home = const VideoWorkspaceScreen(),
+      Size size = const Size(1080, 2400),
+    }) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      index = _Index(access: access)..install(tester.binding);
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          _Index.channel,
+          null,
+        ),
+      );
+      device = index.device();
+      addTearDown(device.dispose);
+      await device.sync();
+      final services = VideoServices.inMemory();
+      final library = services.library(library: LocalLibrary(), device: device);
+      await tester.pumpWidget(
+        VideoScope(
+          services: services,
+          child: MaterialApp(theme: portaTheme(Brightness.light), home: home),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return library;
+    }
+
+    testWidgets('looks for new videos when opened and when resumed', (
+      tester,
+    ) async {
+      await open(tester);
+      expect(index.scans, 1, reason: 'the last scan was an hour ago');
+
+      resume(tester);
+      await tester.pumpAndSettle();
+      expect(index.scans, 1, reason: 'the last scan was just now');
+
+      await index.scannedAgo(device, const Duration(minutes: 5));
+      resume(tester);
+      await tester.pumpAndSettle();
+      expect(index.scans, 2);
+    });
+
+    testWidgets('pulling a list down scans the device, however short', (
+      tester,
+    ) async {
+      await open(tester);
+      final before = index.scans;
+      await tester.fling(
+        find.text('No videos found yet.'),
+        const Offset(0, 500),
+        1000,
+      );
+      await tester.pumpAndSettle();
+      expect(index.scans, before + 1);
+
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Explore'));
+      await tester.pumpAndSettle();
+      await tester.fling(
+        find.text('All video files'),
+        const Offset(0, 500),
+        1000,
+      );
+      await tester.pumpAndSettle();
+      expect(index.scans, before + 2, reason: 'Explore too');
+    });
+
+    testWidgets('Refresh library in Video settings scans the device', (
+      tester,
+    ) async {
+      await open(
+        tester,
+        home: const VideoSettingsScreen(),
+        size: const Size(2400, 2400),
+      );
+      await tester.scrollUntilVisible(
+        find.text('Refresh library'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(find.text('Refresh library'));
+      await tester.pumpAndSettle();
+      expect(index.scans, 1);
+    });
+
+    testWidgets('refreshing re-reads the index when it cannot scan', (
+      tester,
+    ) async {
+      final library = await open(tester, access: 'denied');
+      var reloads = 0;
+      library.addListener(() => reloads++);
+      await library.refresh();
+      expect(index.scans, 0, reason: 'no access, no scan');
+      expect(reloads, greaterThan(0), reason: 'the library was re-read');
     });
   });
 }

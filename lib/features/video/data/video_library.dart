@@ -95,6 +95,13 @@ class VideoLibrary extends ChangeNotifier {
 
   Future<void> ensureLoaded() => _loaded ? Future.value() : reload();
 
+  /// What a person's refresh does: looks for new, moved and deleted files on
+  /// the device, or re-reads PORTA's own sources when it cannot. The list
+  /// follows when a scan ends.
+  Future<void> refresh() async {
+    if (!(await device?.rescan() ?? false)) await reload();
+  }
+
   /// Re-reads PORTA's index and video folders. Does not rescan the device.
   Future<void> reload() async {
     if (_loading) {
@@ -118,6 +125,7 @@ class VideoLibrary extends ChangeNotifier {
   Future<void> _load(int generation) async {
     final found = <Uri, VideoItem>{};
     var truncated = false;
+    var partial = false;
     void add(VideoItem item) {
       if (found.length >= maxVideos) {
         truncated = true;
@@ -129,7 +137,9 @@ class VideoLibrary extends ChangeNotifier {
     try {
       switch (source) {
         case VideoLibrarySource.deviceIndex:
-          await for (final item in _deviceVideos()) {
+          await for (final item in _deviceVideos(
+            onPartial: () => partial = true,
+          )) {
             add(item);
             if (truncated || generation != _generation) break;
           }
@@ -142,10 +152,25 @@ class VideoLibrary extends ChangeNotifier {
           }
       }
     } on Exception {
-      // Keep what was found before the failure.
+      partial = true;
     }
+    // While a scan runs the index holds only what it has reached. What was
+    // listed before stays until the scan ends, unless its file has gone.
+    if (partial) {
+      for (final item in _items) {
+        if (generation != _generation || _disposed) return;
+        if (!found.containsKey(item.reference) && await _stillThere(item)) {
+          add(item);
+        }
+      }
+    }
+    // PORTA also knows files that were opened once and may be gone since.
     for (final file in library.knownFiles) {
-      if (file.details.category == FileCategory.videos) {
+      if (file.details.category != FileCategory.videos ||
+          found.containsKey(file.reference)) {
+        continue;
+      }
+      if (!file.reference.isScheme('file') || await _exists(file.reference)) {
         add(VideoItem.fromLibraryFile(file));
       }
     }
@@ -161,7 +186,23 @@ class VideoLibrary extends ChangeNotifier {
     unawaited(_readMissing(generation));
   }
 
-  Stream<VideoItem> _deviceVideos() async* {
+  Future<bool> _stillThere(VideoItem item) async {
+    if (!item.reference.isScheme('file')) return false;
+    final path = item.reference.toFilePath();
+    final excluded = device?.excluded ?? const [];
+    if (excluded.any((folder) => path.startsWith('$folder/'))) return false;
+    return _exists(item.reference);
+  }
+
+  static Future<bool> _exists(Uri reference) async {
+    try {
+      return await File.fromUri(reference).exists();
+    } on FileSystemException {
+      return false;
+    }
+  }
+
+  Stream<VideoItem> _deviceVideos({required void Function() onPartial}) async* {
     final device = this.device;
     if (device == null || device.access != DeviceAccess.granted) return;
     var offset = 0;
@@ -173,6 +214,7 @@ class VideoLibrary extends ChangeNotifier {
         order: 'name',
         offset: offset,
       );
+      if (page.partial) onPartial();
       for (final file in page.files) {
         yield VideoItem(
           reference: file.file.reference,

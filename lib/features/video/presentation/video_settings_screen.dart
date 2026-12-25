@@ -189,7 +189,7 @@ class VideoSettingsScreen extends StatelessWidget {
                         ? 'Refreshing…'
                         : '${plural(library.items.length, 'video')} known',
                   ),
-                  onTap: library.loading ? null : library.reload,
+                  onTap: library.loading ? null : library.refresh,
                 ),
               if (library?.source == VideoLibrarySource.videoFolders) ...[
                 for (final folder in store.videoFolders)

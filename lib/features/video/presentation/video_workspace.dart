@@ -65,7 +65,11 @@ class VideoWorkspaceScreen extends StatefulWidget {
   State<VideoWorkspaceScreen> createState() => _VideoWorkspaceScreenState();
 }
 
-class _VideoWorkspaceScreenState extends State<VideoWorkspaceScreen> {
+class _VideoWorkspaceScreenState extends State<VideoWorkspaceScreen>
+    with WidgetsBindingObserver {
+  /// Videos arrive all the time, so an older scan is not shown for long.
+  static const _scanAge = Duration(minutes: 1);
+
   bool _started = false;
   final _collapse = ScrollCollapseTracker();
   ValueNotifier<int>? _changes;
@@ -73,7 +77,24 @@ class _VideoWorkspaceScreenState extends State<VideoWorkspaceScreen> {
   void _external() => setState(_collapse.reset);
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  /// Back from the camera or another app, there may be new videos.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _lookForNew();
+  }
+
+  void _lookForNew() => unawaited(
+    VideoScope.of(context).loadedLibrary?.device?.refreshIfOlder(_scanAge),
+  );
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _changes?.removeListener(_external);
     super.dispose();
   }
@@ -85,9 +106,8 @@ class _VideoWorkspaceScreenState extends State<VideoWorkspaceScreen> {
       _started = true;
       final video = VideoScope.of(context);
       _changes = video.workspaceChanges..addListener(_external);
-      final library = video.loadedLibrary;
-      unawaited(library?.ensureLoaded());
-      unawaited(library?.device?.refreshIfOlder(const Duration(minutes: 1)));
+      unawaited(video.loadedLibrary?.ensureLoaded());
+      _lookForNew();
     }
   }
 
@@ -140,9 +160,7 @@ class _VideoWorkspaceScreenState extends State<VideoWorkspaceScreen> {
                 onSelected: (value) async {
                   switch (value) {
                     case 'refresh':
-                      if (!(await library.device?.rescan() ?? false)) {
-                        await library.reload();
-                      }
+                      await library.refresh();
                     case 'folder':
                       await addVideoFolder(context);
                   }
@@ -188,7 +206,10 @@ class _VideoWorkspaceScreenState extends State<VideoWorkspaceScreen> {
                             _switch(video, VideoWorkspace.explore);
                           },
                         ),
-                        const _ExploreView(),
+                        _PullToRefresh(
+                          library: library,
+                          child: const _ExploreView(),
+                        ),
                       ],
                     ),
                   ),
@@ -198,6 +219,31 @@ class _VideoWorkspaceScreenState extends State<VideoWorkspaceScreen> {
           ),
           bottomNavigationBar: const VideoMiniPlayer(),
         ),
+      ),
+    );
+  }
+}
+
+/// Pulling the list inside [child] down looks for new videos, however short
+/// the list is.
+class _PullToRefresh extends StatelessWidget {
+  const _PullToRefresh({required this.library, required this.child});
+
+  final VideoLibrary library;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final behavior = ScrollConfiguration.of(context);
+    return RefreshIndicator(
+      onRefresh: library.refresh,
+      child: ScrollConfiguration(
+        behavior: behavior.copyWith(
+          physics: AlwaysScrollableScrollPhysics(
+            parent: behavior.getScrollPhysics(context),
+          ),
+        ),
+        child: child,
       ),
     );
   }
@@ -392,29 +438,32 @@ class _PlayerViewState extends State<_PlayerView>
             child: TabBarView(
               controller: _controller,
               children: [
-                VideoListView(
-                  listKey: 'all',
-                  items: library.items,
-                  defaultSort: VideoSort.added,
-                  defaultDescending: true,
-                  header: const ContinueWatchingStrip(),
-                  emptyMessage: library.loaded
-                      ? 'No videos found yet.'
-                      : 'Loading your videos…',
-                ),
-                const ClipsView(),
-                const VideoPlaylistsView(),
-                const VideoCollectionsView(),
-                BriskLibraryFolders(
-                  folders: [
-                    for (final folder in library.folders)
-                      (
-                        name: folder.name,
-                        count: folder.totalItems,
-                        open: () => widget.onFolder(folder.path),
-                      ),
-                  ],
-                ),
+                for (final view in [
+                  VideoListView(
+                    listKey: 'all',
+                    items: library.items,
+                    defaultSort: VideoSort.added,
+                    defaultDescending: true,
+                    header: const ContinueWatchingStrip(),
+                    emptyMessage: library.loaded
+                        ? 'No videos found yet.'
+                        : 'Loading your videos…',
+                  ),
+                  const ClipsView(),
+                  const VideoPlaylistsView(),
+                  const VideoCollectionsView(),
+                  BriskLibraryFolders(
+                    folders: [
+                      for (final folder in library.folders)
+                        (
+                          name: folder.name,
+                          count: folder.totalItems,
+                          open: () => widget.onFolder(folder.path),
+                        ),
+                    ],
+                  ),
+                ])
+                  _PullToRefresh(library: library, child: view),
               ],
             ),
           ),

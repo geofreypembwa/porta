@@ -98,6 +98,7 @@ Code: `domain/clips.dart` (the rule), `presentation/clips_view.dart` (the tab) a
 | Feature | Status |
 | --- | --- |
 | Library from the device index, saved files and desktop folders; reconciliation on refresh; first-seen dates kept | Implemented (store tests) |
+| Looks for new, moved and deleted files on opening and on return (last scan over a minute old), on pull-down and from Refresh library; keeps the list while a scan runs; leaves out saved files that are gone | Implemented (`video_test.dart`, `library_rescan_test.dart`); seen on an Android 14 phone except the scan-in-progress and missing-card cases |
 | Android metadata: duration, size, rotation, bitrate, frame count, HDR transfer flag, embedded title | Implemented, not verified on device |
 | Android thumbnails (bounded 150 MB cache, invalidated by size and date, clear and disable in settings) | Implemented, not verified on device |
 | Desktop thumbnails | Implemented (`DesktopThumbnails` offline `libmpv` frame capture, 150 MB LRU cache, clear in settings; tested with stub capture + opt-in native check) |
@@ -158,6 +159,59 @@ This is still open. Milestone 12 traced it to the default mpv GPU/EGL output on 
 - Folder listings never follow symbolic links, and Android access goes through `SharedStorage`'s existing checks.
 - The diagnostics summary contains no filenames or paths.
 - Original videos are never modified.
+
+## Roadmap
+
+Approved by the owner on 2026-12-26. Each stage is built, tested, documented and committed on its own, with approval before the next. Videos opens as it does now, each new section is one more tab, and the landscape player layout stays.
+
+### Stage 1: Movies and Series (first to be built)
+Views over `VideoLibrary` with no index of their own (ADR-007), as pure rules like `domain/clips.dart`. Order: the person's correction, music video, series, movie.
+- **Series:** `S01E02` or `1x02` in the name, or a `Season N` folder. Show name from the text before the marker, else the folder above. Show, season, episode; next unwatched on top.
+- **Movies:** 40+ minutes, outside `isCameraFolder`. Unknown length is not a movie.
+- **Screens:** poster wall with Continue; series grid and show page. Reuse `CoverGrid`, `CoverCard`, `VideoThumbnail`, `VideoListView`. Posters are a film frame over a blurred fill.
+- **Film page:** tapping a movie opens poster, length, resolution, Play or Resume, subtitles, Watch later.
+- **Own details (films and series):** title and year (the file is not renamed), stars and a note, genre tags usable in filters and smart lists; read a `poster.jpg` or `.nfo` beside the file (untrusted input: size limits, no links followed).
+- **End of video:** countdown to the next one, cancellable.
+- **Corrections:** "Not a movie", "Show in Movies", "Not part of a series", kept in `VideoRecord` beside `clip`.
+- Check the header with more tabs, narrow and landscape.
+
+### Stage 2: Clips and Music videos
+- **Clips:** swipe sideways by default, up as a setting; auto-advance option; view by source folder; remembered mute and a speed choice.
+- **Music videos:** Audio's rule (a video in a folder that holds songs), written once for both; desktop uses Audio's music folders. Grid, Play all, Shuffle, corrections.
+
+### Stage 3: player
+- Cleaner screen: fewer buttons at first, the rest under More (portrait; landscape unchanged).
+- Gesture settings: sensitivity, which side does volume or brightness, double-tap actions.
+- Pop-up setting for leaving PORTA: pop-up, audio only or pause. No "display over other apps" permission. In-app mini player can be dragged and resized.
+- Skip intro, optional in settings. Proposed, to confirm when built: mark start and end once per season, and use a chapter named Intro.
+
+### Stage 4: subtitles
+- Font and boldness; drag and pinch to move and resize; saved own styles with background opacity.
+- Two subtitles at once, after an engine test.
+- UTF-16 and Latin-1 files (reuse the Documents decoding); ASS/SSA as plain text if a real test is clean.
+
+### Stage 5: finding and organising
+- **Explore:** folder covers in a grid, pinned folders, folder actions (play all, hide from Videos, rename or move; never overwrite, and playlists and positions follow).
+- **Lists:** playlist covers, smart lists from rules, own collections with a page, one-tap Watch later.
+- **Posters:** choose a frame or your own picture, stored by PORTA.
+- **Search:** inside subtitle files with a jump to the line; ranking and highlighting like Audio; more filters, remembered.
+
+### Stage 6: tools
+- **Trim:** fast cut without re-encoding (Android's own tools), always a new file; say when a format cannot be cut.
+- **Cleanup:** space used, likely duplicates, watched and old, broken files; deleting only through the bin.
+- **Stats:** local recap like Audio's (week, month, year, most watched, series progress).
+- **Kids view:** only chosen folders and videos (new files in a chosen folder appear), leaving needs the Haven PIN, no delete or share.
+
+### Stage 7: desktop and playback depth
+- Right-click menus, a sidebar in Videos, drag and drop (new package: vetted and approved first).
+- Video equalizer from Audio's filter chain (moved to shared). HDR: test real files before offering settings.
+- Phone matrix: HEVC, AV1, VP9, 10-bit, AC-3, DTS, picture-in-picture, notification, lock screen, Bluetooth.
+
+### Stage 8: optional film details from the internet (needs its own approval)
+The owner wants this as an opt-in feature, off by default, behind `NetworkGateway`. Before building: choose the service and hosts, check its terms and whether it needs a key, and settle what is sent. PORTA never sends a file name or path, so the person types or confirms the title and year that are searched. Results are saved locally and work offline; fake-transport tests, a settings switch, Product and changelog lines.
+
+### Not planned
+Online subtitle download (its own later decision). Bitmap subtitles need another renderer.
 
 ## Screen matrix
 
