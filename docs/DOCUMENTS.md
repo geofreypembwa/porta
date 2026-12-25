@@ -94,6 +94,7 @@ Earlier opening findings:
 - **Storage.** The store holds names, references, positions and bookmarks, never document text or passwords. It uses two bounded JSON files written atomically in app-private storage.
 - **Page tools (D4).** At most 2,000 pages and 20 source files per new PDF. Sources are opened read-only; the result is built in memory and written by `FileOperations.saveNewNextTo`, which reserves a free name next to the original, verifies the written length and removes a partial file on failure. Protected PDFs are refused with an explanation.
 - **Arrange pages (D6).** The same builder and limits, plus at most 100 pictures. Each picture is decoded only when its page is made, reduced to 2,000 pixels on its longest edge, put on white and written anew as JPEG, so its place, date and camera are not in the PDF. Its page has the picture's shape, as large as fits on A4.
+- **Reading screen (D7).** `ReaderShell` lays the top and bottom bars over the document: one tap toggles, scrolling on hides, scrolling back shows, and they leave after five seconds, but not while loading, searching or selecting, behind a menu, or with a screen reader. It also keeps the screen on (`KeepAwake`, `wakelock_plus`). Spreadsheets keep their fixed bars.
 - **Notes (D5).** The notes file is read with a 4 MiB limit. Each mark is validated when loaded (known kind, page 1–100000, finite rectangles, bounded text), and a damaged file starts empty.
 - **Reader text and speaker notes (D3).** Only a few XML parts are read, each at most 16 MiB, from the package already admitted by the checks above; at most 20,000 paragraphs and 2 MiB of text for Word and 20,000 characters per slide's notes. Nothing is fetched or run. Reading runs in a background isolate.
 - **No network.** Documents makes no network request, and Online features never apply to a document preview.
@@ -153,7 +154,7 @@ Status words ([Phase 1 baseline](MILESTONES.md#phase-1-baseline)): **Implemented
 | DOC-17 | PDF annotations | Partial | Select text: a bar offers Highlight, Underline, Strikethrough and Note. Contents → Highlights and notes lists them by page (tap to jump, remove, Copy all notes) and adds a note to the current page. Kept by PORTA; the PDF is not changed. Only for PDFs that allow text selection and have a stored reference. Tested: creating marks from text ranges, painting, storage, the list and removal. **Not tested or seen:** the real text-selection gesture that opens the bar. | `pdf_marks_test.dart`, `document_notes_test.dart`, `pdf_viewer_test.dart` |
 | DOC-18 | PDF forms | Not implemented | — | — |
 | DOC-19/20 | Word viewer | Implemented, tested | Office preview with notices for omitted objects and fonts, labelled "Preview with limitations". **Reader view** button: paragraphs as reflowed text with headings and list marks and smaller or larger text; "Original layout" returns. | `office_package_test.dart`, `office_reader_test.dart`, `office_text_test.dart` |
-| DOC-21 | Word outline | Not implemented | — | — |
+| DOC-21 | Word outline | Implemented, tested; seen on a phone | Reader view → Contents lists the headings and jumps to one. | `reader_search_test.dart` |
 | DOC-22 | Spreadsheet viewer | Implemented, tested | `spreadsheet_screen.dart`. Notice bar with Details, cell bar (address, value, "=formula · last saved result" or "No saved result", "Stored value", Copy), grid, sheet tabs. | `office_viewer_test.dart`, `documents_test.dart` |
 | DOC-23 | Sheet tabs | Implemented, tested | Chips at the bottom, chart sheets marked, "N hidden sheets are not shown." | `office_viewer_test.dart` |
 | DOC-24 | Cell details | Implemented, tested | As DOC-22; More → Copy stored value. | `office_viewer_test.dart` |
@@ -252,10 +253,10 @@ Audio is the pattern for a library workspace. Where Documents differs on purpose
 The section now covers reading, finding, organising and making new files from PDFs, Word, spreadsheets, slides and text. What is left is refinement and checking:
 
 - **Check on a phone** (first): the grid and thumbnails, the selection bar and a real text selection to a saved mark, Extract / Rotate / Delete / Merge on real files, the reader view, a slideshow in landscape, Warm and Dim tones, a protected PDF, TalkBack and large text.
-- **Needs a decision or a vetted piece first:** keep the screen on while reading (a platform piece or a package; video uses its player's own); turning pages with the volume keys (native key handling); read aloud (an offline speech engine); EPUB and other eBooks.
+- **Needs a decision or a vetted piece first:** turning pages with the volume keys (native key handling); read aloud (an offline speech engine); EPUB and other eBooks.
 - **Page tools:** a flattened copy that contains the marks; adding pictures to a PDF outside Android (it needs a JPEG writer).
 - **Marks:** marks for Word, slides and text; marks follow the file's path, not its content.
 - **Slides and sheets:** a slide overview with thumbnails, transitions, a bottom formula bar in the spreadsheet.
-- **Reading:** a Word outline from headings (the reader already knows them), search inside Reader view, better reflow for multi-column PDFs, document tabs.
+- **Reading:** better reflow for multi-column PDFs, document tabs.
 - **File actions, left:** editing a PDF's title and author as a saved copy (PORTA's PDF engine cannot write them; a hand-made writer risks corrupt files, so it waits for an engine that can); converting web pages (HTML) and the old `.doc`, `.xls` and `.ppt` formats to PDF; keeping pictures, tables and fonts when converting Word; printing from inside the PDF and picture viewers; more than one file at a time.
 - **Library:** Explore parity with Audio (an "All documents" entry, a Saved in PORTA entry, an in-folder search field with a widen chip, a grid choice for subfolders). The phone check also found that Refresh library in the Documents menu did not complete a scan, while Library & storage did.

@@ -80,6 +80,9 @@ class DocumentStore extends ChangeNotifier {
   /// resumes across audio, video and documents, so it starts off.
   bool resumeCard = false;
 
+  /// Whether the screen stays lit while a document is open.
+  bool keepScreenOn = true;
+
   /// How large text is in the reader views (PDF reader, Word reader).
   /// 1 is the normal size; [minReaderScale] to [maxReaderScale] are allowed.
   double readerScale = 1;
@@ -131,6 +134,7 @@ class DocumentStore extends ChangeNotifier {
       gridView = data['grid'] == true;
       previews = data['previews'] != false;
       resumeCard = data['resumeCard'] == true;
+      keepScreenOn = data['keepScreenOn'] != false;
       readerScale = switch (data['reader']) {
         final num value when value.isFinite => value.toDouble().clamp(
           minReaderScale,
@@ -346,6 +350,11 @@ class DocumentStore extends ChangeNotifier {
     return _save();
   }
 
+  Future<void> setKeepScreenOn(bool value) {
+    keepScreenOn = value;
+    return _save();
+  }
+
   Future<void> setResumeCard(bool value) {
     resumeCard = value;
     return _save();
@@ -438,6 +447,7 @@ class DocumentStore extends ChangeNotifier {
     'grid': gridView,
     'previews': previews,
     'resumeCard': resumeCard,
+    'keepScreenOn': keepScreenOn,
     'reader': readerScale,
     'folders': _folders,
     'sorts': {

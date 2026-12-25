@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import 'code_colours.dart';
 import 'document_content.dart';
 
 /// Lets the screen around a [TextDocumentView] jump to a line.
@@ -21,6 +22,7 @@ class TextDocumentView extends StatefulWidget {
     required this.monospace,
     this.controller,
     this.onLine,
+    this.topInset = 0,
   });
 
   final DocumentContent content;
@@ -34,6 +36,9 @@ class TextDocumentView extends StatefulWidget {
   /// stops.
   final ValueChanged<int>? onLine;
 
+  /// Room at the top that a bar lies over.
+  final double topInset;
+
   @override
   State<TextDocumentView> createState() => _TextDocumentViewState();
 }
@@ -43,6 +48,7 @@ class _TextDocumentViewState extends State<TextDocumentView> {
   static const _matchLimit = 10000;
   final _vertical = ScrollController();
   final _horizontal = ScrollController();
+  final _searchFocus = FocusNode();
   List<RegExpMatch> _matches = const [];
   int _active = 0;
   double _viewportWidth = 0;
@@ -129,6 +135,12 @@ class _TextDocumentViewState extends State<TextDocumentView> {
         oldWidget.monospace != widget.monospace) {
       _forgetLayout();
     }
+    // Autofocus gives way to the text, which may hold the focus.
+    if (widget.showSearch && !oldWidget.showSearch) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.showSearch) _searchFocus.requestFocus();
+      });
+    }
     if (!widget.showSearch && oldWidget.showSearch) {
       _matches = const [];
       _moreMatches = false;
@@ -138,6 +150,7 @@ class _TextDocumentViewState extends State<TextDocumentView> {
 
   @override
   void dispose() {
+    _searchFocus.dispose();
     if (widget.controller?._state == this) widget.controller?._state = null;
     _forgetLayout();
     _vertical.dispose();
@@ -206,6 +219,7 @@ class _TextDocumentViewState extends State<TextDocumentView> {
     final source = widget.content.text;
     final active = _matches.isEmpty ? null : _matches[_active];
     final colors = Theme.of(context).colorScheme;
+    final brightness = Theme.of(context).brightness;
     final spans = <TextSpan>[];
 
     void append(int start, int end, Color? tokenColor) {
@@ -235,13 +249,7 @@ class _TextDocumentViewState extends State<TextDocumentView> {
     var position = 0;
     for (final token in widget.content.tokens) {
       append(position, token.start, null);
-      final color = switch (token.kind) {
-        TokenKind.string => colors.primary,
-        TokenKind.number => colors.tertiary,
-        TokenKind.keyword => colors.secondary,
-        TokenKind.comment => colors.onSurfaceVariant,
-        TokenKind.markup => colors.primary,
-      };
+      final color = codeColour(token.kind, brightness);
       append(token.start, token.end, color);
       position = token.end;
     }
@@ -255,7 +263,11 @@ class _TextDocumentViewState extends State<TextDocumentView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (widget.showSearch) _searchBar(),
+        if (widget.showSearch)
+          Padding(
+            padding: EdgeInsets.only(top: widget.topInset),
+            child: _searchBar(),
+          ),
         Expanded(
           child: LayoutBuilder(
             builder: (context, constraints) {
@@ -281,7 +293,12 @@ class _TextDocumentViewState extends State<TextDocumentView> {
                   controller: _vertical,
                   child: SingleChildScrollView(
                     controller: _vertical,
-                    padding: const EdgeInsets.all(_padding),
+                    padding: EdgeInsets.fromLTRB(
+                      _padding,
+                      _padding + (widget.showSearch ? 0 : widget.topInset),
+                      _padding,
+                      _padding,
+                    ),
                     child: text,
                   ),
                 ),
@@ -299,6 +316,7 @@ class _TextDocumentViewState extends State<TextDocumentView> {
       children: [
         TextField(
           autofocus: true,
+          focusNode: _searchFocus,
           maxLength: 128,
           decoration: const InputDecoration(
             labelText: 'Find in document',

@@ -6,13 +6,13 @@ import '../../../shared/brisk_artwork.dart';
 import '../../../shared/brisk_library.dart';
 import '../../../shared/library_floating_header.dart';
 import '../../library/local_library.dart';
-import '../../media/folder_tree.dart';
 import '../../pdf/pdf_arrange_screen.dart';
 import '../data/document_library.dart';
 import '../data/document_store.dart';
 import '../document_services.dart';
 import '../domain/document_format.dart';
 import '../domain/document_item.dart';
+import 'document_explore.dart';
 import 'document_folders.dart';
 import 'document_list_view.dart';
 import '../../../shared/scroll_peek.dart';
@@ -221,7 +221,7 @@ class _DocumentsWorkspaceScreenState extends State<DocumentsWorkspaceScreen>
                           children: [
                             _status(context, library) ??
                                 const SizedBox.shrink(),
-                            Expanded(child: _ExploreView(onOpen: _open)),
+                            Expanded(child: DocumentExploreView(onOpen: _open)),
                           ],
                         )
                       : _library(context, library),
@@ -606,186 +606,10 @@ class DocumentCollectionScreen extends StatelessWidget {
   }
 }
 
-/// Storage volumes, then folders that contain documents or lead to them.
-class _ExploreView extends StatelessWidget {
-  const _ExploreView({required this.onOpen});
-
-  final ValueChanged<DocumentItem> onOpen;
-
-  @override
-  Widget build(BuildContext context) {
-    final services = DocumentScope.of(context);
-    final library = services.loadedLibrary!;
-    final roots = library.folders;
-    final path = services.exploreFolder;
-    List<MediaFolder<DocumentItem>>? chain;
-    if (path != null) {
-      for (final root in roots) {
-        chain = root.find(path);
-        if (chain != null) break;
-      }
-    }
-    if (chain == null) {
-      // The folder is gone (for example, a removed SD card): show volumes.
-      if (path != null) services.exploreFolder = null;
-      return _ExploreHome(
-        roots: roots,
-        loading: library.loading,
-        open: (folder) => _go(context, folder.path),
-      );
-    }
-    final folder = chain.last;
-    return PopScope(
-      canPop: false,
-      onPopInvokedWithResult: (didPop, _) {
-        if (didPop) return;
-        _go(context, chain!.length > 1 ? chain[chain.length - 2].path : null);
-      },
-      child: DocumentListView(
-        key: PageStorageKey('explore:${folder.path}'),
-        items: folder.items,
-        onOpen: onOpen,
-        sortKey: 'explore',
-        header: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _Breadcrumbs(chain: chain, go: (target) => _go(context, target)),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: OutlinedButton.icon(
-                onPressed: () => Navigator.of(context).push<void>(
-                  MaterialPageRoute(
-                    builder: (_) =>
-                        DocumentSearchScreen(onOpen: onOpen, folder: folder),
-                  ),
-                ),
-                icon: const Icon(Icons.search),
-                label: const Text('Search this folder'),
-              ),
-            ),
-          ],
-        ),
-        emptyMessage: folder.folders.isEmpty
-            ? 'No documents directly in this folder.'
-            : 'No documents directly in this folder. Open a folder above.',
-        before: [
-          SliverList.list(
-            children: [
-              for (final child in folder.folders)
-                ListTile(
-                  leading: const Icon(Icons.folder_outlined),
-                  title: Text(child.name),
-                  subtitle: Text(
-                    child.totalItems == 1
-                        ? '1 document'
-                        : '${child.totalItems} documents',
-                  ),
-                  onTap: () => _go(context, child.path),
-                ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _go(BuildContext context, String? path) {
-    final services = DocumentScope.of(context);
-    services.exploreFolder = path;
-    services.workspaceChanges.value++;
-  }
-}
-
-class _ExploreHome extends StatelessWidget {
-  const _ExploreHome({
-    required this.roots,
-    required this.loading,
-    required this.open,
-  });
-
-  final List<MediaFolder<DocumentItem>> roots;
-  final bool loading;
-  final ValueChanged<MediaFolder<DocumentItem>> open;
-
-  @override
-  Widget build(BuildContext context) {
-    return ListView(
-      padding: EdgeInsets.only(
-        bottom: 24 + MediaQuery.paddingOf(context).bottom,
-      ),
-      children: [
-        const BriskExploreHeading(title: 'documents'),
-        if (roots.isEmpty)
-          ListTile(
-            leading: const Icon(Icons.folder_outlined),
-            title: Text(
-              loading ? 'Loading folders…' : 'No document folders yet',
-            ),
-            subtitle: const Text(
-              'Documents opened from the picker appear in Library.',
-            ),
-          ),
-        if (roots.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
-            child: Text(
-              'Storage',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-          ),
-        for (final root in roots)
-          ListTile(
-            leading: Icon(
-              root.volume?.toLowerCase().contains('sd') ?? false
-                  ? Icons.sd_card_outlined
-                  : Icons.phone_android_outlined,
-            ),
-            title: Text(root.name),
-            subtitle: Text(
-              '${root.totalItems == 1 ? '1 document' : '${root.totalItems} documents'} · ${root.path}',
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-            onTap: () => open(root),
-          ),
-      ],
-    );
-  }
-}
-
-class _Breadcrumbs extends StatelessWidget {
-  const _Breadcrumbs({required this.chain, required this.go});
-
-  final List<MediaFolder<DocumentItem>> chain;
-  final ValueChanged<String?> go;
-
-  @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-    scrollDirection: Axis.horizontal,
-    reverse: true,
-    padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
-    child: Row(
-      children: [
-        TextButton(onPressed: () => go(null), child: const Text('Storage')),
-        for (final (index, folder) in chain.indexed) ...[
-          const Icon(Icons.chevron_right, size: 18),
-          TextButton(
-            onPressed: index == chain.length - 1 ? null : () => go(folder.path),
-            child: Text(folder.name),
-          ),
-        ],
-      ],
-    ),
-  );
-}
-
-/// Searches names, types and folders of every listed document. It does not
-/// search the text inside documents, and says so.
 class DocumentSearchScreen extends StatefulWidget {
-  const DocumentSearchScreen({super.key, required this.onOpen, this.folder});
+  const DocumentSearchScreen({super.key, required this.onOpen});
 
   final ValueChanged<DocumentItem> onOpen;
-  final MediaFolder<DocumentItem>? folder;
 
   @override
   State<DocumentSearchScreen> createState() => _DocumentSearchScreenState();
@@ -794,29 +618,6 @@ class DocumentSearchScreen extends StatefulWidget {
 class _DocumentSearchScreenState extends State<DocumentSearchScreen> {
   String _query = '';
   DocumentFamily? _family;
-  bool _searchAll = false;
-
-  static List<DocumentItem> search(
-    List<DocumentItem> items,
-    String query,
-    DocumentFamily? family,
-  ) {
-    final words = query
-        .toLowerCase()
-        .split(RegExp(r'\s+'))
-        .where((w) => w.isNotEmpty);
-    return [
-      for (final item in items)
-        if ((family == null || item.family == family) &&
-            words.every((word) {
-              final haystack =
-                  '${item.name}\n${item.folder ?? ''}\n${item.format?.label ?? ''}'
-                      .toLowerCase();
-              return haystack.contains(word);
-            }))
-          item,
-    ];
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -837,17 +638,9 @@ class _DocumentSearchScreenState extends State<DocumentSearchScreen> {
       body: ListenableBuilder(
         listenable: library,
         builder: (context, _) {
-          final folder = _searchAll ? null : widget.folder;
-          final scoped = folder == null
-              ? library.items
-              : [
-                  for (final root in library.folders)
-                    if (root.volume == folder.volume)
-                      ...?root.find(folder.path)?.last.descendants,
-                ];
           final results = _query.isEmpty && _family == null
               ? const <DocumentItem>[]
-              : search(scoped, _query, _family);
+              : searchDocuments(library.items, _query, _family);
           return DocumentListView(
             items: results,
             onOpen: widget.onOpen,
@@ -855,20 +648,6 @@ class _DocumentSearchScreenState extends State<DocumentSearchScreen> {
             header: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (widget.folder != null)
-                  ListTile(
-                    title: Text(
-                      folder == null
-                          ? 'All documents'
-                          : 'Searching ${folder.name} and subfolders',
-                    ),
-                    trailing: folder == null
-                        ? null
-                        : TextButton(
-                            onPressed: () => setState(() => _searchAll = true),
-                            child: const Text('Search all'),
-                          ),
-                  ),
                 ScrollPeek(
                   peekId: 'documents families',
                   child: SingleChildScrollView(
@@ -1006,6 +785,14 @@ class DocumentSettingsScreen extends StatelessWidget {
               value: store.resumeCard,
               onChanged: (value) =>
                   _run(context, () => store.setResumeCard(value)),
+            ),
+            SwitchListTile(
+              title: const Text('Keep screen on'),
+              subtitle: const Text(
+                'The screen does not sleep while a document is open.',
+              ),
+              value: store.keepScreenOn,
+              onChanged: store.setKeepScreenOn,
             ),
             SwitchListTile(
               title: const Text('Show previews'),

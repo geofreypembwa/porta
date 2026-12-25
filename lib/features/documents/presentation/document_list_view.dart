@@ -111,7 +111,7 @@ class DocumentListView extends StatefulWidget {
     this.emptyAction,
     this.detailOf,
     this.extraActions,
-    this.before = const [],
+    this.above = const [],
   });
 
   final List<DocumentItem> items;
@@ -131,8 +131,9 @@ class DocumentListView extends StatefulWidget {
   /// Recently opened.
   final List<DocumentAction> Function(DocumentItem item)? extraActions;
 
-  /// Slivers shown above the documents, such as folders in Explore.
-  final List<Widget> before;
+  /// Slivers that scroll with the list and come before its sort and action
+  /// row, such as the folders in Explore.
+  final List<Widget> above;
 
   @override
   State<DocumentListView> createState() => _DocumentListViewState();
@@ -218,22 +219,25 @@ class _DocumentListViewState extends State<DocumentListView> {
                 ),
                 if (widget.header case final header?)
                   SliverToBoxAdapter(child: header),
-              ] else if (_selecting)
-                PinnedHeaderSliver(child: _selectionBar(context, items))
-              else
-                SliverFloatingHeader(
-                  child: Material(
-                    color: Theme.of(context).colorScheme.surface,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        ?widget.header,
-                        _actions(context, items.length, sort, descending),
-                      ],
+                ...widget.above,
+              ] else ...[
+                ...widget.above,
+                if (_selecting)
+                  PinnedHeaderSliver(child: _selectionBar(context, items))
+                else
+                  SliverFloatingHeader(
+                    child: Material(
+                      color: Theme.of(context).colorScheme.surface,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          ?widget.header,
+                          _actions(context, items.length, sort, descending),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-              ...widget.before,
+              ],
               if (items.isEmpty)
                 SliverFillRemaining(
                   hasScrollBody: false,

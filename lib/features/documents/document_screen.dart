@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../viewers/reader_shell.dart';
 import '../viewers/viewer_chrome.dart';
 
 import '../../shared/text_prompt_dialog.dart';
@@ -82,107 +83,120 @@ class _DocumentScreenState extends State<DocumentScreen> {
     final isHtml = widget.format == TextFormat.html;
     final textMode = !isHtml || _source;
     return Scaffold(
-      appBar: ViewerAppBar(
-        file: widget.file.details,
-        format: widget.format.label,
-      ),
-      body: SafeArea(
-        child: FutureBuilder(
-          future: _content,
-          builder: (context, snapshot) {
-            if (snapshot.hasError) {
-              final message = switch (snapshot.error) {
-                FileReadException(failure: FileReadFailure.tooLarge) =>
-                  'This document exceeds the 512 KB text preview limit.',
-                FormatException() => 'This file contains binary data, so it cannot be shown as text.',
-                _ => 'Porta could not read the selected document.',
-              };
-              return ViewerStatus.error(message);
-            }
-            final content = snapshot.data;
-            if (content == null) {
-              return const ViewerStatus.loading('Opening document…');
-            }
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Wrap(
-                  alignment: WrapAlignment.center,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    if (content.encoding != 'UTF-8')
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        child: Text('Read as ${content.encoding}'),
-                      ),
-                    IconButton(
-                      tooltip: 'Decrease text size',
-                      onPressed: _size <= 12
-                          ? null
-                          : () => setState(() => _size -= 2),
-                      icon: const Icon(Icons.text_decrease),
-                    ),
-                    Text('${_size.round()} px'),
-                    IconButton(
-                      tooltip: 'Increase text size',
-                      onPressed: _size >= 30
-                          ? null
-                          : () => setState(() => _size += 2),
-                      icon: const Icon(Icons.text_increase),
-                    ),
-                    if (textMode) ...[
-                      IconButton(
-                        tooltip: _wrap
-                            ? 'Disable line wrapping'
-                            : 'Enable line wrapping',
-                        isSelected: _wrap,
-                        onPressed: () => setState(() => _wrap = !_wrap),
-                        icon: const Icon(Icons.wrap_text),
-                      ),
-                      IconButton(
-                        tooltip: _search
-                            ? 'Close document search'
-                            : 'Search document',
-                        onPressed: () => setState(() => _search = !_search),
-                        icon: Icon(_search ? Icons.close : Icons.search),
-                      ),
-                      TextButton(
-                        onPressed: _goToLine,
-                        child: Text('Line ${_line + 1} of $_lines'),
-                      ),
-                    ],
-                    if (isHtml)
-                      TextButton.icon(
-                        onPressed: () => setState(() => _source = !_source),
-                        icon: Icon(
-                          _source ? Icons.article_outlined : Icons.code,
-                        ),
-                        label: Text(_source ? 'View preview' : 'View source'),
-                      ),
-                  ],
-                ),
-                const Divider(height: 1),
-                Expanded(
-                  child: textMode
-                      ? TextDocumentView(
-                          content: content,
-                          textSize: _size,
-                          wrap: _wrap,
-                          showSearch: _search,
-                          monospace: widget.format != TextFormat.plain,
-                          controller: _reader,
-                          onLine: _lineChanged,
-                        )
-                      : StaticHtmlView(
-                          document: content.preview!,
-                          textSize: _size,
-                        ),
-                ),
+      body: FutureBuilder(
+        future: _content,
+        builder: (context, snapshot) {
+          final content = snapshot.data;
+          return ReaderShell(
+            pinned: content == null || _search,
+            badge: content != null && textMode
+                ? '${_line + 1} / $_lines'
+                : null,
+            top: ViewerAppBar(
+              file: widget.file.details,
+              format: widget.format.label,
+              actions: [
+                if (content != null && textMode)
+                  IconButton(
+                    tooltip: _search
+                        ? 'Close document search'
+                        : 'Search document',
+                    onPressed: () => setState(() => _search = !_search),
+                    icon: Icon(_search ? Icons.close : Icons.search),
+                  ),
               ],
-            );
-          },
-        ),
+            ),
+            under: content == null || content.encoding == 'UTF-8'
+                ? null
+                : Padding(
+                    padding: const EdgeInsets.all(6),
+                    child: Text(
+                      'Read as ${content.encoding}',
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+            bottom: content == null ? null : _bottomBar(isHtml, textMode),
+            body: (context, bars) {
+              if (snapshot.hasError) {
+                final message = switch (snapshot.error) {
+                  FileReadException(failure: FileReadFailure.tooLarge) =>
+                    'This document exceeds the 512 KB text preview limit.',
+                  FormatException() => 'This file contains binary data, so it cannot be shown as text.',
+                  _ => 'Porta could not read the selected document.',
+                };
+                return ViewerStatus.error(message);
+              }
+              if (content == null) {
+                return const ViewerStatus.loading('Opening document…');
+              }
+              return textMode
+                  ? TextDocumentView(
+                      content: content,
+                      textSize: _size,
+                      wrap: _wrap,
+                      showSearch: _search,
+                      monospace: widget.format != TextFormat.plain,
+                      controller: _reader,
+                      onLine: _lineChanged,
+                      topInset: bars.top,
+                    )
+                  : Padding(
+                      padding: EdgeInsets.only(top: bars.top),
+                      child: StaticHtmlView(
+                        document: content.preview!,
+                        textSize: _size,
+                      ),
+                    );
+            },
+          );
+        },
       ),
     );
   }
+
+  Widget _bottomBar(bool isHtml, bool textMode) => Padding(
+    padding: const EdgeInsets.fromLTRB(8, 4, 8, 6),
+    child: Wrap(
+      spacing: 4,
+      alignment: WrapAlignment.spaceEvenly,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IconButton(
+              tooltip: 'Decrease text size',
+              onPressed: _size <= 12 ? null : () => setState(() => _size -= 2),
+              icon: const Icon(Icons.text_decrease),
+            ),
+            Text('${_size.round()} px'),
+            IconButton(
+              tooltip: 'Increase text size',
+              onPressed: _size >= 30 ? null : () => setState(() => _size += 2),
+              icon: const Icon(Icons.text_increase),
+            ),
+          ],
+        ),
+        if (textMode) ...[
+          ReaderAction(
+            icon: Icons.wrap_text,
+            label: 'Wrap',
+            tooltip: _wrap ? 'Disable line wrapping' : 'Enable line wrapping',
+            selected: _wrap,
+            onPressed: () => setState(() => _wrap = !_wrap),
+          ),
+          TextButton(
+            onPressed: _goToLine,
+            child: Text('Line ${_line + 1} of $_lines'),
+          ),
+        ],
+        if (isHtml)
+          TextButton.icon(
+            onPressed: () => setState(() => _source = !_source),
+            icon: Icon(_source ? Icons.article_outlined : Icons.code),
+            label: Text(_source ? 'View preview' : 'View source'),
+          ),
+      ],
+    ),
+  );
 }

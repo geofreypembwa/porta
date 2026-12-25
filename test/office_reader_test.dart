@@ -93,7 +93,19 @@ void main() {
     await tester.tap(find.byTooltip('Reader view'));
     await _pumpUntil(tester, find.byType(SelectableText));
     expect(find.textContaining(first.split('\n').first), findsWidgets);
-    expect(find.byTooltip('Zoom in'), findsNothing, reason: 'reader has size');
+    Future<void> menu(Matcher zoom) async {
+      await tester.tap(find.byTooltip('More options'));
+      await tester.pumpAndSettle();
+      expect(find.text('Zoom in'), zoom);
+      await tester.tapAt(const Offset(5, 300));
+      await tester.pumpAndSettle();
+    }
+
+    await menu(findsNothing);
+    expect(find.byTooltip('Next page'), findsNothing);
+    expect(find.textContaining('Layout may differ'), findsNothing);
+    // Not under the top bar.
+    expect(find.byTooltip('Find in text').hitTestable(), findsOneWidget);
     final before = tester
         .widget<SelectableText>(find.byType(SelectableText).first)
         .style!
@@ -109,7 +121,7 @@ void main() {
     await tester.tap(find.byTooltip('Original layout'));
     await tester.pump();
     expect(find.byType(SelectableText), findsNothing);
-    expect(find.byTooltip('Zoom in'), findsOneWidget);
+    await menu(findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 

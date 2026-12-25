@@ -28,6 +28,7 @@ class ViewerAppBar extends StatelessWidget implements PreferredSizeWidget {
     this.actions = const [],
     this.subtitle,
     this.facts = const [],
+    this.showInfo = true,
   });
 
   final FileDetails file;
@@ -39,6 +40,9 @@ class ViewerAppBar extends StatelessWidget implements PreferredSizeWidget {
 
   /// Extra labelled facts for the information dialog.
   final List<(String, String)> facts;
+
+  /// False when the screen offers File information in its own menu.
+  final bool showInfo;
 
   @override
   Size get preferredSize => const Size.fromHeight(kToolbarHeight);
@@ -61,12 +65,13 @@ class ViewerAppBar extends StatelessWidget implements PreferredSizeWidget {
           ),
     actions: [
       ...actions,
-      IconButton(
-        tooltip: 'File information',
-        icon: const Icon(Icons.info_outline),
-        onPressed: () =>
-            showFileInformation(context, file, format: format, facts: facts),
-      ),
+      if (showInfo)
+        IconButton(
+          tooltip: 'File information',
+          icon: const Icon(Icons.info_outline),
+          onPressed: () =>
+              showFileInformation(context, file, format: format, facts: facts),
+        ),
     ],
   );
 }

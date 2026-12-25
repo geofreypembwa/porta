@@ -88,6 +88,11 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 - **Convert to PDF** saves a new PDF beside Word, Excel, PowerPoint, CSV, TSV, text and picture files, named after the original, and never overwrites a file. The menu says what the PDF keeps: Word gives text, headings and lists (pictures, tables and fonts are left out), sheets give the cell values, slides give each slide's text on its own page, and pictures are fitted to a page.
 - **PDF tools…** in a PDF's menu: **Split** by page ranges or every few pages, **Make smaller** (a copy made of pictures; it says so, and saves nothing if the copy would not be clearly smaller), **Save pages as pictures** (PNG) and **Extract text** (a text file; a scan with no text says so). Each saves new files and leaves the PDF alone.
 - **Arrange pages…** in PDF tools: drag pages into a new order, turn or remove them, and add pages from another PDF or from pictures. **New PDF…** in the Documents menu starts empty, for example to make one PDF from photos. The result is always a new file, and a photo's place and date are left out of it.
+- **A clearer reading screen** for PDF, Word, slides and text: the page fills the screen; tap or scroll to hide the bars, which hold the main actions. Zoom, fit, print, PDF tools and File information are under ⋮.
+- **Keep screen on** while a document is open (Documents settings, on by default).
+- **Search in Reader view** for PDF and Word, and a **Contents** list of Word headings.
+- **Code is coloured by file type**, in clearer light and dark colours; `#fff`, `#include` and web addresses are no longer read as comments.
+- **Documents Explore works like Audio's:** All documents, Saved in PORTA, search inside a folder, counts, and folders as a list or grid.
 - In the PDF viewer, a **⋮ menu** next to the other buttons offers **Print** and **PDF tools…**, the same as in the file menus. Print is offered when the phone can print; PDF tools only for a PDF PORTA can save beside, not a document handed over by the system picker.
 - The page hints in the Split and Save pages as pictures dialogs wrap instead of being cut off on a narrow phone.
 - Not done: **editing a PDF's title and author**, because PORTA's PDF engine cannot write them and a hand-made writer could corrupt files.

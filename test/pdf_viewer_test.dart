@@ -125,13 +125,21 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Page 2 of 2'), findsOneWidget);
     for (final control in ['Fit to width', 'Fit to page', 'Zoom in']) {
-      await tester.tap(find.byTooltip(control));
+      await tester.tap(find.byTooltip('More options'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(control));
       await tester.pumpAndSettle();
     }
     await tester.tap(find.byTooltip('Search PDF'));
     await tester.pump();
     await tester.enterText(find.byType(TextField), 'Orchid');
     await _waitFor(tester, find.text('1 of 1'));
+    expect(
+      tester.widget<EditableText>(find.byType(EditableText)).focusNode.hasFocus,
+      isTrue,
+    );
+    // The bottom bar makes room for the find field.
+    expect(find.byTooltip('Page thumbnails'), findsNothing);
     await tester.pumpWidget(const SizedBox());
     await _waitForRelease(tester, access);
   });
@@ -543,7 +551,7 @@ void main() {
       tester,
     ) async {
       final access = await open(tester);
-      await tester.tap(find.byTooltip('Print and PDF tools'));
+      await tester.tap(find.byTooltip('More options'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Print'));
       await tester.pumpAndSettle();
@@ -563,7 +571,7 @@ void main() {
       tester.view.devicePixelRatio = 3;
       addTearDown(tester.view.reset);
       final access = await open(tester);
-      await tester.tap(find.byTooltip('Print and PDF tools'));
+      await tester.tap(find.byTooltip('More options'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('PDF tools…'));
       await tester.pumpAndSettle();
@@ -608,7 +616,7 @@ void main() {
         ),
       );
       await _waitFor(tester, find.text('Page 1 of 2'));
-      await tester.tap(find.byTooltip('Print and PDF tools'));
+      await tester.tap(find.byTooltip('More options'));
       await tester.pumpAndSettle();
       expect(find.text('Print'), findsOneWidget);
       expect(
@@ -651,7 +659,7 @@ void main() {
           ),
         );
         await _waitFor(tester, find.text('Page 1 of 2'));
-        await tester.tap(find.byTooltip('Print and PDF tools'));
+        await tester.tap(find.byTooltip('More options'));
         await tester.pumpAndSettle();
         expect(find.text('PDF tools…'), findsOneWidget);
         await tester.pumpWidget(const SizedBox());
@@ -664,7 +672,7 @@ void main() {
     ) async {
       debugPrintAvailable = false;
       final access = await open(tester);
-      await tester.tap(find.byTooltip('Print and PDF tools'));
+      await tester.tap(find.byTooltip('More options'));
       await tester.pumpAndSettle();
       expect(find.text('Print'), findsNothing);
       expect(find.text('PDF tools…'), findsOneWidget);

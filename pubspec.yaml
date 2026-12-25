@@ -47,6 +47,7 @@ dependencies:
   archive: 4.7.1
   xml: ^6.6.1
   audio_service: 0.18.19
+  wakelock_plus: ^1.8.2
 
 dev_dependencies:
   flutter_test:

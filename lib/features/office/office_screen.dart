@@ -11,6 +11,7 @@ import '../documents/presentation/reader_text.dart';
 
 import '../documents/domain/document_item.dart';
 import '../documents/reading_tracker.dart';
+import '../viewers/reader_shell.dart';
 import '../viewers/viewer_chrome.dart';
 
 import 'package:office_viewer/office_viewer.dart' as office;
@@ -19,6 +20,7 @@ import 'package:office_viewer_engine_dart/office_viewer_engine_dart.dart';
 import '../files/file_details.dart';
 import 'office_package.dart';
 import 'office_text.dart';
+import 'word_reader_view.dart';
 import '../../shared/messages.dart';
 
 // These are top-level so the closure sent to the isolate holds only the
@@ -74,6 +76,9 @@ class _OfficeScreenState extends State<OfficeScreen> {
   /// Word reader view: the text only, reflowed, at the reader's text size.
   bool _reader = false;
   List<WordParagraph>? _paragraphs;
+
+  /// The reader view's find field is open.
+  bool _finding = false;
 
   /// Speaker notes by slide, read in the background once.
   Map<int, String> _notes = const {};
@@ -262,7 +267,7 @@ class _OfficeScreenState extends State<OfficeScreen> {
                   )
                 : _presenting
                 ? _presentation(context)
-                : _preview(context),
+                : const SizedBox.shrink(),
         };
       },
     );
@@ -272,194 +277,239 @@ class _OfficeScreenState extends State<OfficeScreen> {
         if (!didPop && _presenting) _stopPresenting();
       },
       child: Scaffold(
-        appBar: _presenting
-            ? null
-            : ViewerAppBar(
-                file: widget.file,
-                format: widget.document.kind.label,
+        body: _presenting
+            ? content
+            : ListenableBuilder(
+                listenable: _controller,
+                builder: (context, _) => _reading(context, content),
               ),
-        body: _presenting ? content : SafeArea(top: false, child: content),
       ),
     );
   }
 
-  Widget _preview(BuildContext context) {
+  Widget _reading(BuildContext context, Widget content) {
+    final ready =
+        _controller.state == office.OfficeLoadState.ready &&
+        _controller.parts.isNotEmpty;
+    final slides = widget.document.kind == OfficeKind.presentation;
+    final workbook = widget.document.kind == OfficeKind.workbook;
+    return ReaderShell(
+      pinned: !ready || _finding,
+      badge: !ready || workbook || _readerOn
+          ? null
+          : '${_controller.currentPart + 1} / ${_controller.parts.length}',
+      top: ViewerAppBar(
+        file: widget.file,
+        format: widget.document.kind.label,
+        showInfo: false,
+        actions: [_menu(ready)],
+      ),
+      // The notices are about the original layout. Under the reader they
+      // would also hide its find and contents buttons.
+      under: ready && !_readerOn ? _notices(context) : null,
+      bottom: ready ? _bottomBar(context) : null,
+      body: (context, bars) => !ready
+          ? content
+          : _readerOn
+          ? _wordReader(bars.top)
+          : _viewArea(workbook: workbook, slides: slides),
+    );
+  }
+
+  Widget _menu(bool ready) {
+    final slides = widget.document.kind == OfficeKind.presentation;
+    return PopupMenuButton<String>(
+      tooltip: 'More options',
+      onSelected: (value) {
+        switch (value) {
+          case 'out':
+            _controller.setZoom(_controller.zoom / 1.25);
+          case 'in':
+            _controller.setZoom(_controller.zoom * 1.25);
+          case 'fit':
+            if (slides) setState(() => _fitSlide = true);
+            _controller.setZoom(1);
+          case 'width':
+            setState(() => _fitSlide = false);
+            _controller.setZoom(1);
+          case 'info':
+            unawaited(
+              showFileInformation(
+                context,
+                widget.file,
+                format: widget.document.kind.label,
+              ),
+            );
+        }
+      },
+      itemBuilder: (_) => [
+        if (ready && !_readerOn) ...[
+          PopupMenuItem(
+            value: 'in',
+            enabled: _controller.zoom < _controller.maxZoom,
+            child: const Text('Zoom in'),
+          ),
+          PopupMenuItem(
+            value: 'out',
+            enabled: _controller.zoom > _controller.minZoom,
+            child: const Text('Zoom out'),
+          ),
+          PopupMenuItem(
+            value: 'fit',
+            child: Text(slides ? 'Fit slide' : 'Fit to width'),
+          ),
+          if (slides)
+            const PopupMenuItem(value: 'width', child: Text('Fit to width')),
+        ],
+        const PopupMenuItem(value: 'info', child: Text('File information')),
+      ],
+    );
+  }
+
+  /// What the preview leaves out, said under the top bar.
+  Widget _notices(BuildContext context) {
+    final kind = widget.document.kind;
+    final workbook = kind == OfficeKind.workbook;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+      child: Column(
+        children: [
+          if (widget.document.omittedImages > 0)
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                'Some images were omitted from this preview.',
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+          if (widget.document.omittedObjects > 0)
+            Text(
+              widget.document.omittedObjects == 1
+                  ? '1 embedded object or media file (such as chart data or a video) is not shown.'
+                  : '${widget.document.omittedObjects} embedded objects or media files (such as chart data or videos) are not shown.',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          if (widget.document.omittedFonts)
+            Text(
+              'Fonts embedded in this document are not used. Text uses fonts on this device.',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          if (widget.document.omittedWorkbookDrawings)
+            const Text(
+              'Charts and worksheet drawings are hidden. Cell data remains available.',
+              textAlign: TextAlign.center,
+            ),
+          Text(
+            workbook
+                ? 'Spreadsheet preview · Formulas show saved results only'
+                : '${kind.label} preview · Layout may differ from the original',
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.labelSmall,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _bottomBar(BuildContext context) {
     final kind = widget.document.kind;
     final index = _controller.currentPart;
     final parts = _controller.parts;
     final workbook = kind == OfficeKind.workbook;
     final slides = kind == OfficeKind.presentation;
     final pageLabel = slides ? 'slide' : 'page';
-    final colors = Theme.of(context).colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Material(
-          color: colors.surfaceContainer,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
-            child: Column(
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 4, 8, 6),
+      child: Wrap(
+        spacing: 4,
+        alignment: WrapAlignment.spaceEvenly,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          if (workbook) ...[
+            TextButton.icon(
+              icon: const Icon(Icons.grid_on_outlined),
+              label: Text(
+                parts[index].name ?? 'Worksheet ${index + 1}',
+                overflow: TextOverflow.ellipsis,
+              ),
+              onPressed: () => _choosePart(workbook: true),
+            ),
+            ReaderAction(
+              icon: Icons.calculate_outlined,
+              label: 'Formulas',
+              tooltip: 'Formula results',
+              onPressed: () => _showFormulas(
+                widget.document.formulas[parts[index].name] ?? [],
+              ),
+            ),
+          ] else if (!_readerOn)
+            Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Wrap(
-                  spacing: 4,
-                  alignment: WrapAlignment.center,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    if (workbook) ...[
-                      TextButton.icon(
-                        icon: const Icon(Icons.grid_on_outlined),
-                        label: Text(
-                          parts[index].name ?? 'Worksheet ${index + 1}',
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        onPressed: () => _choosePart(workbook: true),
-                      ),
-                      IconButton(
-                        tooltip: 'Formula results',
-                        icon: const Icon(Icons.calculate_outlined),
-                        onPressed: () => _showFormulas(
-                          widget.document.formulas[parts[index].name] ?? [],
-                        ),
-                      ),
-                    ] else ...[
-                      IconButton(
-                        tooltip: 'Previous $pageLabel',
-                        onPressed: index > 0
-                            ? () => _controller.goToPart(index - 1)
-                            : null,
-                        icon: const Icon(Icons.chevron_left),
-                      ),
-                      TextButton(
-                        onPressed: parts.length > 1
-                            ? () => _choosePart(workbook: false)
-                            : null,
-                        child: Text(
-                          '${slides ? 'Slide' : 'Page'} ${index + 1} of ${parts.length}',
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: 'Next $pageLabel',
-                        onPressed: index + 1 < parts.length
-                            ? () => _controller.goToPart(index + 1)
-                            : null,
-                        icon: const Icon(Icons.chevron_right),
-                      ),
-                    ],
-                    if (_readerOn)
-                      const ReaderSizeControls()
-                    else ...[
-                      IconButton(
-                        tooltip: 'Zoom out',
-                        icon: const Icon(Icons.zoom_out),
-                        onPressed: _controller.zoom > _controller.minZoom
-                            ? () => _controller.setZoom(_controller.zoom / 1.25)
-                            : null,
-                      ),
-                      IconButton(
-                        tooltip: 'Zoom in',
-                        icon: const Icon(Icons.zoom_in),
-                        onPressed: _controller.zoom < _controller.maxZoom
-                            ? () => _controller.setZoom(_controller.zoom * 1.25)
-                            : null,
-                      ),
-                      IconButton(
-                        tooltip: slides ? 'Fit slide' : 'Fit to width',
-                        icon: const Icon(Icons.fit_screen_outlined),
-                        onPressed: () {
-                          if (slides) setState(() => _fitSlide = true);
-                          _controller.setZoom(1);
-                        },
-                      ),
-                      if (slides)
-                        IconButton(
-                          tooltip: 'Fit to width',
-                          icon: const Icon(Icons.width_wide_outlined),
-                          onPressed: () {
-                            setState(() => _fitSlide = false);
-                            _controller.setZoom(1);
-                          },
-                        ),
-                    ],
-                    if (widget.document.kind == OfficeKind.word)
-                      IconButton(
-                        tooltip: _reader ? 'Original layout' : 'Reader view',
-                        icon: Icon(
-                          _reader
-                              ? Icons.description_outlined
-                              : Icons.chrome_reader_mode_outlined,
-                        ),
-                        onPressed: _toggleReader,
-                      ),
-                    if (slides) ...[
-                      IconButton(
-                        tooltip: 'Present',
-                        icon: const Icon(Icons.slideshow),
-                        onPressed: _present,
-                      ),
-                      if (_notes.containsKey(index))
-                        IconButton(
-                          tooltip: 'Speaker notes',
-                          icon: const Icon(Icons.speaker_notes_outlined),
-                          onPressed: _showNotes,
-                        ),
-                    ],
-                    if (!workbook && _tracker != null)
-                      IconButton(
-                        tooltip: _bookmarked
-                            ? 'Remove bookmark'
-                            : 'Bookmark this $pageLabel',
-                        icon: Icon(
-                          _bookmarked ? Icons.bookmark : Icons.bookmark_border,
-                        ),
-                        onPressed: _toggleBookmark,
-                      ),
-                  ],
+                IconButton(
+                  tooltip: 'Previous $pageLabel',
+                  onPressed: index > 0
+                      ? () => _controller.goToPart(index - 1)
+                      : null,
+                  icon: const Icon(Icons.chevron_left),
                 ),
-                if (widget.document.omittedImages > 0)
-                  Semantics(
-                    liveRegion: true,
-                    child: Text(
-                      'Some images were omitted from this preview.',
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
+                TextButton(
+                  onPressed: parts.length > 1
+                      ? () => _choosePart(workbook: false)
+                      : null,
+                  child: Text(
+                    '${slides ? 'Slide' : 'Page'} ${index + 1} of ${parts.length}',
                   ),
-                if (widget.document.omittedObjects > 0)
-                  Text(
-                    widget.document.omittedObjects == 1
-                        ? '1 embedded object or media file (such as chart data or a video) is not shown.'
-                        : '${widget.document.omittedObjects} embedded objects or media files (such as chart data or videos) are not shown.',
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                if (widget.document.omittedFonts)
-                  Text(
-                    'Fonts embedded in this document are not used. Text uses fonts on this device.',
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                if (widget.document.omittedWorkbookDrawings)
-                  const Text(
-                    'Charts and worksheet drawings are hidden. Cell data remains available.',
-                    textAlign: TextAlign.center,
-                  ),
-                Text(
-                  workbook
-                      ? 'Spreadsheet preview · Formulas show saved results only'
-                      : '${kind.label} preview · Layout may differ from the original',
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.labelSmall,
+                ),
+                IconButton(
+                  tooltip: 'Next $pageLabel',
+                  onPressed: index + 1 < parts.length
+                      ? () => _controller.goToPart(index + 1)
+                      : null,
+                  icon: const Icon(Icons.chevron_right),
                 ),
               ],
             ),
-          ),
-        ),
-        Expanded(
-          child: _readerOn
-              ? _wordReader()
-              : _viewArea(workbook: workbook, slides: slides),
-        ),
-      ],
+          if (_readerOn) const ReaderSizeControls(),
+          if (kind == OfficeKind.word)
+            ReaderAction(
+              icon: _reader
+                  ? Icons.description_outlined
+                  : Icons.chrome_reader_mode_outlined,
+              label: _reader ? 'Original' : 'Reader',
+              tooltip: _reader ? 'Original layout' : 'Reader view',
+              onPressed: _toggleReader,
+            ),
+          if (slides) ...[
+            ReaderAction(
+              icon: Icons.slideshow,
+              label: 'Present',
+              tooltip: 'Present',
+              onPressed: _present,
+            ),
+            if (_notes.containsKey(index))
+              ReaderAction(
+                icon: Icons.speaker_notes_outlined,
+                label: 'Notes',
+                tooltip: 'Speaker notes',
+                onPressed: _showNotes,
+              ),
+          ],
+          if (!workbook && !_readerOn && _tracker != null)
+            ReaderAction(
+              icon: _bookmarked ? Icons.bookmark : Icons.bookmark_border,
+              label: 'Bookmark',
+              tooltip: _bookmarked
+                  ? 'Remove bookmark'
+                  : 'Bookmark this $pageLabel',
+              selected: _bookmarked,
+              onPressed: _toggleBookmark,
+            ),
+        ],
+      ),
     );
   }
 
@@ -536,62 +586,13 @@ class _OfficeScreenState extends State<OfficeScreen> {
     if (mounted) setState(() => _paragraphs = paragraphs);
   }
 
-  Widget _wordReader() {
-    final paragraphs = _paragraphs;
-    if (paragraphs == null) {
-      return const ViewerStatus.loading('Reading the text…');
-    }
-    if (paragraphs.isEmpty) {
-      return const ViewerStatus.error(
-        'No text could be read from this document.',
-      );
-    }
-    final store = DocumentScope.read(context)?.store;
-    Widget list(double scale) {
-      final theme = Theme.of(context);
-      final base = theme.textTheme.bodyLarge!;
-      return ListView.builder(
-        key: const PageStorageKey('word-reader'),
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 48),
-        itemCount: paragraphs.length,
-        itemBuilder: (context, index) {
-          final paragraph = paragraphs[index];
-          final style = switch (paragraph.heading) {
-            1 => theme.textTheme.headlineSmall,
-            2 => theme.textTheme.titleLarge,
-            3 => theme.textTheme.titleMedium,
-            _ => base,
-          };
-          return Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 720),
-              child: Padding(
-                padding: EdgeInsets.only(
-                  top: paragraph.heading > 0 ? 12 : 0,
-                  bottom: 12,
-                ),
-                child: SelectableText(
-                  paragraph.listItem ? '•  ${paragraph.text}' : paragraph.text,
-                  style: style?.copyWith(
-                    fontSize: (style.fontSize ?? 16) * scale,
-                    height: 1.5,
-                    fontWeight: paragraph.heading > 0 ? FontWeight.w600 : null,
-                  ),
-                ),
-              ),
-            ),
-          );
-        },
-      );
-    }
-
-    return store == null
-        ? list(1)
-        : ListenableBuilder(
-            listenable: store,
-            builder: (context, _) => list(store.readerScale),
-          );
-  }
+  Widget _wordReader(double topInset) => WordReaderView(
+    paragraphs: _paragraphs,
+    topInset: topInset,
+    onFinding: (finding) {
+      if (mounted) setState(() => _finding = finding);
+    },
+  );
 
   // Slideshow and speaker notes ----------------------------------------------
 

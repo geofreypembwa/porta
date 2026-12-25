@@ -81,13 +81,17 @@ void main() {
     await _waitFor(tester, find.byType(OfficeDocumentView));
     await tester.pumpAndSettle();
     expect(find.text('Slide 1 of 2'), findsOneWidget);
-    await tester.tap(find.byTooltip('Zoom in'));
+    await tester.tap(find.byTooltip('More options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Zoom in'));
     await tester.pumpAndSettle();
     final controller = tester
         .widget<OfficeDocumentView>(find.byType(OfficeDocumentView))
         .controller;
     expect(controller.zoom, greaterThan(1));
-    await tester.tap(find.byTooltip('Fit slide'));
+    await tester.tap(find.byTooltip('More options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Fit slide'));
     await tester.pumpAndSettle();
     expect(controller.zoom, 1);
     await tester.tap(find.byTooltip('Next slide'));

@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../shared/keep_awake.dart';
+import '../document_services.dart';
 import '../../../shared/text_prompt_dialog.dart';
 import '../../files/file_access.dart';
 import '../../viewers/viewer_chrome.dart';
@@ -431,47 +433,50 @@ class _SpreadsheetScreenState extends State<SpreadsheetScreen> {
           ],
         ],
       ),
-      body: SafeArea(
-        top: false,
-        child: _error != null
-            ? ViewerStatus.error(_error!)
-            : _sheets.isEmpty
-            ? const ViewerStatus.loading('Opening spreadsheet…')
-            : Focus(
-                focusNode: _focus,
-                autofocus: true,
-                onKeyEvent: _key,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (_notices.isNotEmpty) _noticeBar(context),
-                    if (_finding) _findBar(context),
-                    if (sheet != null) _cellBar(context, sheet),
-                    Expanded(
-                      child: _loadingSheet
-                          ? const ViewerStatus.loading('Reading sheet…')
-                          : _sheetError != null
-                          ? ViewerStatus.error(_sheetError!)
-                          : sheet == null
-                          ? const SizedBox.shrink()
-                          : Semantics(
-                              label:
-                                  'Worksheet ${sheet.name}. ${_selectionLabel(sheet)}',
-                              child: SpreadsheetGrid(
-                                sheet: sheet,
-                                controller: _grid,
-                                selected: _selected,
-                                onSelect: (cell) {
-                                  _focus.requestFocus();
-                                  _select(cell, reveal: false);
-                                },
+      body: KeepAwake(
+        enabled: DocumentScope.read(context)?.store.keepScreenOn ?? false,
+        child: SafeArea(
+          top: false,
+          child: _error != null
+              ? ViewerStatus.error(_error!)
+              : _sheets.isEmpty
+              ? const ViewerStatus.loading('Opening spreadsheet…')
+              : Focus(
+                  focusNode: _focus,
+                  autofocus: true,
+                  onKeyEvent: _key,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (_notices.isNotEmpty) _noticeBar(context),
+                      if (_finding) _findBar(context),
+                      if (sheet != null) _cellBar(context, sheet),
+                      Expanded(
+                        child: _loadingSheet
+                            ? const ViewerStatus.loading('Reading sheet…')
+                            : _sheetError != null
+                            ? ViewerStatus.error(_sheetError!)
+                            : sheet == null
+                            ? const SizedBox.shrink()
+                            : Semantics(
+                                label:
+                                    'Worksheet ${sheet.name}. ${_selectionLabel(sheet)}',
+                                child: SpreadsheetGrid(
+                                  sheet: sheet,
+                                  controller: _grid,
+                                  selected: _selected,
+                                  onSelect: (cell) {
+                                    _focus.requestFocus();
+                                    _select(cell, reveal: false);
+                                  },
+                                ),
                               ),
-                            ),
-                    ),
-                    if (_sheets.length > 1) _sheetTabs(context),
-                  ],
+                      ),
+                      if (_sheets.length > 1) _sheetTabs(context),
+                    ],
+                  ),
                 ),
-              ),
+        ),
       ),
     );
   }

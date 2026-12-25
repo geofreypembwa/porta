@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:material_ui/material_ui.dart';
 
+import '../viewers/reader_shell.dart';
 import '../viewers/viewer_chrome.dart';
 
 import 'package:pdfrx/pdfrx.dart';
@@ -42,6 +43,9 @@ class _PdfScreenState extends State<PdfScreen> {
   int _page = 1;
   bool _ready = false;
   bool _searchOpen = false;
+
+  /// The viewer holds the focus, so the find field has to ask for it.
+  final _searchFocus = FocusNode();
   bool _passwordRequested = false;
   ReadingTracker? _tracker;
   bool _resumeOffered = false;
@@ -594,6 +598,18 @@ class _PdfScreenState extends State<PdfScreen> {
     final reference = _reference;
     final name = widget.file.details.name;
     switch (value) {
+      case 'in':
+        unawaited(_controller.zoomUp());
+      case 'out':
+        unawaited(_controller.zoomDown());
+      case 'width':
+        _fit(width: true);
+      case 'page':
+        _fit(width: false);
+      case 'goto':
+        await _jumpToPage();
+      case 'info':
+        await showFileInformation(context, widget.file.details, format: 'PDF');
       case 'print':
         if (reference == null) return;
         await runPrint(context, reference, name: name, extension: 'pdf');
@@ -696,13 +712,20 @@ class _PdfScreenState extends State<PdfScreen> {
 
   void _toggleSearch() {
     setState(() => _searchOpen = !_searchOpen);
-    if (!_searchOpen) _searcher.startTextSearch('');
+    if (_searchOpen) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _searchOpen) _searchFocus.requestFocus();
+      });
+    } else {
+      _searcher.startTextSearch('');
+    }
   }
 
   @override
   void dispose() {
     _tracker?.close();
     _searcher.dispose();
+    _searchFocus.dispose();
     unawaited(_release(_documentRef?.document, _lease));
     super.dispose();
   }
@@ -712,175 +735,81 @@ class _PdfScreenState extends State<PdfScreen> {
     final ref = _documentRef;
     final total = ref?.document.pages.length ?? 0;
     final colors = Theme.of(context).colorScheme;
+    final marking = _hasSelection && _canMark;
     return Scaffold(
-      appBar: ViewerAppBar(
-        file: widget.file.details,
-        format: 'PDF',
-        actions: [
-          if (_ready && _tracker != null)
-            IconButton(
-              tooltip: _bookmarked ? 'Remove bookmark' : 'Bookmark this page',
-              onPressed: _toggleBookmark,
-              icon: Icon(
-                _bookmarked ? Icons.bookmark : Icons.bookmark_add_outlined,
+      body: ReaderShell(
+        pinned: !_ready || _failure != null || _searchOpen || _hasSelection,
+        badge: _ready ? '$_page / $total' : null,
+        top: ViewerAppBar(
+          file: widget.file.details,
+          format: 'PDF',
+          showInfo: false,
+          actions: [
+            if (_ready && _allowsText)
+              IconButton(
+                tooltip: _searchOpen ? 'Close PDF search' : 'Search PDF',
+                onPressed: _toggleSearch,
+                icon: Icon(_searchOpen ? Icons.close : Icons.search),
               ),
-            ),
-          if (_ready)
-            IconButton(
-              tooltip: 'Contents and bookmarks',
-              onPressed: _showContents,
-              icon: const Icon(Icons.toc),
-            ),
-          if (_ready)
-            IconButton(
-              tooltip: 'Reading options',
-              onPressed: _showReadingOptions,
-              icon: const Icon(Icons.tune),
-            ),
-          if (_ready && _allowsText)
-            IconButton(
-              tooltip: _searchOpen ? 'Close PDF search' : 'Search PDF',
-              onPressed: _toggleSearch,
-              icon: Icon(_searchOpen ? Icons.close : Icons.search),
-            ),
-          if (_ready &&
-              ((canPrintFiles && _reference != null) || _toolsFile != null))
-            PopupMenuButton<String>(
-              tooltip: 'Print and PDF tools',
-              onSelected: _more,
-              itemBuilder: (_) => [
-                if (canPrintFiles && _reference != null)
-                  const PopupMenuItem(value: 'print', child: Text('Print')),
-                if (_toolsFile != null)
-                  const PopupMenuItem(
-                    value: 'tools',
-                    child: Text('PDF tools…'),
-                  ),
-              ],
-            ),
-        ],
-      ),
-      body: SafeArea(
-        child: switch ((ref, _failure)) {
+            _menu(),
+          ],
+        ),
+        under: _searchOpen
+            ? _buildSearch()
+            : _ready && !_allowsText
+            ? const Padding(
+                padding: EdgeInsets.all(8),
+                child: Text(
+                  'Protected PDF. Text search and selection are unavailable.',
+                ),
+              )
+            : null,
+        bottom: !_ready
+            ? null
+            : marking
+            ? _markBar()
+            // Searching needs the room, above all in landscape.
+            : _searchOpen
+            ? null
+            : _bottomBar(total),
+        body: (context, bars) => switch ((ref, _failure)) {
           (_, final error?) => ViewerStatus.error(error),
-          (final ref?, _) => Column(
-            children: [
-              if (_searchOpen) _buildSearch(),
-              if (_ready)
-                Wrap(
-                  alignment: WrapAlignment.center,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    IconButton(
-                      tooltip: 'Previous page',
-                      onPressed: _page > 1 ? () => _goToPage(_page - 1) : null,
-                      icon: const Icon(Icons.chevron_left),
-                    ),
-                    TextButton(
-                      onPressed: total > 1 ? _jumpToPage : null,
-                      child: Text('Page $_page of $total'),
-                    ),
-                    IconButton(
-                      tooltip: 'Next page',
-                      onPressed: _page < total
-                          ? () => _goToPage(_page + 1)
-                          : null,
-                      icon: const Icon(Icons.chevron_right),
-                    ),
-                    IconButton(
-                      tooltip: 'Page thumbnails',
-                      onPressed: _showPages,
-                      icon: const Icon(Icons.grid_view),
-                    ),
-                    IconButton(
-                      tooltip: 'Zoom out',
-                      onPressed: _controller.zoomDown,
-                      icon: const Icon(Icons.remove),
-                    ),
-                    IconButton(
-                      tooltip: 'Zoom in',
-                      onPressed: _controller.zoomUp,
-                      icon: const Icon(Icons.add),
-                    ),
-                    IconButton(
-                      tooltip: 'Fit to width',
-                      onPressed: () => _fit(width: true),
-                      icon: const Icon(Icons.swap_horiz),
-                    ),
-                    IconButton(
-                      tooltip: 'Fit to page',
-                      onPressed: () => _fit(width: false),
-                      icon: const Icon(Icons.fit_screen),
-                    ),
-                  ],
+          (final ref?, _) => ExcludeSemantics(
+            excluding: !_allowsText,
+            child: PdfViewer(
+              ref,
+              controller: _controller,
+              params: PdfViewerParams(
+                backgroundColor: _tone.background(colors),
+                pageImageColorFilter: _tone.filter,
+                layoutStrategy: _horizontal
+                    ? const SequentialPagesLayout(
+                        scrollDirection: Axis.horizontal,
+                        fitMode: PdfFitMode.fit,
+                      )
+                    : const SequentialPagesLayout(),
+                paging: _horizontal ? const PdfPaging() : null,
+                annotationRenderingMode: PdfAnnotationRenderingMode.annotation,
+                textSelectionParams: PdfTextSelectionParams(
+                  enabled: _allowsText,
+                  onTextSelectionChange: _selectionChanged,
                 ),
-              if (_ready && total > 1)
-                Slider(
-                  value: (_dragPage ?? _page.toDouble()).clamp(
-                    1,
-                    total.toDouble(),
-                  ),
-                  min: 1,
-                  max: total.toDouble(),
-                  divisions: total - 1,
-                  label: '${(_dragPage ?? _page).round()}',
-                  semanticFormatterCallback: (value) =>
-                      'Page ${value.round()} of $total',
-                  onChanged: (value) => setState(() => _dragPage = value),
-                  onChangeEnd: (value) {
-                    setState(() => _dragPage = null);
-                    unawaited(_goToPage(value.round()));
-                  },
-                ),
-              if (_ready && !_allowsText)
-                const Padding(
-                  padding: EdgeInsets.all(8),
-                  child: Text(
-                    'Protected PDF. Text search and selection are unavailable.',
-                  ),
-                ),
-              Expanded(
-                child: ExcludeSemantics(
-                  excluding: !_allowsText,
-                  child: PdfViewer(
-                    ref,
-                    controller: _controller,
-                    params: PdfViewerParams(
-                      backgroundColor: _tone.background(colors),
-                      pageImageColorFilter: _tone.filter,
-                      layoutStrategy: _horizontal
-                          ? const SequentialPagesLayout(
-                              scrollDirection: Axis.horizontal,
-                              fitMode: PdfFitMode.fit,
-                            )
-                          : const SequentialPagesLayout(),
-                      paging: _horizontal ? const PdfPaging() : null,
-                      annotationRenderingMode:
-                          PdfAnnotationRenderingMode.annotation,
-                      textSelectionParams: PdfTextSelectionParams(
-                        enabled: _allowsText,
-                        onTextSelectionChange: _selectionChanged,
-                      ),
-                      linkHandlerParams: null,
-                      onViewerReady: _viewReady,
-                      onPageChanged: _changePage,
-                      maxImageBytesCachedOnMemory: 48 * 1024 * 1024,
-                      pagePaintCallbacks: _allowsText
-                          ? [
-                              _searcher.pageTextMatchPaintCallback,
-                              (canvas, pageRect, page) =>
-                                  _paintMarks(canvas, pageRect, page),
-                            ]
-                          : null,
-                      errorBannerBuilder: (_, _, _, _) => const Center(
-                        child: Text('Porta could not display this PDF.'),
-                      ),
-                    ),
-                  ),
+                linkHandlerParams: null,
+                onViewerReady: _viewReady,
+                onPageChanged: _changePage,
+                maxImageBytesCachedOnMemory: 48 * 1024 * 1024,
+                pagePaintCallbacks: _allowsText
+                    ? [
+                        _searcher.pageTextMatchPaintCallback,
+                        (canvas, pageRect, page) =>
+                            _paintMarks(canvas, pageRect, page),
+                      ]
+                    : null,
+                errorBannerBuilder: (_, _, _, _) => const Center(
+                  child: Text('Porta could not display this PDF.'),
                 ),
               ),
-              if (_hasSelection && _canMark) _markBar(),
-            ],
+            ),
           ),
           _ => const ViewerStatus.loading('Opening PDF…'),
         },
@@ -888,12 +817,122 @@ class _PdfScreenState extends State<PdfScreen> {
     );
   }
 
+  Widget _menu() => PopupMenuButton<String>(
+    tooltip: 'More options',
+    onSelected: _more,
+    itemBuilder: (_) => [
+      if (_ready) ...const [
+        PopupMenuItem(value: 'in', child: Text('Zoom in')),
+        PopupMenuItem(value: 'out', child: Text('Zoom out')),
+        PopupMenuItem(value: 'width', child: Text('Fit to width')),
+        PopupMenuItem(value: 'page', child: Text('Fit to page')),
+        PopupMenuItem(value: 'goto', child: Text('Go to page…')),
+      ],
+      if (_ready && canPrintFiles && _reference != null)
+        const PopupMenuItem(value: 'print', child: Text('Print')),
+      if (_ready && _toolsFile != null)
+        const PopupMenuItem(value: 'tools', child: Text('PDF tools…')),
+      const PopupMenuItem(value: 'info', child: Text('File information')),
+    ],
+  );
+
+  Widget _bottomBar(int total) => LayoutBuilder(
+    builder: (context, constraints) {
+      final slider = Row(
+        children: [
+          IconButton(
+            tooltip: 'Previous page',
+            onPressed: _page > 1 ? () => _goToPage(_page - 1) : null,
+            icon: const Icon(Icons.chevron_left),
+          ),
+          Expanded(
+            child: total > 1
+                ? Slider(
+                    value: (_dragPage ?? _page.toDouble()).clamp(
+                      1,
+                      total.toDouble(),
+                    ),
+                    min: 1,
+                    max: total.toDouble(),
+                    divisions: total - 1,
+                    label: '${(_dragPage ?? _page).round()}',
+                    semanticFormatterCallback: (value) =>
+                        'Page ${value.round()} of $total',
+                    onChanged: (value) => setState(() => _dragPage = value),
+                    onChangeEnd: (value) {
+                      setState(() => _dragPage = null);
+                      unawaited(_goToPage(value.round()));
+                    },
+                  )
+                : const SizedBox.shrink(),
+          ),
+          IconButton(
+            tooltip: 'Next page',
+            onPressed: _page < total ? () => _goToPage(_page + 1) : null,
+            icon: const Icon(Icons.chevron_right),
+          ),
+        ],
+      );
+      final actions = Wrap(
+        alignment: WrapAlignment.spaceEvenly,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 4,
+        children: [
+          TextButton(
+            onPressed: total > 1 ? _jumpToPage : null,
+            child: Text('Page $_page of $total'),
+          ),
+          ReaderAction(
+            icon: Icons.grid_view,
+            label: 'Pages',
+            tooltip: 'Page thumbnails',
+            onPressed: _showPages,
+          ),
+          ReaderAction(
+            icon: Icons.toc,
+            label: 'Contents',
+            tooltip: 'Contents and bookmarks',
+            onPressed: _showContents,
+          ),
+          ReaderAction(
+            icon: Icons.tune,
+            label: 'View',
+            tooltip: 'Reading options',
+            onPressed: _showReadingOptions,
+          ),
+          if (_tracker != null)
+            ReaderAction(
+              icon: _bookmarked ? Icons.bookmark : Icons.bookmark_add_outlined,
+              label: 'Bookmark',
+              tooltip: _bookmarked ? 'Remove bookmark' : 'Bookmark this page',
+              selected: _bookmarked,
+              onPressed: _toggleBookmark,
+            ),
+        ],
+      );
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(8, 4, 8, 6),
+        child: constraints.maxWidth < 640
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [slider, actions],
+              )
+            : Row(
+                children: [
+                  Expanded(child: slider),
+                  actions,
+                ],
+              ),
+      );
+    },
+  );
+
   Widget _buildSearch() => Padding(
     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
     child: Column(
       children: [
         TextField(
-          autofocus: true,
+          focusNode: _searchFocus,
           maxLength: 128,
           decoration: const InputDecoration(
             labelText: 'Find in PDF',
