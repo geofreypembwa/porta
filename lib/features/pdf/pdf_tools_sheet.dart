@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'pdf_arrange_screen.dart';
 import 'pdf_file_tools.dart';
 import 'pdf_page_tools.dart';
 import '../../shared/messages.dart';
@@ -16,6 +17,17 @@ Future<void> showPdfTools(
   VoidCallback? onChanged,
 }) {
   final tools = [
+    _Tool(
+      Icons.swap_vert,
+      'Arrange pages…',
+      'Change the order, and add pages from other PDFs or pictures.',
+      (context) => openPdfArrange(
+        context,
+        reference: reference,
+        name: name,
+        onChanged: onChanged,
+      ),
+    ),
     _Tool(
       Icons.call_split,
       'Split…',
@@ -44,6 +56,9 @@ Future<void> showPdfTools(
   return showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
+    // As tall as its list, so the last tool is not hidden below the edge.
+    isScrollControlled: true,
+    useSafeArea: true,
     builder: (sheet) => SafeArea(
       child: ListView(
         shrinkWrap: true,

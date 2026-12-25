@@ -7,6 +7,7 @@ import '../../../shared/brisk_library.dart';
 import '../../../shared/library_floating_header.dart';
 import '../../library/local_library.dart';
 import '../../media/folder_tree.dart';
+import '../../pdf/pdf_arrange_screen.dart';
 import '../data/document_library.dart';
 import '../data/document_store.dart';
 import '../document_services.dart';
@@ -192,6 +193,11 @@ class _DocumentsWorkspaceScreenState extends State<DocumentsWorkspaceScreen>
                     ),
                   if (library != null)
                     const PopupMenuItem(
+                      value: 'newPdf',
+                      child: Text('New PDF…'),
+                    ),
+                  if (library != null)
+                    const PopupMenuItem(
                       value: 'refresh',
                       child: Text('Refresh library'),
                     ),
@@ -326,6 +332,11 @@ class _DocumentsWorkspaceScreenState extends State<DocumentsWorkspaceScreen>
     switch (value) {
       case 'pick':
         widget.onPickFile?.call();
+      case 'newPdf':
+        await openPdfArrange(
+          context,
+          onChanged: () => unawaited(_services.filesChanged()),
+        );
       case 'refresh':
         final library = _services.loadedLibrary;
         if (library != null) await _refresh(library);

@@ -93,6 +93,7 @@ Earlier opening findings:
 - **Office (DOCX/PPTX).** The existing admission checks are unchanged, apart from the omissions above. Macro content types and ActiveX are refused. Formulas, macros, links and data connections are never evaluated or followed.
 - **Storage.** The store holds names, references, positions and bookmarks, never document text or passwords. It uses two bounded JSON files written atomically in app-private storage.
 - **Page tools (D4).** At most 2,000 pages and 20 source files per new PDF. Sources are opened read-only; the result is built in memory and written by `FileOperations.saveNewNextTo`, which reserves a free name next to the original, verifies the written length and removes a partial file on failure. Protected PDFs are refused with an explanation.
+- **Arrange pages (D6).** The same builder and limits, plus at most 100 pictures. Each picture is decoded only when its page is made, reduced to 2,000 pixels on its longest edge, put on white and written anew as JPEG, so its place, date and camera are not in the PDF. Its page has the picture's shape, as large as fits on A4.
 - **Notes (D5).** The notes file is read with a 4 MiB limit. Each mark is validated when loaded (known kind, page 1–100000, finite rectangles, bounded text), and a damaged file starts empty.
 - **Reader text and speaker notes (D3).** Only a few XML parts are read, each at most 16 MiB, from the package already admitted by the checks above; at most 20,000 paragraphs and 2 MiB of text for Word and 20,000 characters per slide's notes. Nothing is fetched or run. Reading runs in a background isolate.
 - **No network.** Documents makes no network request, and Online features never apply to a document preview.
@@ -118,6 +119,7 @@ Rounds D1–D5 added:
 
 - `test/pdf_viewer_test.dart` (15 tests): reading options (tone through the viewer's colour filter, horizontal layout), progress slider, pages grid and jump, Extract, Delete and Rotate saving new files while the original stays byte-for-byte the same, Contents with marks and notes (add, list, remove; no reference means no marks), and the reader view (starts at the current page, earlier pages, text size, opened from Reading options).
 - `test/pdf_page_tools_test.dart` (8): page order, rotation, merging different files, sources unchanged, refusing empty, missing and protected input, naming, and `saveNewNextTo` never overwriting.
+- `test/pdf_arrange_test.dart` (14): picture pages (shape, order, turning, white background, no source passed on, limit, damaged files), and Arrange pages: drag, Move to, Rotate, Remove, Undo, pages from another PDF, pictures, New PDF, discard question, protected PDF, landscape with large text, and both ways in.
 - `test/pdf_marks_test.dart` (4) and `test/document_notes_test.dart` (5): one mark per page with one rectangle per line (none empty), painted pixels for each mark kind, persistence, removal, limits and damaged or hostile files.
 - `test/office_text_test.dart` (9): Word paragraphs, headings, lists, tracked deletions and limits; speaker notes tied to the right slide, and only the notes text.
 - `test/office_reader_test.dart` (2, real Office engine): the Word reader view and text size; the slideshow's tap zones, notes sheet, Back and system-bar restore.
@@ -182,6 +184,7 @@ Status words ([Phase 1 baseline](MILESTONES.md#phase-1-baseline)): **Implemented
 | DOC-49 | Empty, loading and error states | Partial | Per-list empty messages with actions; viewer errors that say why (damaged, unsafe, too large, sheet missing). | `documents_test.dart` |
 | DOC-53 | PDF reader view | Implemented, tested | Reading options → Reader view: each page's text reflowed to the width (hyphenated words rejoined), selectable, at the reader text size. Starts at the current page with a "Show earlier pages" row. A page with no text says it may be a scan. | `pdf_viewer_test.dart`, `reflow_text_test.dart` |
 | DOC-54 | PDF page tools | Implemented, tested | Page thumbnails → Select: Extract, Rotate and Delete save a new PDF next to the original and say "Saved as …". Delete is disabled when every page is chosen. Select is offered only for local files. Protected PDFs are refused with a message in the tool module (tested); a read-only folder fails with an error message. | `pdf_viewer_test.dart`, `pdf_page_tools_test.dart` |
+| DOC-55 | Arrange pages, New PDF | Implemented, tested; seen on a phone (see [Progress](PROGRESS.md)) | PDF tools → **Arrange pages…**, or Documents ⋮ → **New PDF…** to start empty. A list of pages: drag the handle, or ⋮ for Rotate right, Move to… and Remove. Undo. **Add from a PDF** (all pages or `1-3, 5`), **Add pictures** (Android; in the order tapped). Save asks for a name and writes a new file beside the original, or beside the first page's file. Leaving with changes asks first. | `pdf_arrange_test.dart` |
 | DOC-50 | Tablet and desktop | Partial | Keyboard support in the grid. No side panels. | — |
 | DOC-51/52 | OCR, comparison | Not implemented | — | — |
 
@@ -250,7 +253,7 @@ The section now covers reading, finding, organising and making new files from PD
 
 - **Check on a phone** (first): the grid and thumbnails, the selection bar and a real text selection to a saved mark, Extract / Rotate / Delete / Merge on real files, the reader view, a slideshow in landscape, Warm and Dim tones, a protected PDF, TalkBack and large text.
 - **Needs a decision or a vetted piece first:** keep the screen on while reading (a platform piece or a package; video uses its player's own); turning pages with the volume keys (native key handling); read aloud (an offline speech engine); EPUB and other eBooks.
-- **Page tools:** reorder pages by dragging, add pages from another file, split, images to PDF, and a flattened copy that contains the marks.
+- **Page tools:** a flattened copy that contains the marks; adding pictures to a PDF outside Android (it needs a JPEG writer).
 - **Marks:** marks for Word, slides and text; marks follow the file's path, not its content.
 - **Slides and sheets:** a slide overview with thumbnails, transitions, a bottom formula bar in the spreadsheet.
 - **Reading:** a Word outline from headings (the reader already knows them), search inside Reader view, better reflow for multi-column PDFs, document tabs.
