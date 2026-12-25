@@ -83,6 +83,8 @@ Each approved Phase 2 milestone receives its own focused report under [Milestone
 | Image editor | Crop, turn, straighten, adjust, filters and drawing, always saved as a new picture ([Images](IMAGES.md#editing)) | Built and tested. |
 | Images browsing | Folder covers, quick filters, pinch sizes, a side handle, drag selection and Locate in storage ([Images](IMAGES.md#interactions)). Next, unapproved: clean-up of duplicates and large pictures, resize or convert, slideshow, more editing and formats | Built and tested; not yet seen on a device. |
 | Video sections (V1 to V3) | Clips (swipe up, looping), Movies (poster wall, resume) and Music videos. Each needs its own approval | Clips built ([Video](VIDEO.md#clips)). Movies and Music videos proposed, not started. |
+| Continue where you left off | One way to carry on reading, listening and watching ([design](#continue-where-you-left-off-approved-not-built)) | Approved 2026-12-26, not built. |
+| Consistency, second round | Search, lists and screens, playlists and collections, player panels ([design](#consistency-second-round-approved-not-built)) | Approved 2026-12-26, not built. |
 | Haven (was Audio round 8, Safe folder) | A place behind its own PIN for private files of every type, left out of the gallery, search, Recent and every library, with Move to Haven and Move out ([ADR-008](ARCHITECTURE.md#adr-008--haven-a-locked-place-for-private-files)). Android first. | Built: the lock, files, and the option in every file menu but the image viewer's. Locked, not encrypted, and the app says so. Left: the image viewer's menu. Encryption would be its own approved stage. |
 | Release | Signed APK on GitHub Releases built from a version tag ([Releasing](DEVELOPMENT.md#releasing)) | Real signing key created and backed up, secrets added, workflow run once on a tag, and an over-install test on a phone with real data. |
 | Online foundation | Opt-in gateway, per-feature switches, a network activity list and the first-launch question, with the update check as the first user ([Architecture](ARCHITECTURE.md#online-access)) | Done in code and tests. Left: a phone check against a real release, and an "open the release page" button (needs a safe way to open a link). |
@@ -91,6 +93,28 @@ Each approved Phase 2 milestone receives its own focused report under [Milestone
 | Merge the parallel Audio redesign | `origin/main` holds five commits from another contributor (2026-12-03) redesigning Now Playing, the mini-player, the queue and the dock | Agree with that contributor which design stays, merge once, rerun the full suite. A trial merge conflicts in 13 files. |
 | Phase 2 feature modules | New user-facing tools and workspace features (scoped per approved brief; see candidates under Future modules below) | Clean `flutter analyze`, automated test coverage, and verified device/desktop smoke checks per module. |
 | Additional desktop & Apple runners | Validate native builds, file-access adapters, and packaging on Windows, macOS, and iOS | Native build, file-open smoke check, and platform-specific compatibility matrix recorded per target. |
+
+### Continue where you left off (approved, not built)
+
+Why: a Home card for a video or document asks again instead of resuming; music keeps a position only for recordings of 10 minutes or more and loses the queue on restart; cards cannot be removed; Home stops at 12; each section looks different.
+
+- A card tap goes straight to the saved spot, with **Start over**. Opening a file from a list still follows the Resume setting.
+- Listening restores the last queue, song and second after a restart, paused.
+- Home mixes all kinds. Videos and Documents show the same row for their own kind, on by default. Audio shows the restored mini player, plus a row for unfinished long recordings. Each row can be hidden.
+- Every card has a **⋮** button (long-press too): Resume, Start over, Remove from Continue, Mark as watched (videos), Locate in storage, File information.
+- **See all** lists everything with Listening, Watching and Reading filters. **Clear all** there asks first and clears only the filter shown.
+- Remove and Clear all only forget the saved spot, never the file, and offer **Undo**.
+
+Build order: **R1** card tap resumes; **R2** remember the music queue (setting "Remember the queue", cleared from Privacy too); **R3** one card with its menu, See all and Clear all in `lib/features/continue/`; **R4** the row in the sections.
+
+### Consistency, second round (approved, not built)
+
+Follows the first round (menus, sorting, selecting, dates and messages). Audio is the model: it already has the shared top bar and search screen. Gallery keeps its own design and gets a separate, more interactive plan.
+
+- **S1 Lists and screens:** "Show as grid" and "Show as list" everywhere, remembered (Audio and Video folder views too); one empty, loading and error design; pull down to refresh in every list that can rescan.
+- **S2 Playlists and collections:** one create, rename and delete flow. Deleting a whole list asks first; removing one item is immediate, with Undo.
+- **S3 Search and Images:** one search screen with recent searches in every section; Images gets the shared top bar.
+- **S4 Player panels:** sleep timer, speed, A–B repeat and bookmarks become one design (Audio's), used by Video too. Video keeps "End of this video" and speeds up to 8×.
 
 ### Future modules (the digital workspace)
 

@@ -263,6 +263,15 @@ Audio, Videos, Images, Documents, Browse and Haven each grew their own menus, da
 
 `test/shared_style_test.dart` fails when a screen writes its own date, size or plain message. `test/file_menus_test.dart` opens the file menus and fails when one differs from the list. `test/sort_and_select_test.dart` does so for a sort menu or selection bar of its own.
 
+### ADR-011 · Continue where you left off
+
+Status: proposed, approved as a design on 2026-12-26, not built ([Product](PRODUCT.md#continue-where-you-left-off-approved-not-built)).
+
+- **One source:** the saved positions in the Audio, Video and Documents stores. Home, the section rows and the full list read the same entries and draw the same card, from `lib/features/continue/`.
+- **Resume means resume:** a Continue card starts at the saved spot and offers Start over. The Resume setting governs files opened from lists.
+- **The music queue** is saved on the device and restored paused: no sound, audio focus or notification before Play. Haven files and files opened from outside the library are never written to it.
+- **Forgetting is not deleting:** Remove and Clear all drop saved positions only, and can be undone without changing their order.
+
 ### ADR-008 · Haven: a locked place for private files
 
 Status: accepted on 2026-12-24. Android only.
