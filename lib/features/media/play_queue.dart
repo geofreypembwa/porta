@@ -104,6 +104,28 @@ class PlayQueue<T> {
     }
   }
 
+  /// The order before shuffle, by entry, or null when not shuffled.
+  List<int>? get originalIds => _original?.map((entry) => entry.id).toList();
+
+  /// Puts back a saved queue: [tracks] in the order they play, with
+  /// [original] naming their places before shuffle.
+  void restore(
+    List<T> tracks, {
+    required int index,
+    List<int>? original,
+    QueueRepeat repeat = QueueRepeat.off,
+    String? sourceLabel,
+  }) {
+    replace(tracks, start: index, sourceLabel: sourceLabel);
+    this.repeat = repeat;
+    if (original == null) return;
+    final places = {
+      ...original.where((place) => place >= 0 && place < _order.length),
+      for (var i = 0; i < _order.length; i++) i,
+    };
+    _original = [for (final place in places) _order[place]];
+  }
+
   /// Inserts [tracks] immediately after the current entry.
   void playNext(List<T> tracks) {
     if (tracks.isEmpty) return;

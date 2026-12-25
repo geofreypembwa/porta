@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:path_provider/path_provider.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../bin/bin.dart';
@@ -13,6 +14,8 @@ import '../media/media_coordinator.dart';
 import '../media/playback_session.dart';
 import 'data/audio_library.dart';
 import 'data/audio_store.dart';
+import 'data/json_file.dart';
+import 'data/queue_memory.dart';
 import 'domain/audio_track.dart';
 import 'playback/android_media_session.dart';
 import 'playback/audio_controller.dart';
@@ -25,6 +28,7 @@ class AudioServices {
     required this.store,
     required this.controller,
     this.mediaSession,
+    this.queueMemory,
     Bin? bin,
   }) : bin = bin ?? Bin() {
     this.bin.follow(
@@ -100,10 +104,20 @@ class AudioServices {
       coordinator: coordinator,
     );
     background |= session != null;
+    final memory = QueueMemory(
+      controller,
+      JsonFile(() async {
+        final support = await getApplicationSupportDirectory();
+        return File.fromUri(support.uri.resolve('porta-audio-queue-v1.json'));
+      }, maxBytes: 1 << 20),
+      isAway: (reference) => bin?.isAway(reference) ?? false,
+    );
+    await memory.restore();
     services = AudioServices(
       store: store,
       controller: controller,
       mediaSession: session,
+      queueMemory: memory,
       bin: bin,
     );
     return services;
@@ -140,6 +154,9 @@ class AudioServices {
   final AudioStore store;
   final AudioController controller;
   final PortaMediaSession? mediaSession;
+
+  /// Saves the queue between sessions; null where nothing is persisted.
+  final QueueMemory? queueMemory;
 
   /// Where deleted files wait, shared by every workspace.
   final Bin bin;

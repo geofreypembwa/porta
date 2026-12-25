@@ -80,6 +80,15 @@ class AudioSettingsScreen extends StatelessWidget {
               ),
             ),
             SwitchListTile(
+              title: const Text('Remember the queue'),
+              subtitle: const Text(
+                'Your queue, song and place are back, paused, when PORTA opens again.',
+              ),
+              value: store.rememberQueue,
+              onChanged: (value) =>
+                  runAudioAction(context, () => store.setRememberQueue(value)),
+            ),
+            SwitchListTile(
               title: const Text('Resume long recordings'),
               subtitle: const Text(
                 'Audiobooks, lectures and other files of 10 minutes or more continue where you left off.',

@@ -77,6 +77,7 @@ class HomeData {
     video.store,
     documents.store,
     images.store,
+    audio.controller.current,
     ?audio.loadedLibrary,
     ?video.loadedLibrary,
     ?documents.loadedLibrary,
@@ -135,9 +136,33 @@ class HomeData {
     // Listening: long recordings keep a position.
     final audioLibrary = audio.loadedLibrary;
     final audioStore = audio.store;
+    // The queue that is paused, or back from last time.
+    final controller = audio.controller;
+    final queued = controller.playing || controller.private
+        ? null
+        : controller.track;
+    if (queued != null && audioStore.rememberQueue) {
+      final total = queued.duration;
+      entries.add(
+        ContinueEntry(
+          kind: ContinueKind.listening,
+          file: queued.libraryFile,
+          title: queued.title,
+          detail: '${controller.queue.index + 1} of ${controller.queue.length}',
+          progress: total == null || total.inMilliseconds <= 0
+              ? null
+              : (controller.state.position.inMilliseconds /
+                        total.inMilliseconds)
+                    .clamp(0.0, 1.0),
+          updated: DateTime.now(),
+        ),
+      );
+    }
     for (final MapEntry(key: reference, value: position)
         in audioStore.positions.entries) {
-      if (audio.bin.isAway(reference)) continue;
+      if (audio.bin.isAway(reference) || reference == queued?.reference) {
+        continue;
+      }
       final track = audioLibrary?.track(reference);
       final name = track?.filename ?? _nameOf(reference, 'Recording');
       final total = track?.duration;

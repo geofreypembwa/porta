@@ -196,7 +196,8 @@ class PortaMediaSession extends BaseAudioHandler with SeekHandler {
   MediaKind? get activeKind => _activeKind;
 
   MediaKind? get _activeKind => resolveActiveMediaKind(
-    audioActive: _audio.active,
+    // A restored queue shows no notification until it is played.
+    audioActive: _audio.active && !_audio.waiting,
     audioPlaying: _audio.playing,
     videoActive: _video?.active ?? false,
     videoPlaying: _video?.playing ?? false,

@@ -92,6 +92,13 @@ class PrivacyScreen extends StatelessWidget {
                 run: () async => audio.store.clearStatistics(),
               ),
               _Item(
+                title: 'Clear the music queue',
+                detail: '${audio.controller.queue.length} songs',
+                empty: !audio.controller.active,
+                message: 'Playback stops and the queue is forgotten.',
+                run: audio.controller.stop,
+              ),
+              _Item(
                 title: 'Clear saved positions',
                 detail: '${audio.store.savedPositionCount} saved',
                 empty: audio.store.savedPositionCount == 0,

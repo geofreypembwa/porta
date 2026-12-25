@@ -118,6 +118,7 @@ class _PortaAppState extends State<PortaApp> with WidgetsBindingObserver {
     _video.playback.handleLifecycle(state);
     final leaving =
         state == AppLifecycleState.hidden || state == AppLifecycleState.paused;
+    if (leaving) unawaited(_audio.queueMemory?.save());
     if (leaving && _audio.controller.private) {
       unawaited(_audio.controller.pause());
     }

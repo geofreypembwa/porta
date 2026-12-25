@@ -240,6 +240,7 @@ class AudioStore extends ChangeNotifier {
   final _addedLyrics = <String, SavedLyrics>{};
   final _overrides = <String, AudioTags>{};
   bool _resumePositions = true;
+  bool _rememberQueue = true;
   double _defaultSpeed = 1;
   int _skipBackSeconds = 10;
   int _skipForwardSeconds = 30;
@@ -301,6 +302,7 @@ class AudioStore extends ChangeNotifier {
   AudioTags? trackOverride(Uri reference) => _overrides[reference.toString()];
   int get overrideCount => _overrides.length;
   bool get resumePositions => _resumePositions;
+  bool get rememberQueue => _rememberQueue;
   double get defaultSpeed => _defaultSpeed;
   Duration get skipBack => Duration(seconds: _skipBackSeconds);
   Duration get skipForward => Duration(seconds: _skipForwardSeconds);
@@ -507,6 +509,7 @@ class AudioStore extends ChangeNotifier {
   void _decodeData(Map<String, dynamic> data) {
     _rememberHistory = data['history'] != false;
     _resumePositions = data['resume'] != false;
+    _rememberQueue = data['queue'] != false;
     if (data['speed'] case final num speed when speed >= 0.25 && speed <= 4) {
       _defaultSpeed = speed.toDouble();
     }
@@ -707,6 +710,7 @@ class AudioStore extends ChangeNotifier {
   Map<String, Object?> _encodeData() => {
     'history': _rememberHistory,
     'resume': _resumePositions,
+    'queue': _rememberQueue,
     'speed': _defaultSpeed,
     'skipBack': _skipBackSeconds,
     'skipForward': _skipForwardSeconds,
@@ -931,6 +935,9 @@ class AudioStore extends ChangeNotifier {
   });
 
   Future<void> clearOverrides() => _save(_overrides.clear);
+
+  Future<void> setRememberQueue(bool value) =>
+      _save(() => _rememberQueue = value);
 
   Future<void> setResumePositions(bool value) => _save(() {
     _resumePositions = value;

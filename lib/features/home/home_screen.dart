@@ -840,6 +840,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final reference = entry.file.reference;
     switch (entry.kind) {
       case ContinueKind.listening:
+        if (reference == _audio.controller.track?.reference) {
+          unawaited(_audio.controller.play());
+          return;
+        }
         final track = _audio.loadedLibrary?.track(reference);
         if (track != null) {
           unawaited(_audio.controller.playTracks([track]));

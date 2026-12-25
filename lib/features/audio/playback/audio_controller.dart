@@ -86,6 +86,13 @@ class AudioController extends ChangeNotifier {
   int _token = 0;
   bool _playWhenReady = false;
   Duration? _resumeAt;
+
+  /// The entry of a restored queue that has not been opened yet, and where it
+  /// continues from.
+  (int, Duration)? _waiting;
+
+  /// Resume wherever it was, however short the file.
+  bool _resumeAnyLength = false;
   bool _disposed = false;
   bool _foreground = true;
   bool _ended = false;
@@ -131,7 +138,21 @@ class AudioController extends ChangeNotifier {
   AudioTrack? get track => queue.current?.track;
   TrackPlayer? get player => _player;
   PlaybackStatus? get status => _player?.status;
-  PlayerState get state => _player?.state ?? const PlayerState();
+  PlayerState get state {
+    final player = _player;
+    if (player != null) return player.state;
+    if (_waiting case (final id, final position) when id == queue.current?.id) {
+      return PlayerState(
+        position: position,
+        duration: track?.duration ?? Duration.zero,
+      );
+    }
+    return const PlayerState();
+  }
+
+  /// True while a restored queue is waiting for Play. Nothing is loaded, so
+  /// there is no notification and no audio focus.
+  bool get waiting => _player == null && _waiting != null && !_opening;
   bool get playing => state.playing;
 
   /// True only while a track is being opened. A session left without a
@@ -222,6 +243,27 @@ class AudioController extends ChangeNotifier {
     await _load(autoplay: true);
   }
 
+  /// Puts back a queue from an earlier session, paused and not loaded.
+  void restore(
+    List<AudioTrack> tracks, {
+    required int index,
+    required Duration position,
+    List<int>? original,
+    QueueRepeat repeat = QueueRepeat.off,
+    String? sourceLabel,
+  }) {
+    if (tracks.isEmpty || active) return;
+    queue.restore(
+      tracks,
+      index: index,
+      original: original,
+      repeat: repeat,
+      sourceLabel: sourceLabel,
+    );
+    _waiting = (queue.current!.id, position);
+    _notify();
+  }
+
   /// Plays a file handed over by a viewer, the picker or Open with. The
   /// selection is used directly because it may not be reopenable later.
   Future<void> playSelection(SelectedFile selection) async {
@@ -306,6 +348,10 @@ class AudioController extends ChangeNotifier {
 
   Future<void> seek(Duration position) async {
     await _cancelFade(restoreVolume: true);
+    if (waiting) {
+      _waiting = (_waiting!.$1, position);
+      _notify();
+    }
     await _player?.seek(position);
     _lastPosition = null;
   }
@@ -425,6 +471,7 @@ class AudioController extends ChangeNotifier {
   Future<void> stop() async {
     _token++;
     _opening = false;
+    _waiting = null;
     cancelSleepTimer();
     await _release();
     queue.clear();
@@ -612,7 +659,13 @@ class AudioController extends ChangeNotifier {
     final saved = store.resumePositions
         ? store.position(entry.track.reference)
         : null;
-    _resumeAt = saved;
+    final restored = switch (_waiting) {
+      (final id, final position) when id == entry.id => position,
+      _ => null,
+    };
+    _waiting = null;
+    _resumeAt = restored ?? saved;
+    _resumeAnyLength = restored != null;
     await player.open();
   }
 
@@ -709,7 +762,7 @@ class AudioController extends ChangeNotifier {
     _resumeAt = null;
     final duration = player.state.duration;
     if (resume != null &&
-        duration >= longFormDuration &&
+        (_resumeAnyLength || duration >= longFormDuration) &&
         resume < duration - const Duration(seconds: 5)) {
       await player.seek(resume);
     }
