@@ -41,7 +41,8 @@ internal class ImageSupport(
     private val storage: SharedStorage,
 ) {
     private val channel = MethodChannel(messenger, "porta/images")
-    private val pictures = Executors.newFixedThreadPool(3)
+    // As many as the phone can decode side by side; a screen of new pictures waits on this.
+    private val pictures = Executors.newFixedThreadPool(Runtime.getRuntime().availableProcessors().coerceIn(3, 6))
     private val dates = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private val thumbnails = ThumbnailCache(File(context.cacheDir, "porta-image-thumbnails"))
@@ -231,6 +232,8 @@ internal class ImageSupport(
                     val from = ExifInterface(file.fileDescriptor)
                     val to = ExifInterface(target.path)
                     for (tag in KEPT_TAGS) from.getAttribute(tag)?.let { to.setAttribute(tag, it) }
+                    // Or a new file is given 0, which is not a turn at all.
+                    to.setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())
                     to.saveAttributes()
                 }
             } catch (_: Exception) {

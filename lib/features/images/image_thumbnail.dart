@@ -3,7 +3,7 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:flutter/scheduler.dart' show SchedulerPhase;
+import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:material_ui/material_ui.dart';
 
 import '../../shared/load_gate.dart';
@@ -172,6 +172,19 @@ class ImageThumbnailState extends State<ImageThumbnail> {
     _late = false;
     if (PaintingBinding.instance.imageCache.containsKey(provider)) {
       _listen(provider, () {});
+    } else {
+      _enter(provider);
+    }
+  }
+
+  /// Waits out a fling, so that the pictures flying past are not decoded ahead
+  /// of the ones it stops on.
+  void _enter(ThumbnailImage provider) {
+    if (!mounted || provider != _provider) return;
+    if (Scrollable.recommendDeferredLoadingForContext(context)) {
+      SchedulerBinding.instance.scheduleFrameCallback(
+        (_) => scheduleMicrotask(() => _enter(provider)),
+      );
     } else {
       _gate.enter(_start);
     }

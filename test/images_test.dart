@@ -335,6 +335,56 @@ void main() {
     expect(tester.widget<Opacity>(fade).opacity, 1);
   });
 
+  testWidgets('a fling does not ask for the pictures it flies past', (
+    tester,
+  ) async {
+    const channel = MethodChannel('test/fling');
+    final asked = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+      call,
+    ) async {
+      asked.add((call.arguments as Map)['uri'] as String);
+      return null;
+    });
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        channel,
+        null,
+      ),
+    );
+    await tester.pumpWidget(
+      ImageScope(
+        services: ImageServices(
+          store: ImageStore(),
+          bin: Bin(),
+          platform: ImagePlatform(android: true, channel: channel),
+        ),
+        child: MaterialApp(
+          home: ListView.builder(
+            itemExtent: 100,
+            itemCount: 2000,
+            itemBuilder: (_, index) => ImageThumbnail(
+              file: LibraryFile(
+                Uri.file('/s/$index.jpg'),
+                FileDetails(name: '$index.jpg'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    asked.clear();
+    await tester.fling(find.byType(ListView), const Offset(0, -500), 20000);
+    await tester.pumpAndSettle();
+    final at = tester.state<ScrollableState>(find.byType(Scrollable)).position;
+    final top = at.pixels ~/ 100;
+    expect(top, greaterThan(40));
+    // What it stopped on is asked for, and little of what went by.
+    expect(asked.any((uri) => uri.endsWith('/${top + 2}.jpg')), isTrue);
+    expect(asked.length, lessThan(top / 2));
+  });
+
   testWidgets('a damaged picture ends in an icon, not an error', (
     tester,
   ) async {
