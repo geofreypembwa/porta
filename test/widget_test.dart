@@ -42,7 +42,7 @@ void main() {
     tester,
   ) async {
     tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(320, 680);
+    tester.view.physicalSize = const Size(320, 520);
     addTearDown(tester.view.reset);
     await tester.pumpWidget(PortaApp(pickFile: () async => null));
     await tester.pumpAndSettle();
