@@ -128,7 +128,7 @@ Holding a file shows it in a card over the list: documents, then long video and 
 
 One place that shows what takes up space, across every kind of file, and lets the person remove what they choose (owner's request, 2026-12-26). It grows from the Images clean-up ([Images](IMAGES.md#tools)), the Videos clean-up and Audio's duplicate finder, and uses the shared bin. It is offline and reads only what PORTA may already read.
 
-**Name and entry.** "Clean up", not "optimise" or "boost": PORTA frees storage and does nothing else. It opens from **More → Yours → Clean up** (above Bin), from a row under Storage on Home, and beside Bin in the desktop sidebar. It gets no tile of its own on Home.
+**Name and entry.** "Clean up", not "optimise" or "boost": PORTA frees storage and does nothing else. It opens from **More → Storage → Clean up** (above Bin), from a row under Storage on Home, and beside Bin in the desktop sidebar. It gets no tile of its own on Home.
 
 **The screen.** At the top, used and free space per storage, then how much is Images, Videos, Audio, Documents, other files and the bin. Below, one card per finding with its size. A card opens a list to choose from.
 
@@ -158,6 +158,20 @@ One place that shows what takes up space, across every kind of file, and lets th
 - **C2:** Identical copies for every kind. The comparison is shared with the Images and Gallery "Clean up", which keep their own screen for now.
 - **C3:** Downloads, screenshots and recordings, empty files. Watched videos and look-alikes are cards that open the Videos clean-up and Audio's duplicates.
 - **C4 (optional):** make a smaller copy of a large photo or PDF with the existing tools, then offer to bin the original.
+
+### More and Settings: one map (built 2026-12-26)
+
+The same groups, in the same order (Images, Videos, Audio, Documents), wherever the app lists them. Chosen with the recommended options while the owner was away; say so if any should differ.
+
+| Where | Groups, in order |
+| --- | --- |
+| More (phone) and the desktop sidebar | Find · Library (Gallery and the four kinds) · Your files (Favorites, Collections, Haven) · Storage (Clean up, Bin) · Settings |
+| Settings | Appearance · Library (one page per kind) · Storage (Library & storage, Supported formats) · Home (Continue) · Online · Privacy · About, with a search button over all of them |
+| A kind's settings page | Playback or reading · Player, subtitles and decoding where it has them · Display · Library · Privacy and data |
+
+- Settings search (`settings_search_screen.dart`) lists pages and the rows people are likely to look for, not every row, and opens the page. `settings_search_test.dart` opens each result and looks for its row, so a renamed row fails the test.
+- A dropdown with long options sits under its title, not beside it.
+- Not done: search does not scroll to the row, and Audio keeps its older order within Library.
 
 ### Future modules (the digital workspace)
 

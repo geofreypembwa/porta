@@ -3,8 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../continue/continue_settings_screen.dart';
 import '../../app/porta_theme.dart';
 import '../audio/presentation/audio_settings_screen.dart';
-import '../documents/presentation/documents_workspace.dart'
-    show DocumentSettingsScreen;
+import '../documents/presentation/document_settings_screen.dart';
 import '../images/presentation/image_settings_screen.dart';
 import '../online/online_services.dart';
 import '../online/presentation/online_settings_screen.dart';
@@ -13,11 +12,12 @@ import 'about_screen.dart';
 import 'library_folders_screen.dart';
 import 'privacy_screen.dart';
 import 'settings_host.dart';
+import 'settings_search_screen.dart';
 import 'supported_formats_screen.dart';
 import '../../shared/messages.dart';
 
-/// Settings: Appearance, Library & storage, Supported formats, one page for
-/// each kind of file, Privacy and About.
+/// Settings: Appearance, one page for each kind of file, Storage, Home,
+/// Online, Privacy and About, and a search over all of them.
 class PortaSettingsScreen extends StatelessWidget {
   const PortaSettingsScreen({super.key, required this.host});
 
@@ -40,7 +40,16 @@ class PortaSettingsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final library = host.library;
     return Scaffold(
-      appBar: AppBar(title: const Text('Settings')),
+      appBar: AppBar(
+        title: const Text('Settings'),
+        actions: [
+          IconButton(
+            tooltip: 'Search settings',
+            icon: const Icon(Icons.search),
+            onPressed: () => _open(context, SettingsSearchScreen(host: host)),
+          ),
+        ],
+      ),
       body: ListenableBuilder(
         listenable: library,
         builder: (context, _) => ListView(
@@ -79,7 +88,68 @@ class PortaSettingsScreen extends StatelessWidget {
               ],
             ),
             _SettingsSection(
-              title: 'Storage and formats',
+              title: 'Library',
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.image_outlined),
+                  title: const Text('Images'),
+                  subtitle: const Text('Thumbnails, sorting and folders'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => _open(
+                    context,
+                    ImageSettingsScreen(
+                      onDeviceSettings: host.onDeviceSettings,
+                      pickFolder: host.pickFolder,
+                    ),
+                  ),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.movie_outlined),
+                  title: const Text('Videos'),
+                  subtitle: const Text(
+                    'Playback, subtitles, gestures and watch history',
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => _open(
+                    context,
+                    VideoSettingsScreen(
+                      onDeviceSettings: host.onDeviceSettings,
+                    ),
+                  ),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.music_note_outlined),
+                  title: const Text('Audio'),
+                  subtitle: const Text(
+                    'Playback, library, lyrics and listening history',
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => _open(
+                    context,
+                    AudioSettingsScreen(
+                      onDeviceSettings: host.onDeviceSettings,
+                    ),
+                  ),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.description_outlined),
+                  title: const Text('Documents'),
+                  subtitle: const Text(
+                    'Reading, saved positions and bookmarks',
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => _open(
+                    context,
+                    DocumentSettingsScreen(
+                      onDeviceSettings: host.onDeviceSettings,
+                      pickFolder: host.pickFolder,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            _SettingsSection(
+              title: 'Storage',
               children: [
                 ListTile(
                   leading: const Icon(Icons.folder_open_outlined),
@@ -104,70 +174,14 @@ class PortaSettingsScreen extends StatelessWidget {
               ],
             ),
             _SettingsSection(
-              title: 'Workspaces',
+              title: 'Home',
               children: [
-                ListTile(
-                  leading: const Icon(Icons.image_outlined),
-                  title: const Text('Images'),
-                  subtitle: const Text('Thumbnails, sorting and folders'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => _open(
-                    context,
-                    ImageSettingsScreen(
-                      onDeviceSettings: host.onDeviceSettings,
-                      pickFolder: host.pickFolder,
-                    ),
-                  ),
-                ),
                 ListTile(
                   leading: const Icon(Icons.history_toggle_off),
                   title: const Text('Continue where you left off'),
                   subtitle: const Text('Choose where the Continue rows appear'),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => ContinueSettingsScreen.open(context),
-                ),
-                ListTile(
-                  leading: const Icon(Icons.music_note_outlined),
-                  title: const Text('Audio'),
-                  subtitle: const Text(
-                    'Playback, library, lyrics and listening history',
-                  ),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => _open(
-                    context,
-                    AudioSettingsScreen(
-                      onDeviceSettings: host.onDeviceSettings,
-                    ),
-                  ),
-                ),
-                ListTile(
-                  leading: const Icon(Icons.movie_outlined),
-                  title: const Text('Video'),
-                  subtitle: const Text(
-                    'Playback, subtitles, gestures and watch history',
-                  ),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => _open(
-                    context,
-                    VideoSettingsScreen(
-                      onDeviceSettings: host.onDeviceSettings,
-                    ),
-                  ),
-                ),
-                ListTile(
-                  leading: const Icon(Icons.description_outlined),
-                  title: const Text('Documents'),
-                  subtitle: const Text(
-                    'Reading, saved positions and bookmarks',
-                  ),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => _open(
-                    context,
-                    DocumentSettingsScreen(
-                      onDeviceSettings: host.onDeviceSettings,
-                      pickFolder: host.pickFolder,
-                    ),
-                  ),
                 ),
               ],
             ),
@@ -193,7 +207,7 @@ class PortaSettingsScreen extends StatelessWidget {
                 ],
               ),
             _SettingsSection(
-              title: 'History and privacy',
+              title: 'Privacy',
               children: [
                 SwitchListTile(
                   secondary: const Icon(Icons.history_outlined),

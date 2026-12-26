@@ -247,7 +247,7 @@ void main() {
 
     expect(find.byType(PremiumDock), findsNothing);
     expect(find.text('LIBRARY'), findsOneWidget);
-    expect(find.text('SAVED'), findsOneWidget);
+    expect(find.text('YOUR FILES'), findsOneWidget);
     expect(find.text('Explore your library'), findsOneWidget);
     await tester.tap(find.text('Settings'));
     await tester.pumpAndSettle();

@@ -1082,7 +1082,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
-  static const _sidebarTitles = [null, 'LIBRARY', 'SAVED', null];
+  static const _sidebarTitles = [
+    null,
+    'LIBRARY',
+    'YOUR FILES',
+    'STORAGE',
+    null,
+  ];
 
   List<List<SidebarItem>> _sidebarGroups({VoidCallback? leave}) {
     final groups = _sidebarItems();
@@ -1146,6 +1152,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       ),
       if (HavenScope.of(context) != null)
         SidebarItem('Haven', Icons.lock_outline, Icons.lock, _showHaven),
+    ],
+    [
       SidebarItem(
         'Clean up',
         Icons.cleaning_services_outlined,
@@ -1230,7 +1238,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         ],
       ),
       (
-        'Yours',
+        'Your files',
         [
           MoreEntry(
             'Favorites',
@@ -1251,6 +1259,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               Icons.lock_outline,
               _showHaven,
             ),
+        ],
+      ),
+      (
+        'Storage',
+        [
           MoreEntry(
             'Clean up',
             'See what takes up space',

@@ -9,6 +9,7 @@ import 'video_common.dart';
 import 'video_sheets.dart' show showSubtitleStyleSheet;
 import 'video_workspace.dart' show addVideoFolder;
 import '../../../shared/messages.dart';
+import '../../../shared/settings_heading.dart';
 
 /// Video settings. Every option changes real behavior, and clearing data
 /// never deletes videos, Favorites, playlists or PORTA's Recent files.
@@ -46,25 +47,37 @@ class VideoSettingsScreen extends StatelessWidget {
             T value,
             List<(T, String)> options,
             ValueChanged<T> onChanged,
-          ) => ListTile(
-            title: Text(title),
-            trailing: DropdownButton<T>(
+          ) {
+            // Long options get a line of their own, so the title keeps its
+            // room on a narrow screen.
+            final long = options.any((option) => option.$2.length > 8);
+            final menu = DropdownButton<T>(
               value: value,
+              isExpanded: long,
               onChanged: (next) {
                 if (next != null) onChanged(next);
               },
               items: [
                 for (final (option, label) in options)
-                  DropdownMenuItem(value: option, child: Text(label)),
+                  DropdownMenuItem(
+                    value: option,
+                    child: Text(label, overflow: TextOverflow.ellipsis),
+                  ),
               ],
-            ),
-          );
+            );
+            return ListTile(
+              title: Text(title),
+              subtitle: long ? menu : null,
+              trailing: long ? null : menu,
+            );
+          }
+
           return ListView(
             padding: EdgeInsets.only(
               bottom: 32 + MediaQuery.paddingOf(context).bottom,
             ),
             children: [
-              _heading(context, 'Playback'),
+              const SettingsHeading('Playback'),
               choice<ResumeMode>(
                 'When a video was left part-way',
                 settings.resume,
@@ -156,7 +169,7 @@ class VideoSettingsScreen extends StatelessWidget {
                   ),
                 ),
               ),
-              _heading(context, 'Player'),
+              const SettingsHeading('Player'),
               choice<int>('Hide controls after', settings.controlsTimeout, [
                 (0, 'Never'),
                 (3, '3 s'),
@@ -207,17 +220,7 @@ class VideoSettingsScreen extends StatelessWidget {
                     'Changes PORTA’s volume, never above your system volume.',
               ),
               toggle('pinchZoom', 'Pinch to zoom', settings.pinchZoom),
-              _heading(context, 'Decoding'),
-              choice<DecoderMode>('Video decoding', settings.decoder, [
-                for (final mode in DecoderMode.values) (mode, mode.label),
-              ], (mode) => set('decoder', mode.name)),
-              const ListTile(
-                dense: true,
-                title: Text(
-                  'Automatic uses hardware when the engine considers it safe. If hardware decoding fails, PORTA tries software once and tells you. Software decoding can use more battery. Changes apply to the next video.',
-                ),
-              ),
-              _heading(context, 'Subtitles and audio'),
+              const SettingsHeading('Subtitles and audio'),
               toggle(
                 'autoSubtitles',
                 'Load matching subtitle files',
@@ -258,7 +261,17 @@ class VideoSettingsScreen extends StatelessWidget {
                 settings.resumeAudioAfterVideo,
                 subtitle: 'When a video paused Audio, Audio continues after the video closes.',
               ),
-              _heading(context, 'Library'),
+              const SettingsHeading('Decoding'),
+              choice<DecoderMode>('Video decoding', settings.decoder, [
+                for (final mode in DecoderMode.values) (mode, mode.label),
+              ], (mode) => set('decoder', mode.name)),
+              const ListTile(
+                dense: true,
+                title: Text(
+                  'Automatic uses hardware when the engine considers it safe. If hardware decoding fails, PORTA tries software once and tells you. Software decoding can use more battery. Changes apply to the next video.',
+                ),
+              ),
+              const SettingsHeading('Library'),
               if (library != null)
                 ListTile(
                   leading: const Icon(Icons.refresh),
@@ -330,7 +343,7 @@ class VideoSettingsScreen extends StatelessWidget {
                   },
                 ),
               ],
-              _heading(context, 'Privacy'),
+              const SettingsHeading('Privacy and data'),
               toggle(
                 'recordHistory',
                 'Record watch history and views',
@@ -382,7 +395,7 @@ class VideoSettingsScreen extends StatelessWidget {
                   'Clearing data here never deletes videos, Favorites, playlists, bookmarks or PORTA’s Recent files.',
                 ),
               ),
-              _heading(context, 'About playback'),
+              const SettingsHeading('About playback'),
               const Padding(
                 padding: EdgeInsets.fromLTRB(20, 0, 20, 0),
                 child: Text(
@@ -395,11 +408,6 @@ class VideoSettingsScreen extends StatelessWidget {
       ),
     );
   }
-
-  Widget _heading(BuildContext context, String text) => Padding(
-    padding: const EdgeInsets.fromLTRB(20, 20, 20, 4),
-    child: Text(text, style: Theme.of(context).textTheme.titleMedium),
-  );
 
   Widget _clear(
     BuildContext context,

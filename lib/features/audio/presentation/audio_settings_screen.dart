@@ -14,6 +14,7 @@ import 'audio_workspace.dart' show addMusicFolder;
 import 'package:file_selector/file_selector.dart';
 
 import '../../../shared/messages.dart';
+import '../../../shared/settings_heading.dart';
 
 /// Audio settings. Every option here changes real behavior; clearing data
 /// never deletes original files or PORTA's other history and collections.
@@ -36,7 +37,7 @@ class AudioSettingsScreen extends StatelessWidget {
             bottom: 32 + MediaQuery.paddingOf(context).bottom,
           ),
           children: [
-            _heading(context, 'Playback'),
+            const SettingsHeading('Playback'),
             ListTile(
               title: const Text('Default playback speed'),
               subtitle: const Text('Used when PORTA starts.'),
@@ -224,7 +225,7 @@ class AudioSettingsScreen extends StatelessWidget {
               ),
             ),
             const Divider(),
-            _heading(context, 'Appearance'),
+            const SettingsHeading('Appearance'),
             SwitchListTile(
               title: const Text('Compact lists'),
               subtitle: const Text('Fits more tracks on screen.'),
@@ -247,7 +248,7 @@ class AudioSettingsScreen extends StatelessWidget {
               ),
             ),
             const Divider(),
-            _heading(context, 'Library'),
+            const SettingsHeading('Library'),
             if (library != null)
               ListTile(
                 leading: const Icon(Icons.refresh),
@@ -407,7 +408,7 @@ class AudioSettingsScreen extends StatelessWidget {
               ),
             ],
             const Divider(),
-            _heading(context, 'Privacy and data'),
+            const SettingsHeading('Privacy and data'),
             SwitchListTile(
               title: const Text('Remember listening history'),
               subtitle: const Text(
@@ -549,11 +550,6 @@ class AudioSettingsScreen extends StatelessWidget {
     );
     if (excluded) await library?.reload();
   }
-
-  Widget _heading(BuildContext context, String text) => Padding(
-    padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
-    child: Text(text, style: Theme.of(context).textTheme.titleMedium),
-  );
 
   Widget _seconds(int value, List<int> options, ValueChanged<int> changed) =>
       DropdownButton<int>(

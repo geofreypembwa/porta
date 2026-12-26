@@ -4,6 +4,10 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 
 ## [0.0.2] — not released yet
 
+### Settings and More, one map
+- **Search settings** from the button on Settings.
+- Settings and every page under it are grouped and ordered alike; More and the sidebar gain a **Storage** group for Clean up and Bin.
+
 ### Documents: reading fixes
 - A text file reopens at its saved line.
 - With a screen reader, the reading bars no longer cover the page, and the notice under the top bar no longer hides the first lines.

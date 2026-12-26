@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../image_services.dart';
 import '../../../shared/messages.dart';
+import '../../../shared/settings_heading.dart';
 
 class ImageSettingsScreen extends StatelessWidget {
   const ImageSettingsScreen({
@@ -28,6 +29,8 @@ class ImageSettingsScreen extends StatelessWidget {
             bottom: 24 + MediaQuery.paddingOf(context).bottom,
           ),
           children: [
+            if (onDeviceSettings != null || pickFolder != null)
+              const SettingsHeading('Library'),
             if (onDeviceSettings != null)
               ListTile(
                 leading: const Icon(Icons.folder_open_outlined),
@@ -39,7 +42,7 @@ class ImageSettingsScreen extends StatelessWidget {
                 onTap: onDeviceSettings,
               ),
             if (pickFolder != null) ...[
-              const _SectionLabel('Picture folders'),
+              const SettingsHeading('Picture folders'),
               for (final folder in store.folders)
                 ListTile(
                   leading: const Icon(Icons.folder_outlined),
@@ -64,7 +67,7 @@ class ImageSettingsScreen extends StatelessWidget {
                 },
               ),
             ],
-            const _SectionLabel('Viewing'),
+            const SettingsHeading('Display'),
             ListTile(
               leading: const Icon(Icons.restart_alt),
               title: const Text('Reset sort and view choices'),
@@ -78,6 +81,7 @@ class ImageSettingsScreen extends StatelessWidget {
                 }
               },
             ),
+            const SettingsHeading('Privacy and data'),
             const ListTile(
               leading: Icon(Icons.shield_outlined),
               title: Text('Your pictures stay unchanged'),
@@ -90,16 +94,4 @@ class ImageSettingsScreen extends StatelessWidget {
       ),
     );
   }
-}
-
-class _SectionLabel extends StatelessWidget {
-  const _SectionLabel(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
-    child: Text(text, style: Theme.of(context).textTheme.titleSmall),
-  );
 }
