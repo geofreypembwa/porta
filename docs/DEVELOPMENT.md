@@ -131,12 +131,30 @@ keytool -genkey -v -keystore porta-release.jks -keyalg RSA -keysize 2048 \
    from the CI run.
 2. `flutter analyze` and the full `flutter test` pass.
 3. **Update test:** install the previous release on a phone that has real
-   data, then install the new release over it without uninstalling. Check that
+   data, then update to the new release without uninstalling, once from
+   inside PORTA (Settings, Online features) from 0.0.3 on. Check that
    playlists, favorites, history and settings are still there.
 4. Commit, then tag and push: `git tag v1.1.0 && git push origin v1.1.0`.
    The workflow checks the tag against `pubspec.yaml`, runs the checks,
    builds, confirms the APKs are not debug-signed, and creates the release.
 5. Share the link `https://github.com/geofreypembwa/porta/releases/latest`.
+
+### Small updates
+
+From 0.0.2, PORTA can download and install its own updates (Android, and only
+when the person turns update checks on). The release workflow attaches, for
+each of the three releases before it and each phone type, a patch
+`PORTA-<new>-<abi>-from-<old>.patch` that rebuilds the new APK from the
+installed one, byte for byte. The phone checks the result against the SHA-256
+GitHub lists for the full APK, and Android checks the signing key as for any
+update. Without a fitting patch the whole APK is offered instead.
+
+- Upgrade Flutter on purpose: change `flutter-version` in `release.yml`
+  together with the computer you develop on. A new engine makes that release's
+  patch several MB larger.
+- Keep the APK file names; the app looks for them.
+- To see a patch's size before releasing:
+  `dart run tool/make_update_patch.dart old.apk new.apk out.patch`.
 
 ### If the release run fails
 

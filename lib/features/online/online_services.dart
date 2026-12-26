@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_info.dart';
+import '../updates/app_updater.dart';
 import 'film_finder.dart';
 import 'lyrics_finder.dart';
 import 'network_gateway.dart';
@@ -17,6 +18,7 @@ class OnlineServices {
     NetworkGateway? gateway,
     UpdateChecker? updates,
     LyricsFinder? lyrics,
+    AppUpdater? updater,
   }) : gateway = gateway ?? NetworkGateway(store: store) {
     this.updates =
         updates ??
@@ -27,6 +29,7 @@ class OnlineServices {
           repository: portaRepository,
         );
     this.lyrics = lyrics ?? LyricsFinder(gateway: this.gateway);
+    this.updater = updater ?? AppUpdater(gateway: this.gateway);
     films = FilmFinder(gateway: this.gateway, store: store);
   }
 
@@ -50,11 +53,14 @@ class OnlineServices {
   final NetworkGateway gateway;
   late final UpdateChecker updates;
   late final LyricsFinder lyrics;
+  late final AppUpdater updater;
   late final FilmFinder films;
 
   /// Runs the daily update check when it is allowed and due. It never throws:
   /// a failed automatic check just waits for the next start.
   Future<void> checkForUpdateIfDue() async {
+    // The APK of an update that has been installed is only taking room.
+    await updater.cleanUp();
     if (!updates.due) return;
     try {
       await updates.check();
@@ -63,7 +69,10 @@ class OnlineServices {
     }
   }
 
-  void dispose() => store.dispose();
+  void dispose() {
+    updater.dispose();
+    store.dispose();
+  }
 }
 
 class OnlineScope extends InheritedWidget {

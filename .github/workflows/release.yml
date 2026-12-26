@@ -25,6 +25,9 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          # Pinned: a new Flutter changes its engine library, which makes every
+          # update patch larger. Upgrade on purpose, in step with development.
+          flutter-version: '3.50.0'
           cache: true
 
       - name: Check the tag matches pubspec.yaml
@@ -87,6 +90,30 @@ jobs:
           done
           (cd out && sha256sum *.apk > SHA256SUMS.txt && cat SHA256SUMS.txt)
 
+      # A phone with one of the last three versions downloads only what changed
+      # (lib/features/updates). Versions before 0.0.2 cannot apply a patch.
+      - name: Make the update patches
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tags="$(gh release list --exclude-drafts --exclude-pre-releases --limit 3 --json tagName --jq '.[].tagName')"
+          for tag in $tags; do
+            from="${tag#v}"
+            [ "$from" != "$VERSION" ] || continue
+            [ "$(printf '%s\n' 0.0.2 "$from" | sort -V | head -1)" = 0.0.2 ] || continue
+            mkdir -p old
+            for abi in arm64-v8a armeabi-v7a x86_64; do
+              apk="out/PORTA-$VERSION-$abi.apk"
+              patch="out/PORTA-$VERSION-$abi-from-$from.patch"
+              gh release download "$tag" --pattern "PORTA-$from-$abi.apk" --dir old
+              dart run tool/make_update_patch.dart "old/PORTA-$from-$abi.apk" "$apk" "$patch"
+              # Not worth offering unless it is well under the whole APK.
+              if [ "$(stat -c %s "$patch")" -gt "$(( $(stat -c %s "$apk") * 7 / 10 ))" ]; then
+                rm "$patch"
+              fi
+            done
+          done
+
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -94,4 +121,4 @@ jobs:
           gh release create "$GITHUB_REF_NAME" out/* \
             --title "PORTA $VERSION" \
             --generate-notes \
-            --notes "Most phones: download the **arm64-v8a** file. Older 32-bit phones: **armeabi-v7a**. Check the download against SHA256SUMS.txt."
+            --notes "Most phones: download the **arm64-v8a** file. Older 32-bit phones: **armeabi-v7a**. Check the download against SHA256SUMS.txt. The .patch files are used by PORTA itself to update with a small download."

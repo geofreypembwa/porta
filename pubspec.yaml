@@ -49,6 +49,8 @@ dependencies:
   audio_service: 0.18.19
   wakelock_plus: ^1.8.2
   desktop_drop: ^0.8.0
+  # SHA-256 of an update before it is installed (dart.dev, pure Dart).
+  crypto: ^3.0.6
 
 dev_dependencies:
   flutter_test:

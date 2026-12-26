@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../updates/release_asset.dart';
 import 'network_gateway.dart';
 import 'online_feature.dart';
 import 'online_store.dart';
@@ -58,6 +59,7 @@ class UpdateInfo {
     this.latest,
     this.pageUrl,
     this.notes,
+    this.assets = const [],
   });
 
   final ReleaseVersion current;
@@ -68,6 +70,9 @@ class UpdateInfo {
   /// Where to read about and download the release. Always on github.com.
   final Uri? pageUrl;
   final String? notes;
+
+  /// The release's update files.
+  final List<ReleaseAsset> assets;
 
   bool get isNewer => latest != null && latest!.compareTo(current) > 0;
 }
@@ -135,6 +140,7 @@ class UpdateChecker {
     if (latest == null) throw const OnlineFailure(OnlineProblem.badData);
     final page = _releasePage(data['html_url']);
     final notes = data['body'];
+    final listed = data['assets'];
     await store.recordUpdateCheck(
       at: now,
       latestVersion: '$latest',
@@ -147,6 +153,12 @@ class UpdateChecker {
       notes: notes is String && notes.trim().isNotEmpty
           ? (notes.length > 2000 ? notes.substring(0, 2000) : notes)
           : null,
+      assets: [
+        if (listed is List)
+          for (final entry in listed.take(100))
+            if (ReleaseAsset.tryParse(entry, repository) case final asset?)
+              asset,
+      ],
     );
   }
 

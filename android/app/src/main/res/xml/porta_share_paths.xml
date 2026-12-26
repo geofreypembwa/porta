@@ -3,4 +3,6 @@
     <external-path name="primary" path="."/>
     <!-- The activity validates secondary storage against mounted volumes. -->
     <root-path name="volumes" path="storage/"/>
+    <!-- A downloaded app update, handed to Android's installer. -->
+    <cache-path name="updates" path="updates/"/>
 </paths>

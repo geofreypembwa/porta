@@ -18,6 +18,7 @@ void main() {
       'INTERNET',
       'MANAGE_EXTERNAL_STORAGE',
       'POST_NOTIFICATIONS',
+      'REQUEST_INSTALL_PACKAGES',
       'SET_WALLPAPER',
       'USE_BIOMETRIC',
       'WAKE_LOCK',

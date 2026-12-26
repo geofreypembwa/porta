@@ -1,0 +1,272 @@
+import 'dart:io';
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:crypto/crypto.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:porta/features/online/network_gateway.dart';
+import 'package:porta/features/online/online_feature.dart';
+import 'package:porta/features/online/online_store.dart';
+import 'package:porta/features/online/update_checker.dart';
+import 'package:porta/features/updates/app_updater.dart';
+import 'package:porta/features/updates/release_asset.dart';
+import 'package:porta/features/updates/update_installer.dart';
+
+import '../tool/update_patch_builder.dart';
+import 'support/fake_online.dart';
+
+const _repo = 'geofreypembwa/porta';
+const _base = 'https://github.com/$_repo/releases/download/v0.0.3';
+const _storage = 'https://release-assets.githubusercontent.com/file';
+
+/// A fake release host: the check is answered from the script, downloads from
+/// [files] by address, after one redirect as GitHub does.
+class _Host extends FakeTransport implements DownloadTransport {
+  final files = <String, List<int>>{};
+  final downloads = <Uri>[];
+
+  @override
+  Future<TransportResponse> download(
+    Uri uri, {
+    required Map<String, String> headers,
+    required Duration timeout,
+    required int maxBytes,
+    required File to,
+    void Function(int received)? onProgress,
+  }) async {
+    downloads.add(uri);
+    if (uri.host == 'github.com') {
+      return redirectTo('$_storage/${uri.pathSegments.last}');
+    }
+    final body = files[uri.pathSegments.last];
+    if (body == null) return const TransportResponse(404, {}, []);
+    if (body.length > maxBytes) {
+      throw const OnlineFailure(OnlineProblem.tooLarge);
+    }
+    to.writeAsBytesSync(body);
+    onProgress?.call(body.length);
+    return const TransportResponse(200, {}, []);
+  }
+}
+
+class _Installer implements UpdateInstaller {
+  String? apk;
+  var allowed = true;
+  final installed = <String>[];
+  var settingsOpened = 0;
+
+  @override
+  Future<String?> installedApk() async => apk;
+  @override
+  Future<bool> canInstall() async => allowed;
+  @override
+  Future<void> openInstallSettings() async => settingsOpened++;
+  @override
+  Future<void> install(String path) async => installed.add(path);
+}
+
+Uint8List _random(int length, int seed) {
+  final random = Random(seed);
+  return Uint8List.fromList(List.generate(length, (_) => random.nextInt(256)));
+}
+
+void main() {
+  late Directory folder;
+  late _Host host;
+  late _Installer installer;
+  late OnlineStore store;
+  late NetworkGateway gateway;
+  late AppUpdater updater;
+
+  final old = _random(20000, 1);
+  final next = Uint8List.fromList([...old, ..._random(300, 2)]);
+  final patch = buildPatch(old, next);
+  const apkName = 'PORTA-0.0.3-arm64-v8a.apk';
+  const patchName = 'PORTA-0.0.3-arm64-v8a-from-0.0.2.patch';
+
+  Map<String, Object?> asset(
+    String name,
+    List<int> bytes, {
+    String? url,
+    String? digest,
+  }) => {
+    'name': name,
+    'size': bytes.length,
+    'digest': digest ?? 'sha256:${sha256.convert(bytes)}',
+    'browser_download_url': url ?? '$_base/$name',
+  };
+
+  Future<UpdateInfo> info([List<Object?>? assets]) {
+    host.add(
+      jsonAnswer({
+        'tag_name': 'v0.0.3',
+        'assets': assets ?? [asset(apkName, next), asset(patchName, patch)],
+      }),
+    );
+    return UpdateChecker(
+      gateway: gateway,
+      store: store,
+      currentVersion: '0.0.2',
+      repository: _repo,
+    ).check();
+  }
+
+  setUp(() async {
+    folder = Directory.systemTemp.createTempSync('porta-update');
+    File('${folder.path}/installed.apk').writeAsBytesSync(old);
+    host = _Host()
+      ..files[apkName] = next
+      ..files[patchName] = patch;
+    installer = _Installer()..apk = '${folder.path}/installed.apk';
+    store = OnlineStore();
+    await store.setEnabled(true);
+    await store.setFeature(OnlineFeature.updates, true);
+    gateway = NetworkGateway(store: store, transport: host);
+    updater = AppUpdater(
+      gateway: gateway,
+      installer: installer,
+      abi: 'arm64-v8a',
+      folder: () async => Directory('${folder.path}/updates'),
+    );
+  });
+  tearDown(() {
+    updater.dispose();
+    folder.deleteSync(recursive: true);
+  });
+
+  File downloaded(String name) => File('${folder.path}/updates/$name');
+
+  test('only the patch is downloaded, and it rebuilds the new APK', () async {
+    final plan = updater.planFor(await info())!;
+    expect(plan.downloadSize, patch.length);
+    await updater.download(plan);
+    expect(updater.stage, UpdateStage.ready);
+    expect(downloaded(apkName).readAsBytesSync(), next);
+    expect(downloaded(patchName).existsSync(), isFalse);
+    expect(host.downloads.map((u) => u.pathSegments.last), [
+      patchName,
+      patchName,
+    ]);
+    expect(await updater.install(), isTrue);
+    expect(installer.installed, [downloaded(apkName).path]);
+  });
+
+  test('a release without a patch for this version sends the whole', () async {
+    final plan = updater.planFor(
+      await info([
+        asset(apkName, next),
+        asset('PORTA-0.0.3-arm64-v8a-from-0.0.1.patch', patch),
+        asset('PORTA-0.0.3-x86_64-from-0.0.2.patch', patch),
+      ]),
+    )!;
+    expect(plan.patch, isNull);
+    await updater.download(plan);
+    expect(updater.stage, UpdateStage.ready);
+    expect(downloaded(apkName).readAsBytesSync(), next);
+  });
+
+  test('a changed installed APK offers the whole app instead', () async {
+    File(installer.apk!).writeAsBytesSync(_random(20000, 7));
+    final plan = updater.planFor(await info())!;
+    await updater.download(plan);
+    expect(updater.stage, UpdateStage.failed);
+    expect(updater.offerWhole, isTrue);
+    expect(downloaded(apkName).existsSync(), isFalse);
+    expect(await updater.install(), isTrue);
+    expect(installer.installed, isEmpty, reason: 'nothing to install');
+
+    await updater.download(plan, whole: true);
+    expect(updater.stage, UpdateStage.ready);
+    expect(downloaded(apkName).readAsBytesSync(), next);
+  });
+
+  test('a download that does not match its digest is not installed', () async {
+    final wrong = 'sha256:${'0' * 64}';
+    for (final assets in [
+      [asset(apkName, next, digest: wrong)],
+      [asset(apkName, next), asset(patchName, patch, digest: wrong)],
+    ]) {
+      await updater.download(updater.planFor(await info(assets))!);
+      expect(updater.stage, UpdateStage.failed);
+      expect(downloaded(apkName).existsSync(), isFalse);
+      await updater.install();
+      expect(installer.installed, isEmpty);
+    }
+  });
+
+  test('nothing is downloaded once updates are switched off', () async {
+    final plan = updater.planFor(await info())!;
+    await store.setFeature(OnlineFeature.updates, false);
+    await updater.download(plan);
+    expect(updater.stage, UpdateStage.failed);
+    expect(host.downloads, isEmpty);
+  });
+
+  test('a redirect to another host is not followed', () async {
+    final plan = updater.planFor(await info())!;
+    host.files.clear();
+    final elsewhere = _Elsewhere();
+    final careful = AppUpdater(
+      gateway: NetworkGateway(store: store, transport: elsewhere),
+      installer: installer,
+      abi: 'arm64-v8a',
+      folder: () async => Directory('${folder.path}/updates'),
+    );
+    addTearDown(careful.dispose);
+    await careful.download(plan);
+    expect(careful.stage, UpdateStage.failed);
+    expect(elsewhere.asked.map((u) => u.host), ['github.com']);
+  });
+
+  test('a phone that may not install yet is told so', () async {
+    await updater.download(updater.planFor(await info())!);
+    installer.allowed = false;
+    expect(await updater.install(), isFalse);
+    expect(installer.installed, isEmpty);
+  });
+
+  test('only PORTA files of this repository on github.com are listed', () {
+    final good = asset(apkName, next);
+    expect(ReleaseAsset.tryParse(good, _repo), isNotNull);
+    for (final bad in [
+      asset(apkName, next, url: 'http://github.com/$_repo/releases/download/x'),
+      asset(apkName, next, url: 'https://evil.example/$_repo/releases/download'),
+      asset(apkName, next, url: 'https://github.com/other/porta/releases/x'),
+      asset(apkName, next, url: 'https://a@github.com/$_repo/releases/download'),
+      asset('../PORTA-1.apk', next, url: '$_base/x'),
+      asset('notes.txt', next),
+      asset(apkName, next, digest: 'md5:abc'),
+      {...good, 'size': ReleaseAsset.maxSize + 1},
+      {...good, 'digest': null},
+    ]) {
+      expect(ReleaseAsset.tryParse(bad, _repo), isNull, reason: '$bad');
+    }
+  });
+
+  test('there is nothing to install without a build for this phone', () async {
+    final other = AppUpdater(
+      gateway: gateway,
+      installer: installer,
+      abi: 'riscv64',
+    );
+    addTearDown(other.dispose);
+    expect(other.planFor(await info()), isNull);
+  });
+}
+
+class _Elsewhere extends FakeTransport implements DownloadTransport {
+  final asked = <Uri>[];
+
+  @override
+  Future<TransportResponse> download(
+    Uri uri, {
+    required Map<String, String> headers,
+    required Duration timeout,
+    required int maxBytes,
+    required File to,
+    void Function(int received)? onProgress,
+  }) async {
+    asked.add(uri);
+    return redirectTo('https://evil.example/porta.apk');
+  }
+}

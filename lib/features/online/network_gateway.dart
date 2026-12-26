@@ -28,6 +28,9 @@ enum OnlineProblem {
 
   /// The answer could not be understood.
   badData,
+
+  /// A download could not be written to the device.
+  storage,
 }
 
 class OnlineFailure implements Exception {
@@ -50,6 +53,8 @@ class OnlineFailure implements Exception {
     OnlineProblem.tooLarge => 'The answer was larger than PORTA accepts.',
     OnlineProblem.http => 'The server answered with an error ($status).',
     OnlineProblem.badData => 'The answer was not in the expected form.',
+    OnlineProblem.storage =>
+      'Couldn’t save the download. Free some space and try again.',
   };
 
   @override
@@ -78,9 +83,23 @@ abstract class HttpTransport {
   });
 }
 
+/// Like [HttpTransport], for an answer too big to hold in memory.
+abstract class DownloadTransport {
+  /// Writes the body of one GET into [to] when the status is 2xx. The returned
+  /// response has no body.
+  Future<TransportResponse> download(
+    Uri uri, {
+    required Map<String, String> headers,
+    required Duration timeout,
+    required int maxBytes,
+    required File to,
+    void Function(int received)? onProgress,
+  });
+}
+
 /// The real transport, built on dart:io. It follows no redirects, keeps no
 /// cookies and checks certificates normally.
-class IoTransport implements HttpTransport {
+class IoTransport implements HttpTransport, DownloadTransport {
   const IoTransport();
 
   @override
@@ -89,7 +108,53 @@ class IoTransport implements HttpTransport {
     required Map<String, String> headers,
     required Duration timeout,
     required int maxBytes,
-  }) async {
+  }) => _open(uri, headers, timeout, (response) async {
+    final body = <int>[];
+    await for (final chunk in response.timeout(timeout)) {
+      body.addAll(chunk);
+      if (body.length > maxBytes) {
+        throw const OnlineFailure(OnlineProblem.tooLarge);
+      }
+    }
+    return body;
+  });
+
+  @override
+  Future<TransportResponse> download(
+    Uri uri, {
+    required Map<String, String> headers,
+    required Duration timeout,
+    required int maxBytes,
+    required File to,
+    void Function(int received)? onProgress,
+  }) => _open(uri, headers, timeout, (response) async {
+    if (response.statusCode ~/ 100 != 2) {
+      await response.drain<void>().timeout(timeout);
+      return const [];
+    }
+    final file = await to.open(mode: FileMode.write);
+    try {
+      var received = 0;
+      await for (final chunk in response.timeout(timeout)) {
+        received += chunk.length;
+        if (received > maxBytes) {
+          throw const OnlineFailure(OnlineProblem.tooLarge);
+        }
+        await file.writeFrom(chunk);
+        onProgress?.call(received);
+      }
+    } finally {
+      await file.close();
+    }
+    return const [];
+  });
+
+  Future<TransportResponse> _open(
+    Uri uri,
+    Map<String, String> headers,
+    Duration timeout,
+    Future<List<int>> Function(HttpClientResponse response) read,
+  ) async {
     final client = HttpClient()
       ..connectionTimeout = timeout
       ..userAgent = null;
@@ -98,18 +163,14 @@ class IoTransport implements HttpTransport {
       request.followRedirects = false;
       headers.forEach(request.headers.set);
       final response = await request.close().timeout(timeout);
-      final body = <int>[];
-      await for (final chunk in response.timeout(timeout)) {
-        body.addAll(chunk);
-        if (body.length > maxBytes) {
-          throw const OnlineFailure(OnlineProblem.tooLarge);
-        }
-      }
+      final body = await read(response);
       final out = <String, String>{};
       response.headers.forEach((name, values) {
         if (values.isNotEmpty) out[name.toLowerCase()] = values.first;
       });
       return TransportResponse(response.statusCode, out, body);
+    } on FileSystemException {
+      throw const OnlineFailure(OnlineProblem.storage);
     } on TimeoutException {
       throw const OnlineFailure(OnlineProblem.timeout);
     } on SocketException {
@@ -145,10 +206,18 @@ class NetworkGateway {
   NetworkGateway({
     required this.store,
     HttpTransport? transport,
+    DownloadTransport? files,
     DateTime Function()? clock,
     this.timeout = const Duration(seconds: 15),
     this.defaultMaxBytes = 256 << 10,
   }) : _transport = transport ?? const IoTransport(),
+       _files =
+           files ??
+           switch (transport) {
+             null => const IoTransport(),
+             final DownloadTransport both => both,
+             _ => null,
+           },
        _clock = clock ?? DateTime.now;
 
   static const maxRedirects = 3;
@@ -156,6 +225,7 @@ class NetworkGateway {
 
   final OnlineStore store;
   final HttpTransport _transport;
+  final DownloadTransport? _files;
   final DateTime Function() _clock;
   final Duration timeout;
   final int defaultMaxBytes;
@@ -170,24 +240,79 @@ class NetworkGateway {
     Map<String, String> headers = const {},
     int? maxBytes,
   }) async {
+    final limit = maxBytes ?? defaultMaxBytes;
+    final response = await _follow(
+      feature,
+      uri,
+      sends,
+      headers,
+      (target, headers) => _transport.get(
+        target,
+        headers: headers,
+        timeout: timeout,
+        maxBytes: limit,
+      ),
+      limit,
+    );
+    return GatewayResponse(response.status, response.body);
+  }
+
+  /// Like [get], but writes the answer to [to] as it arrives. On any failure
+  /// [to] is removed.
+  Future<void> download(
+    OnlineFeature feature,
+    Uri uri, {
+    required File to,
+    required int maxBytes,
+    String? sends,
+    void Function(int received)? onProgress,
+  }) async {
+    var done = false;
+    try {
+      await _follow(feature, uri, sends, const {}, (target, headers) {
+        final files = _files;
+        if (files == null) throw const OnlineFailure(OnlineProblem.blocked);
+        return files.download(
+          target,
+          headers: headers,
+          timeout: timeout,
+          maxBytes: maxBytes,
+          to: to,
+          onProgress: onProgress,
+        );
+      }, maxBytes);
+      done = true;
+    } finally {
+      if (!done && await to.exists()) await to.delete();
+    }
+  }
+
+  /// Sends one request and its redirects, holding every address to the same
+  /// rules, and records the outcome.
+  Future<TransportResponse> _follow(
+    OnlineFeature feature,
+    Uri uri,
+    String? sends,
+    Map<String, String> headers,
+    Future<TransportResponse> Function(
+      Uri target,
+      Map<String, String> headers,
+    )
+    send,
+    int limit,
+  ) async {
     if (!store.allows(feature)) {
       throw const OnlineFailure(OnlineProblem.disabled);
     }
-    final limit = maxBytes ?? defaultMaxBytes;
     var target = uri;
     try {
       for (var hop = 0; hop <= maxRedirects; hop++) {
         _check(feature, target);
-        final response = await _transport.get(
-          target,
-          headers: {
-            'user-agent': userAgent,
-            'accept': '*/*',
-            ...{for (final e in headers.entries) e.key.toLowerCase(): e.value},
-          },
-          timeout: timeout,
-          maxBytes: limit,
-        );
+        final response = await send(target, {
+          'user-agent': userAgent,
+          'accept': '*/*',
+          ...{for (final e in headers.entries) e.key.toLowerCase(): e.value},
+        });
         if (const {301, 302, 303, 307, 308}.contains(response.status)) {
           final location = response.headers['location'];
           final next = location == null ? null : Uri.tryParse(location);
@@ -202,7 +327,7 @@ class NetworkGateway {
           throw const OnlineFailure(OnlineProblem.tooLarge);
         }
         await _record(feature, uri, sends, null);
-        return GatewayResponse(response.status, response.body);
+        return response;
       }
       throw const OnlineFailure(OnlineProblem.blocked);
     } on OnlineFailure catch (failure) {
