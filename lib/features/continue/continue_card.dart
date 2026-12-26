@@ -131,10 +131,19 @@ class ContinueRow extends StatelessWidget {
 
 /// A section's own row: one kind, hidden when there is nothing to continue.
 class ContinueSection extends StatelessWidget {
-  const ContinueSection({super.key, required this.kind, required this.actions});
+  const ContinueSection({
+    super.key,
+    required this.kind,
+    required this.actions,
+    this.only,
+  });
 
   final ContinueKind kind;
   final ContinueActions actions;
+
+  /// Shows only these, such as films. See all would hold the others too, so
+  /// it is left out.
+  final bool Function(ContinueEntry entry)? only;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -143,14 +152,14 @@ class ContinueSection extends StatelessWidget {
       // The paused queue already shows in the mini player.
       final entries = [
         for (final entry in actions.source.entries(kind: kind))
-          if (!entry.queue) entry,
+          if (!entry.queue && (only?.call(entry) ?? true)) entry,
       ];
       if (entries.isEmpty) return const SizedBox.shrink();
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 8, 0),
+            padding: EdgeInsets.fromLTRB(16, 8, 8, only == null ? 0 : 8),
             child: Row(
               children: [
                 Expanded(
@@ -159,15 +168,16 @@ class ContinueSection extends StatelessWidget {
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                 ),
-                TextButton(
-                  onPressed: () => Navigator.of(context).push<void>(
-                    MaterialPageRoute(
-                      builder: (_) =>
-                          ContinueScreen(actions: actions, kind: kind),
+                if (only == null)
+                  TextButton(
+                    onPressed: () => Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) =>
+                            ContinueScreen(actions: actions, kind: kind),
+                      ),
                     ),
+                    child: const Text('See all'),
                   ),
-                  child: const Text('See all'),
-                ),
               ],
             ),
           ),

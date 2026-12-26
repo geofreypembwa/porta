@@ -265,6 +265,12 @@ class VideoSettingsScreen extends StatelessWidget {
                 subtitle: 'Recently watched and Most watched. Stored only on this device.',
               ),
               toggle(
+                'continueRow',
+                'Show Continue watching',
+                settings.continueRow,
+                subtitle: 'The videos you stopped part-way, above the lists.',
+              ),
+              toggle(
                 'savePositions',
                 'Remember where videos were left',
                 settings.savePositions,

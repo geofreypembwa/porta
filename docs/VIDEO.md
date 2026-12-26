@@ -248,7 +248,7 @@ Test files: `video_test.dart` (domain, store, controller, coordination) and `vid
 | VID-02 | Explore workspace | Implemented, tested | All video files, one row per storage volume that has videos, and Saved in PORTA. | No folders / loading | Session memory |
 | VID-03 | Storage locations | Implemented | Only volumes that contain indexed videos, with SD card icons. | Missing volume returns to Explore | Folder tree |
 | VID-04 | Folder contents | Implemented | Breadcrumbs, volume subtitle, counts, subfolders first (list or grid), files with original names, size, format and date. Search covers this folder and its subfolders, and can widen to all videos. | No videos directly here; no matches | — |
-| VID-05 | Continue watching | Implemented, tested | Progress bar and percentage, time left, tap to resume, Start over and Remove from Continue watching in the menu. | Positions off / nothing in progress | Resume tests |
+| VID-05 | Continue watching | Implemented, tested | The shared Continue card (title, time, progress bar; no thumbnail): tap to resume, ⋮ for Start over, Remove, Mark as watched, Locate and File information. Can be hidden in Video settings. Lists keep Remove from Continue watching in their menu. | Positions off / nothing in progress | Resume tests |
 | VID-06 | Recently added | Implemented | Ordered by first discovery, which refreshes never reset. | No videos | Store tests |
 | VID-07 | Recently watched | Implemented, tested | Newest first. Remove an entry, or clear with confirmation. | History off / nothing watched | View rule |
 | VID-08 | Most watched | Implemented, tested | Top 100 by views, labelled "1 view" or "N views". | Appears after watching | View rule |

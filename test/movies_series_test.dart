@@ -227,6 +227,20 @@ void main() {
       // The card and the poster; the short video is in neither.
       expect(find.text('Long film'), findsNWidgets(2));
       expect(find.text('short'), findsNothing);
+      // Its own menu, and no See all, which would list every video.
+      expect(find.byTooltip('More options for Long film'), findsOneWidget);
+      expect(find.text('See all'), findsNothing);
+
+      await tester.runAsync(
+        () => services.store.updateSettings({'continueRow': false}),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Continue watching'), findsNothing);
+      expect(find.text('Long film'), findsOneWidget);
+      expect(
+        VideoSettings.decode(services.store.settings.toJson()).continueRow,
+        isFalse,
+      );
     });
 
     testWidgets('a show lists episodes in watching order', (tester) async {

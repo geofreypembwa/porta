@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../continue/continue_actions.dart';
+import '../../continue/continue_card.dart';
+import '../../continue/continue_entries.dart';
 import '../../../shared/dock_insets.dart';
 
 import '../../audio/domain/m3u.dart' show formatVideoM3u, parseM3u;
@@ -16,6 +18,7 @@ import '../data/video_store.dart';
 import '../domain/video_item.dart';
 import '../video_services.dart';
 import 'video_common.dart';
+import 'video_workspace.dart' show locateVideoFolder;
 import 'video_list_view.dart';
 import 'video_mini_player.dart';
 import '../../../shared/messages.dart';
@@ -238,7 +241,7 @@ class VideoCollectionScreen extends StatelessWidget {
   });
 }
 
-/// The compact Continue watching strip. Hidden when nothing is in progress.
+/// Videos' own Continue row. Hidden when nothing is in progress.
 class ContinueWatchingStrip extends StatelessWidget {
   const ContinueWatchingStrip({super.key, this.only});
 
@@ -249,92 +252,25 @@ class ContinueWatchingStrip extends StatelessWidget {
   Widget build(BuildContext context) {
     final video = VideoScope.of(context);
     final library = video.loadedLibrary;
-    if (library == null || video.store.positions.isEmpty) {
-      return const SizedBox.shrink();
-    }
-    final items = collectionItems(
-      VideoCollection.continueWatching,
-      video,
-      library,
-    ).where(only ?? (_) => true).take(12).toList();
-    if (items.isEmpty) return const SizedBox.shrink();
-    final theme = Theme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          // Without the See all button the title needs its own room below.
-          padding: EdgeInsets.fromLTRB(16, 12, 8, only == null ? 0 : 8),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Continue watching',
-                  style: theme.textTheme.titleMedium,
-                ),
+    if (library == null) return const SizedBox.shrink();
+    VideoItem itemFor(LibraryFile file) => videoFor(library, file.reference);
+    return ListenableBuilder(
+      listenable: video.store,
+      builder: (context, _) => !video.store.settings.continueRow
+          ? const SizedBox.shrink()
+          : ContinueSection(
+              kind: ContinueKind.watching,
+              only: only == null ? null : (entry) => only!(itemFor(entry.file)),
+              actions: ContinueActions(
+                source: ContinueSource(video: video),
+                open: (file) => playVideos(context, [itemFor(file)]),
+                locate: (file) {
+                  if (itemFor(file).folder case final folder?) {
+                    locateVideoFolder(context, folder);
+                  }
+                },
               ),
-              // The full list holds every kind of video.
-              if (only == null)
-                TextButton(
-                  onPressed: () => openVideoCollection(
-                    context,
-                    VideoCollection.continueWatching,
-                  ),
-                  child: const Text('See all'),
-                ),
-            ],
-          ),
-        ),
-        SizedBox(
-          height:
-              100.0 +
-              60.0 * math.max(1.0, MediaQuery.textScalerOf(context).scale(1.0)),
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            itemCount: items.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 12),
-            itemBuilder: (context, index) {
-              final item = items[index];
-              final saved = video.store.position(item.reference);
-              return SizedBox(
-                width: 176,
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(10),
-                  onTap: () =>
-                      playVideos(context, [item], startAt: saved?.position),
-                  onLongPress: () => showVideoActions(context, item),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      VideoThumbnail(
-                        item: item,
-                        width: 176,
-                        showDuration: false,
-                        progress: saved?.progress,
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        item.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      if (saved != null)
-                        Text(
-                          '${(saved.progress * 100).round()}% · ${videoTime(saved.remaining)} left',
-                          style: TextStyle(
-                            color: theme.colorScheme.onSurfaceVariant,
-                            fontSize: 12,
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-      ],
+            ),
     );
   }
 }
