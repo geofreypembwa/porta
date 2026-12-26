@@ -542,6 +542,14 @@ class VideoPlayback extends ChangeNotifier {
     _notify();
   }
 
+  /// The id of the subtitle track on screen. With "auto" the engine chose
+  /// one, and only it knows which.
+  Future<String> shownSubtitleId() async {
+    final chosen = state.track.subtitle.id;
+    if (chosen != 'auto') return chosen;
+    return await _session?.property('sid') ?? chosen;
+  }
+
   /// Saves the equalizer and applies it to the video now playing.
   Future<void> setSound(Map<String, Object?> changes) async {
     await store.updateSettings(changes);

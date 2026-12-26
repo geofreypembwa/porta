@@ -34,7 +34,9 @@ List<Widget> videoToolTiles(BuildContext context) => [
     ),
 ];
 
-String watchedLabel(Duration time) => time.inMinutes < 60
+String watchedLabel(Duration time) => time.inSeconds < 60
+    ? 'under 1 min'
+    : time.inMinutes < 60
     ? '${time.inMinutes} min'
     : '${time.inHours} h ${time.inMinutes % 60} min';
 

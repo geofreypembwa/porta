@@ -490,6 +490,11 @@ void main() {
       await tester.tap(find.text('Move and resize by touch'));
       await tester.pumpAndSettle();
       final sample = find.text('Drag up or down. Pinch to resize.');
+      // Drawn at the scale subtitles have on an 800 by 600 screen.
+      expect(
+        tester.widget<Text>(sample).textScaler!.scale(100),
+        closeTo(48.1, 0.1),
+      );
       final finger = await tester.startGesture(tester.getCenter(sample));
       for (var i = 0; i < 8; i++) {
         await finger.moveBy(const Offset(0, -20));

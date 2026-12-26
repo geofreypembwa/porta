@@ -890,6 +890,25 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
         ),
       );
 
+  GlobalKey<VideoState>? _videoKey;
+  Object? _videoKeyOwner;
+
+  /// One key for each engine surface, to reach its subtitle view.
+  GlobalKey<VideoState> _videoKeyFor(Object controller) {
+    if (!identical(_videoKeyOwner, controller)) {
+      _videoKeyOwner = controller;
+      _videoKey = GlobalKey<VideoState>();
+    }
+    return _videoKey!;
+  }
+
+  /// media_kit reads the subtitle padding only once, so a change (the controls
+  /// showing, a new height) has to be handed to it.
+  void _liftSubtitles(EdgeInsets padding) =>
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _videoKey?.currentState?.setSubtitleViewPadding(padding);
+      });
+
   /// A sample line to drag up and down and pinch, over the picture.
   Widget _placer(VideoServices video, SubtitleStyle style) {
     final view = _subtitleView(style, false);
@@ -921,10 +940,25 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
               padding: view.padding,
               child: Align(
                 alignment: Alignment.bottomCenter,
-                child: Text(
-                  'Drag up or down. Pinch to resize.',
-                  textAlign: TextAlign.center,
-                  style: view.style,
+                // Drawn at the size subtitles will have: media_kit scales
+                // them by the picture area against 1920 by 1080.
+                child: Builder(
+                  builder: (context) {
+                    final screen = MediaQuery.sizeOf(context);
+                    return Text(
+                      'Drag up or down. Pinch to resize.',
+                      textAlign: TextAlign.center,
+                      style: view.style,
+                      textScaler: TextScaler.linear(
+                        math.sqrt(
+                          (screen.width * screen.height / (1920 * 1080)).clamp(
+                            0.0,
+                            1.0,
+                          ),
+                        ),
+                      ),
+                    );
+                  },
                 ),
               ),
             ),
@@ -958,6 +992,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     final controller = playback.session?.surface;
     final pip = playback.inPip;
     final controlsShown = _controls && !_locked && !pip && _panel == null;
+    _liftSubtitles(
+      _subtitleView(video.store.settings.subtitleStyle, controlsShown).padding,
+    );
     final motion = overlayMotion(context);
     final insets = _stableInsets(context);
     return ColoredBox(
@@ -983,7 +1020,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                         builder: (context, x, child) =>
                             Transform.scale(scaleX: x, child: child),
                         child: Video(
-                          key: ObjectKey(controller),
+                          key: _videoKeyFor(controller),
                           controller: controller,
                           fit: _fit.boxFit,
                           aspectRatio: _aspect,

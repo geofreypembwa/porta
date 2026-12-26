@@ -318,8 +318,11 @@ Future<void> showDelaySheet(BuildContext context, {required bool audio}) {
 Future<void> showSecondSubtitle(
   BuildContext context, {
   required Future<SelectedFile?> Function() pickSubtitle,
-}) {
+}) async {
   final playback = VideoScope.of(context).playback;
+  // The one already on screen is not offered as a second.
+  final main = await playback.shownSubtitleId();
+  if (!context.mounted) return;
   return showVideoSheet<void>(
     context,
     title: 'Second subtitle',
@@ -338,9 +341,7 @@ Future<void> showSecondSubtitle(
           },
         ),
         for (final track in state.tracks.subtitle)
-          if (track.id != 'auto' &&
-              track.id != 'no' &&
-              track.id != state.track.subtitle.id)
+          if (track.id != 'auto' && track.id != 'no' && track.id != main)
             ListTile(
               leading: const Icon(Icons.subtitles_outlined),
               title: Text(

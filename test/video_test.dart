@@ -682,6 +682,15 @@ void main() {
     },
   );
 
+  test('the track the engine picked by itself is known', () async {
+    final h = Harness();
+    addTearDown(h.playback.dispose);
+    await h.playback.playItems([clip('a.mp4')]);
+    await settle();
+    h.session.properties['sid'] = '1';
+    expect(await h.playback.shownSubtitleId(), '1');
+  });
+
   group('skip intro', () {
     Future<Harness> watching(String name, {bool on = true}) async {
       final h = Harness();

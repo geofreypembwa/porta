@@ -171,7 +171,7 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
         for (final word in folded.split(RegExp(r'\s+')))
           if (word.isNotEmpty) word,
       ],
-      emptyMessage: 'No videos match “$_query”.',
+      emptyMessage: 'No video names match “$_query”.',
       header: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
