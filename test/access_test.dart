@@ -1,7 +1,15 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:porta/app/porta_app.dart';
 import 'package:porta/app/porta_theme.dart';
+import 'package:porta/features/images/data/image_store.dart';
+import 'package:porta/features/images/image_services.dart';
+import 'package:porta/features/images/image_viewer_screen.dart';
+import 'package:porta/features/files/file_router.dart';
+import 'package:porta/features/files/file_access.dart';
+import 'package:porta/features/files/file_details.dart';
 import 'package:porta/features/audio/presentation/now_playing_controls.dart';
 import 'package:porta/features/home/premium_dock.dart';
 
@@ -106,6 +114,46 @@ void main() {
       }
     });
   }
+
+  testWidgets("the image viewer's top bar fits text twice as large", (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(360, 700)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final overflowed = <String>[];
+    final report = FlutterError.onError;
+    FlutterError.onError = (details) =>
+        details.toString().contains('image_viewer_screen.dart')
+        ? overflowed.add(details.exceptionAsString())
+        : report?.call(details);
+    addTearDown(() => FlutterError.onError = report);
+    final file = File('test/fixtures/none/holiday.png').absolute;
+    await tester.pumpWidget(
+      ImageScope(
+        services: ImageServices(store: ImageStore()),
+        child: MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: ImageViewerScreen(
+            file: SelectedFile(
+              details: const FileDetails(name: 'holiday.png', byteLength: 10),
+              access: LocalFileAccess(file.path),
+              reference: file.uri,
+            ),
+            format: ImageFormat.png,
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    FlutterError.onError = report;
+    expect(overflowed, isEmpty);
+  });
 
   for (final (place, file) in const [
     ('Recent', 'browse_page.dart'),

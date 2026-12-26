@@ -471,6 +471,50 @@ void main() {
     await _waitForRelease(tester, access);
   });
 
+  testWidgets('the page actions fit large text on a narrow phone', (
+    tester,
+  ) async {
+    // Page actions are offered for a file on disk, by its whole path.
+    final directory = (await tester.runAsync(
+      () => Directory.systemTemp.createTemp('porta-pages-large'),
+    ))!;
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final path = '${directory.path}/report.pdf';
+    await tester.runAsync(() => File('$_fixtures/sample.pdf').copy(path));
+    final access = _LeaseAccess(path);
+    await tester.pumpWidget(
+      MaterialApp(home: PdfScreen(file: _selected(access))),
+    );
+    await _waitFor(tester, find.text('Page 1 of 2'));
+    await tester.tap(find.byTooltip('Page thumbnails'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Select'));
+    await tester.pumpAndSettle();
+    // Shrunk only now: this is about the actions, not the reader behind.
+    final overflowed = <String>[];
+    final report = FlutterError.onError;
+    FlutterError.onError = (details) =>
+        details.toString().contains('pdf_reading_options.dart')
+        ? overflowed.add(details.exceptionAsString())
+        : report?.call(details);
+    tester.view
+      ..physicalSize = const Size(320, 640)
+      ..devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+    FlutterError.onError = report;
+    tester.takeException();
+    expect(overflowed, isEmpty);
+    for (final action in ['Delete', 'Rotate']) {
+      final rect = tester.getRect(find.text(action));
+      expect(rect.left >= 0 && rect.right <= 320, isTrue, reason: action);
+    }
+    await tester.pumpWidget(const SizedBox());
+    await _waitForRelease(tester, access);
+  });
+
   testWidgets('the pages grid shows every page and jumps to the one tapped', (
     tester,
   ) async {

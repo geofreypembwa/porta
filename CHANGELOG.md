@@ -100,6 +100,7 @@ The detail follows.
 - The phone's own storage is called **Phone storage**, not "0".
 
 ### Large text
+- The image viewer's top bar and the PDF page actions fit large text.
 - The Recent page's header and Audio's storage notice no longer overflow with text twice as large.
 
 ### Gallery: memories come alive

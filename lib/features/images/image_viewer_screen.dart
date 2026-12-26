@@ -558,8 +558,9 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
       color: _shade,
       child: SafeArea(
         bottom: false,
-        child: SizedBox(
-          height: kToolbarHeight,
+        // Grows with large text instead of cutting the two lines off.
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: kToolbarHeight),
           child: Row(
             children: [
               const BackButton(),
@@ -567,7 +568,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
                 child: ValueListenableBuilder(
                   valueListenable: _viewChanged,
                   builder: (context, _, _) => Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
