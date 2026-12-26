@@ -113,8 +113,7 @@ class _PreviewCardState extends State<PreviewCard> {
     final date = entry.modified;
     final details = [
       if (sizeLabel(entry.bytes) case final size when size.isNotEmpty) size,
-      if (date != null)
-        MaterialLocalizations.of(context).formatMediumDate(date),
+      if (date != null) dateLabel(date),
     ].join(' · ');
     final line = _ready && _source.steps > 1;
     final size = MediaQuery.sizeOf(context);
