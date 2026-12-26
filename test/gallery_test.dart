@@ -342,6 +342,14 @@ void main() {
         now,
       ).firstWhere((memory) => memory.title == 'A few days');
       expect(memoryName(trip), '7 – 9 August 2026');
+      // Two weekdays by themselves are no weekend.
+      expect(
+        memoriesAt(
+          newestFirst([...on(5, 5, 6), ...on(5, 6, 6)]),
+          now,
+        ).map((memory) => memory.title),
+        isNot(contains('A weekend')),
+      );
       // Every day for three weeks is not a trip.
       final daily = newestFirst([for (var d = 1; d <= 21; d++) ...on(4, d, 1)]);
       expect(memoriesAt(daily, now), isEmpty);
@@ -1025,6 +1033,75 @@ void main() {
       await tester.pumpAndSettle();
       expect(shown(), first);
     });
+
+    testWidgets('every control has a name and is large enough to tap', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      put('DCIM/Camera/IMG_20231224_100000.png');
+      await open(tester);
+      Future<void> check() async {
+        await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+        await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      }
+
+      await check();
+      await tester.tap(find.text('Months'));
+      await tester.pumpAndSettle();
+      await check();
+      await collections(tester);
+      await check();
+      await tester.tap(find.byType(MemoryCard).first);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await check();
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Library'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('All'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(PictureCell).hitTestable().first);
+      await tester.pumpAndSettle();
+      await check();
+      semantics.dispose();
+    });
+
+    for (final size in const [Size(320, 640), Size(740, 360)]) {
+      testWidgets('nothing overflows with text twice as large at '
+          '${size.width.toInt()}x${size.height.toInt()}', (tester) async {
+        tester.platformDispatcher.textScaleFactorTestValue = 2;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        put('DCIM/Camera/IMG_20231224_100000.png');
+        for (var i = 2; i < 8; i++) {
+          put('DCIM/Camera/IMG_2025120${i}_100000.png');
+        }
+        await open(tester, size: size);
+        expect(tester.takeException(), isNull, reason: 'library');
+        await tester.tap(find.text('Months'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: 'months');
+        await tester.tap(find.text('Years'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: 'years');
+        await collections(tester);
+        expect(tester.takeException(), isNull, reason: 'collections');
+        await tester.tap(find.byType(MemoryCard).first);
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        expect(tester.takeException(), isNull, reason: 'story');
+        for (
+          var i = 0;
+          i < 25 && find.text('Play next').evaluate().isEmpty;
+          i++
+        ) {
+          await tester.tapAt(Offset(size.width * .6, size.height / 2));
+          await tester.pump();
+        }
+        expect(find.text('Play next'), findsOneWidget);
+        expect(tester.takeException(), isNull, reason: 'end card');
+      });
+    }
 
     testWidgets('a story is still when less motion is asked for', (
       tester,

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../shared/keep_awake.dart';
+import '../../../shared/porta_motion.dart';
 import '../../files/file_router.dart';
 import '../../files/file_access.dart';
 import '../../files/system_file_picker.dart' show reopenFile;
@@ -341,14 +342,13 @@ class _MemoryScreenState extends State<MemoryScreen>
 
   Widget _heart(GalleryItem item) {
     final on = widget.isFavorite?.call(item) ?? false;
-    final still = MediaQuery.disableAnimationsOf(context);
     return IconButton(
       tooltip: on ? 'Remove from Favorites' : 'Add to Favorites',
       color: Colors.white,
       style: IconButton.styleFrom(backgroundColor: const Color(0x99000000)),
       onPressed: () => unawaited(_favorite()),
       icon: AnimatedSwitcher(
-        duration: still ? Duration.zero : const Duration(milliseconds: 250),
+        duration: PortaMotion.of(context),
         transitionBuilder: (child, animation) => ScaleTransition(
           scale: CurvedAnimation(parent: animation, curve: Curves.easeOutBack),
           child: child,

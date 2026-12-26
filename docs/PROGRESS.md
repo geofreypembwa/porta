@@ -183,6 +183,7 @@
 | Gallery G8, living memories | Implemented: slow motion and cross-fade on photos (not with reduced motion), a heart, Keep as album, and Play next at the end. Format, analyze and `gallery_test` pass; 5 mutations each failed a test. **Not seen on a device**; full suite not run. | Next: G9, a featured memory over All. |
 | Gallery G9, featured memory | Implemented: today's memory wide above All. Format, analyze and `gallery_test` pass; 4 mutations each failed a test. **Not seen on a device**; full suite not run. | Next: G10, more kinds of memory. |
 | Gallery G10, more memories | Implemented: a few days in a row, a weekend, last month's clips. Format, analyze and `gallery_test` pass; 4 mutations each failed a test. Full suite not run. | Next: G11, large text and labels. |
+| Gallery G11, access | Tests for text at twice the size (320x640 and 740x360) and for names and tap sizes of every control; memory cards widen with large text. Format, analyze and `gallery_test` pass; 3 mutations each failed a test. Not checked with TalkBack on a device; full suite not run. | Owner to look at G8 to G11 on a phone. |
 | Batch check of the parallel stages (2026-12-26) | Continue, Video, Documents, Gallery and Images work from several sessions, checked together on a clean copy of `d290acb`: format and analyze clean, 1,411 tests passed, 16 skipped. **Not every stage was seen on a phone** (see each row). Video reports the Linux app does not build on the development machine. | Nothing pushed |
 
 ## Housekeeping and repository state

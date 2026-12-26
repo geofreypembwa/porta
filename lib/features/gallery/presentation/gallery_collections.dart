@@ -276,7 +276,9 @@ class MemoryCard extends StatelessWidget {
       child: ClipRRect(
         borderRadius: BorderRadius.circular(16),
         child: SizedBox(
-          width: width,
+          // Wider with large text, so that names are not cut off.
+          width:
+              width * MediaQuery.textScalerOf(context).scale(1).clamp(1, 1.5),
           child: Stack(
             fit: StackFit.expand,
             children: [
@@ -308,6 +310,7 @@ class MemoryCard extends StatelessWidget {
                     Text(
                       memory.subtitle,
                       maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: Colors.white,
                       ),

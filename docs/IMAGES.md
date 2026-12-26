@@ -131,6 +131,6 @@ Next stages, one at a time (decided on the recommended options while the owner w
 | **G8 Living memories** (built) | Each photo slowly moves closer and crosses into the next. Favorite from the story with a heart button (a double tap would delay every tap). **Keep as album**, named by its date. At the end, the next memory is offered. |
 | **G9 Featured** (built) | A wide card over All that shows today's best memory, its picture changing every 5 seconds (still with reduced motion). Other years of the day are listed below it. |
 | **G10 More to remember** (built) | A few days in a row (3 to 14 days with 12 pictures or more: a trip or a visit), a weekend (6 or more on a Saturday and Sunday by themselves), and last month's clips (3 or more). All from dates. |
-| **G11 Access** | Large text without overflow, and every control named for a screen reader. |
+| **G11 Access** (built) | Text twice as large overflows nowhere, portrait or landscape, and memory cards widen with it. Every control is named and at least 48 dp. |
 
 All motion stops when the system asks for reduced motion. No file is changed, copied or sent; no new package or online feature.
