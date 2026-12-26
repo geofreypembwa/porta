@@ -1,10 +1,52 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:porta/app/porta_app.dart';
+import 'package:porta/app/porta_theme.dart';
+import 'package:porta/features/audio/presentation/now_playing_controls.dart';
 
 /// Screens on a narrow phone with text twice as large. Only the layouts named
 /// here are held to it so far; add a screen as it is made to fit.
 void main() {
+  for (final theme in [
+    portaTheme(Brightness.dark),
+    portaTheme(Brightness.light),
+  ]) {
+    testWidgets('shuffle and repeat stand out over any artwork, '
+        '${theme.brightness.name}', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: Scaffold(
+            body: TransportToggle(
+              tooltip: 'Shuffle off',
+              icon: Icons.shuffle,
+              on: false,
+              onPressed: () {},
+            ),
+          ),
+        ),
+      );
+      final icon = tester.widget<Icon>(find.byIcon(Icons.shuffle)).color!;
+      final ground = tester
+          .widget<Material>(
+            find
+                .ancestor(
+                  of: find.byIcon(Icons.shuffle),
+                  matching: find.byType(Material),
+                )
+                .first,
+          )
+          .color!;
+      for (final artwork in [Colors.white, Colors.black]) {
+        final behind = Color.alphaBlend(ground, artwork).computeLuminance();
+        final ink = icon.computeLuminance();
+        final high = behind > ink ? behind : ink;
+        final low = behind > ink ? ink : behind;
+        expect((high + .05) / (low + .05), greaterThanOrEqualTo(3));
+      }
+    });
+  }
+
   for (final (place, file) in const [
     ('Recent', 'browse_page.dart'),
     ('Audio', 'audio_workspace.dart'),

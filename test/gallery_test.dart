@@ -8,6 +8,9 @@ import 'package:porta/features/audio/data/json_file.dart';
 import 'package:porta/features/bin/bin.dart';
 import 'package:porta/features/device_library/device_library.dart';
 import 'package:porta/features/files/file_details.dart';
+import 'package:porta/shared/file_labels.dart';
+import 'package:porta/features/images/domain/image_groups.dart';
+import 'package:porta/features/gallery/presentation/gallery_folders.dart';
 import 'package:porta/features/gallery/data/gallery_store.dart';
 import 'package:porta/features/gallery/domain/gallery_item.dart';
 import 'package:porta/features/gallery/domain/memories.dart';
@@ -484,6 +487,37 @@ void main() {
       await tester.pump();
       expect(cell('Photo, 1 May 2026'), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('says so when the camera is left out, and every picture '
+        'sounds different', (tester) async {
+      final semantics = tester.ensureSemantics();
+      put('DCIM/Camera/IMG_20261224_090000_1.png');
+      await open(tester);
+      expect(cell('Photo, 24 December 2026, 09:00, IMG_'), findsNWidgets(2));
+      expect(cell('Clip, 24 December 2026, 10:00'), findsOneWidget);
+      expect(find.text('The camera is left out'), findsNothing);
+      await tester.runAsync(() async {
+        await gallery.store.addFolder('${root.path}/Trips');
+        await gallery.store.setCamera(false);
+      });
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Showing only 1 folder. Tap to choose.'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('The camera is left out'));
+      await tester.pumpAndSettle();
+      expect(find.text('What Gallery shows'), findsOneWidget);
+      semantics.dispose();
+    });
+
+    test('a storage is not called by its number', () {
+      expect(folderTitle('/storage/emulated/0'), 'Phone storage');
+      expect(folderTitle('/storage/EF9E-F268'), 'Memory card');
+      expect(folderTitle('/storage/emulated/0/Pictures'), 'Pictures');
+      expect(folderName('/storage/emulated/0'), 'Phone storage');
+      expect(imageFolderName('/storage/emulated/0'), 'Phone storage');
     });
 
     testWidgets('leaves out what is in the bin or in Haven', (tester) async {

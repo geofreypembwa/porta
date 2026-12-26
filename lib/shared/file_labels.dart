@@ -46,3 +46,17 @@ String sizeLabel(int? bytes) {
   return '${value >= 9.95 ? value.round() : value.toStringAsFixed(1)} '
       '${units[unit]}';
 }
+
+/// What a folder is called. A storage's own root has no name of its own, only
+/// a number or a code.
+String folderTitle(String path) {
+  final parts = path
+      .split(RegExp(r'[/\\]'))
+      .where((p) => p.isNotEmpty)
+      .toList();
+  if (parts.length == 3 && parts[0] == 'storage' && parts[1] == 'emulated') {
+    return 'Phone storage';
+  }
+  if (parts.length == 2 && parts[0] == 'storage') return 'Memory card';
+  return parts.lastOrNull ?? path;
+}

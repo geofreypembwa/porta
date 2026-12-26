@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../shared/file_labels.dart';
 import '../../device_library/device_library.dart';
 import '../../images/image_services.dart';
 import '../../video/video_services.dart';
@@ -10,12 +11,7 @@ import '../domain/gallery_item.dart';
 import 'gallery_collections.dart' show countOf;
 import 'gallery_screen.dart' show GalleryHost;
 
-String folderName(String folder) =>
-    folder
-        .split(RegExp(r'[/\\]'))
-        .where((part) => part.isNotEmpty)
-        .lastOrNull ??
-    folder;
+String folderName(String folder) => folderTitle(folder);
 
 /// Chooses what Gallery shows: the camera, and any folder that holds photos
 /// or clips. Nothing is moved or copied.

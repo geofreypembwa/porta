@@ -60,14 +60,33 @@ class _GalleryTimelineState extends State<GalleryTimeline> {
     if (key != _sectionsKey) {
       _sectionsKey = key;
       _sections = gallerySections(widget.items, now: now, byMonth: byMonth);
+      final seen = <DateTime>{};
+      _sharedMinutes = {
+        for (final item in widget.items)
+          if (item.date case final date?)
+            if (!seen.add(_minute(date))) _minute(date),
+      };
     }
     return _sections;
   }
 
+  /// Minutes in which more than one picture was taken.
+  Set<DateTime> _sharedMinutes = const {};
+
+  static DateTime _minute(DateTime date) =>
+      DateTime(date.year, date.month, date.day, date.hour, date.minute);
+
+  /// Read aloud, so that no two pictures sound the same: the day and time,
+  /// and the name where those are not enough.
   String _label(GalleryItem item) => [
     item.isClip ? 'Clip' : 'Photo',
-    if (item.date case final date?)
+    if (item.date case final date?) ...[
       '${date.day} ${monthNames[date.month - 1]} ${date.year}',
+      '${date.hour.toString().padLeft(2, '0')}:'
+          '${date.minute.toString().padLeft(2, '0')}',
+      if (_sharedMinutes.contains(_minute(date))) item.file.details.name,
+    ] else
+      item.file.details.name,
     if (item.clip?.duration case final length?) clipTime(length),
     if (widget.library.isFavorite(item.file)) 'favorite',
   ].join(', ');

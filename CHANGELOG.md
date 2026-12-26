@@ -82,6 +82,12 @@ The detail follows.
 ### Videos: drag and drop
 - On a computer, **drop video files** onto the Videos window to play them.
 
+### Easier to see and hear
+- Shuffle and repeat stand out over any artwork.
+- A screen reader now tells Gallery's pictures of one day apart, by time and, where needed, by name.
+- Gallery says when the camera is left out, so missing pictures are explained.
+- The phone's own storage is called **Phone storage**, not "0".
+
 ### Large text
 - The Recent page's header and Audio's storage notice no longer overflow with text twice as large.
 

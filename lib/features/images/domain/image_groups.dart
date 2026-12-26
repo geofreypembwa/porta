@@ -1,3 +1,4 @@
+import '../../../shared/file_labels.dart';
 import '../../media/camera_folder.dart';
 import 'image_item.dart';
 
@@ -50,7 +51,7 @@ class ImageFolder {
 List<String> _parts(String folder) =>
     folder.split(RegExp(r'[/\\]')).where((part) => part.isNotEmpty).toList();
 
-String imageFolderName(String folder) => _parts(folder).lastOrNull ?? folder;
+String imageFolderName(String folder) => folderTitle(folder);
 
 /// Where people look first: the camera, screenshots, chat pictures and
 /// downloads, then everything else.

@@ -451,16 +451,23 @@ class _GalleryScreenState extends State<GalleryScreen>
       onShown: (first, last) => _range.value = dateRange(last.date, first.date),
       onRefresh: refresh,
       onOpen: (item) => open(item, items),
-      header: featured == null
+      header: featured == null && gallery.store.camera
           ? null
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                FeaturedMemory(
-                  key: ValueKey(featured.id),
-                  memory: featured,
-                  onTap: () => _play(featured),
-                ),
+                // Said on the screen, or it looks like pictures are missing.
+                if (!gallery.store.camera)
+                  _CameraOff(
+                    folders: gallery.store.folders.length,
+                    onChange: _folders,
+                  ),
+                if (featured != null)
+                  FeaturedMemory(
+                    key: ValueKey(featured.id),
+                    memory: featured,
+                    onTap: () => _play(featured),
+                  ),
                 if (memories.isNotEmpty)
                   _OnThisDay(memories: memories, onOpen: _play),
               ],
@@ -985,6 +992,24 @@ class _SizeMenu extends StatelessWidget {
       PopupMenuItem(value: 1, child: Text('Medium')),
       PopupMenuItem(value: 2, child: Text('Small, by month')),
     ],
+  );
+}
+
+class _CameraOff extends StatelessWidget {
+  const _CameraOff({required this.folders, required this.onChange});
+
+  final int folders;
+  final VoidCallback onChange;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    leading: const Icon(Icons.no_photography_outlined),
+    title: const Text('The camera is left out'),
+    subtitle: Text(
+      'Showing only ${folders == 1 ? '1 folder' : '$folders folders'}. '
+      'Tap to choose.',
+    ),
+    onTap: onChange,
   );
 }
 

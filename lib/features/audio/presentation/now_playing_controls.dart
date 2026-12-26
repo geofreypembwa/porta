@@ -33,7 +33,11 @@ class TransportToggle extends StatelessWidget {
         child: SizedBox.square(
           dimension: 44,
           child: Material(
-            color: on ? colors.primaryContainer : Colors.transparent,
+            // The artwork behind can be any colour, so the icon brings its own
+            // ground: 3:1 against it even over pure white or black.
+            color: on
+                ? colors.primaryContainer
+                : palette.background.withValues(alpha: .72),
             borderRadius: BorderRadius.circular(16),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
