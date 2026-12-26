@@ -580,6 +580,39 @@ void main() {
         null;
     Finder saveButton() => find.widgetWithText(FilledButton, 'Save copy');
 
+    for (final still in [false, true]) {
+      testWidgets(
+        still
+            ? 'tools change at once when less motion is asked for'
+            : 'the tool controls change over without a jump',
+        (tester) async {
+          if (still) {
+            tester.platformDispatcher.accessibilityFeaturesTestValue =
+                const FakeAccessibilityFeatures(disableAnimations: true);
+            addTearDown(
+              tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+            );
+          }
+          await open(tester);
+          await tester.tap(find.text('Adjust'));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 40));
+          expect(find.byTooltip('Rotate'), findsNothing);
+          final fading = tester
+              .widgetList<Opacity>(
+                find.ancestor(
+                  of: find.byType(Slider),
+                  matching: find.byType(Opacity),
+                ),
+              )
+              .where((widget) => widget.opacity > 0 && widget.opacity < 1);
+          expect(fading, still ? isEmpty : isNotEmpty);
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+
     testWidgets('undo and redo step through changes', (tester) async {
       await open(tester);
       expect(tester.widget<FilledButton>(saveButton()).onPressed, isNull);

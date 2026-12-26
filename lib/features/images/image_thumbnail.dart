@@ -12,6 +12,7 @@ import '../library/local_library.dart';
 import 'data/image_platform.dart';
 import 'image_services.dart';
 import 'viewer_image.dart' show maxImageBytes, maxImagePixels;
+import '../../shared/porta_motion.dart';
 
 /// A small version of a picture. Android makes and keeps it natively; other
 /// systems decode it here. Flutter's image cache holds the recent ones, so
@@ -141,6 +142,10 @@ class ImageThumbnailState extends State<ImageThumbnail> {
   ImageInfo? _image;
   bool _failed = false;
 
+  /// The picture came after the tile was drawn, so it fades in. One that was
+  /// kept is simply there.
+  bool _late = false;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -164,6 +169,7 @@ class ImageThumbnailState extends State<ImageThumbnail> {
     _gate.cancel(_start);
     _provider = provider;
     _failed = false;
+    _late = false;
     if (PaintingBinding.instance.imageCache.containsKey(provider)) {
       _listen(provider, () {});
     } else {
@@ -186,6 +192,7 @@ class ImageThumbnailState extends State<ImageThumbnail> {
         // A kept picture arrives during build; that build already shows it.
         if (WidgetsBinding.instance.schedulerPhase !=
             SchedulerPhase.persistentCallbacks) {
+          _late = true;
           setState(() {});
         }
       }
@@ -235,7 +242,18 @@ class ImageThumbnailState extends State<ImageThumbnail> {
                 color: colors.onSurfaceVariant,
               ),
             )
-          : ClipRect(child: picture),
+          : ClipRect(
+              child: _late
+                  ? TweenAnimationBuilder<double>(
+                      tween: Tween(begin: 0, end: 1),
+                      duration: PortaMotion.of(context, PortaMotion.quick),
+                      curve: PortaMotion.enter,
+                      builder: (context, opacity, child) =>
+                          Opacity(opacity: opacity, child: child),
+                      child: picture,
+                    )
+                  : picture,
+            ),
     );
   }
 }

@@ -328,6 +328,11 @@ void main() {
     final image = tester.widget<RawImage>(picture).image!;
     // Small in memory: the short edge is 320.
     expect((image.width, image.height), (427, 320));
+    // It came after the tile was drawn, so it fades in.
+    final fade = find.ancestor(of: picture, matching: find.byType(Opacity));
+    expect(tester.widget<Opacity>(fade).opacity, lessThan(1));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Opacity>(fade).opacity, 1);
   });
 
   testWidgets('a damaged picture ends in an icon, not an error', (

@@ -4,6 +4,9 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 
 ## [0.0.2] — not released yet
 
+### Images move like the rest
+- Thumbnails fade in as they arrive, the editor’s tools change without a jump, the favorite star answers a tap, and the filmstrip pictures are wider to tap. Less motion is respected.
+
 ### Settings and More, one map
 - **Search settings** from the button on Settings.
 - Settings and every page under it are grouped and ordered alike; More and the sidebar gain a **Storage** group for Clean up and Bin.

@@ -26,6 +26,7 @@ import 'image_thumbnail.dart';
 import 'tools/save_copy.dart';
 import 'viewer_image.dart';
 import 'zoomable_image.dart';
+import '../../shared/porta_motion.dart';
 
 /// Builds a page for a file that is not a picture, such as a clip in Gallery.
 /// Returns null for pictures. [controls] is whether the viewer's bars show.
@@ -291,8 +292,8 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
         next,
         duration: MediaQuery.disableAnimationsOf(context)
             ? const Duration(milliseconds: 1)
-            : const Duration(milliseconds: 260),
-        curve: Curves.easeOutCubic,
+            : PortaMotion.standard,
+        curve: PortaMotion.enter,
       ),
     );
   }
@@ -495,7 +496,9 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
       onVerticalDragCancel: _zoomed ? null : _dragCancelled,
       child: AnimatedSlide(
         // Follows the finger at once and eases back when let go.
-        duration: _dragging ? Duration.zero : const Duration(milliseconds: 180),
+        duration: _dragging
+            ? Duration.zero
+            : PortaMotion.of(context, PortaMotion.quick),
         offset: Offset(
           0,
           _drag.clamp(0, double.infinity) / MediaQuery.sizeOf(context).height,
@@ -681,7 +684,15 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
                         tooltip: marked
                             ? 'Remove from Favorites'
                             : 'Add to Favorites',
-                        icon: Icon(marked ? Icons.star : Icons.star_outline),
+                        icon: AnimatedSwitcher(
+                          duration: PortaMotion.of(context, PortaMotion.quick),
+                          transitionBuilder: (child, animation) =>
+                              ScaleTransition(scale: animation, child: child),
+                          child: Icon(
+                            marked ? Icons.star : Icons.star_outline,
+                            key: ValueKey(marked),
+                          ),
+                        ),
                         onPressed: () => unawaited(
                           markFavorite(
                             context,
@@ -880,7 +891,8 @@ class _Filmstrip extends StatefulWidget {
 }
 
 class _FilmstripState extends State<_Filmstrip> {
-  static const _width = 40.0;
+  // Wide enough to tap.
+  static const _width = 48.0;
 
   late final _scroll = ScrollController(
     initialScrollOffset: widget.index * _width,
@@ -897,8 +909,8 @@ class _FilmstripState extends State<_Filmstrip> {
       unawaited(
         _scroll.animateTo(
           to,
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeOutCubic,
+          duration: PortaMotion.standard,
+          curve: PortaMotion.enter,
         ),
       );
     }

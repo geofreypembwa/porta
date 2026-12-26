@@ -12,6 +12,7 @@ import '../data/image_platform.dart';
 import 'edit_text_dialog.dart';
 import 'image_edits.dart';
 import 'save_edited.dart';
+import '../../../shared/porta_motion.dart';
 
 enum _Tool {
   crop('Crop', Icons.crop_rotate),
@@ -770,6 +771,28 @@ class _ImageEditorScreenState extends State<ImageEditorScreen> {
       ),
   ];
 
+  /// The controls of the tool in hand. New ones fade in while the panel moves
+  /// to their height; the old ones are gone at once.
+  Widget _toolControls(BuildContext context) {
+    final duration = PortaMotion.of(context);
+    // AnimatedSize cannot take no time at all.
+    if (duration == Duration.zero) return _options();
+    return AnimatedSize(
+      duration: duration,
+      curve: PortaMotion.move,
+      alignment: Alignment.bottomCenter,
+      child: TweenAnimationBuilder<double>(
+        key: ValueKey(_tool),
+        tween: Tween(begin: 0, end: 1),
+        duration: duration,
+        curve: PortaMotion.enter,
+        builder: (context, opacity, child) =>
+            Opacity(opacity: opacity, child: child),
+        child: _options(),
+      ),
+    );
+  }
+
   Widget _tools() => Row(
     mainAxisAlignment: MainAxisAlignment.spaceEvenly,
     children: [
@@ -825,7 +848,9 @@ class _ImageEditorScreenState extends State<ImageEditorScreen> {
                     children: [
                       Expanded(
                         child: Center(
-                          child: SingleChildScrollView(child: _options()),
+                          child: SingleChildScrollView(
+                            child: _toolControls(context),
+                          ),
                         ),
                       ),
                       _tools(),
@@ -834,7 +859,11 @@ class _ImageEditorScreenState extends State<ImageEditorScreen> {
                 )
               : Column(
                   mainAxisSize: MainAxisSize.min,
-                  children: [const SizedBox(height: 8), _options(), _tools()],
+                  children: [
+                    const SizedBox(height: 8),
+                    _toolControls(context),
+                    _tools(),
+                  ],
                 ),
         ),
       ),
