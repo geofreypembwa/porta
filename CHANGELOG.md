@@ -25,6 +25,10 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 ### Gallery: years, months and dates
 - The Library tab (was Photos) switches between **Years**, **Months** and **All**, and **Jump to date** goes straight to a day.
 
+### Back and movement behave alike
+- **Back** takes the same steps everywhere: close a selection or search, go to the top of the list, show the first tab, go Home, go to Home's top, then leave.
+- Audio opens and goes back with the same animation as the other sections.
+
 ### Lists behave alike
 - One **Show as grid / Show as list** button everywhere, now remembered, including Audio, Video and Documents folder views.
 - Empty lists and errors look the same, and pulling a folder down in Browse reads it again.
@@ -32,7 +36,7 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 ### Continue where you left off
 - A **Continue** card on Home now goes straight to where you stopped, without asking again, for videos, documents and long recordings. **Start over** is offered for a few seconds. Opening the same file from a list still follows your Resume setting.
 - **Your music comes back:** the queue, song and second are there again, paused, when PORTA reopens, with a card on Home. Haven and one-off files are never remembered. Turn it off with **Remember the queue** in Audio settings, or clear it in Privacy.
-- **One Continue card everywhere:** **✕** removes it from Continue, and holding it (or right-clicking) offers Resume, Start over, Remove, Mark as watched, Locate and File information. **See all** lists everything by kind, with **Clear all**. Removing only forgets your place, never the file, and can be undone. Videos, Documents (now on by default) and Audio show their own row, which can be turned off, all at once or by kind, in **Settings → Continue where you left off**.
+- **One Continue card everywhere:** **✕** removes it from Continue, and holding it (or right-clicking) offers Resume, Start over, Remove, Mark as watched, Locate and File information. **See all** lists everything by kind, with **Clear all**. Removing only forgets your place, never the file, and can be undone. Videos, Documents (now on by default) and Audio show their own row, and each kind can appear on Home, in its section, both or neither (**Settings → Continue where you left off**).
 
 ### Images: AVIF
 - **AVIF** pictures open on Android 12 and later; elsewhere PORTA says why it cannot show one.

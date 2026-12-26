@@ -215,11 +215,13 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Appearance'), findsOneWidget);
 
-      // Back leaves Settings, then More, then Browse, then Home.
+      // Back leaves Settings, More's top, then More, then Browse, then Home.
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.text('Appearance'), findsNothing);
       expect(find.text('Favorites'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.text('Select multiple files'), findsOneWidget);

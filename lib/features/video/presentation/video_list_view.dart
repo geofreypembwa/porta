@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../shared/back_steps.dart';
 import '../../../shared/brisk_library.dart';
 import '../../../shared/dock_insets.dart';
 import '../../../shared/file_labels.dart';
@@ -679,63 +680,66 @@ class _VideoListViewState extends State<VideoListView> {
     _selected.removeWhere(
       (reference) => !visible.any((item) => item.reference == reference),
     );
-    return PopScope(
-      canPop: !_selecting,
-      onPopInvokedWithResult: (popped, _) {
-        if (!popped && _selecting) _end();
-      },
-      child: CustomScrollView(
-        controller: _scroll,
-        slivers: [
-          if (widget.header case final header?)
-            SliverToBoxAdapter(child: header),
-          SliverToBoxAdapter(
-            child: _selecting
-                ? _selectionBar(context, video, visible)
-                : _actions(context, video, visible, sort, descending, grid),
-          ),
-          if (visible.isEmpty)
+    return BackHold(
+      active: _selecting,
+      child: PopScope(
+        canPop: !_selecting,
+        onPopInvokedWithResult: (popped, _) {
+          if (!popped && _selecting) _end();
+        },
+        child: CustomScrollView(
+          controller: _scroll,
+          slivers: [
+            if (widget.header case final header?)
+              SliverToBoxAdapter(child: header),
             SliverToBoxAdapter(
-              child: ListNotice(
-                _filter.active
-                    ? 'No videos match these filters.'
-                    : widget.emptyMessage,
-                actions: [
-                  if (_filter.active)
-                    TextButton(
-                      onPressed: () =>
-                          setState(() => _filter = const VideoFilter()),
-                      child: const Text('Clear filters'),
-                    ),
-                ],
-              ),
-            )
-          else if (grid)
-            SliverPadding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              sliver: SliverGrid.builder(
-                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                  maxCrossAxisExtent: 260,
-                  mainAxisExtent: 200,
-                  crossAxisSpacing: 8,
-                  mainAxisSpacing: 4,
+              child: _selecting
+                  ? _selectionBar(context, video, visible)
+                  : _actions(context, video, visible, sort, descending, grid),
+            ),
+            if (visible.isEmpty)
+              SliverToBoxAdapter(
+                child: ListNotice(
+                  _filter.active
+                      ? 'No videos match these filters.'
+                      : widget.emptyMessage,
+                  actions: [
+                    if (_filter.active)
+                      TextButton(
+                        onPressed: () =>
+                            setState(() => _filter = const VideoFilter()),
+                        child: const Text('Clear filters'),
+                      ),
+                  ],
                 ),
+              )
+            else if (grid)
+              SliverPadding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                sliver: SliverGrid.builder(
+                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                    maxCrossAxisExtent: 260,
+                    mainAxisExtent: 200,
+                    crossAxisSpacing: 8,
+                    mainAxisSpacing: 4,
+                  ),
+                  itemCount: visible.length,
+                  itemBuilder: (context, index) =>
+                      _card(context, video, visible, index),
+                ),
+              )
+            else
+              SliverList.builder(
                 itemCount: visible.length,
                 itemBuilder: (context, index) =>
-                    _card(context, video, visible, index),
+                    _row(context, video, visible, index),
               ),
-            )
-          else
-            SliverList.builder(
-              itemCount: visible.length,
-              itemBuilder: (context, index) =>
-                  _row(context, video, visible, index),
+            ?widget.trailing,
+            SliverToBoxAdapter(
+              child: SizedBox(height: 24 + bottomOverlayClearance(context)),
             ),
-          ?widget.trailing,
-          SliverToBoxAdapter(
-            child: SizedBox(height: 24 + bottomOverlayClearance(context)),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

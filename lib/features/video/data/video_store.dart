@@ -184,6 +184,7 @@ class VideoSettings {
     this.recordHistory = true,
     this.savePositions = true,
     this.continueRow = true,
+    this.continueHome = true,
     this.thumbnails = true,
     this.resumeAudioAfterVideo = false,
     this.backgroundPlay = false,
@@ -294,6 +295,9 @@ class VideoSettings {
 
   /// The Continue watching row above the lists.
   final bool continueRow;
+
+  /// The videos among Home's Continue cards.
+  final bool continueHome;
   final bool thumbnails;
   final bool resumeAudioAfterVideo;
   final bool backgroundPlay;
@@ -392,6 +396,7 @@ class VideoSettings {
       recordHistory: value['recordHistory'] != false,
       savePositions: value['savePositions'] != false,
       continueRow: value['continueRow'] != false,
+      continueHome: value['continueHome'] != false,
       thumbnails: value['thumbnails'] != false,
       resumeAudioAfterVideo: value['resumeAudioAfterVideo'] == true,
       backgroundPlay: value['backgroundPlay'] == true,
@@ -464,6 +469,7 @@ class VideoSettings {
     'recordHistory': recordHistory,
     'savePositions': savePositions,
     'continueRow': continueRow,
+    'continueHome': continueHome,
     'thumbnails': thumbnails,
     'resumeAudioAfterVideo': resumeAudioAfterVideo,
     'backgroundPlay': backgroundPlay,

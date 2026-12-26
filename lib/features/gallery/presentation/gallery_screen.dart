@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../shared/back_steps.dart';
 import '../../../shared/dock_insets.dart';
 import '../../../shared/messages.dart';
 import '../../../shared/picture_timeline.dart';
@@ -213,12 +214,15 @@ mixin _GalleryPage<T extends StatefulWidget> on State<T> {
   /// Back ends a selection before it leaves.
   Widget selectable(Widget child) => ListenableBuilder(
     listenable: selection,
-    builder: (context, _) => PopScope(
-      canPop: !selection.active,
-      onPopInvokedWithResult: (popped, _) {
-        if (!popped) selection.end();
-      },
-      child: child,
+    builder: (context, _) => BackHold(
+      active: selection.active,
+      child: PopScope(
+        canPop: !selection.active,
+        onPopInvokedWithResult: (popped, _) {
+          if (!popped) selection.end();
+        },
+        child: child,
+      ),
     ),
   );
 
@@ -570,74 +574,78 @@ class _GalleryScreenState extends State<GalleryScreen>
 
   @override
   Widget build(BuildContext context) => selectable(
-    Scaffold(
-      appBar: AppBar(
-        title: ValueListenableBuilder(
-          valueListenable: _range,
-          builder: (context, range, _) => Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text('Gallery'),
-              if (range != null && _tabs.index == 0 && _time == _Time.all)
-                Text(range, style: Theme.of(context).textTheme.bodySmall),
-            ],
-          ),
-        ),
-        actions: [
-          if (_tabs.index == 0) ...[
-            IconButton(
-              tooltip: 'Jump to date',
-              icon: const Icon(Icons.event_outlined),
-              onPressed: _items.any((item) => item.date != null)
-                  ? () => unawaited(_jumpToDate())
-                  : null,
+    BackSteps(
+      enabled: !selection.active && (_tabs.index != 0 || _time == _Time.all),
+      tabs: _tabs,
+      child: Scaffold(
+        appBar: AppBar(
+          title: ValueListenableBuilder(
+            valueListenable: _range,
+            builder: (context, range, _) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('Gallery'),
+                if (range != null && _tabs.index == 0 && _time == _Time.all)
+                  Text(range, style: Theme.of(context).textTheme.bodySmall),
+              ],
             ),
-            if (_time == _Time.all) ...[
-              selectButton(enabled: _items.isNotEmpty),
-              _SizeMenu(store: gallery.store),
-            ],
-          ],
-          IconButton(
-            tooltip: 'Choose folders',
-            icon: const Icon(Icons.tune),
-            onPressed: _folders,
           ),
-        ],
-        bottom: TabBar(
-          controller: _tabs,
-          tabs: const [
-            Tab(text: 'Library', height: 40),
-            Tab(text: 'Collections', height: 40),
-          ],
-        ),
-      ),
-      body: SafeArea(
-        top: false,
-        bottom: false,
-        child: Column(
-          children: [
-            if (loading) const LinearProgressIndicator(minHeight: 2),
-            Expanded(
-              child: TabBarView(
-                controller: _tabs,
-                children: [_library(), _collections()],
+          actions: [
+            if (_tabs.index == 0) ...[
+              IconButton(
+                tooltip: 'Jump to date',
+                icon: const Icon(Icons.event_outlined),
+                onPressed: _items.any((item) => item.date != null)
+                    ? () => unawaited(_jumpToDate())
+                    : null,
               ),
-            ),
-            selectionBar(
-              _items,
-              buttons: _picking
-                  ? (files) => [
-                      FilledButton(
-                        onPressed: files.isEmpty
-                            ? null
-                            : () => unawaited(_createAlbum(files)),
-                        child: const Text('Add to new album'),
-                      ),
-                    ]
-                  : null,
+              if (_time == _Time.all) ...[
+                selectButton(enabled: _items.isNotEmpty),
+                _SizeMenu(store: gallery.store),
+              ],
+            ],
+            IconButton(
+              tooltip: 'Choose folders',
+              icon: const Icon(Icons.tune),
+              onPressed: _folders,
             ),
           ],
+          bottom: TabBar(
+            controller: _tabs,
+            tabs: const [
+              Tab(text: 'Library', height: 40),
+              Tab(text: 'Collections', height: 40),
+            ],
+          ),
+        ),
+        body: SafeArea(
+          top: false,
+          bottom: false,
+          child: Column(
+            children: [
+              if (loading) const LinearProgressIndicator(minHeight: 2),
+              Expanded(
+                child: TabBarView(
+                  controller: _tabs,
+                  children: [_library(), _collections()],
+                ),
+              ),
+              selectionBar(
+                _items,
+                buttons: _picking
+                    ? (files) => [
+                        FilledButton(
+                          onPressed: files.isEmpty
+                              ? null
+                              : () => unawaited(_createAlbum(files)),
+                          child: const Text('Add to new album'),
+                        ),
+                      ]
+                    : null,
+              ),
+            ],
+          ),
         ),
       ),
     ),

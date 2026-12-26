@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../shared/back_steps.dart';
 import '../../../shared/brisk_library.dart';
 import '../../../shared/dock_insets.dart';
 import '../../../shared/file_labels.dart';
@@ -204,82 +205,85 @@ class _DocumentListViewState extends State<DocumentListView> {
                 descending: descending,
                 store: store,
               );
-        return PopScope(
-          canPop: !_selecting,
-          onPopInvokedWithResult: (didPop, _) {
-            if (!didPop) _cancelSelection();
-          },
-          child: CustomScrollView(
-            slivers: [
-              if (inLibrary) ...[
-                // The Library's tabs, chips and this list's own controls float
-                // over the list, so the list only leaves room for them.
-                LibraryTabTop(
-                  selecting: _selecting,
-                  row: _selecting
-                      ? _selectionBar(context, items)
-                      : _actions(context, items.length, sort, descending),
-                ),
-                if (widget.header case final header?)
-                  SliverToBoxAdapter(child: header),
-                ...widget.above,
-              ] else ...[
-                ...widget.above,
-                if (_selecting)
-                  PinnedHeaderSliver(child: _selectionBar(context, items))
-                else
-                  SliverFloatingHeader(
-                    child: Material(
-                      color: Theme.of(context).colorScheme.surface,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          ?widget.header,
-                          _actions(context, items.length, sort, descending),
-                        ],
+        return BackHold(
+          active: _selecting,
+          child: PopScope(
+            canPop: !_selecting,
+            onPopInvokedWithResult: (didPop, _) {
+              if (!didPop) _cancelSelection();
+            },
+            child: CustomScrollView(
+              slivers: [
+                if (inLibrary) ...[
+                  // The Library's tabs, chips and this list's own controls float
+                  // over the list, so the list only leaves room for them.
+                  LibraryTabTop(
+                    selecting: _selecting,
+                    row: _selecting
+                        ? _selectionBar(context, items)
+                        : _actions(context, items.length, sort, descending),
+                  ),
+                  if (widget.header case final header?)
+                    SliverToBoxAdapter(child: header),
+                  ...widget.above,
+                ] else ...[
+                  ...widget.above,
+                  if (_selecting)
+                    PinnedHeaderSliver(child: _selectionBar(context, items))
+                  else
+                    SliverFloatingHeader(
+                      child: Material(
+                        color: Theme.of(context).colorScheme.surface,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            ?widget.header,
+                            _actions(context, items.length, sort, descending),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-              ],
-              if (items.isEmpty)
-                SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: ListNotice(
-                    widget.emptyMessage,
-                    actions: [
-                      if (widget.emptyAction case final action?) ...[
-                        const SizedBox(height: 12),
-                        action,
+                ],
+                if (items.isEmpty)
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: ListNotice(
+                      widget.emptyMessage,
+                      actions: [
+                        if (widget.emptyAction case final action?) ...[
+                          const SizedBox(height: 12),
+                          action,
+                        ],
                       ],
-                    ],
-                  ),
-                )
-              else if (store.gridView)
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-                  sliver: SliverGrid.builder(
-                    gridDelegate:
-                        const SliverGridDelegateWithMaxCrossAxisExtent(
-                          maxCrossAxisExtent: 180,
-                          mainAxisSpacing: 10,
-                          crossAxisSpacing: 10,
-                          childAspectRatio: 0.72,
-                        ),
+                    ),
+                  )
+                else if (store.gridView)
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                    sliver: SliverGrid.builder(
+                      gridDelegate:
+                          const SliverGridDelegateWithMaxCrossAxisExtent(
+                            maxCrossAxisExtent: 180,
+                            mainAxisSpacing: 10,
+                            crossAxisSpacing: 10,
+                            childAspectRatio: 0.72,
+                          ),
+                      itemCount: items.length,
+                      itemBuilder: (context, index) =>
+                          _tile(context, items[index], grid: true),
+                    ),
+                  )
+                else
+                  SliverList.builder(
                     itemCount: items.length,
                     itemBuilder: (context, index) =>
-                        _tile(context, items[index], grid: true),
+                        _tile(context, items[index], grid: false),
                   ),
-                )
-              else
-                SliverList.builder(
-                  itemCount: items.length,
-                  itemBuilder: (context, index) =>
-                      _tile(context, items[index], grid: false),
+                SliverToBoxAdapter(
+                  child: SizedBox(height: 24 + bottomOverlayClearance(context)),
                 ),
-              SliverToBoxAdapter(
-                child: SizedBox(height: 24 + bottomOverlayClearance(context)),
-              ),
-            ],
+              ],
+            ),
           ),
         );
       },

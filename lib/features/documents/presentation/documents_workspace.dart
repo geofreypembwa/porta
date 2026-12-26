@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../shared/back_steps.dart';
 import '../../continue/continue_actions.dart';
 import '../../continue/continue_card.dart';
 import '../../continue/continue_entries.dart';
@@ -165,70 +166,73 @@ class _DocumentsWorkspaceScreenState extends State<DocumentsWorkspaceScreen>
       // its folders and then back to Library; a type tab or Folders goes to
       // All.
       child: PopScope(
-        canPop: !explore && _atHome,
+        canPop: !explore,
         onPopInvokedWithResult: (didPop, _) {
           if (didPop) return;
-          if (exploreAtTop) {
+          if (exploreAtTop && !backStepFirst(context)) {
             _setWorkspace(DocumentWorkspace.library);
-          } else if (!explore) {
-            _tabs.animateTo(0);
           }
         },
-        child: Scaffold(
-          appBar: briskLibraryBar(
-            context,
-            title: 'Documents',
-            exploring: explore,
-            onSearch: search,
-            onSwitch: () => _setWorkspace(
-              explore ? DocumentWorkspace.library : DocumentWorkspace.explore,
-            ),
-            onSettings: () => _menu(context, 'settings'),
-            actions: [
-              PopupMenuButton<String>(
-                tooltip: 'More options',
-                onSelected: (value) => _menu(context, value),
-                itemBuilder: (_) => [
-                  if (widget.onPickFile != null)
-                    const PopupMenuItem(
-                      value: 'pick',
-                      child: Text('Open a file'),
-                    ),
-                  if (library != null)
-                    const PopupMenuItem(
-                      value: 'newPdf',
-                      child: Text('New PDF…'),
-                    ),
-                  if (library != null)
-                    const PopupMenuItem(
-                      value: 'refresh',
-                      child: Text('Refresh library'),
-                    ),
-                ],
+        child: BackSteps(
+          tabs: explore ? null : _tabs,
+          child: Scaffold(
+            appBar: briskLibraryBar(
+              context,
+              title: 'Documents',
+              exploring: explore,
+              onSearch: search,
+              onSwitch: () => _setWorkspace(
+                explore ? DocumentWorkspace.library : DocumentWorkspace.explore,
               ),
-            ],
-          ),
-          body: library == null
-              ? const Center(
-                  child: Text('Documents is not available right now.'),
-                )
-              : ListenableBuilder(
-                  listenable: Listenable.merge([
-                    library,
-                    library.library,
-                    _services.store,
-                  ]),
-                  builder: (context, _) => explore
-                      ? Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            _status(context, library) ??
-                                const SizedBox.shrink(),
-                            Expanded(child: DocumentExploreView(onOpen: _open)),
-                          ],
-                        )
-                      : _library(context, library),
+              onSettings: () => _menu(context, 'settings'),
+              actions: [
+                PopupMenuButton<String>(
+                  tooltip: 'More options',
+                  onSelected: (value) => _menu(context, value),
+                  itemBuilder: (_) => [
+                    if (widget.onPickFile != null)
+                      const PopupMenuItem(
+                        value: 'pick',
+                        child: Text('Open a file'),
+                      ),
+                    if (library != null)
+                      const PopupMenuItem(
+                        value: 'newPdf',
+                        child: Text('New PDF…'),
+                      ),
+                    if (library != null)
+                      const PopupMenuItem(
+                        value: 'refresh',
+                        child: Text('Refresh library'),
+                      ),
+                  ],
                 ),
+              ],
+            ),
+            body: library == null
+                ? const Center(
+                    child: Text('Documents is not available right now.'),
+                  )
+                : ListenableBuilder(
+                    listenable: Listenable.merge([
+                      library,
+                      library.library,
+                      _services.store,
+                    ]),
+                    builder: (context, _) => explore
+                        ? Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _status(context, library) ??
+                                  const SizedBox.shrink(),
+                              Expanded(
+                                child: DocumentExploreView(onOpen: _open),
+                              ),
+                            ],
+                          )
+                        : _library(context, library),
+                  ),
+          ),
         ),
       ),
     );
@@ -755,7 +759,9 @@ class DocumentSettingsScreen extends StatelessWidget {
             ],
             SwitchListTile(
               title: const Text('Show Continue reading on Documents'),
-              subtitle: const Text('On Home and in Documents.'),
+              subtitle: const Text(
+                'Above your documents. Home is set in Continue settings.',
+              ),
               value: store.resumeCard,
               onChanged: (value) =>
                   _run(context, () => store.setResumeCard(value)),

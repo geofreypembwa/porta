@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../shared/back_steps.dart';
 import '../../../shared/brisk_library.dart';
 import '../../../shared/dock_insets.dart';
 import '../../../shared/library_floating_header.dart';
@@ -547,13 +548,16 @@ class _TrackListViewState extends State<TrackListView> {
       ],
     );
     if (_backHost != null) return scrollView;
-    return PopScope(
-      // Back leaves selection mode before it leaves the screen.
-      canPop: !_selecting,
-      onPopInvokedWithResult: (popped, _) {
-        if (!popped && _selecting) _endSelection();
-      },
-      child: scrollView,
+    return BackHold(
+      active: _selecting,
+      child: PopScope(
+        // Back leaves selection mode before it leaves the screen.
+        canPop: !_selecting,
+        onPopInvokedWithResult: (popped, _) {
+          if (!popped && _selecting) _endSelection();
+        },
+        child: scrollView,
+      ),
     );
   }
 

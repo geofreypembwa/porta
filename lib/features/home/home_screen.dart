@@ -5,6 +5,7 @@ import 'package:file_selector/file_selector.dart' show getDirectoryPath;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../shared/back_steps.dart';
 import '../../shared/list_notice.dart';
 import '../audio/audio_services.dart';
 import '../audio/presentation/audio_workspace.dart';
@@ -856,7 +857,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     return PopScope(
       canPop: _tabHistory.length == 1,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _tabHistory.length > 1) {
+        if (!didPop && _tabHistory.length > 1 && !backStepFirst(context)) {
           setState(() {
             _dockVisible = true;
             _dockScroll.show();
@@ -864,150 +865,152 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           });
         }
       },
-      child: CallbackShortcuts(
-        bindings: {
-          const SingleActivator(LogicalKeyboardKey.keyO, control: true):
-              _openFile,
-          const SingleActivator(LogicalKeyboardKey.keyK, control: true): () =>
-              _showDeviceFiles(search: true),
-        },
-        child: Focus(
-          autofocus: true,
-          child: LayoutBuilder(
-            builder: (context, bounds) {
-              final desktop = usesDesktopSidebar(bounds.biggest);
-              // A phone held sideways is wide but short: the bottom dock would
-              // take a fifth of its height, so the same four places sit in a
-              // slim rail on the left instead.
-              final rail = usesNavigationRail(bounds.biggest);
-              // More exists only on phones; a window that grew past the
-              // breakpoint falls back to Home.
-              final tab = desktop && _tab == 3 ? 0 : _tab;
-              final dockInset = desktop || rail
-                  ? 0.0
-                  : dockReservedHeight(context);
-              final dockVisible =
-                  !desktop && !rail && (tab == 0 || _dockVisible);
-              final body = NotificationListener<ScrollNotification>(
-                onNotification: (notification) =>
-                    _handleDockScroll(notification, tab),
-                child: _scroll(
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (widget.library.storageUnavailable)
-                        const Padding(
-                          padding: EdgeInsets.only(bottom: 12),
-                          child: Text(
-                            'Local settings or history could not be saved or read.',
-                          ),
-                        ),
-                      if (widget.library.grantCleanupFailed)
-                        const Padding(
-                          padding: EdgeInsets.only(bottom: 12),
-                          child: Text(
-                            'Some old file access is still pending removal.',
-                          ),
-                        ),
-                      switch (tab) {
-                        1 => _browse(desktop),
-                        2 => _recent(desktop),
-                        3 => _more(),
-                        _ => _home(desktop),
-                      },
-                    ],
-                  ),
-                  bottomPadding: 28 + dockInset,
-                ),
-              );
-              return DockOverlayScope(
-                visible: dockVisible,
-                inset: dockInset,
-                child: Scaffold(
-                  extendBody: !desktop && !rail,
-                  body: rail
-                      ? SafeArea(
-                          child: Row(
-                            children: [
-                              _HomeRail(
-                                selectedIndex: tab,
-                                onSelected: _selectTab,
-                              ),
-                              VerticalDivider(
-                                width: 1,
-                                color: theme.colorScheme.outlineVariant,
-                              ),
-                              Expanded(child: body),
-                            ],
-                          ),
-                        )
-                      : desktop
-                      ? SafeArea(
-                          child: Row(
-                            children: [
-                              PortaSidebar(
-                                groups: _sidebarGroups(),
-                                titles: _sidebarTitles,
-                                selected: const [
-                                  'Home',
-                                  'Browse',
-                                  'Recent',
-                                ][tab.clamp(0, 2)],
-                              ),
-                              VerticalDivider(
-                                width: 1,
-                                color: theme.colorScheme.outlineVariant,
-                              ),
-                              Expanded(child: body),
-                            ],
-                          ),
-                        )
-                      : Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            SafeArea(bottom: false, child: body),
-                            Positioned(
-                              left: 0,
-                              right: 0,
-                              bottom: 0,
-                              child: PremiumDock(
-                                selectedIndex: tab,
-                                onSelected: _selectTab,
-                                visible: dockVisible,
-                              ),
+      child: BackSteps(
+        child: CallbackShortcuts(
+          bindings: {
+            const SingleActivator(LogicalKeyboardKey.keyO, control: true):
+                _openFile,
+            const SingleActivator(LogicalKeyboardKey.keyK, control: true): () =>
+                _showDeviceFiles(search: true),
+          },
+          child: Focus(
+            autofocus: true,
+            child: LayoutBuilder(
+              builder: (context, bounds) {
+                final desktop = usesDesktopSidebar(bounds.biggest);
+                // A phone held sideways is wide but short: the bottom dock would
+                // take a fifth of its height, so the same four places sit in a
+                // slim rail on the left instead.
+                final rail = usesNavigationRail(bounds.biggest);
+                // More exists only on phones; a window that grew past the
+                // breakpoint falls back to Home.
+                final tab = desktop && _tab == 3 ? 0 : _tab;
+                final dockInset = desktop || rail
+                    ? 0.0
+                    : dockReservedHeight(context);
+                final dockVisible =
+                    !desktop && !rail && (tab == 0 || _dockVisible);
+                final body = NotificationListener<ScrollNotification>(
+                  onNotification: (notification) =>
+                      _handleDockScroll(notification, tab),
+                  child: _scroll(
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (widget.library.storageUnavailable)
+                          const Padding(
+                            padding: EdgeInsets.only(bottom: 12),
+                            child: Text(
+                              'Local settings or history could not be saved or read.',
                             ),
-                          ],
-                        ),
-                  // The shared mini-player lifts smoothly above PORTA's dock;
-                  // when Audio is also visible beneath Video, only the lower
-                  // bar reserves dock space so there is no gap between them.
-                  bottomNavigationBar: Builder(
-                    builder: (context) {
-                      final controller = AudioScope.maybeOf(context)
-                          ?.controller;
-                      if (controller == null) {
-                        return const Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [VideoMiniPlayer(), MiniPlayer()],
+                          ),
+                        if (widget.library.grantCleanupFailed)
+                          const Padding(
+                            padding: EdgeInsets.only(bottom: 12),
+                            child: Text(
+                              'Some old file access is still pending removal.',
+                            ),
+                          ),
+                        switch (tab) {
+                          1 => _browse(desktop),
+                          2 => _recent(desktop),
+                          3 => _more(),
+                          _ => _home(desktop),
+                        },
+                      ],
+                    ),
+                    bottomPadding: 28 + dockInset,
+                  ),
+                );
+                return DockOverlayScope(
+                  visible: dockVisible,
+                  inset: dockInset,
+                  child: Scaffold(
+                    extendBody: !desktop && !rail,
+                    body: rail
+                        ? SafeArea(
+                            child: Row(
+                              children: [
+                                _HomeRail(
+                                  selectedIndex: tab,
+                                  onSelected: _selectTab,
+                                ),
+                                VerticalDivider(
+                                  width: 1,
+                                  color: theme.colorScheme.outlineVariant,
+                                ),
+                                Expanded(child: body),
+                              ],
+                            ),
+                          )
+                        : desktop
+                        ? SafeArea(
+                            child: Row(
+                              children: [
+                                PortaSidebar(
+                                  groups: _sidebarGroups(),
+                                  titles: _sidebarTitles,
+                                  selected: const [
+                                    'Home',
+                                    'Browse',
+                                    'Recent',
+                                  ][tab.clamp(0, 2)],
+                                ),
+                                VerticalDivider(
+                                  width: 1,
+                                  color: theme.colorScheme.outlineVariant,
+                                ),
+                                Expanded(child: body),
+                              ],
+                            ),
+                          )
+                        : Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              SafeArea(bottom: false, child: body),
+                              Positioned(
+                                left: 0,
+                                right: 0,
+                                bottom: 0,
+                                child: PremiumDock(
+                                  selectedIndex: tab,
+                                  onSelected: _selectTab,
+                                  visible: dockVisible,
+                                ),
+                              ),
+                            ],
+                          ),
+                    // The shared mini-player lifts smoothly above PORTA's dock;
+                    // when Audio is also visible beneath Video, only the lower
+                    // bar reserves dock space so there is no gap between them.
+                    bottomNavigationBar: Builder(
+                      builder: (context) {
+                        final controller = AudioScope.maybeOf(context)
+                            ?.controller;
+                        if (controller == null) {
+                          return const Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [VideoMiniPlayer(), MiniPlayer()],
+                          );
+                        }
+                        return ListenableBuilder(
+                          listenable: controller,
+                          builder: (context, _) => Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              VideoMiniPlayer(
+                                reserveDockSpace: controller.track == null,
+                              ),
+                              const MiniPlayer(),
+                            ],
+                          ),
                         );
-                      }
-                      return ListenableBuilder(
-                        listenable: controller,
-                        builder: (context, _) => Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            VideoMiniPlayer(
-                              reserveDockSpace: controller.track == null,
-                            ),
-                            const MiniPlayer(),
-                          ],
-                        ),
-                      );
-                    },
+                      },
+                    ),
                   ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
         ),
       ),

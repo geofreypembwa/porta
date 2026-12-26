@@ -95,11 +95,11 @@ class ContinueSource {
     ?documents?.loadedLibrary,
   ]);
 
-  /// Whether the person wants this kind in the Continue rows.
-  bool shows(ContinueKind kind) => switch (kind) {
-    ContinueKind.listening => audio?.store.continueRow ?? true,
-    ContinueKind.watching => video?.store.settings.continueRow ?? true,
-    ContinueKind.reading => documents?.store.resumeCard ?? true,
+  /// Whether the person wants this kind among Home's Continue cards.
+  bool showsOnHome(ContinueKind kind) => switch (kind) {
+    ContinueKind.listening => audio?.store.continueHome ?? true,
+    ContinueKind.watching => video?.store.settings.continueHome ?? true,
+    ContinueKind.reading => documents?.store.continueHome ?? true,
   };
 
   /// What can be continued, newest first; of one [kind] when given.

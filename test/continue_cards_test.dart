@@ -147,9 +147,7 @@ void main() {
     expect(find.text('Trip'), findsOneWidget);
   });
 
-  testWidgets('one screen turns the rows off, all at once or by kind', (
-    tester,
-  ) async {
+  testWidgets('one screen chooses where each kind appears', (tester) async {
     await tester.pumpWidget(
       AudioScope(
         services: audio,
@@ -162,16 +160,23 @@ void main() {
         ),
       ),
     );
-    await tester.tap(find.text('Continue watching'));
+    // Watching is the only row that names Videos.
+    await tester.tap(find.text('Home and Videos'));
     await tester.pumpAndSettle();
-    expect(actions.source.shows(ContinueKind.watching), isFalse);
-    expect(actions.source.shows(ContinueKind.reading), isTrue);
+    await tester.tap(find.text('Videos only').last);
+    await tester.pumpAndSettle();
+    expect(actions.source.showsOnHome(ContinueKind.watching), isFalse);
+    expect(video.store.settings.continueRow, isTrue);
+    expect(actions.source.showsOnHome(ContinueKind.reading), isTrue);
     await tester.tap(find.text('Show Continue'));
     await tester.pumpAndSettle();
-    expect(ContinueKind.values.any(actions.source.shows), isFalse);
+    expect(ContinueKind.values.any(actions.source.showsOnHome), isFalse);
+    expect(audio.store.continueRow || documents.store.resumeCard, isFalse);
+    expect(find.text('Off'), findsNWidgets(3));
     await tester.tap(find.text('Show Continue'));
     await tester.pumpAndSettle();
-    expect(ContinueKind.values.every(actions.source.shows), isTrue);
+    expect(ContinueKind.values.every(actions.source.showsOnHome), isTrue);
+    expect(video.store.settings.continueRow, isTrue);
   });
 
   testWidgets('Clear all asks, and clears only the filter shown', (

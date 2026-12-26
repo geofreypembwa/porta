@@ -83,6 +83,9 @@ class DocumentStore extends ChangeNotifier {
   /// resumes across audio, video and documents, so it starts off.
   bool resumeCard = true;
 
+  /// The documents among Home's Continue cards.
+  bool continueHome = true;
+
   /// Whether the screen stays lit while a document is open.
   bool keepScreenOn = true;
 
@@ -139,6 +142,7 @@ class DocumentStore extends ChangeNotifier {
       previews = data['previews'] != false;
       // A new name: the older, off-by-default setting was saved for everyone.
       resumeCard = data['continueRow'] != false;
+      continueHome = data['continueHome'] != false;
       keepScreenOn = data['keepScreenOn'] != false;
       readerScale = switch (data['reader']) {
         final num value when value.isFinite => value.toDouble().clamp(
@@ -365,6 +369,11 @@ class DocumentStore extends ChangeNotifier {
     return _save();
   }
 
+  Future<void> setContinueHome(bool value) {
+    continueHome = value;
+    return _save();
+  }
+
   Future<void> setPreviews(bool value) {
     previews = value;
     return _save();
@@ -458,6 +467,7 @@ class DocumentStore extends ChangeNotifier {
     'folderGrid': folderGrid,
     'previews': previews,
     'continueRow': resumeCard,
+    'continueHome': continueHome,
     'keepScreenOn': keepScreenOn,
     'reader': readerScale,
     'folders': _folders,

@@ -90,7 +90,9 @@ class AudioSettingsScreen extends StatelessWidget {
             ),
             SwitchListTile(
               title: const Text('Show Continue listening'),
-              subtitle: const Text('On Home and in Audio.'),
+              subtitle: const Text(
+                'Above your tracks. Home is set in Continue settings.',
+              ),
               value: store.continueRow,
               onChanged: (value) =>
                   runAudioAction(context, () => store.setContinueRow(value)),

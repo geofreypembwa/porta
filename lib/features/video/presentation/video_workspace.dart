@@ -4,6 +4,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../shared/back_steps.dart';
 import '../../../shared/brisk_artwork.dart';
 import '../../../shared/brisk_library.dart';
 import '../../../shared/grid_toggle.dart';
@@ -204,6 +205,7 @@ class _VideoWorkspaceScreenState extends State<VideoWorkspaceScreen>
                         index: video.workspace.index,
                         children: [
                           _PlayerView(
+                            active: video.workspace == VideoWorkspace.player,
                             compact: _collapse.collapsed,
                             status: _VideoLibraryStatus(
                               library: library,
@@ -214,9 +216,12 @@ class _VideoWorkspaceScreenState extends State<VideoWorkspaceScreen>
                               _switch(video, VideoWorkspace.explore);
                             },
                           ),
-                          _PullToRefresh(
-                            library: library,
-                            child: const _ExploreView(),
+                          BackSteps(
+                            enabled: video.workspace == VideoWorkspace.explore,
+                            child: _PullToRefresh(
+                              library: library,
+                              child: const _ExploreView(),
+                            ),
                           ),
                         ],
                       ),
@@ -371,6 +376,7 @@ class _VideoLibraryStatus extends StatelessWidget {
 
 class _PlayerView extends StatefulWidget {
   const _PlayerView({
+    required this.active,
     required this.compact,
     required this.status,
     required this.onFolder,
@@ -379,6 +385,9 @@ class _PlayerView extends StatefulWidget {
   final bool compact;
   final Widget status;
   final ValueChanged<String> onFolder;
+
+  /// Whether this is the part of Videos on screen.
+  final bool active;
 
   @override
   State<_PlayerView> createState() => _PlayerViewState();
@@ -422,96 +431,100 @@ class _PlayerViewState extends State<_PlayerView>
   Widget build(BuildContext context) {
     final video = VideoScope.of(context);
     final library = video.loadedLibrary!;
-    return ListenableBuilder(
-      listenable: Listenable.merge([library, video.store, library.library]),
-      builder: (context, _) {
-        final pages = TabBarView(
-          controller: _controller,
-          children: [
-            for (final view in [
-              VideoListView(
-                listKey: 'all',
-                items: library.items,
-                defaultSort: VideoSort.added,
-                defaultDescending: true,
-                header: const ContinueWatchingStrip(),
-                emptyMessage: library.loaded
-                    ? 'No videos found yet.'
-                    : 'Loading your videos…',
-              ),
-              const ClipsView(),
-              const MoviesView(),
-              const SeriesView(),
-              const MusicVideosView(),
-              const VideoPlaylistsView(),
-              const VideoCollectionsView(),
-              BriskLibraryFolders(
-                folders: [
-                  for (final folder in library.folders)
-                    (
-                      name: folder.name,
-                      count: folder.totalItems,
-                      open: () => widget.onFolder(folder.path),
+    return BackSteps(
+      enabled: widget.active,
+      tabs: _controller,
+      child: ListenableBuilder(
+        listenable: Listenable.merge([library, video.store, library.library]),
+        builder: (context, _) {
+          final pages = TabBarView(
+            controller: _controller,
+            children: [
+              for (final view in [
+                VideoListView(
+                  listKey: 'all',
+                  items: library.items,
+                  defaultSort: VideoSort.added,
+                  defaultDescending: true,
+                  header: const ContinueWatchingStrip(),
+                  emptyMessage: library.loaded
+                      ? 'No videos found yet.'
+                      : 'Loading your videos…',
+                ),
+                const ClipsView(),
+                const MoviesView(),
+                const SeriesView(),
+                const MusicVideosView(),
+                const VideoPlaylistsView(),
+                const VideoCollectionsView(),
+                BriskLibraryFolders(
+                  folders: [
+                    for (final folder in library.folders)
+                      (
+                        name: folder.name,
+                        count: folder.totalItems,
+                        open: () => widget.onFolder(folder.path),
+                      ),
+                  ],
+                ),
+              ])
+                _PullToRefresh(library: library, child: view),
+            ],
+          );
+          // On a wide computer window the sections stand in a sidebar.
+          if (!video.platform.android &&
+              MediaQuery.sizeOf(context).width >= 1100) {
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  width: 180,
+                  child: ListenableBuilder(
+                    listenable: _controller,
+                    builder: (context, _) => ListView(
+                      children: [
+                        for (final (index, name) in _tabs.indexed)
+                          ListTile(
+                            title: Text(name),
+                            selected: _controller.index == index,
+                            onTap: () => _controller.animateTo(index),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+                const VerticalDivider(width: 1),
+                Expanded(child: pages),
+              ],
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              BriskLibraryHeader(
+                title: 'Videos',
+                artwork: BriskArtwork.videos,
+                detail:
+                    "${library.items.length} ${library.items.length == 1 ? 'video' : 'videos'}",
+                controller: _controller,
+                tabs: _tabs,
+                compact: widget.compact,
+                collections: [
+                  for (final collection in VideoCollection.values)
+                    ActionChip(
+                      label: Text(collection.label),
+                      onPressed: () => openVideoCollection(context, collection),
                     ),
                 ],
               ),
-            ])
-              _PullToRefresh(library: library, child: view),
-          ],
-        );
-        // On a wide computer window the sections stand in a sidebar.
-        if (!video.platform.android &&
-            MediaQuery.sizeOf(context).width >= 1100) {
-          return Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SizedBox(
-                width: 180,
-                child: ListenableBuilder(
-                  listenable: _controller,
-                  builder: (context, _) => ListView(
-                    children: [
-                      for (final (index, name) in _tabs.indexed)
-                        ListTile(
-                          title: Text(name),
-                          selected: _controller.index == index,
-                          onTap: () => _controller.animateTo(index),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-              const VerticalDivider(width: 1),
+              if (!widget.compact &&
+                  MediaQuery.sizeOf(context).height >= briskTallScreenHeight)
+                widget.status,
               Expanded(child: pages),
             ],
           );
-        }
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            BriskLibraryHeader(
-              title: 'Videos',
-              artwork: BriskArtwork.videos,
-              detail:
-                  "${library.items.length} ${library.items.length == 1 ? 'video' : 'videos'}",
-              controller: _controller,
-              tabs: _tabs,
-              compact: widget.compact,
-              collections: [
-                for (final collection in VideoCollection.values)
-                  ActionChip(
-                    label: Text(collection.label),
-                    onPressed: () => openVideoCollection(context, collection),
-                  ),
-              ],
-            ),
-            if (!widget.compact &&
-                MediaQuery.sizeOf(context).height >= briskTallScreenHeight)
-              widget.status,
-            Expanded(child: pages),
-          ],
-        );
-      },
+        },
+      ),
     );
   }
 }
@@ -566,9 +579,12 @@ class _ExploreViewState extends State<_ExploreView> {
         // Explore to its start.
         final missing = path != null && path != _allVideos && chain.isEmpty;
         return PopScope(
-          canPop: path == null || missing,
+          canPop:
+              video.workspace != VideoWorkspace.explore ||
+              path == null ||
+              missing,
           onPopInvokedWithResult: (popped, _) {
-            if (!popped) {
+            if (!popped && !backStepFirst(context)) {
               _open(
                 video,
                 chain.length > 1 ? chain[chain.length - 2].path : null,

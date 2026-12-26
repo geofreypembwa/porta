@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../shared/back_steps.dart';
 import '../../shared/brisk_artwork.dart';
 import '../../shared/brisk_library.dart';
 import '../../shared/cover_card.dart';
@@ -422,7 +423,7 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
         if (popped) return;
         if (_selection.active) {
           _selection.end();
-        } else {
+        } else if (_searching || !backStepFirst(context)) {
           setState(() {
             if (_searching) {
               _closeSearch();
@@ -433,72 +434,78 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
           });
         }
       },
-      child: Scaffold(
-        appBar: briskLibraryBar(
-          context,
-          title: 'Images',
-          exploring: _exploring,
-          onSearch: () => _showSearch(),
-          onSwitch: () {
-            _selection.end();
-            setState(() {
-              _folder = null;
-              _clearFilter();
-              _closeSearch();
-              _exploring = !_exploring;
-              _collapse.reset();
-            });
-          },
-          onSettings: widget.onSettings,
-        ),
-        body: SafeArea(
-          top: false,
-          bottom: false,
-          child: NotificationListener<ScrollNotification>(
-            onNotification: _onScroll,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (!_exploring && !_filtered && !_searching)
-                  BriskLibraryHeader(
-                    title: 'Images',
-                    detail:
-                        "${_images.length} ${_images.length == 1 ? 'image' : 'images'}",
-                    artwork: BriskArtwork.photos,
-                    controller: _tabs,
-                    tabs: const ['All images', 'Folders'],
-                    compact: _collapse.collapsed,
-                    collections: [
-                      ActionChip(
-                        label: const Text('Favorites'),
-                        onPressed: () => setState(() => _favorites = true),
-                      ),
-                      for (final kind in _kinds)
+      child: BackSteps(
+        enabled: !_searching && !_selection.active,
+        tabs: _folder == null && !_filtered ? _tabs : null,
+        child: Scaffold(
+          appBar: briskLibraryBar(
+            context,
+            title: 'Images',
+            exploring: _exploring,
+            onSearch: () => _showSearch(),
+            onSwitch: () {
+              _selection.end();
+              setState(() {
+                _folder = null;
+                _clearFilter();
+                _closeSearch();
+                _exploring = !_exploring;
+                _collapse.reset();
+              });
+            },
+            onSettings: widget.onSettings,
+          ),
+          body: SafeArea(
+            top: false,
+            bottom: false,
+            child: NotificationListener<ScrollNotification>(
+              onNotification: _onScroll,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (!_exploring && !_filtered && !_searching)
+                    BriskLibraryHeader(
+                      title: 'Images',
+                      detail:
+                          "${_images.length} ${_images.length == 1 ? 'image' : 'images'}",
+                      artwork: BriskArtwork.photos,
+                      controller: _tabs,
+                      tabs: const ['All images', 'Folders'],
+                      compact: _collapse.collapsed,
+                      collections: [
                         ActionChip(
-                          label: Text(kind.label),
-                          onPressed: () => setState(() => _kind = kind),
+                          label: const Text('Favorites'),
+                          onPressed: () => setState(() => _favorites = true),
                         ),
-                      if (_images.isNotEmpty)
-                        ActionChip(
-                          avatar: const Icon(Icons.cleaning_services_outlined),
-                          label: const Text('Clean up'),
-                          onPressed: _cleanUp,
-                        ),
-                    ],
+                        for (final kind in _kinds)
+                          ActionChip(
+                            label: Text(kind.label),
+                            onPressed: () => setState(() => _kind = kind),
+                          ),
+                        if (_images.isNotEmpty)
+                          ActionChip(
+                            avatar: const Icon(
+                              Icons.cleaning_services_outlined,
+                            ),
+                            label: const Text('Clean up'),
+                            onPressed: _cleanUp,
+                          ),
+                      ],
+                    ),
+                  if (_searching) ..._searchBar(),
+                  Expanded(
+                    child: _exploring || _filtered || _searching
+                        ? _exploring && _folder == null && _query.isEmpty
+                              ? _folders()
+                              : _files()
+                        : TabBarView(
+                            controller: _tabs,
+                            children: [_files(), _folders()],
+                          ),
                   ),
-                if (_searching) ..._searchBar(),
-                Expanded(
-                  child: _exploring || _filtered || _searching
-                      ? _exploring && _folder == null && _query.isEmpty
-                            ? _folders()
-                            : _files()
-                      : TabBarView(
-                          controller: _tabs,
-                          children: [_files(), _folders()],
-                        ),
-                ),
-                if (_selection.active) _selectionBar(),
-              ],
+                  if (_selection.active) _selectionBar(),
+                ],
+              ),
             ),
           ),
         ),

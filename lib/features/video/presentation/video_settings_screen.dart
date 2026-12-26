@@ -341,7 +341,8 @@ class VideoSettingsScreen extends StatelessWidget {
                 'continueRow',
                 'Show Continue watching',
                 settings.continueRow,
-                subtitle: 'On Home and in Videos.',
+                subtitle:
+                    'Above the lists here. Home is set in Continue settings.',
               ),
               toggle(
                 'savePositions',

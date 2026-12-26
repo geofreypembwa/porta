@@ -97,7 +97,7 @@ class HomeData {
     final source = continuing;
     return [
       for (final entry in source.entries())
-        if (source.shows(entry.kind)) entry,
+        if (source.showsOnHome(entry.kind)) entry,
     ].take(limit).toList();
   }
 }

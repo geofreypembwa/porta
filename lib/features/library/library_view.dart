@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../shared/back_steps.dart';
 import '../../shared/grid_toggle.dart';
 import '../../shared/list_notice.dart';
 import '../../shared/messages.dart';
@@ -150,115 +151,118 @@ class _LibraryViewState extends State<LibraryView> {
         ? filtered.reversed.toList()
         : filtered;
     final all = filtered.every((file) => _selected.containsKey(file.reference));
-    return PopScope(
-      canPop: _selected.isEmpty,
-      onPopInvokedWithResult: (popped, _) {
-        if (!popped && _selected.isNotEmpty && !_updating) {
-          setState(_selected.clear);
-        }
-      },
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (_selected.isNotEmpty)
-            SelectionBar(
-              count: _selected.length,
-              allSelected: all,
-              onCancel: _updating ? null : () => setState(_selected.clear),
-              onToggleAll: _updating
-                  ? null
-                  : () => setState(() {
-                      for (final file in filtered) {
-                        all
-                            ? _selected.remove(file.reference)
-                            : _selected[file.reference] = file;
-                      }
-                    }),
-              onActions: _updating ? null : _apply,
-            ),
-          if (widget.search)
-            TextFormField(
-              initialValue: widget.query,
-              decoration: const InputDecoration(
-                prefixIcon: Icon(Icons.search),
-                labelText: 'Search these files',
+    return BackHold(
+      active: _selected.isNotEmpty,
+      child: PopScope(
+        canPop: _selected.isEmpty,
+        onPopInvokedWithResult: (popped, _) {
+          if (!popped && _selected.isNotEmpty && !_updating) {
+            setState(_selected.clear);
+          }
+        },
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (_selected.isNotEmpty)
+              SelectionBar(
+                count: _selected.length,
+                allSelected: all,
+                onCancel: _updating ? null : () => setState(_selected.clear),
+                onToggleAll: _updating
+                    ? null
+                    : () => setState(() {
+                        for (final file in filtered) {
+                          all
+                              ? _selected.remove(file.reference)
+                              : _selected[file.reference] = file;
+                        }
+                      }),
+                onActions: _updating ? null : _apply,
               ),
-              onChanged: (value) => setState(() => _query = value),
-            ),
-          if (widget.filter)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Wrap(
-                spacing: 8,
-                children: [
-                  ChoiceChip(
-                    label: const Text('All'),
-                    selected: _category == null,
-                    onSelected: (_) => setState(() => _category = null),
-                  ),
-                  for (final category in LibraryCategory.values)
+            if (widget.search)
+              TextFormField(
+                initialValue: widget.query,
+                decoration: const InputDecoration(
+                  prefixIcon: Icon(Icons.search),
+                  labelText: 'Search these files',
+                ),
+                onChanged: (value) => setState(() => _query = value),
+              ),
+            if (widget.filter)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Wrap(
+                  spacing: 8,
+                  children: [
                     ChoiceChip(
-                      label: Text(category.label),
-                      selected: _category == category,
-                      onSelected: (_) => setState(() => _category = category),
+                      label: const Text('All'),
+                      selected: _category == null,
+                      onSelected: (_) => setState(() => _category = null),
                     ),
+                    for (final category in LibraryCategory.values)
+                      ChoiceChip(
+                        label: Text(category.label),
+                        selected: _category == category,
+                        onSelected: (_) => setState(() => _category = category),
+                      ),
+                  ],
+                ),
+              ),
+            if (filtered.isNotEmpty)
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  SortButton(
+                    options: _ListSort.values,
+                    sort: _sort,
+                    descending: _descending,
+                    changed: _sort != _ListSort.original || _descending,
+                    onChanged: (sort, descending) => setState(() {
+                      _sort = sort;
+                      _descending = descending;
+                    }),
+                  ),
+                  ListenableBuilder(
+                    listenable: BrowsePreferences.shared,
+                    builder: (context, _) => GridToggle(
+                      grid: _grid,
+                      onChanged: (next) => unawaited(_setGrid(next)),
+                    ),
+                  ),
                 ],
               ),
-            ),
-          if (filtered.isNotEmpty)
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                SortButton(
-                  options: _ListSort.values,
-                  sort: _sort,
-                  descending: _descending,
-                  changed: _sort != _ListSort.original || _descending,
-                  onChanged: (sort, descending) => setState(() {
-                    _sort = sort;
-                    _descending = descending;
-                  }),
-                ),
-                ListenableBuilder(
-                  listenable: BrowsePreferences.shared,
-                  builder: (context, _) => GridToggle(
-                    grid: _grid,
-                    onChanged: (next) => unawaited(_setGrid(next)),
-                  ),
-                ),
-              ],
-            ),
-          if (filtered.isEmpty)
-            ListNotice(
-              query.isNotEmpty || _category != null
-                  ? 'No matching files.'
-                  : widget.emptyMessage,
-              actions: [
-                if (widget.openPicker != null)
-                  TextButton(
-                    onPressed: widget.openPicker,
-                    child: const Text('Choose a file'),
-                  ),
-              ],
-            )
-          else if (_grid)
-            LayoutBuilder(
-              builder: (context, bounds) {
-                final count = (bounds.maxWidth / 190).floor().clamp(1, 5);
-                final width = (bounds.maxWidth - (count - 1) * 8) / count;
-                return Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final file in shown)
-                      SizedBox(width: width, child: fileRow(file)),
-                  ],
-                );
-              },
-            )
-          else
-            for (final file in shown) fileRow(file),
-        ],
+            if (filtered.isEmpty)
+              ListNotice(
+                query.isNotEmpty || _category != null
+                    ? 'No matching files.'
+                    : widget.emptyMessage,
+                actions: [
+                  if (widget.openPicker != null)
+                    TextButton(
+                      onPressed: widget.openPicker,
+                      child: const Text('Choose a file'),
+                    ),
+                ],
+              )
+            else if (_grid)
+              LayoutBuilder(
+                builder: (context, bounds) {
+                  final count = (bounds.maxWidth / 190).floor().clamp(1, 5);
+                  final width = (bounds.maxWidth - (count - 1) * 8) / count;
+                  return Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final file in shown)
+                        SizedBox(width: width, child: fileRow(file)),
+                    ],
+                  );
+                },
+              )
+            else
+              for (final file in shown) fileRow(file),
+          ],
+        ),
       ),
     );
   }

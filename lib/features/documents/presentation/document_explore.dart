@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../shared/back_steps.dart';
 import '../../../shared/brisk_library.dart';
 import '../../../shared/dock_insets.dart';
 import '../../../shared/grid_toggle.dart';
@@ -95,7 +96,7 @@ class _DocumentExploreViewState extends State<DocumentExploreView> {
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _go(parent);
+        if (!didPop && !backStepFirst(context)) _go(parent);
       },
       child: chain == null ? _all() : _folder(chain),
     );

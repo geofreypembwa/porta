@@ -4,6 +4,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../shared/back_steps.dart';
 import '../../../shared/brisk_artwork.dart';
 import '../../../shared/brisk_library.dart';
 import '../../../shared/dock_insets.dart';
@@ -136,6 +137,7 @@ class _AudioWorkspaceScreenState extends State<AudioWorkspaceScreen>
       return;
     }
     if (audio.workspace != AudioWorkspace.explore) return;
+    if (backStepFirst(context)) return;
     final path = audio.exploreFolder;
     if (path != null && path != _allAudio) {
       final chain = _audioFolderChain(library.folders, path);
@@ -209,7 +211,10 @@ class _AudioWorkspaceScreenState extends State<AudioWorkspaceScreen>
                       index: audio.workspace.index,
                       children: [
                         _PlayerView(active: !exploring, status: status),
-                        _ExploreView(active: exploring),
+                        BackSteps(
+                          enabled: exploring,
+                          child: _ExploreView(active: exploring),
+                        ),
                       ],
                     ),
                   ),
@@ -457,128 +462,132 @@ class _PlayerViewState extends State<_PlayerView>
         MediaQuery.sizeOf(context).height -
             MediaQuery.viewInsetsOf(context).bottom >=
         briskTallScreenHeight;
-    return ListenableBuilder(
-      listenable: Listenable.merge([
-        library,
-        audio.store,
-        audio.bin,
-        library.library,
-        ?library.device,
-      ]),
-      builder: (context, _) {
-        // Computed here, so it follows the library as it loads or refreshes.
-        final detail =
-            "${countLabel(library.tracks.length, 'track')} · ${countLabel(library.artists.length, 'artist')}";
-        return FloatingHeaderScrollView(
-          controller: _controller,
-          // Pulling a list down while it is at the top refreshes the library,
-          // like "Refresh library" in the menu. Only vertical scrolling
-          // counts, so swiping between the tabs does not.
-          onRefresh: () async {
-            // New files on the device when PORTA may read it; the lists follow
-            // when the scan finishes. Otherwise PORTA's own index is re-read.
-            if (await library.device?.rescan() ?? false) return;
-            if (!library.loading) await library.reload();
-          },
-          // The banner is the start of the list. The tabs and filters come
-          // back first when it is scrolled the other way, exactly as far as
-          // the finger moves; the count and buttons of the open list come out
-          // from under them after that. They never move on their own.
-          banner: tall
-              ? Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 2),
-                  child: BriskWorkspaceBanner(
-                    title: 'Audio',
-                    detail: '$detail on this device',
-                    artwork: BriskArtwork.audio,
-                    minHeight: 58,
-                    verticalPadding: 8,
-                  ),
-                )
-              : null,
-          floating: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              BriskLibraryHeader(
-                title: 'Audio',
-                artwork: BriskArtwork.audio,
-                detail: detail,
-                controller: _controller,
-                tabs: _tabs,
-                showBanner: false,
-                collections: [
-                  for (final collection in ListeningCollection.values)
-                    ActionChip(
-                      label: Text(collection.label),
-                      onPressed: () => openCollection(context, collection),
-                    ),
-                  // Deleted files wait here, so the way back to them is
-                  // on the screen while there are any.
-                  if (audio.bin.items.isNotEmpty)
-                    ActionChip(
-                      avatar: const Icon(Icons.delete_outline, size: 18),
-                      label: Text('Bin (${audio.bin.items.length})'),
-                      onPressed: () => unawaited(openBin(context, audio.bin)),
-                    ),
-                ],
-              ),
-              if (tall) widget.status,
-            ],
-          ),
-          body: TabBarView(
+    return BackSteps(
+      enabled: widget.active,
+      tabs: _controller,
+      child: ListenableBuilder(
+        listenable: Listenable.merge([
+          library,
+          audio.store,
+          audio.bin,
+          library.library,
+          ?library.device,
+        ]),
+        builder: (context, _) {
+          // Computed here, so it follows the library as it loads or refreshes.
+          final detail =
+              "${countLabel(library.tracks.length, 'track')} · ${countLabel(library.artists.length, 'artist')}";
+          return FloatingHeaderScrollView(
             controller: _controller,
-            children: [
-              for (final (i, page) in [
-                TrackListView(
-                  storageKey: 'tracks',
-                  sortKey: 'tracks',
-                  queueSourceLabel: 'All tracks',
-                  tracks: library.tracks,
-                  usePrimaryScroll: true,
-                  active: widget.active,
-                  header: !audio.store.continueRow
-                      ? null
-                      : ContinueSection(
-                          kind: ContinueKind.listening,
-                          actions: ContinueActions(
-                            source: ContinueSource(audio: audio),
-                            open: (file) => audio.controller.playTracks([
-                              AudioTrack(
-                                reference: file.reference,
-                                details: file.details,
-                              ),
-                            ]),
+            // Pulling a list down while it is at the top refreshes the library,
+            // like "Refresh library" in the menu. Only vertical scrolling
+            // counts, so swiping between the tabs does not.
+            onRefresh: () async {
+              // New files on the device when PORTA may read it; the lists follow
+              // when the scan finishes. Otherwise PORTA's own index is re-read.
+              if (await library.device?.rescan() ?? false) return;
+              if (!library.loading) await library.reload();
+            },
+            // The banner is the start of the list. The tabs and filters come
+            // back first when it is scrolled the other way, exactly as far as
+            // the finger moves; the count and buttons of the open list come out
+            // from under them after that. They never move on their own.
+            banner: tall
+                ? Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 4, 12, 2),
+                    child: BriskWorkspaceBanner(
+                      title: 'Audio',
+                      detail: '$detail on this device',
+                      artwork: BriskArtwork.audio,
+                      minHeight: 58,
+                      verticalPadding: 8,
+                    ),
+                  )
+                : null,
+            floating: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                BriskLibraryHeader(
+                  title: 'Audio',
+                  artwork: BriskArtwork.audio,
+                  detail: detail,
+                  controller: _controller,
+                  tabs: _tabs,
+                  showBanner: false,
+                  collections: [
+                    for (final collection in ListeningCollection.values)
+                      ActionChip(
+                        label: Text(collection.label),
+                        onPressed: () => openCollection(context, collection),
+                      ),
+                    // Deleted files wait here, so the way back to them is
+                    // on the screen while there are any.
+                    if (audio.bin.items.isNotEmpty)
+                      ActionChip(
+                        avatar: const Icon(Icons.delete_outline, size: 18),
+                        label: Text('Bin (${audio.bin.items.length})'),
+                        onPressed: () => unawaited(openBin(context, audio.bin)),
+                      ),
+                  ],
+                ),
+                if (tall) widget.status,
+              ],
+            ),
+            body: TabBarView(
+              controller: _controller,
+              children: [
+                for (final (i, page) in [
+                  TrackListView(
+                    storageKey: 'tracks',
+                    sortKey: 'tracks',
+                    queueSourceLabel: 'All tracks',
+                    tracks: library.tracks,
+                    usePrimaryScroll: true,
+                    active: widget.active,
+                    header: !audio.store.continueRow
+                        ? null
+                        : ContinueSection(
+                            kind: ContinueKind.listening,
+                            actions: ContinueActions(
+                              source: ContinueSource(audio: audio),
+                              open: (file) => audio.controller.playTracks([
+                                AudioTrack(
+                                  reference: file.reference,
+                                  details: file.details,
+                                ),
+                              ]),
+                            ),
                           ),
-                        ),
-                  emptyMessage: library.loaded
-                      ? 'No audio found yet.'
-                      : 'Loading your audio library…',
-                  onOpenAlbum: (track) => openAlbumOf(context, track),
-                  onOpenArtist: (track) => openArtistOf(context, track),
-                ),
-                _albums(context, audio, library),
-                library.artists.isEmpty
-                    ? const _Empty(
-                        'Artists appear when your audio has artist tags.',
-                      )
-                    : ArtistList(artists: library.artists),
-                const PlaylistsView(),
-                library.genres.isEmpty
-                    ? const _Empty(
-                        'Genres appear when your audio has genre tags.',
-                      )
-                    : GenreList(genres: library.genres),
-                _StorageFoldersTab(
-                  library: library,
-                  sections: library.storageFolders,
-                ),
-              ].indexed)
-                LibraryTab(index: i, child: page),
-            ],
-          ),
-        );
-      },
+                    emptyMessage: library.loaded
+                        ? 'No audio found yet.'
+                        : 'Loading your audio library…',
+                    onOpenAlbum: (track) => openAlbumOf(context, track),
+                    onOpenArtist: (track) => openArtistOf(context, track),
+                  ),
+                  _albums(context, audio, library),
+                  library.artists.isEmpty
+                      ? const _Empty(
+                          'Artists appear when your audio has artist tags.',
+                        )
+                      : ArtistList(artists: library.artists),
+                  const PlaylistsView(),
+                  library.genres.isEmpty
+                      ? const _Empty(
+                          'Genres appear when your audio has genre tags.',
+                        )
+                      : GenreList(genres: library.genres),
+                  _StorageFoldersTab(
+                    library: library,
+                    sections: library.storageFolders,
+                  ),
+                ].indexed)
+                  LibraryTab(index: i, child: page),
+              ],
+            ),
+          );
+        },
+      ),
     );
   }
 

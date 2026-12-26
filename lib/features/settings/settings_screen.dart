@@ -122,7 +122,7 @@ class PortaSettingsScreen extends StatelessWidget {
                 ListTile(
                   leading: const Icon(Icons.history_toggle_off),
                   title: const Text('Continue where you left off'),
-                  subtitle: const Text('Turn the Continue rows on or off'),
+                  subtitle: const Text('Choose where the Continue rows appear'),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => ContinueSettingsScreen.open(context),
                 ),
