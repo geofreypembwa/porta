@@ -85,6 +85,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   bool _choosingBatch = false;
   bool _dockVisible = true;
   final _dockScroll = DockScrollVisibility();
+  Listenable? _players;
   final _tabHistory = [0];
   final _searchHistory = SearchHistory();
   int get _tab => _tabHistory.last;
@@ -198,6 +199,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (_audioReady) return;
     _audioReady = true;
     _audio = AudioScope.of(context);
+    _players = Listenable.merge([
+      _audio.controller,
+      VideoScope.maybeOf(context)?.playback,
+    ])..addListener(_keepDockForPlayer);
     if (Platform.isAndroid) _audio.bin.device = _deviceLibrary;
     // The audio library is built from PORTA's own sources, including the
     // device index owned by this screen.
@@ -300,6 +305,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _deviceLibrary.removeListener(_deviceChanged);
     _deviceLibrary.dispose();
     _dockScroll.dispose();
+    _players?.removeListener(_keepDockForPlayer);
     listenForSharedFiles(null);
     super.dispose();
   }
@@ -342,8 +348,24 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     });
   }
 
+  /// Whether a mini player is showing below the lists.
+  bool get _playerShown {
+    final video = VideoScope.maybeOf(context);
+    return _audio.controller.track != null ||
+        (video != null &&
+            !video.store.settings.miniFloating &&
+            video.playback.item != null);
+  }
+
+  /// With a mini player on screen the navigation stays: were it to hide, the
+  /// player would slide into its place, and a tap meant for Browse would open
+  /// the player.
+  void _keepDockForPlayer() {
+    if (mounted && !_dockVisible && _playerShown) _dockScroll.show();
+  }
+
   bool _handleDockScroll(ScrollNotification notification, int tab) {
-    if (tab == 0) return false;
+    if (tab == 0 || _playerShown) return false;
     _dockScroll.handle(notification);
     return false;
   }

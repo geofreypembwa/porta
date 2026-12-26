@@ -1,6 +1,10 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:porta/features/audio/playback/audio_controller.dart';
+import 'package:porta/features/audio/domain/audio_track.dart';
+import 'package:porta/features/audio/data/audio_store.dart';
+import 'package:porta/features/audio/audio_services.dart';
 import 'package:porta/app/porta_app.dart';
 import 'package:porta/app/porta_theme.dart';
 import 'package:porta/features/home/home_page.dart';
@@ -10,6 +14,7 @@ import 'package:porta/features/files/file_details.dart';
 import 'package:porta/features/library/library_view.dart';
 import 'package:porta/features/library/local_library.dart';
 
+import 'support/fake_audio.dart';
 import 'support/test_file_access.dart';
 
 void main() {
@@ -399,6 +404,52 @@ void main() {
       tester.widget<PremiumDock>(find.byType(PremiumDock)).visible,
       isTrue,
     );
+  });
+
+  testWidgets('the dock stays while a mini player shows', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 500);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final store = AudioStore();
+    final audio = AudioServices(
+      store: store,
+      controller: AudioController(
+        store: store,
+        open: (track) async => null,
+        createPlayer: FakePlayer.new,
+      ),
+    );
+    addTearDown(audio.controller.dispose);
+    await tester.pumpWidget(PortaApp(pickFile: () async => null, audio: audio));
+    await tester.tap(find.text('Browse'));
+    await tester.pumpAndSettle();
+    bool visible() =>
+        tester.widget<PremiumDock>(find.byType(PremiumDock)).visible;
+    Future<void> scroll() async {
+      await tester.drag(
+        find.byType(SingleChildScrollView),
+        const Offset(0, -160),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await scroll();
+    expect(visible(), isFalse);
+    audio.controller.restore(
+      [
+        AudioTrack(
+          reference: Uri.file('/music/a.mp3'),
+          details: const FileDetails(name: 'a.mp3'),
+        ),
+      ],
+      index: 0,
+      position: Duration.zero,
+    );
+    await tester.pumpAndSettle();
+    expect(visible(), isTrue);
+    await scroll();
+    expect(visible(), isTrue);
   });
 }
 

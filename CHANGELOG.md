@@ -4,6 +4,13 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 
 ## [0.0.2] — not released yet
 
+### From the outside review
+- Opening one sound keeps the music queue: it plays as the next song.
+- After a restart, queued songs keep their title, artist and length.
+- The equalizer's output level counts the volume boost, and the limiter note is no longer cut off.
+- A new name that cannot be used keeps the rename dialog and what you typed.
+- The bottom navigation stays while a mini player shows, so the player no longer slides into its place.
+
 ### In short
 
 **New**
