@@ -57,6 +57,10 @@ void main() {
       ),
     );
 
+    await video.store.updateSettings({'continueRow': false});
+    expect(home.continueEntries(), hasLength(2), reason: 'Home hides it too');
+    await video.store.updateSettings({'continueRow': true});
+
     final entries = home.continueEntries();
     expect(entries.map((e) => e.kind).toSet(), {
       ContinueKind.listening,

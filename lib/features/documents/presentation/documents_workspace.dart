@@ -755,9 +755,7 @@ class DocumentSettingsScreen extends StatelessWidget {
             ],
             SwitchListTile(
               title: const Text('Show Continue reading on Documents'),
-              subtitle: const Text(
-                'The documents you stopped part-way through. Home shows them too.',
-              ),
+              subtitle: const Text('On Home and in Documents.'),
               value: store.resumeCard,
               onChanged: (value) =>
                   _run(context, () => store.setResumeCard(value)),

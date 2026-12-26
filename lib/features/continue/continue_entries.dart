@@ -95,6 +95,13 @@ class ContinueSource {
     ?documents?.loadedLibrary,
   ]);
 
+  /// Whether the person wants this kind in the Continue rows.
+  bool shows(ContinueKind kind) => switch (kind) {
+    ContinueKind.listening => audio?.store.continueRow ?? true,
+    ContinueKind.watching => video?.store.settings.continueRow ?? true,
+    ContinueKind.reading => documents?.store.resumeCard ?? true,
+  };
+
   /// What can be continued, newest first; of one [kind] when given.
   List<ContinueEntry> entries({ContinueKind? kind, int? limit}) {
     final entries = <ContinueEntry>[];

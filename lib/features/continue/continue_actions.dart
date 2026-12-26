@@ -9,6 +9,12 @@ import '../files/file_actions.dart';
 import '../library/local_library.dart';
 import 'continue_entries.dart';
 
+/// The actions that reach every section, offered by Home while it is alive, so
+/// a section's See all can list the other kinds too.
+abstract final class ContinueHost {
+  static ContinueActions? actions;
+}
+
 /// What a Continue card does, the same on Home, in a section and in See all.
 class ContinueActions {
   const ContinueActions({

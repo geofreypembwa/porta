@@ -10,6 +10,7 @@ import 'package:porta/features/audio/domain/audio_track.dart';
 import 'package:porta/features/audio/domain/tag_reader.dart';
 import 'package:porta/features/audio/playback/audio_controller.dart';
 import 'package:porta/features/audio/presentation/audio_workspace.dart';
+import 'package:porta/features/continue/continue_card.dart';
 import 'package:porta/features/files/file_access.dart';
 import 'package:porta/features/files/file_details.dart';
 import 'package:porta/features/library/local_library.dart';
@@ -28,12 +29,20 @@ AudioTrack _song(int i) => AudioTrack(
   ),
 );
 
-Future<void> _open(WidgetTester tester, int count, Size size) async {
+Future<void> _open(
+  WidgetTester tester,
+  int count,
+  Size size, {
+  Uri? stopped,
+}) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
   final store = AudioStore();
   await store.addMusicFolder('/music');
+  if (stopped != null) {
+    await store.savePosition(stopped, const Duration(minutes: 1));
+  }
   final audio = AudioServices(
     store: store,
     controller: AudioController(
@@ -107,6 +116,19 @@ Future<List<double>> _move(
 }
 
 void main() {
+  testWidgets('Continue listening sits between the controls and the list', (
+    tester,
+  ) async {
+    await _open(tester, 8, const Size(412, 915), stopped: _song(5).reference);
+    final heading = tester.getRect(find.text('Continue listening'));
+    final card = tester.getRect(find.byType(ContinueCard));
+    final first = tester.getRect(find.text('Song 000').last);
+    final controls = tester.getRect(find.byTooltip('Shuffle all').first);
+    expect(heading.top, greaterThanOrEqualTo(controls.bottom - 1));
+    expect(first.top, greaterThan(card.bottom));
+    expect(first.top - card.bottom, lessThan(48));
+  });
+
   testWidgets(
     'the tabs follow the finger exactly and stay where it leaves them',
     (tester) async {

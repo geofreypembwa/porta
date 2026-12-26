@@ -5,6 +5,7 @@ import 'package:porta/features/continue/continue_actions.dart';
 import 'package:porta/features/continue/continue_card.dart';
 import 'package:porta/features/continue/continue_entries.dart';
 import 'package:porta/features/continue/continue_screen.dart';
+import 'package:porta/features/continue/continue_settings_screen.dart';
 import 'package:porta/features/documents/document_services.dart';
 import 'package:porta/features/documents/domain/document_item.dart';
 import 'package:porta/features/library/local_library.dart';
@@ -66,14 +67,14 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Finder cross(String title) => find.byTooltip('Remove $title from Continue');
+
   Future<void> menu(WidgetTester tester, String title) async {
-    await tester.tap(find.byTooltip('More options for $title'));
+    await tester.longPress(find.text(title));
     await tester.pumpAndSettle();
   }
 
-  testWidgets('a card has its menu, by button and by long press', (
-    tester,
-  ) async {
+  testWidgets('a card has its menu by long press', (tester) async {
     await show(tester, ContinueScreen(actions: actions));
     await menu(tester, 'Trip');
     for (final label in [
@@ -101,10 +102,10 @@ void main() {
     await menu(tester, 'Trip');
     await tester.tap(find.text('Remove from Continue'));
     await tester.pumpAndSettle();
-    expect(find.byTooltip('More options for Trip'), findsNothing);
+    expect(cross('Trip'), findsNothing);
     await tester.tap(find.text('Undo'));
     await tester.pumpAndSettle();
-    expect(find.byTooltip('More options for Trip'), findsOneWidget);
+    expect(cross('Trip'), findsOneWidget);
     expect(video.store.position(_trip)!.savedAt, before);
 
     await menu(tester, 'Trip');
@@ -113,6 +114,64 @@ void main() {
     await undoRunsOut(tester);
     expect(video.store.position(_trip), isNull);
     expect(documents.store.position(_report), isNotNull);
+  });
+
+  testWidgets('the cross removes a card at once, with Undo', (tester) async {
+    await show(tester, ContinueScreen(actions: actions));
+    await tester.tap(cross('Report.pdf'));
+    await tester.pumpAndSettle();
+    expect(find.text('Report.pdf'), findsNothing);
+    expect(find.text('Resume'), findsNothing);
+    await undoRunsOut(tester);
+    expect(documents.store.position(_report), isNull);
+  });
+
+  testWidgets('a section See all reaches the other kinds', (tester) async {
+    ContinueHost.actions = actions;
+    addTearDown(() => ContinueHost.actions = null);
+    final own = ContinueActions(
+      source: ContinueSource(documents: documents),
+      open: (_) async {},
+    );
+    await show(
+      tester,
+      Scaffold(
+        body: ContinueSection(kind: ContinueKind.reading, actions: own),
+      ),
+    );
+    await tester.tap(find.text('See all'));
+    await tester.pumpAndSettle();
+    expect(find.text('Trip'), findsNothing);
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Watching'));
+    await tester.pumpAndSettle();
+    expect(find.text('Trip'), findsOneWidget);
+  });
+
+  testWidgets('one screen turns the rows off, all at once or by kind', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      AudioScope(
+        services: audio,
+        child: VideoScope(
+          services: video,
+          child: DocumentScope(
+            services: documents,
+            child: const MaterialApp(home: ContinueSettingsScreen()),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Continue watching'));
+    await tester.pumpAndSettle();
+    expect(actions.source.shows(ContinueKind.watching), isFalse);
+    expect(actions.source.shows(ContinueKind.reading), isTrue);
+    await tester.tap(find.text('Show Continue'));
+    await tester.pumpAndSettle();
+    expect(ContinueKind.values.any(actions.source.shows), isFalse);
+    await tester.tap(find.text('Show Continue'));
+    await tester.pumpAndSettle();
+    expect(ContinueKind.values.every(actions.source.shows), isTrue);
   });
 
   testWidgets('Clear all asks, and clears only the filter shown', (

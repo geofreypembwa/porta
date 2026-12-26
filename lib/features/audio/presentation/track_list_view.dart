@@ -432,7 +432,9 @@ class _TrackListViewState extends State<TrackListView> {
       key: widget.usePrimaryScroll ? PageStorageKey(widget.storageKey) : null,
       controller: widget.usePrimaryScroll ? null : _scroll,
       slivers: [
-        if (widget.header case final header?) SliverToBoxAdapter(child: header),
+        if (!inFloatingLibrary(context))
+          if (widget.header case final header?)
+            SliverToBoxAdapter(child: header),
         // Selection stays reachable at every scroll position. Otherwise the
         // controls leave with the list and come back the moment it is scrolled
         // the other way, as far as the finger moves and no further.
@@ -454,6 +456,10 @@ class _TrackListViewState extends State<TrackListView> {
               child: _actions(context, audio, visible),
             ),
           ),
+        // Below the room for the floating controls, or they would cover it.
+        if (inFloatingLibrary(context))
+          if (widget.header case final header?)
+            SliverToBoxAdapter(child: header),
         if (visible.isEmpty)
           SliverToBoxAdapter(
             child: ListNotice(

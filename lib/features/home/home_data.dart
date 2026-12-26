@@ -93,6 +93,11 @@ class HomeData {
       ContinueSource(audio: audio, video: video, documents: documents);
 
   /// Positions to resume, newest first.
-  List<ContinueEntry> continueEntries({int limit = 12}) =>
-      continuing.entries(limit: limit);
+  List<ContinueEntry> continueEntries({int limit = 12}) {
+    final source = continuing;
+    return [
+      for (final entry in source.entries())
+        if (source.shows(entry.kind)) entry,
+    ].take(limit).toList();
+  }
 }

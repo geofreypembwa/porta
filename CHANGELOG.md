@@ -22,7 +22,7 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 ### Continue where you left off
 - A **Continue** card on Home now goes straight to where you stopped, without asking again, for videos, documents and long recordings. **Start over** is offered for a few seconds. Opening the same file from a list still follows your Resume setting.
 - **Your music comes back:** the queue, song and second are there again, paused, when PORTA reopens, with a card on Home. Haven and one-off files are never remembered. Turn it off with **Remember the queue** in Audio settings, or clear it in Privacy.
-- **One Continue card everywhere:** its **⋮** button (or a long press) offers Resume, Start over, Remove from Continue, Mark as watched, Locate and File information. **See all** lists everything by kind, with **Clear all**. Removing only forgets your place, never the file, and can be undone. Videos, Documents (now on by default) and Audio show their own row, which each can hide.
+- **One Continue card everywhere:** **✕** removes it from Continue, and holding it (or right-clicking) offers Resume, Start over, Remove, Mark as watched, Locate and File information. **See all** lists everything by kind, with **Clear all**. Removing only forgets your place, never the file, and can be undone. Videos, Documents (now on by default) and Audio show their own row, which can be turned off, all at once or by kind, in **Settings → Continue where you left off**.
 
 ### Images: words and blur
 - The editor adds **text**, moved and resized by hand, and a **blur** brush that hides faces or numbers. As always, saved as a new picture.

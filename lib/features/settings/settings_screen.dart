@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../continue/continue_settings_screen.dart';
 import '../../app/porta_theme.dart';
 import '../audio/presentation/audio_settings_screen.dart';
 import '../documents/presentation/documents_workspace.dart'
@@ -117,6 +118,13 @@ class PortaSettingsScreen extends StatelessWidget {
                       pickFolder: host.pickFolder,
                     ),
                   ),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.history_toggle_off),
+                  title: const Text('Continue where you left off'),
+                  subtitle: const Text('Turn the Continue rows on or off'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => ContinueSettingsScreen.open(context),
                 ),
                 ListTile(
                   leading: const Icon(Icons.music_note_outlined),

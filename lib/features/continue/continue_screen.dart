@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'continue_actions.dart';
 import 'continue_card.dart';
 import 'continue_entries.dart';
+import 'continue_settings_screen.dart';
 
 /// Everything that can be continued, with a filter by kind and Clear all.
 class ContinueScreen extends StatefulWidget {
@@ -56,6 +57,11 @@ class _ContinueScreenState extends State<ContinueScreen> {
         appBar: AppBar(
           title: const Text('Continue'),
           actions: [
+            IconButton(
+              tooltip: 'Continue settings',
+              icon: const Icon(Icons.tune),
+              onPressed: () => ContinueSettingsScreen.open(context),
+            ),
             TextButton(
               onPressed: entries.isEmpty ? null : () => _clear(entries),
               child: const Text('Clear all'),

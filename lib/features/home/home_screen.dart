@@ -220,6 +220,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       images: _images,
       device: Platform.isAndroid ? _deviceLibrary : null,
     );
+    ContinueHost.actions = _continuing;
     _deviceLibrary.addListener(_deviceChanged);
     // Counts for Home come from the device index on Android. Elsewhere the
     // libraries load once, after the first frame, so start-up is not delayed.
@@ -285,6 +286,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    ContinueHost.actions = null;
     if (Platform.isAndroid) WidgetsBinding.instance.removeObserver(this);
     unawaited(_volumeChanges?.cancel());
     _deviceLibrary.removeListener(_deviceChanged);

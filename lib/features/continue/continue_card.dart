@@ -37,6 +37,7 @@ class ContinueCard extends StatelessWidget {
               borderRadius: BorderRadius.circular(20),
               onTap: () => actions.resume(context, entry),
               onLongPress: () => actions.menu(context, entry),
+              onSecondaryTap: () => actions.menu(context, entry),
               child: Padding(
                 padding: const EdgeInsets.all(14),
                 child: Column(
@@ -86,9 +87,10 @@ class ContinueCard extends StatelessWidget {
             top: 0,
             right: 0,
             child: IconButton(
-              tooltip: 'More options for ${entry.title}',
-              icon: const Icon(Icons.more_vert, size: 20),
-              onPressed: () => actions.menu(context, entry),
+              tooltip: 'Remove ${entry.title} from Continue',
+              icon: const Icon(Icons.close, size: 20),
+              onPressed: () =>
+                  actions.remove(context, [entry], 'Removed from Continue.'),
             ),
           ),
         ],
@@ -172,8 +174,10 @@ class ContinueSection extends StatelessWidget {
                   TextButton(
                     onPressed: () => Navigator.of(context).push<void>(
                       MaterialPageRoute(
-                        builder: (_) =>
-                            ContinueScreen(actions: actions, kind: kind),
+                        builder: (_) => ContinueScreen(
+                          actions: ContinueHost.actions ?? actions,
+                          kind: kind,
+                        ),
                       ),
                     ),
                     child: const Text('See all'),

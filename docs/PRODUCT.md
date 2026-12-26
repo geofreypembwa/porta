@@ -103,7 +103,7 @@ Why: a Home card for a video or document asks again instead of resuming; music k
 - A card tap goes straight to the saved spot, with **Start over**. Opening a file from a list still follows the Resume setting.
 - Listening restores the last queue, song and second after a restart, paused.
 - Home mixes all kinds. Videos and Documents show the same row for their own kind, on by default. Audio shows the restored mini player, plus a row for unfinished long recordings. Each row can be hidden.
-- Every card has a **⋮** button (long-press too): Resume, Start over, Remove from Continue, Mark as watched (videos), Locate in storage, File information.
+- Every card has a **✕** (Remove from Continue); holding it offers Resume, Start over, Remove, Mark as watched (videos), Locate in storage, File information (owner's feedback, 2026-12-26). The rows are switched in **Settings → Continue where you left off**, all at once or by kind.
 - **See all** lists everything with Listening, Watching and Reading filters. **Clear all** there asks first and clears only the filter shown.
 - Remove and Clear all only forget the saved spot, never the file, and offer **Undo**.
 
