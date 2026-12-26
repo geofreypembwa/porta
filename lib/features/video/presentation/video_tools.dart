@@ -306,9 +306,14 @@ class KidsSetupScreen extends StatelessWidget {
             ),
           ),
           if (!locked)
-            const ListTile(
-              leading: Icon(Icons.lock_outline),
-              title: Text('Set up Haven first: its PIN is how you get out.'),
+            ListTile(
+              leading: const Icon(Icons.lock_outline),
+              title: Text(
+                haven == null
+                    ? 'Kids view needs Haven, which PORTA has only on Android '
+                          'for now.'
+                    : 'Set up Haven first: its PIN is how you get out.',
+              ),
             ),
         ],
       ),

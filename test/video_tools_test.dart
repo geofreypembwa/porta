@@ -158,4 +158,19 @@ void main() {
     await leaveWith('493817');
     expect(find.byType(KidsScreen), findsNothing);
   });
+
+  testWidgets('Kids view says when there is no Haven to leave with', (
+    tester,
+  ) async {
+    final video = VideoServices.inMemory()..library(library: LocalLibrary());
+    await tester.pumpWidget(
+      VideoScope(
+        services: video,
+        child: const MaterialApp(home: KidsSetupScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('only on Android'), findsOneWidget);
+    expect(find.textContaining('Set up Haven first'), findsNothing);
+  });
 }
