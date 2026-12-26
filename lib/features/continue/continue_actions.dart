@@ -91,6 +91,7 @@ class ContinueActions {
           return;
         }
       case ContinueKind.watching:
+        await source.video!.playback.rewind(reference);
         await source.video!.store.clearPosition(reference);
       case ContinueKind.reading:
         await source.documents!.store.clearPosition(reference);
@@ -105,6 +106,7 @@ class ContinueActions {
         if (entry.queue) await source.audio!.controller.stop();
         await source.audio!.store.savePosition(reference, null);
       case ContinueKind.watching:
+        await source.video!.playback.letGo(reference);
         if (watched) {
           await source.video!.store.setWatched([reference], true);
         } else {

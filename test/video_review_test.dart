@@ -4,6 +4,8 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:porta/features/audio/data/json_file.dart';
+import 'package:porta/features/continue/continue_actions.dart';
+import 'package:porta/features/continue/continue_entries.dart';
 import 'package:porta/features/files/file_details.dart';
 import 'package:porta/features/haven/haven.dart';
 import 'package:porta/features/haven/haven_lock.dart';
@@ -203,6 +205,50 @@ void main() {
     final groups = likelyDuplicates([a, b]);
     expect(takesEveryCopy(groups, {a.reference}), isFalse);
     expect(takesEveryCopy(groups, {a.reference, b.reference}), isTrue);
+  });
+
+  testWidgets('Continue reaches the video the mini player holds', (
+    tester,
+  ) async {
+    final video = VideoServices.inMemory(createSession: FakeVideoSession.new)
+      ..library(library: LocalLibrary());
+    final item = _video('/v/a.mp4');
+    Future<void> settle() => Future<void>.delayed(Duration.zero);
+    await tester.runAsync(() async {
+      await video.playback.playItems([item]);
+      await video.playback.seek(const Duration(minutes: 5));
+    });
+    late BuildContext context;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (built) {
+            context = built;
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
+    final actions = ContinueActions(
+      source: ContinueSource(video: video),
+      open: (_) async {},
+    );
+    final entry = ContinueEntry(
+      kind: ContinueKind.watching,
+      file: item.libraryFile,
+      title: 'a',
+      detail: '',
+    );
+    await tester.runAsync(() async {
+      await actions.startOver(context, entry);
+      await settle();
+    });
+    expect(video.playback.state.position, Duration.zero);
+    await tester.runAsync(() async {
+      await video.playback.letGo(item.reference);
+      await settle();
+    });
+    expect(video.playback.item, isNull);
   });
 
   testWidgets('a very long name is shortened before it is offered', (

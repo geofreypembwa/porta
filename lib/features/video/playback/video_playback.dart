@@ -448,6 +448,18 @@ class VideoPlayback extends ChangeNotifier {
     await play();
   }
 
+  /// Continue's Start over for a video the player still holds, as in the mini
+  /// player, where opening it again would only carry on.
+  Future<void> rewind(Uri reference) async {
+    if (item?.reference == reference && _session != null) await startOver();
+  }
+
+  /// Lets go of [reference] if it is the video held, which would otherwise
+  /// save its place again after Continue has forgotten it.
+  Future<void> letGo(Uri reference) async {
+    if (item?.reference == reference) await stop();
+  }
+
   void setRepeat(QueueRepeat mode) {
     queue.repeat = mode;
     _notify();
