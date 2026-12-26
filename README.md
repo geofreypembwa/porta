@@ -2,7 +2,7 @@
 
 **Everything you keep, within reach.**
 
-PORTA is a free, offline-first universal local file viewer and library workspace built with Flutter. It previews and plays your local files without accounts, ads or analytics, and keeps every original file untouched. It makes no network requests unless you turn on **Online features**, which start with update checks.
+PORTA is a free, offline-first universal local file viewer and library workspace built with Flutter. It previews and plays your local files without accounts, ads or analytics, and keeps every original file untouched. It makes no network requests unless you turn on **Online features**, such as the update check.
 
 ## What PORTA does
 
@@ -14,10 +14,14 @@ PORTA is a free, offline-first universal local file viewer and library workspace
   - *Listening tools:* synchronized `.lrc` lyrics with two-point timing calibration, sleep timer with wheels and **Stop after this track**, **Jump to time**, **A-B repeat**, bookmarks, display-tag editor.
   - *Your files:* share, open with, rename, **copy to / move to** another folder, delete to a restorable bin shared by every file type, share track info as text.
   - *Yours alone:* a **listening recap** for the year, kept on the device. An option to **play together with other apps**.
-- **Images:** library and folders, bounded thumbnails, gallery, zoom/pan, view-only rotation, EXIF (`JPEG`, `PNG`, `GIF`, `WebP`, `BMP`).
-- **Video:** library and folders, one player shared by portrait, fullscreen, picture-in-picture and a floating mini-player; gestures, subtitles, audio tracks, chapters, bookmarks, A-B loop.
-- **Documents and Office:** `PDF` (outline, bookmarks, search, passwords), spreadsheets (`XLSX`, `XLSM`, `CSV`, `TSV`), offline `DOCX`/`PPTX`, static `HTML`, text and code with Go to line.
-- **Browse, search and privacy:** native file and folder pickers, an optional device-wide index with filters, Favorites, named collections, and granular data clearing. No accounts, ads or analytics. No network access unless you opt in under Settings, Online features. Original files are never changed unless you rename, move or delete them.
+- **Gallery:** camera photos and short clips by day, memories that play like a story, your own albums, and jump to a year, month or day.
+- **Images:** a grid by date, name or size; folders and quick filters; a viewer with zoom, rotation, details and slideshow; an editor (crop, adjust, filters, drawing, words, blur) that always saves a new picture; smaller copies. `JPEG`, `PNG`, `GIF`, `WebP`, `BMP`, and `HEIC`/`AVIF` where the system can read them.
+- **Video:** one player shared by portrait, full screen, picture-in-picture and a floating window; Clips, Movies, Series and Music videos; subtitles with your own style, audio tracks, chapters, bookmarks, A-B loop, trim, watch recap and a Kids view.
+- **Documents and Office:** `PDF` (outline, bookmarks, search, passwords, highlights and notes, page tools), printing and conversion to PDF, spreadsheets (`XLSX`, `XLSM`, `CSV`, `TSV`), offline `DOCX`/`PPTX` previews, reader view and slideshow, static `HTML`, text and code.
+- **Continue where you left off** for videos, documents and long recordings, and **hold a file to look inside** it without opening it.
+- **Clean up:** what fills each storage, the largest and identical files, downloads, screenshots and empty files. Nothing is chosen for you, and deleting goes to **one bin** shared by every kind of file.
+- **Haven** (Android): a PIN-locked place for private files. They are locked, not encrypted, and uninstalling PORTA deletes them.
+- **Browse, search and privacy:** file and folder pickers, an optional device-wide index, Favorites, collections and searchable settings. No accounts, ads or analytics. No network access unless you switch on a feature under Settings, Online features (update check, lyrics, film and series details). Originals are changed only when you rename, move or delete them.
 
 ## Project Identifiers & Targets
 

@@ -30,12 +30,14 @@
     #boot.done { opacity: 0; pointer-events: none; }
     #boot svg { width: 64px; height: 64px; opacity: 0; animation: rise 1.1s ease .15s forwards; }
     #boot .outer { stroke: #8D3916; }
-    #boot .inner { stroke: #241A13; }
+    #boot .inner { fill: #241A13; }
+    #boot .fold { fill: #8D3916; }
     @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
     @media (prefers-color-scheme: dark) {
       html, body, #boot { background: #100F0E; }
       #boot .outer { stroke: #FFAC63; }
-      #boot .inner { stroke: #FBF5EB; }
+      #boot .inner { fill: #FBF5EB; }
+      #boot .fold { fill: #FFAC63; }
     }
     @media (prefers-reduced-motion: reduce) {
       #boot, #boot svg { transition: none; animation: none; opacity: 1; }
@@ -47,9 +49,10 @@
 </head>
 <body>
   <div id="boot" aria-hidden="true">
-    <svg viewBox="0 0 96 96" fill="none" stroke-width="10" stroke-linecap="round">
-      <path class="outer" stroke-width="11" d="M11 82V48a37 37 0 0 1 74 0v34"/>
-      <path class="inner" d="M30 82V49a18 18 0 0 1 36 0v33"/>
+    <svg viewBox="23 22.5 62 62">
+      <path class="outer" fill="none" stroke-width="10" stroke-linecap="round" d="M33 76V52a21 21 0 0 1 42 0v24"/>
+      <path class="inner" d="M45 53a9 9 0 0 1 9-9h2l7 7v28a2 2 0 0 1-2 2H47a2 2 0 0 1-2-2z"/>
+      <path class="fold" d="M56 44l7 7h-5a2 2 0 0 1-2-2z"/>
     </svg>
   </div>
   <noscript>

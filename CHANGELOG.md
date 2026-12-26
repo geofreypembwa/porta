@@ -4,16 +4,29 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 
 ## [0.0.2] — not released yet
 
+### In short
+
+**New**
+- **Gallery**: camera photos and clips by day, with memories and your own albums.
+- **A photo editor** and tools for pictures: crop, adjust, filters, drawing, words, blur, smaller copies, slideshow, wallpaper, HEIC and AVIF.
+- **Videos** gained Clips, Movies and Series, Music videos, subtitle styling, trim, a watch recap and a Kids view.
+- **Clean up** shows what fills your storage and helps you free it, without choosing anything for you.
+- **Haven**, a locked place for private files, and **one bin** for every kind of file.
+- **Documents**: a clearer reading screen, highlights and notes, reader view, slideshow, PDF tools, printing and conversion to PDF.
+- **Continue where you left off**, and **hold a file to look inside** without opening it.
+
+**Better**
+- The same file menu, sorting, selecting, Back and settings layout everywhere; settings can be searched.
+- A new icon, a quicker start and calmer lists.
+
+**Safer**
+- Deleting asks first and goes to the bin; clean-up screens cannot remove every copy of a file.
+- Film and series details from the internet are optional and off until you switch them on.
+
+The detail follows.
+
 ### Images move like the rest
 - Thumbnails fade in as they arrive, the editor’s tools change without a jump, the favorite star answers a tap, and the filmstrip pictures are wider to tap. Less motion is respected.
-
-### Settings and More, one map
-- **Search settings** from the button on Settings.
-- Settings and every page under it are grouped and ordered alike; More and the sidebar gain a **Storage** group for Clean up and Bin.
-
-### Documents: reading fixes
-- A text file reopens at its saved line.
-- With a screen reader, the reading bars no longer cover the page, and the notice under the top bar no longer hides the first lines.
 
 ### Release preparation
 - Version 0.0.2. The licences page now carries the notices for the office fonts, libmpv with FFmpeg, and PDFium.
@@ -25,8 +38,24 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 ### A new icon
 - A gate with a lit file in its doorway: on the Android launcher (with a themed version) and start screen, in the app, and on Linux, which now has a window icon and launcher files.
 
+### Settings and More, one map
+- **Search settings** from the button on Settings.
+- Settings and every page under it are grouped and ordered alike; More and the sidebar gain a **Storage** group for Clean up and Bin.
+
+### Documents: reading fixes
+- A text file reopens at its saved line.
+- With a screen reader, the reading bars no longer cover the page, and the notice under the top bar no longer hides the first lines.
+
 ### Preview: hold a file to look inside
 - **Holding a document** shows it in a card without opening it: PDF and Word pages, slides, a workbook's sheets, or the start of a text file. **Open**, **Select** and the file's menu are on the card. Looking changes no history or reading place.
+- **Videos** show silent pictures along their length, and **songs** a cover and a play button: the music that was playing pauses and carries on afterwards, and the queue stays as it was. Recent, Favorites, folders and the Clean up lists use the same card.
+- On a computer, **Space** looks inside the file under the pointer or with the focus; Space or Esc closes, the arrows move along the line and between files.
+
+### Continue and the remembered queue: nothing lost
+- Swiping PORTA away, or a memory card read late, no longer empties the remembered queue.
+- Removing the queue card leaves music started since then alone, and Clear all says that it clears the queue.
+- In Audio, one Back ends a selection without also scrolling the list.
+- A file taken up again while Undo is offered keeps its place, and with “Remember where videos were left” off no watching cards are shown.
 
 ### Videos: a banner on Movies
 - The first film you have not started is shown large at the top, with its cover, description and Play.
@@ -289,21 +318,22 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 - **Reader view** for PDF (in Reading options) and Word (new button): the text only, reflowed to the screen, with smaller and larger text kept for next time. A PDF page with no text says it may be a scan; there is no OCR.
 - **Present** for PowerPoint files: a full-screen slideshow with tap zones (left for the previous slide, middle for controls, right for the next), swipe, and Back to leave the show. **Speaker notes** are shown on slides that have them. No animations or transitions.
 
-### Storage access fix
-- PORTA now **asks for All files access itself**, in the same way as the notification question: once Home opens, a dialog "Let PORTA find your files?" says what it is for and offers **Allow** (opens Android's page for PORTA directly) or **Not now**. "Not now" is remembered, so it does not ask again at every start; the "Allow access" line on Home and Settings stay for later. Closing the dialog without answering asks again next time.
-- The name under the launcher icon (and in the recent-apps list) is now **Porta**, not all capitals.
-- The release app can now ask for **All files access** (Android 11 and newer). Before, only debug builds declared it, so an installed release reported storage as unavailable and never showed a way to turn it on. PORTA explains why in its prompts and opens Android's own settings page, where the person switches it on. Without it, the system picker and authorized folders still work. See ADR-005 in `docs/ARCHITECTURE.md`.
-- Fixed: the button that opens Android's All files access page failed with "Android storage settings could not be opened" because it was started from the wrong context. It now opens the page, and PORTA picks the permission up when you come back.
-- The version is now `0.0.1` while PORTA is still being built.
-
-### Playback notification and app icon
+### Playback notification
 - **Fixed: release builds lost the pictures of the player buttons**, which on Android 13 and newer could keep the playback notification from appearing at all.
 - The notification has a **skip back** button and, while a song plays, a **heart** that adds it to Favorites or takes it out. Paused, the heart becomes an **X** that stops playback. Videos and files from Haven always show the X.
 - For songs with synced lyrics, **the line being sung** shows under the song name in place of the artist. Bluetooth and car displays show it too.
 - **Fixed:** Stop now takes the notification away while PORTA is open, and the notification no longer shows an earlier song's cover.
 - **Tapping the notification opens Now Playing** over whatever PORTA was showing, such as a PDF; Back returns there. For a video it opens the video player.
 - The status bar shows PORTA's arches instead of a plain square.
-- **New app icon** in PORTA's orange and cream on Android, iOS, macOS and Windows. On Android it fills the launcher's own shape and follows themed icons.
+
+## [0.0.1] — 22 December 2026
+
+### Storage access fix
+- PORTA now **asks for All files access itself**, in the same way as the notification question: once Home opens, a dialog "Let PORTA find your files?" says what it is for and offers **Allow** (opens Android's page for PORTA directly) or **Not now**. "Not now" is remembered, so it does not ask again at every start; the "Allow access" line on Home and Settings stay for later. Closing the dialog without answering asks again next time.
+- The name under the launcher icon (and in the recent-apps list) is now **Porta**, not all capitals.
+- The release app can now ask for **All files access** (Android 11 and newer). Before, only debug builds declared it, so an installed release reported storage as unavailable and never showed a way to turn it on. PORTA explains why in its prompts and opens Android's own settings page, where the person switches it on. Without it, the system picker and authorized folders still work. See ADR-005 in `docs/ARCHITECTURE.md`.
+- Fixed: the button that opens Android's All files access page failed with "Android storage settings could not be opened" because it was started from the wrong context. It now opens the page, and PORTA picks the permission up when you come back.
+- The version is now `0.0.1` while PORTA is still being built.
 
 ### Now Playing
 - One unified Now Playing screen: cover, title block, progress, transport, and Lyrics, Equalizer and Queue in a single rising sheet with three heights. Dots and a swipe on the heading switch between them; the half-height layout keeps the details and the star and menu buttons clear of each other.

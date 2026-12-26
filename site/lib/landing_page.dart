@@ -67,6 +67,8 @@ class _LandingPageState extends State<LandingPage> {
                         _Hero(wide: wide, onMore: () => _goTo(_features)),
                         SizedBox(height: wide ? 120 : 84),
                         _Features(key: _features, wide: wide),
+                        SizedBox(height: wide ? 96 : 72),
+                        _Everyday(wide: wide),
                         SizedBox(height: wide ? 120 : 84),
                         _Privacy(key: _privacy, wide: wide),
                         SizedBox(height: wide ? 120 : 84),
@@ -362,19 +364,19 @@ const _features = [
     'Video',
     'One player, wherever you watch.',
     [
-      'Portrait, full screen and picture-in-picture without restarting',
-      'Subtitles, audio tracks and chapters',
-      'Swipe for volume, brightness and seeking',
+      'Clips, movies, series and music videos, each in its own view',
+      'Subtitles in your own style, audio tracks and chapters',
+      'One player for portrait, full screen and picture-in-picture',
     ],
   ),
-  _Feature('photo', Color(0xFF50391E), 'Photos', 'Browse, then look closer.', [
-    'Folders and a fast gallery',
-    'Zoom, pan and view-only rotation',
-    'Details from the photo’s own data',
+  _Feature('photo', Color(0xFF50391E), 'Photos', 'Your days, kept close.', [
+    'A gallery by day, with memories and your own albums',
+    'An editor that always saves a new picture',
+    'Zoom, details, slideshow and smaller copies',
   ]),
   _Feature('hero', Color(0xFF301B14), 'Documents', 'Read what you keep.', [
-    'PDF with outline, search and bookmarks',
-    'Word, Excel and PowerPoint previews',
+    'PDF with search, highlights, notes and page tools',
+    'Word, Excel and PowerPoint previews, printing and PDF copies',
     'Text, code and web pages, opened safely',
   ], align: Alignment.centerRight),
 ];
@@ -503,6 +505,50 @@ class _FeatureCard extends StatelessWidget {
   }
 }
 
+// Everyday ------------------------------------------------------------------
+
+class _Everyday extends StatelessWidget {
+  const _Everyday({required this.wide});
+
+  final bool wide;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      _SectionTitle(
+        wide: wide,
+        title: 'Made for every day.',
+        body: 'The same menu, search and bin for every kind of file.',
+      ),
+      SizedBox(height: wide ? 56 : 36),
+      _Trio(
+        wide: wide,
+        items: const [
+          (
+            Icons.play_circle_outline,
+            'Carry on where you were',
+            'Videos, documents and long recordings resume from Home. Hold a '
+                'file to look inside before opening it.',
+          ),
+          (
+            Icons.cleaning_services_outlined,
+            'Make room, carefully',
+            'Clean up shows the largest and identical files. Nothing is chosen '
+                'for you.',
+          ),
+          (
+            Icons.lock_outline,
+            'Haven, for private files',
+            'A PIN-locked place on Android. Files there are locked, not '
+                'encrypted, and uninstalling PORTA deletes them.',
+          ),
+        ],
+      ),
+    ],
+  );
+}
+
 // Privacy -------------------------------------------------------------------
 
 class _Privacy extends StatelessWidget {
@@ -521,21 +567,18 @@ class _Privacy extends StatelessWidget {
       Icons.folder_open_outlined,
       'Your files stay yours',
       'PORTA never edits an original. Renaming, moving and deleting happen '
-          'only when you ask, and a deleted song goes to a bin first.',
+          'only when you ask, and deleting can go to a bin first.',
     ),
     (
       Icons.toggle_off_outlined,
       'Online only if you ask',
-      'Update checks, and later lyrics and cover downloads, stay off until '
-          'you turn them on. A network activity list shows exactly what was '
-          'sent.',
+      'Update checks, lyrics and film details stay off until you turn them '
+          'on. A network activity list shows what was sent.',
     ),
   ];
 
   @override
   Widget build(BuildContext context) {
-    final p = SitePalette.of(context);
-    final theme = Theme.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -547,52 +590,67 @@ class _Privacy extends StatelessWidget {
               'code keeps: PORTA cannot go online until you let it.',
         ),
         SizedBox(height: wide ? 56 : 36),
-        LayoutBuilder(
-          builder: (context, box) {
-            final columns = wide ? 3 : 1;
-            const gap = 32.0;
-            final width = (box.maxWidth - gap * (columns - 1)) / columns;
-            return Wrap(
-              spacing: gap,
-              runSpacing: 36,
-              children: [
-                for (final (i, item) in _items.indexed)
-                  SizedBox(
-                    width: width,
-                    child: Reveal(
-                      delay: Duration(milliseconds: wide ? i * 140 : 0),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Container(
-                            width: 48,
-                            height: 48,
-                            decoration: BoxDecoration(
-                              color: p.raised,
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(color: p.border),
-                            ),
-                            child: Icon(item.$1, color: p.accent),
-                          ),
-                          const SizedBox(height: 18),
-                          Text(item.$2, style: theme.textTheme.titleMedium),
-                          const SizedBox(height: 8),
-                          Text(
-                            item.$3,
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: p.muted,
-                              height: 1.6,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-              ],
-            );
-          },
-        ),
+        _Trio(wide: wide, items: _items),
       ],
+    );
+  }
+}
+
+/// Three short points, side by side on a wide screen.
+class _Trio extends StatelessWidget {
+  const _Trio({required this.wide, required this.items});
+
+  final bool wide;
+  final List<(IconData, String, String)> items;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = SitePalette.of(context);
+    final theme = Theme.of(context);
+    return LayoutBuilder(
+      builder: (context, box) {
+        final columns = wide ? 3 : 1;
+        const gap = 32.0;
+        final width = (box.maxWidth - gap * (columns - 1)) / columns;
+        return Wrap(
+          spacing: gap,
+          runSpacing: 36,
+          children: [
+            for (final (i, item) in items.indexed)
+              SizedBox(
+                width: width,
+                child: Reveal(
+                  delay: Duration(milliseconds: wide ? i * 140 : 0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 48,
+                        height: 48,
+                        decoration: BoxDecoration(
+                          color: p.raised,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: p.border),
+                        ),
+                        child: Icon(item.$1, color: p.accent),
+                      ),
+                      const SizedBox(height: 18),
+                      Text(item.$2, style: theme.textTheme.titleMedium),
+                      const SizedBox(height: 8),
+                      Text(
+                        item.$3,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: p.muted,
+                          height: 1.6,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 }
