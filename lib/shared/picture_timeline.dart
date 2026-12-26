@@ -131,6 +131,16 @@ class _Layout<T> {
   }
 }
 
+/// Asks a [PictureTimeline] to move to one picture, also before it is shown.
+class PictureReveal extends ChangeNotifier {
+  Uri? _wanted;
+
+  void show(Uri reference) {
+    _wanted = reference;
+    notifyListeners();
+  }
+}
+
 /// Pictures from edge to edge, under headings. Pinching changes their size, a
 /// handle at the side moves through the whole list, and touching and holding
 /// one picture and then dragging selects everything on the way.
@@ -147,6 +157,7 @@ class PictureTimeline<T> extends StatefulWidget {
     required this.onRefresh,
     this.header,
     this.storageKey,
+    this.reveal,
   });
 
   /// In order. Pass the same list as long as nothing changed: the places of
@@ -172,6 +183,9 @@ class PictureTimeline<T> extends StatefulWidget {
 
   /// Remembers how far the list was scrolled, under this name.
   final String? storageKey;
+
+  /// Moves the list to a picture asked for.
+  final PictureReveal? reveal;
 
   static const densities = 3;
 
@@ -202,7 +216,24 @@ class _PictureTimelineState<T> extends State<PictureTimeline<T>>
   Duration _ticked = Duration.zero;
 
   @override
+  void initState() {
+    super.initState();
+    widget.reveal?.addListener(_revealSoon);
+    _revealSoon();
+  }
+
+  @override
+  void didUpdateWidget(PictureTimeline<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.reveal == widget.reveal) return;
+    oldWidget.reveal?.removeListener(_revealSoon);
+    widget.reveal?.addListener(_revealSoon);
+    _revealSoon();
+  }
+
+  @override
   void dispose() {
+    widget.reveal?.removeListener(_revealSoon);
     _ticker.dispose();
     _scroll.dispose();
     super.dispose();
@@ -220,6 +251,29 @@ class _PictureTimelineState<T> extends State<PictureTimeline<T>>
           ?.size
           .height ??
       0;
+
+  // Revealing -----------------------------------------------------------------
+
+  /// Waits for the next frame: the places are known only after layout.
+  void _revealSoon() {
+    if (widget.reveal?._wanted == null) return;
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) => _revealNow())
+      ..ensureVisualUpdate();
+  }
+
+  void _revealNow() {
+    final reveal = widget.reveal;
+    final wanted = reveal?._wanted;
+    if (!mounted || wanted == null || !_scroll.hasClients) return;
+    reveal!._wanted = null;
+    final offset = _offsetOf(wanted, withHeading: true);
+    if (offset == null) return;
+    final position = _scroll.position;
+    position.jumpTo(
+      (offset + _headerHeight).clamp(0, position.maxScrollExtent),
+    );
+  }
 
   // Pinching ------------------------------------------------------------------
 
@@ -271,12 +325,16 @@ class _PictureTimelineState<T> extends State<PictureTimeline<T>>
     });
   }
 
-  double? _offsetOf(Uri reference) {
+  /// Where the line of a picture starts, or with [withHeading] its heading,
+  /// when the picture is on the first line below one.
+  double? _offsetOf(Uri reference, {bool withHeading = false}) {
     for (final line in _layout?.lines ?? <_Line<T>>[]) {
       if (line.heading) continue;
       for (var i = line.first; i < line.first + line.count; i++) {
         if (widget.referenceOf(line.section.items[i]) == reference) {
-          return line.offset;
+          final heading =
+              withHeading && line.first == 0 && line.section.title != null;
+          return line.offset - (heading ? _layout!.headingHeight : 0);
         }
       }
     }

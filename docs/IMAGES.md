@@ -74,7 +74,30 @@ Code: `lib/features/gallery/`. Gallery has no scanner, index or copy of its own:
 - **What it shows:** `DCIM` on every volume, without screenshots and screen recordings, plus folders the person chooses. The camera can be switched off. A chosen folder brings the folders below it. On a computer, adding a folder also adds it to Images and Videos, because they do the looking.
 - **Remembered:** the camera switch, the folders and the picture size, in `porta-gallery-v1.json`, which is left out of Android backups. Favorites are the shared ones.
 - **Photos:** day headings (month headings at the smallest size), no names. Pinch or the Picture size menu changes the size and keeps the place; the handle at the right jumps by month, and touching, holding and dragging selects, as in Images. **On this day** (faded while selecting) shows the same date in earlier years; 29 February is shown on the 28th when a year has no 29th.
+- **Years, Months, All:** a switch floating over the Library tab, hidden while selecting. A year card opens its months, a month card opens All at its newest day. All keeps its place when you switch away and back. **Jump to date** shows the newest picture of that day or before it. Pictures without a date are only in All. The large title with the dates on screen is not built yet (G6).
 - **Albums:** Camera, Favorites, Clips and each chosen folder. "Take out of Gallery" only forgets the folder.
 - **Selecting:** long press, or Select; the circle beside a day selects that day. Actions are the ones Images and Browse use. Back ends the selection.
 - **Viewer:** the Images viewer (`ImageViewerScreen.browse`), with `ClipPage` for clips through `otherPage`. A tapped clip plays at once and one swiped to waits for a tap. It uses PORTA's one video player, so music pauses, and it stops when the page changes or the viewer closes. "Open in player" goes to the full player.
-- **Not in it:** pictures under `Android/media` (WhatsApp keeps its there), because PORTA's device index leaves that folder out. Offering it is an open question for the owner. Face or object search and maps are not planned.
+- **Not in it:** pictures under `Android/media` (WhatsApp keeps its there), because PORTA's device index leaves that folder out (see G7 below). Face or object search and maps are not planned.
+
+### Redesign (approved 2026-12-26; G3 built)
+
+Takes the structure and behaviour of the iOS Photos app, in PORTA's own look. No people, places, search, AI or online feature. The [mockup](https://claude.ai/artifact/94HVcciJpqK5ZqWnZ8XZdQ) (owner's private page) shows the screens with drawn placeholder pictures.
+
+| Screen | What it holds |
+| --- | --- |
+| Library: All | The even grid, edge to edge, with "Library" and the dates on screen over it, Jump to date, Select, and the size choice |
+| Library: Months, Years | Large cards, mixed picture sizes in Months. A year opens its months, a month opens All there. A floating Years / Months / All switch |
+| Collections (replaces Albums) | Memories, Pinned (Favorites, Camera, Clips, chosen albums), Albums, Folders, Utilities (Bin, Haven, Clean up, Choose folders) |
+| Memory | Full screen, progress segments, tap for next or previous, hold to pause, clips play, Hide this memory |
+| Album | Cover and dates, grid; New album from a selection, rename, change cover, pin, delete (asks first) |
+| Viewer | Date and time at the top, filmstrip at the bottom; the picture grows from the grid and shrinks back, without motion when the system asks for reduced motion |
+
+| Decision | Kind | Reason |
+| --- | --- | --- |
+| All stays an even grid; large mixed pictures are only in Months and Years. | Engineering recommendation | The grid is shared with Images, and pinch and drag selection depend on it. |
+| Memories come from dates only, and only hidden ones are remembered, by date. | Owner approval, 2026-12-26 | Works offline and keeps no file names. |
+| An album is one of PORTA's collections; no file is moved or copied. | Engineering recommendation | Rename, move and delete tracking already work. The limit of 100 files each rises to 500, and the store from 1 MB to 4 MB. |
+| Pictures and videos under `Android/media` are shown only when the person adds it. While added, Images and Videos list them too. | Owner decision, 2026-12-26 | Chats would bury camera photos. It loosens a native safety boundary, so it is its own stage with its own approval. |
+
+Stages, one at a time: **G3** Years, Months and Jump to date (built); **G4** Collections and albums; **G5** Memories; **G6** viewer motion, filmstrip and date (Images gets them too); **G7** `Android/media`.

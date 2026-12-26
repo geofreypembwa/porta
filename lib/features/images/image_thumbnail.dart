@@ -117,6 +117,7 @@ class ImageThumbnail extends StatefulWidget {
     this.version,
     this.fit = BoxFit.cover,
     this.plain = false,
+    this.size = 320,
   });
 
   final LibraryFile file;
@@ -127,6 +128,9 @@ class ImageThumbnail extends StatefulWidget {
 
   /// Shows nothing until the picture is there, for use behind a larger one.
   final bool plain;
+
+  /// See [ThumbnailImage.size]. Android keeps at most 640.
+  final int size;
 
   @override
   State<ImageThumbnail> createState() => ImageThumbnailState();
@@ -154,6 +158,7 @@ class ImageThumbnailState extends State<ImageThumbnail> {
       widget.file,
       platform: ImageScope.read(context)?.platform ?? ImagePlatform(),
       version: widget.version,
+      size: widget.size,
     );
     if (provider == _provider) return;
     _gate.cancel(_start);

@@ -18,6 +18,7 @@ import '../gallery_services.dart';
 import 'gallery_cover.dart';
 import 'clip_page.dart';
 import 'gallery_folders.dart';
+import 'gallery_periods.dart';
 import 'gallery_timeline.dart';
 
 /// What Gallery needs from the screen that opens it.
@@ -184,6 +185,9 @@ mixin _GalleryPage<T extends StatefulWidget> on State<T> {
   );
 }
 
+/// How the Library tab shows its pictures.
+enum _Time { years, months, all }
+
 class GalleryScreen extends StatefulWidget {
   const GalleryScreen({super.key, required this.host, this.now});
 
@@ -207,6 +211,9 @@ class _GalleryScreenState extends State<GalleryScreen>
   late final _tabs = TabController(length: 2, vsync: this);
   List<GalleryItem>? _shownFrom;
   List<GalleryItem> _shown = const [];
+  _Time _time = _Time.all;
+  int? _monthsAt;
+  final _reveal = PictureReveal();
 
   @override
   GalleryHost get host => widget.host;
@@ -235,6 +242,7 @@ class _GalleryScreenState extends State<GalleryScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _tabs.dispose();
+    _reveal.dispose();
     super.dispose();
   }
 
@@ -251,7 +259,32 @@ class _GalleryScreenState extends State<GalleryScreen>
   void _folders() =>
       unawaited(showGalleryFolders(context, gallery.store, host, known));
 
-  Widget _photos() {
+  void _showTime(_Time time, {int? year}) => setState(() {
+    _time = time;
+    _monthsAt = year;
+  });
+
+  /// Shows [item] among all pictures.
+  void _showAt(GalleryItem item) {
+    _showTime(_Time.all);
+    _reveal.show(item.reference);
+  }
+
+  Future<void> _jumpToDate() async {
+    final dates = [for (final item in _items) ?item.date];
+    if (dates.isEmpty) return;
+    final day = await showDatePicker(
+      context: context,
+      helpText: 'Jump to date',
+      initialDate: dates.first,
+      firstDate: dates.last,
+      lastDate: dates.first,
+    );
+    if (day == null || !mounted) return;
+    if (firstOnOrBefore(_items, day) case final item?) _showAt(item);
+  }
+
+  Widget _library() {
     final items = _items;
     if (items.isEmpty) {
       return _Empty(
@@ -261,6 +294,47 @@ class _GalleryScreenState extends State<GalleryScreen>
         onFolders: _folders,
       );
     }
+    // Room for the switch, so nothing ends up under it.
+    final switchAt = bottomOverlayClearance(context) + 8;
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: DockOverlayScope(
+            visible: DockOverlayScope.maybeOf(context)?.visible ?? false,
+            inset: switchAt + 56,
+            child: switch (_time) {
+              _Time.all => _all(items),
+              _Time.months || _Time.years => GalleryPeriodList(
+                key: ValueKey((_time, _monthsAt)),
+                periods: galleryPeriods(items, byYear: _time == _Time.years),
+                byYear: _time == _Time.years,
+                startAt: _monthsAt,
+                onRefresh: refresh,
+                onOpen: (period) => _time == _Time.years
+                    ? _showTime(_Time.months, year: period.date.year)
+                    : _showAt(period.items.first),
+              ),
+            },
+          ),
+        ),
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: switchAt,
+          child: ListenableBuilder(
+            listenable: selection,
+            builder: (context, _) => selection.active
+                ? const SizedBox.shrink()
+                : Center(
+                    child: _TimeSwitch(time: _time, onTime: _showTime),
+                  ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _all(List<GalleryItem> items) {
     final memories = onThisDay(items, widget.now ?? DateTime.now());
     return GalleryTimeline(
       items: items,
@@ -268,6 +342,8 @@ class _GalleryScreenState extends State<GalleryScreen>
       store: gallery.store,
       selection: selection,
       now: widget.now,
+      reveal: _reveal,
+      storageKey: 'gallery library',
       onRefresh: refresh,
       onOpen: (item) => open(item, items),
       header: memories.isEmpty
@@ -361,8 +437,17 @@ class _GalleryScreenState extends State<GalleryScreen>
         title: const Text('Gallery'),
         actions: [
           if (_tabs.index == 0) ...[
-            selectButton(enabled: _items.isNotEmpty),
-            _SizeMenu(store: gallery.store),
+            IconButton(
+              tooltip: 'Jump to date',
+              icon: const Icon(Icons.event_outlined),
+              onPressed: _items.any((item) => item.date != null)
+                  ? () => unawaited(_jumpToDate())
+                  : null,
+            ),
+            if (_time == _Time.all) ...[
+              selectButton(enabled: _items.isNotEmpty),
+              _SizeMenu(store: gallery.store),
+            ],
           ],
           IconButton(
             tooltip: 'Choose folders',
@@ -373,7 +458,7 @@ class _GalleryScreenState extends State<GalleryScreen>
         bottom: TabBar(
           controller: _tabs,
           tabs: const [
-            Tab(text: 'Photos', height: 40),
+            Tab(text: 'Library', height: 40),
             Tab(text: 'Albums', height: 40),
           ],
         ),
@@ -387,7 +472,7 @@ class _GalleryScreenState extends State<GalleryScreen>
             Expanded(
               child: TabBarView(
                 controller: _tabs,
-                children: [_photos(), _albums()],
+                children: [_library(), _albums()],
               ),
             ),
             selectionBar(_items),
@@ -489,6 +574,30 @@ class _GalleryAlbumScreenState extends State<GalleryAlbumScreen>
       ),
     );
   }
+}
+
+class _TimeSwitch extends StatelessWidget {
+  const _TimeSwitch({required this.time, required this.onTime});
+
+  final _Time time;
+  final ValueChanged<_Time> onTime;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    elevation: 3,
+    shape: const StadiumBorder(),
+    color: Theme.of(context).colorScheme.surfaceContainerHigh,
+    child: SegmentedButton<_Time>(
+      showSelectedIcon: false,
+      segments: const [
+        ButtonSegment(value: _Time.years, label: Text('Years')),
+        ButtonSegment(value: _Time.months, label: Text('Months')),
+        ButtonSegment(value: _Time.all, label: Text('All')),
+      ],
+      selected: {time},
+      onSelectionChanged: (chosen) => onTime(chosen.single),
+    ),
+  );
 }
 
 /// The same as pinching, for a mouse, a keyboard or a screen reader.

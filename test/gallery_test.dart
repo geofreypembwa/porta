@@ -184,6 +184,41 @@ void main() {
       );
     });
 
+    test('months and years keep the order and leave out what has no date', () {
+      final items = newestFirst([
+        _photo('a.jpg', date: DateTime(2026, 12, 2)),
+        _photo('b.jpg', date: DateTime(2026, 12, 20)),
+        _photo('c.jpg', date: DateTime(2026, 6, 1)),
+        _photo('d.jpg', date: DateTime(2025, 6, 1)),
+        _photo('none.jpg'),
+      ]);
+      expect(
+        [
+          for (final period in galleryPeriods(items))
+            (period.date, period.items.length),
+        ],
+        [
+          (DateTime(2026, 12), 2),
+          (DateTime(2026, 6), 1),
+          (DateTime(2025, 6), 1),
+        ],
+      );
+      expect(
+        [
+          for (final period in galleryPeriods(items, byYear: true))
+            (period.date, period.items.length),
+        ],
+        [(DateTime(2026), 3), (DateTime(2025), 1)],
+      );
+      String? at(DateTime day) =>
+          firstOnOrBefore(items, day)?.file.details.name;
+      expect(at(DateTime(2027)), 'b.jpg');
+      expect(at(DateTime(2026, 12, 2)), 'a.jpg');
+      expect(at(DateTime(2026, 12)), 'c.jpg');
+      expect(at(DateTime(2000)), 'd.jpg', reason: 'the oldest there is');
+      expect(firstOnOrBefore([_photo('none.jpg')], now), isNull);
+    });
+
     test('29 February is remembered on the 28th in other years', () {
       final items = [_photo('leap.jpg', date: DateTime(2024, 2, 29))];
       expect(onThisDay(items, DateTime(2026, 2, 28)), hasLength(1));
@@ -458,11 +493,99 @@ void main() {
       );
     });
 
+    /// Enough pictures that a month further down needs scrolling to.
+    void putMonths() {
+      for (var i = 0; i < 30; i++) {
+        final day = '${i % 20 + 1}'.padLeft(2, '0');
+        put('DCIM/Camera/IMG_202611${day}_0900${'$i'.padLeft(2, '0')}.png');
+        put('DCIM/Camera/IMG_202603${day}_0900${'$i'.padLeft(2, '0')}.png');
+        put('DCIM/Camera/IMG_202501${day}_0900${'$i'.padLeft(2, '0')}.png');
+      }
+    }
+
+    testWidgets('a year opens its months, and a month all of its pictures', (
+      tester,
+    ) async {
+      putMonths();
+      await open(tester);
+      await tester.tap(find.text('Years'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Select'), findsNothing);
+      expect(find.byTooltip('Picture size'), findsNothing);
+      expect(find.bySemanticsLabel('2026, 63 items'), findsOneWidget);
+
+      await tester.tap(find.bySemanticsLabel('2025, 30 items'));
+      await tester.pumpAndSettle();
+      // The months start at the year chosen.
+      expect(find.bySemanticsLabel('January 2025, 30 items'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('^December 2026')), findsNothing);
+
+      await tester.tap(find.bySemanticsLabel('January 2025, 30 items'));
+      await tester.pumpAndSettle();
+      expect(find.text('20 January 2025'), findsOneWidget);
+      expect(find.text('Today'), findsNothing);
+      expect(find.byTooltip('Select'), findsOneWidget);
+    });
+
+    testWidgets('jumps to a date', (tester) async {
+      putMonths();
+      await open(tester);
+      await tester.tap(find.byTooltip('Jump to date'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Switch to input'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '03/10/2026');
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      expect(find.text('Tuesday, 10 March'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('Tuesday, 10 March')).dy,
+        lessThan(140),
+      );
+    });
+
+    testWidgets(
+      'keeps its place in All, and hides the switch while selecting',
+      (tester) async {
+        putMonths();
+        await open(tester);
+        double offset() => tester
+            .state<ScrollableState>(
+              find
+                  .descendant(
+                    of: find.byType(GalleryTimeline),
+                    matching: find.byType(Scrollable),
+                  )
+                  .first,
+            )
+            .position
+            .pixels;
+        await tester.drag(find.byType(GalleryTimeline), const Offset(0, -900));
+        await tester.pumpAndSettle();
+        final left = offset();
+        expect(left, greaterThan(400));
+        await tester.tap(find.text('Months'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('All'));
+        await tester.pumpAndSettle();
+        expect(offset(), left);
+
+        await tester.tap(find.byTooltip('Select'));
+        await tester.pumpAndSettle();
+        expect(find.text('Months'), findsNothing);
+      },
+    );
+
     testWidgets('fits a phone on its side and a wide window', (tester) async {
       for (final size in const [Size(740, 360), Size(1400, 900)]) {
         await open(tester, size: size);
         expect(find.text('Today'), findsOneWidget);
         expect(tester.takeException(), isNull, reason: '$size');
+        for (final time in ['Months', 'Years', 'All']) {
+          await tester.tap(find.text(time));
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull, reason: '$size $time');
+        }
         await tester.tap(find.text('Albums'));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull, reason: '$size albums');

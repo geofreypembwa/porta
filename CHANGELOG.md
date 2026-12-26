@@ -4,6 +4,9 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 
 ## [Unreleased] — Audio overhaul and release tooling
 
+### Gallery: years, months and dates
+- The Library tab (was Photos) switches between **Years**, **Months** and **All**, and **Jump to date** goes straight to a day.
+
 ### Continue where you left off
 - A **Continue** card on Home now goes straight to where you stopped, without asking again, for videos, documents and long recordings. **Start over** is offered for a few seconds. Opening the same file from a list still follows your Resume setting.
 - **Your music comes back:** the queue, song and second are there again, paused, when PORTA reopens, with a card on Home. Haven and one-off files are never remembered. Turn it off with **Remember the queue** in Audio settings, or clear it in Privacy.

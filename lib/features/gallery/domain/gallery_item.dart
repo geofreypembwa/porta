@@ -129,3 +129,39 @@ List<({int years, List<GalleryItem> items})> onThisDay(
     for (final year in years) (years: now.year - year, items: byYear[year]!),
   ];
 }
+
+/// The photos and clips of one month or one year.
+typedef GalleryPeriod = ({DateTime date, List<GalleryItem> items});
+
+/// Groups [items], which are newest first, by month or by year. What has no
+/// date belongs to no period.
+List<GalleryPeriod> galleryPeriods(
+  List<GalleryItem> items, {
+  bool byYear = false,
+}) {
+  final periods = <GalleryPeriod>[];
+  for (final item in items) {
+    final date = item.date;
+    if (date == null) continue;
+    final start = DateTime(date.year, byYear ? 1 : date.month);
+    if (periods.isEmpty || periods.last.date != start) {
+      periods.add((date: start, items: []));
+    }
+    periods.last.items.add(item);
+  }
+  return periods;
+}
+
+/// The newest of [items] taken on [day] or before it, or the oldest there is
+/// when all are later. Null when nothing has a date.
+GalleryItem? firstOnOrBefore(List<GalleryItem> items, DateTime day) {
+  final end = DateTime(day.year, day.month, day.day + 1);
+  GalleryItem? oldest;
+  for (final item in items) {
+    final date = item.date;
+    if (date == null) continue;
+    if (date.isBefore(end)) return item;
+    oldest = item;
+  }
+  return oldest;
+}

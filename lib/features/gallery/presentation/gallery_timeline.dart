@@ -22,6 +22,8 @@ class GalleryTimeline extends StatefulWidget {
     required this.onRefresh,
     this.header,
     this.now,
+    this.reveal,
+    this.storageKey,
   });
 
   /// In order, newest first.
@@ -35,6 +37,10 @@ class GalleryTimeline extends StatefulWidget {
   /// Shown above the first day.
   final Widget? header;
   final DateTime? now;
+
+  /// See [PictureTimeline.reveal] and [PictureTimeline.storageKey].
+  final PictureReveal? reveal;
+  final String? storageKey;
 
   @override
   State<GalleryTimeline> createState() => _GalleryTimelineState();
@@ -90,6 +96,8 @@ class _GalleryTimelineState extends State<GalleryTimeline> {
       onDensity: (value) => unawaited(widget.store.setDensity(value)),
       selection: widget.selection,
       onRefresh: widget.onRefresh,
+      reveal: widget.reveal,
+      storageKey: widget.storageKey,
       header: switch (widget.header) {
         final header? => _header(header),
         null => null,
