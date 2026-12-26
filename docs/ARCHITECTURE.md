@@ -321,6 +321,14 @@ Status: accepted on 2026-12-24. Android only.
 - **Shrinking makes pictures.** A smaller copy is the pages drawn as JPEGs and wrapped by `pdfrx`; text can no longer be selected. Nothing is saved when the copy would not be at least 10% smaller.
 - **Not decided yet:** editing a PDF's title and author. `pdfrx` cannot write document info; an incremental update written by hand is possible but risks corrupt files and needs a way to check the result.
 
+### ADR-012 · Files dropped onto PORTA on a computer
+
+Status: accepted on 2026-12-26 by the owner. Videos only so far.
+
+- **`desktop_drop` 0.8.0** (Apache-2.0, mixin.dev): Linux, Windows and macOS; no network code and no Android permissions. 0.9 needs a newer `cross_file` than `file_selector` allows today. `super_drag_and_drop` was passed over: it downloads prebuilt native binaries while building.
+- The package is used only in `lib/features/video/presentation/video_drop.dart`. A drop plays the files; nothing is moved, copied or added to the library's folders.
+- It also ships Android and iOS code. On Android the drop area is never built.
+
 ### ADR-006 · Document page tools and marks never change the original
 
 **Status:** Proposed. Chosen by the assistant under the owner's instruction to "go with the best options" while they were away (2026-12-23); the owner has not reviewed it.

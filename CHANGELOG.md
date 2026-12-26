@@ -4,6 +4,9 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 
 ## [Unreleased] — Audio overhaul and release tooling
 
+### Videos: drag and drop
+- On a computer, **drop video files** onto the Videos window to play them.
+
 ### Gallery: pictures from other apps
 - Choose folders can include pictures and videos that apps such as **WhatsApp** keep in `Android/media`. Off until you switch it on; Images and Videos list them too.
 

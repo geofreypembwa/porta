@@ -48,6 +48,7 @@ dependencies:
   xml: ^6.6.1
   audio_service: 0.18.19
   wakelock_plus: ^1.8.2
+  desktop_drop: ^0.8.0
 
 dev_dependencies:
   flutter_test:

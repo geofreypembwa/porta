@@ -20,6 +20,7 @@ import 'music_view.dart';
 import 'series_view.dart';
 import 'video_collections.dart';
 import 'video_common.dart';
+import 'video_drop.dart';
 import 'video_list_view.dart';
 import 'video_mini_player.dart';
 import 'video_search_screen.dart';
@@ -141,89 +142,91 @@ class _VideoWorkspaceScreenState extends State<VideoWorkspaceScreen>
       },
       child: Focus(
         autofocus: true,
-        child: Scaffold(
-          appBar: briskLibraryBar(
-            context,
-            title: 'Videos',
-            exploring: video.workspace == VideoWorkspace.explore,
-            onSearch: () => openVideoSearch(context),
-            onSwitch: () => _switch(
-              video,
-              video.workspace == VideoWorkspace.player
-                  ? VideoWorkspace.explore
-                  : VideoWorkspace.player,
+        child: VideoDropArea(
+          child: Scaffold(
+            appBar: briskLibraryBar(
+              context,
+              title: 'Videos',
+              exploring: video.workspace == VideoWorkspace.explore,
+              onSearch: () => openVideoSearch(context),
+              onSwitch: () => _switch(
+                video,
+                video.workspace == VideoWorkspace.player
+                    ? VideoWorkspace.explore
+                    : VideoWorkspace.player,
+              ),
+              onSettings: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => VideoSettingsScreen(
+                    onDeviceSettings: widget.onDeviceSettings,
+                  ),
+                ),
+              ),
+              actions: [
+                PopupMenuButton<String>(
+                  tooltip: 'More options',
+                  onSelected: (value) async {
+                    switch (value) {
+                      case 'refresh':
+                        await library.refresh();
+                      case 'folder':
+                        await addVideoFolder(context);
+                    }
+                  },
+                  itemBuilder: (_) => [
+                    const PopupMenuItem(
+                      value: 'refresh',
+                      child: Text('Refresh library'),
+                    ),
+                    if (library.source == VideoLibrarySource.videoFolders)
+                      const PopupMenuItem(
+                        value: 'folder',
+                        child: Text('Add video folder'),
+                      ),
+                  ],
+                ),
+              ],
             ),
-            onSettings: () => Navigator.of(context).push<void>(
-              MaterialPageRoute(
-                builder: (_) => VideoSettingsScreen(
-                  onDeviceSettings: widget.onDeviceSettings,
+            body: SafeArea(
+              bottom: false,
+              child: NotificationListener<ScrollNotification>(
+                onNotification: _onScroll,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (video.workspace == VideoWorkspace.explore)
+                      _VideoLibraryStatus(
+                        library: library,
+                        onDeviceSettings: widget.onDeviceSettings,
+                      ),
+                    Expanded(
+                      child: IndexedStack(
+                        index: video.workspace.index,
+                        children: [
+                          _PlayerView(
+                            compact: _collapse.collapsed,
+                            status: _VideoLibraryStatus(
+                              library: library,
+                              onDeviceSettings: widget.onDeviceSettings,
+                            ),
+                            onFolder: (path) {
+                              video.exploreFolder = path;
+                              _switch(video, VideoWorkspace.explore);
+                            },
+                          ),
+                          _PullToRefresh(
+                            library: library,
+                            child: const _ExploreView(),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
-            actions: [
-              PopupMenuButton<String>(
-                tooltip: 'More options',
-                onSelected: (value) async {
-                  switch (value) {
-                    case 'refresh':
-                      await library.refresh();
-                    case 'folder':
-                      await addVideoFolder(context);
-                  }
-                },
-                itemBuilder: (_) => [
-                  const PopupMenuItem(
-                    value: 'refresh',
-                    child: Text('Refresh library'),
-                  ),
-                  if (library.source == VideoLibrarySource.videoFolders)
-                    const PopupMenuItem(
-                      value: 'folder',
-                      child: Text('Add video folder'),
-                    ),
-                ],
-              ),
-            ],
+            bottomNavigationBar: const VideoMiniPlayer(),
           ),
-          body: SafeArea(
-            bottom: false,
-            child: NotificationListener<ScrollNotification>(
-              onNotification: _onScroll,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (video.workspace == VideoWorkspace.explore)
-                    _VideoLibraryStatus(
-                      library: library,
-                      onDeviceSettings: widget.onDeviceSettings,
-                    ),
-                  Expanded(
-                    child: IndexedStack(
-                      index: video.workspace.index,
-                      children: [
-                        _PlayerView(
-                          compact: _collapse.collapsed,
-                          status: _VideoLibraryStatus(
-                            library: library,
-                            onDeviceSettings: widget.onDeviceSettings,
-                          ),
-                          onFolder: (path) {
-                            video.exploreFolder = path;
-                            _switch(video, VideoWorkspace.explore);
-                          },
-                        ),
-                        _PullToRefresh(
-                          library: library,
-                          child: const _ExploreView(),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          bottomNavigationBar: const VideoMiniPlayer(),
         ),
       ),
     );

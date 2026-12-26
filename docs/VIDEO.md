@@ -105,7 +105,8 @@ Code: `lib/features/media/music_video.dart` (the rule, shared with Audio), `data
 
 - **Equalizer** (player, More): the filter chain Audio uses (`lib/shared/equalizer.dart`), saved for videos separately and sent as the engine's `af`.
 - **Computer:** right-click opens a video's menu; from 1100 px wide (never on Android) the sections are a sidebar.
-- **Not done yet:** drag and drop (needs a new package and the owner's approval), HDR settings (real HDR files must be tested first), and the phone matrix (codecs, 10-bit, picture-in-picture, notification, lock screen, Bluetooth).
+- **Drag and drop:** video files dropped on the Videos window play, up to 200; other files and folders are left alone (ADR-012).
+- **Not done yet:** HDR settings (real HDR files must be tested first), and the phone matrix (codecs, 10-bit, picture-in-picture, notification, lock screen, Bluetooth).
 
 ## Tools
 
