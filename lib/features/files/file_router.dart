@@ -15,7 +15,11 @@ enum ImageFormat {
 
   /// HEIC and HEIF photos. Decoded by the system, so only where it can:
   /// Android 9 and later, iOS and macOS.
-  heic('HEIC');
+  heic('HEIC'),
+
+  /// AVIF pictures. The system decodes these too: Android 12 and later, iOS
+  /// 16 and macOS 13.
+  avif('AVIF');
 
   const ImageFormat(this.label);
   final String label;
@@ -159,6 +163,7 @@ Future<FileRoute> routeFile(SelectedFile selection) async {
           'image/x-ms-bmp',
           'image/heic',
           'image/heif',
+          'image/avif',
         }.contains(mime) ||
         const {
           'jpg',
@@ -169,6 +174,7 @@ Future<FileRoute> routeFile(SelectedFile selection) async {
           'bmp',
           'heic',
           'heif',
+          'avif',
         }.contains(selection.details.extension);
     if (looksLikeSupportedImage) {
       return const MetadataRoute(FileIssue.invalidImage);
@@ -254,25 +260,28 @@ ImageFormat? detectImageFormat(Uint8List bytes) {
       return ImageFormat.bmp;
     }
   }
-  if (_isHeic(bytes)) return ImageFormat.heic;
-  return null;
+  return _stillPicture(bytes);
 }
 
-/// An ISO media file whose brands name an HEVC-coded still picture. `mif1`
-/// alone is shared with AVIF, so it needs an HEVC brand beside it.
-bool _isHeic(Uint8List bytes) {
+/// HEIC or AVIF, told apart by the brands of an ISO media file: AVIF's are
+/// coded with AV1, HEIC's with HEVC. `mif1` alone says only that there is a
+/// picture inside, so it needs one of those beside it.
+ImageFormat? _stillPicture(Uint8List bytes) {
   if (bytes.length < 16 ||
       ascii.decode(bytes.sublist(4, 8), allowInvalid: true) != 'ftyp') {
-    return false;
+    return null;
   }
-  const brands = {'heic', 'heix', 'heim', 'heis'};
-  String brand(int offset) => latin1.decode(bytes.sublist(offset, offset + 4));
-  final major = brand(8);
-  if (brands.contains(major)) return true;
-  if (major != 'mif1') return false;
+  ImageFormat? of(int offset) =>
+      switch (latin1.decode(bytes.sublist(offset, offset + 4))) {
+        'avif' || 'avis' => ImageFormat.avif,
+        'heic' || 'heix' || 'heim' || 'heis' => ImageFormat.heic,
+        _ => null,
+      };
+  if (of(8) case final major?) return major;
+  if (latin1.decode(bytes.sublist(8, 12)) != 'mif1') return null;
   final end = ByteData.sublistView(bytes).getUint32(0).clamp(16, bytes.length);
   for (var offset = 16; offset + 4 <= end; offset += 4) {
-    if (brands.contains(brand(offset))) return true;
+    if (of(offset) case final format?) return format;
   }
-  return false;
+  return null;
 }

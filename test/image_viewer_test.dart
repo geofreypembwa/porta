@@ -8,6 +8,7 @@ import 'package:porta/features/files/file_access.dart';
 import 'package:porta/features/files/file_details.dart';
 import 'package:porta/features/files/file_router.dart';
 import 'package:porta/features/images/viewer_image.dart';
+import 'package:porta/features/settings/supported_formats_screen.dart';
 
 import 'support/test_file_access.dart';
 
@@ -60,6 +61,33 @@ void main() {
       }
     });
   }
+
+  // The test machine has no AVIF decoder, as Linux and old phones have none.
+  test('an AVIF picture is known, and says why it cannot be shown', () async {
+    const selection = SelectedFile(
+      details: FileDetails(name: 'sample.avif'),
+      access: LocalFileAccess('$_fixtures/sample.avif'),
+    );
+    expect(
+      detectImageFormat(File('$_fixtures/sample.avif').readAsBytesSync()),
+      ImageFormat.avif,
+    );
+    await expectLater(
+      loadViewerImage(selection, ImageFormat.avif),
+      throwsA(ImageOpenProblem.unsupportedAvif),
+    );
+  }, skip: systemPicturesSupported);
+
+  testWidgets('the formats screen claims HEIC and AVIF only where they open', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MaterialApp(home: SupportedFormatsScreen()));
+    String text(Pattern pattern) =>
+        tester.widget<Text>(find.textContaining(pattern).first).data!;
+    expect(text('JPEG'), isNot(contains('AVIF')));
+    expect(text('JPEG'), isNot(contains('HEIC')));
+    expect(text(RegExp('SVG')), contains('AVIF'));
+  }, skip: systemPicturesSupported);
 
   test(
     'rejects oversized intrinsic dimensions before decoding a frame',

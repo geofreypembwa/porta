@@ -33,7 +33,7 @@ void main() {
     });
   }
 
-  test('HEIC is known by its brands, and AVIF and MP4 are not mistaken', () {
+  test('HEIC and AVIF are known by their brands, and MP4 is neither', () {
     Uint8List box(String major, [List<String> others = const []]) {
       final size = 16 + others.length * 4;
       return Uint8List.fromList([
@@ -47,8 +47,10 @@ void main() {
 
     expect(detectImageFormat(box('heic')), ImageFormat.heic);
     expect(detectImageFormat(box('mif1', ['mif1', 'heic'])), ImageFormat.heic);
-    expect(detectImageFormat(box('mif1', ['mif1', 'avif'])), isNull);
-    expect(detectImageFormat(box('avif', ['mif1'])), isNull);
+    expect(detectImageFormat(box('mif1', ['mif1', 'avif'])), ImageFormat.avif);
+    expect(detectImageFormat(box('avif', ['mif1'])), ImageFormat.avif);
+    expect(detectImageFormat(box('avis')), ImageFormat.avif);
+    expect(detectImageFormat(box('mif1', ['mif1', 'miaf'])), isNull);
     expect(detectImageFormat(box('isom', ['mp42'])), isNull);
     expect(detectImageFormat(box('heic').sublist(0, 12)), isNull);
   });

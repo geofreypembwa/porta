@@ -73,7 +73,8 @@ Code: `lib/features/images/edit/`. **Edit** is in the viewer's bar, for pictures
 | --- | --- | --- | --- |
 | JPEG, PNG, GIF, WebP, BMP | Opens | Opens | Opens |
 | HEIC, HEIF | Android 9 and later | A message says it cannot be shown | Expected, not verified |
-| AVIF, TIFF, SVG | Listed, not opened | Listed, not opened | Listed, not opened |
+| AVIF | Android 12 and later, not yet seen on a phone | A message says it cannot be shown | Expected, not verified |
+| TIFF, SVG | Listed, not opened | Listed, not opened | Listed, not opened |
 
 Files up to 64 MB (24 MB when opened on Android), 120 million pixels for JPEG and 50 million for the others. The original is never changed; an edit is a new file.
 

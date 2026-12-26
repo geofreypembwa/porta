@@ -19,6 +19,10 @@ enum ImageOpenProblem implements Exception {
     'This HEIC photo can’t be shown here. It is damaged, or this system has no '
     'HEIC support (Android needs version 9 or later).',
   ),
+  unsupportedAvif(
+    'This AVIF picture can’t be shown here. It is damaged, or this system has '
+    'no AVIF support (Android needs version 12 or later).',
+  ),
   corrupt('This image is damaged or could not be decoded.');
 
   const ImageOpenProblem(this.message);
@@ -57,9 +61,17 @@ const _maxImageEdge = 32768;
 const _maxDecodeEdge = 4096;
 const _maxPreviewEdge = 1600;
 
-/// Whether PORTA claims HEIC on this system. The system does the decoding:
-/// Android from version 9, iOS and macOS. Linux and Windows have none.
-bool get heicSupported =>
+/// Why a picture of [format] that would not decode could not be shown.
+ImageOpenProblem decodeProblem(ImageFormat format) => switch (format) {
+  ImageFormat.heic => ImageOpenProblem.unsupported,
+  ImageFormat.avif => ImageOpenProblem.unsupportedAvif,
+  _ => ImageOpenProblem.corrupt,
+};
+
+/// Whether PORTA claims HEIC and AVIF on this system. The system does the
+/// decoding: Android (HEIC from version 9, AVIF from 12), iOS and macOS. Linux
+/// and Windows have none.
+bool get systemPicturesSupported =>
     Platform.isAndroid || Platform.isIOS || Platform.isMacOS;
 
 Future<ViewerImage> loadViewerImage(
@@ -117,9 +129,7 @@ Future<ViewerImage> loadViewerImage(
   } on ImageOpenProblem {
     rethrow;
   } on Exception {
-    throw format == ImageFormat.heic
-        ? ImageOpenProblem.unsupported
-        : ImageOpenProblem.corrupt;
+    throw decodeProblem(format);
   } finally {
     buffer.dispose();
   }

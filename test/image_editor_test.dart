@@ -417,6 +417,25 @@ void main() {
       expect(File.fromUri(saved).readAsBytesSync(), [1, 2, 3]);
     });
 
+    test('an AVIF photo is saved as JPEG on Android', () async {
+      const channel = MethodChannel('porta/images');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(
+        channel,
+        (_) async => Uint8List.fromList([1]),
+      );
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final saved = await saveEdited(
+        file: put('d.avif'),
+        format: ImageFormat.avif,
+        picture: await _quarters(),
+        edits: const ImageEdits(brightness: 0.2),
+        platform: ImagePlatform(android: true),
+      );
+      expect(saved.pathSegments.last, 'd edited.jpg');
+    });
+
     test('a file that cannot be written says why', () async {
       final file = put('c.png');
       final gone = LibraryFile(

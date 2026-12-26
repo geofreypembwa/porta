@@ -38,7 +38,11 @@ Future<Uri> saveEdited({
   ui.Image? result;
   try {
     result = await renderEdited(picture, edits);
-    final photo = format == ImageFormat.jpeg || format == ImageFormat.heic;
+    final photo = const {
+      ImageFormat.jpeg,
+      ImageFormat.heic,
+      ImageFormat.avif,
+    }.contains(format);
     Uint8List? encoded;
     if (photo && platform.android) {
       final pixels = await result.toByteData();

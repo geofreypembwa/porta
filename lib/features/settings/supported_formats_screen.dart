@@ -14,14 +14,20 @@ import '../media/media_format.dart';
 class SupportedFormatsScreen extends StatelessWidget {
   const SupportedFormatsScreen({super.key});
 
+  static const _fromSystem = {ImageFormat.heic, ImageFormat.avif};
+
   @override
   Widget build(BuildContext context) {
     final viewable = {
       for (final format in ImageFormat.values)
-        if (format != ImageFormat.heic || heicSupported)
-          format == ImageFormat.heic && Platform.isAndroid
-              ? 'HEIC (Android 9 and later)'
-              : format.label,
+        if (systemPicturesSupported || !_fromSystem.contains(format))
+          switch (format) {
+            ImageFormat.heic when Platform.isAndroid =>
+              'HEIC (Android 9 and later)',
+            ImageFormat.avif when Platform.isAndroid =>
+              'AVIF (Android 12 and later)',
+            _ => format.label,
+          },
     };
     final listedOnly = [
       for (final extension in imageExtensions.toList()..sort())
@@ -32,7 +38,7 @@ class SupportedFormatsScreen extends StatelessWidget {
           'gif',
           'webp',
           'bmp',
-          if (heicSupported) ...['heic', 'heif'],
+          if (systemPicturesSupported) ...['heic', 'heif', 'avif'],
         }.contains(extension))
           extension.toUpperCase(),
     ];
