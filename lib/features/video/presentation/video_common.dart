@@ -184,7 +184,7 @@ Future<void> addVideosToPlaylist(
         ListTile(
           leading: const Icon(Icons.video_library_outlined),
           title: Text(playlist.name),
-          subtitle: Text(plural(playlist.entries.length, 'video')),
+          subtitle: Text(plural(store.shownEntries(playlist).length, 'video')),
           onTap: () => Navigator.pop(sheet, playlist.id),
         ),
     ],

@@ -200,6 +200,9 @@ class _FloatingVideoState extends State<FloatingVideo> {
   (double, double, double)? _held;
   double _startWidth = 0;
 
+  /// Counts gestures, so a slow save cannot let go of a later one.
+  int _gesture = 0;
+
   @override
   Widget build(BuildContext context) {
     final video = VideoScope.of(context);
@@ -267,11 +270,12 @@ class _FloatingVideoState extends State<FloatingVideo> {
                   if (context != null) unawaited(openVideoPlayer(context));
                 },
                 onScaleStart: (_) {
+                  _gesture++;
                   _startWidth = width;
                   _held = (left, top, width);
                 },
                 onScaleUpdate: (details) => setState(() {
-                  final held = _held!;
+                  final held = _held ?? (left, top, width);
                   final next = widthFor(_startWidth * details.scale);
                   // Growing keeps the middle where it was.
                   final grown = next - held.$3;
@@ -282,6 +286,7 @@ class _FloatingVideoState extends State<FloatingVideo> {
                   );
                 }),
                 onScaleEnd: (_) {
+                  final gesture = _gesture;
                   final x = freeX <= 0 ? 1.0 : (left - room.left) / freeX;
                   final y = freeY <= 0 ? 1.0 : (top - room.top) / freeY;
                   unawaited(
@@ -293,7 +298,9 @@ class _FloatingVideoState extends State<FloatingVideo> {
                         })
                         .catchError((Object _) {})
                         .whenComplete(() {
-                          if (mounted) setState(() => _held = null);
+                          if (mounted && gesture == _gesture) {
+                            setState(() => _held = null);
+                          }
                         }),
                   );
                 },

@@ -411,7 +411,8 @@ class _PlaylistTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final library = VideoScope.of(context).loadedLibrary;
-    final first = playlist.entries.firstOrNull;
+    final entries = VideoScope.of(context).store.shownEntries(playlist);
+    final first = entries.firstOrNull;
     return ListTile(
       leading: first == null || library == null
           ? const Icon(Icons.video_library_outlined)
@@ -423,7 +424,7 @@ class _PlaylistTile extends StatelessWidget {
       title: Text(playlist.name),
       subtitle: Text(
         [
-          plural(playlist.entries.length, 'video'),
+          plural(entries.length, 'video'),
           if (playlist.description.isNotEmpty) playlist.description,
         ].join(' · '),
         maxLines: 1,
@@ -520,8 +521,14 @@ class _VideoPlaylistScreenState extends State<VideoPlaylistScreen> {
             body: Center(child: Text('This playlist was deleted.')),
           );
         }
+        // Where each shown entry sits in the playlist: the ones in the bin or
+        // Haven are left out of the screen, not out of the list.
+        final places = [
+          for (var i = 0; i < playlist.entries.length; i++)
+            if (!store.isAway(playlist.entries[i].reference)) i,
+        ];
         final items = [
-          for (final entry in playlist.entries) library.resolveFile(entry),
+          for (final i in places) library.resolveFile(playlist.entries[i]),
         ];
         // A file reference is unavailable when the loaded library does not have
         // it. Android picker references are not indexed and stay available.
@@ -544,7 +551,7 @@ class _VideoPlaylistScreenState extends State<VideoPlaylistScreen> {
             children: [
               if (playlist.description.isNotEmpty) Text(playlist.description),
               Text(
-                plural(playlist.entries.length, 'video'),
+                plural(items.length, 'video'),
                 style: TextStyle(color: colors.onSurfaceVariant),
               ),
               const SizedBox(height: 12),
@@ -627,7 +634,11 @@ class _VideoPlaylistScreenState extends State<VideoPlaylistScreen> {
                     unawaited(
                       runVideoAction(
                         context,
-                        () => store.movePlaylistEntry(playlist.id, from, to),
+                        () => store.movePlaylistEntry(
+                          playlist.id,
+                          places[from],
+                          places[to],
+                        ),
                       ),
                     );
                   },
@@ -652,7 +663,12 @@ class _VideoPlaylistScreenState extends State<VideoPlaylistScreen> {
                           missing ? 'Unavailable' : videoTime(item.duration),
                         ),
                         onTap: missing
-                            ? () => _missing(context, video, playlist, position)
+                            ? () => _missing(
+                                context,
+                                video,
+                                playlist,
+                                places[position],
+                              )
                             : () => playVideos(
                                 context,
                                 playable,
@@ -676,7 +692,7 @@ class _VideoPlaylistScreenState extends State<VideoPlaylistScreen> {
                                       context,
                                       () => store.removeFromPlaylist(
                                         playlist.id,
-                                        position,
+                                        places[position],
                                       ),
                                     ),
                                   ),

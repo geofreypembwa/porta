@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
@@ -99,7 +100,13 @@ class _FindDialog extends StatefulWidget {
 }
 
 class _FindDialogState extends State<_FindDialog> {
-  late final _title = TextEditingController(text: widget.title);
+  // A field's limit does not shorten what it starts with, and a longer title
+  // would find nothing.
+  late final _title = TextEditingController(
+    text: widget.title.length > FilmFinder.maxTitle
+        ? widget.title.substring(0, FilmFinder.maxTitle)
+        : widget.title,
+  );
   List<FilmMatch>? _matches;
   String? _problem;
   bool _busy = false;
@@ -136,6 +143,8 @@ class _FindDialogState extends State<_FindDialog> {
           : failure.message;
     } on VideoStoreFailure {
       _problem = 'Couldn’t save that. Try again.';
+    } on FileSystemException {
+      _problem = 'Couldn’t save the cover. Is there room on the device?';
     }
     if (mounted) setState(() => _busy = false);
   }

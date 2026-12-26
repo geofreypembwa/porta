@@ -236,7 +236,7 @@ class VideoSettings {
 
   /// Folders left out of Videos. Their files are not touched.
   final List<String> hiddenFolders;
-  static const maxFolderMarks = 50;
+  static const maxFolderMarks = 500;
 
   /// The video equalizer: the preset's name ('Custom' after a change by
   /// hand), one gain per band, and evening out loud and quiet passages.
@@ -743,7 +743,7 @@ class VideoStore extends ChangeNotifier {
       path = '${folder.path}/found-${_newId()}.img';
       await File(path).writeAsBytes(picture, flush: true);
     }
-    await _save(() {
+    final saving = _save(() {
       _found[key] = FoundDetails(
         id: details.id,
         title: details.title,
@@ -753,6 +753,12 @@ class VideoStore extends ChangeNotifier {
         poster: path,
       );
     });
+    try {
+      await saving;
+    } on VideoStoreFailure {
+      await _deletePictures([path]);
+      rethrow;
+    }
     await _deletePictures([old]);
   }
 
@@ -866,6 +872,36 @@ class VideoStore extends ChangeNotifier {
     for (final entry in _history)
       if (!isAway(entry.file.reference)) entry,
   ]);
+
+  /// Time watched per title, without the videos in the bin or Haven.
+  List<(String, Duration)> watchTotals(int span, DateTime now) {
+    String bare(String name) {
+      final dot = name.lastIndexOf('.');
+      return dot > 0 ? name.substring(0, dot) : name;
+    }
+
+    final away = <String>{
+      for (final entry in _history)
+        if (isAway(entry.file.reference)) bare(entry.file.details.name),
+      for (final reference in {..._records.keys, ..._positions.keys})
+        if (isAway(reference)) ...[
+          ?_records[reference]?.customTitle,
+          if (reference.isScheme('file')) bare(reference.pathSegments.last),
+        ],
+    };
+    return [
+      for (final total in watched.totals(span, now))
+        if (!away.contains(total.$1)) total,
+    ];
+  }
+
+  /// A playlist's entries without the videos in the bin or Haven, which it
+  /// keeps for when they return.
+  List<LibraryFile> shownEntries(VideoPlaylist playlist) => [
+    for (final entry in playlist.entries)
+      if (!isAway(entry.reference)) entry,
+  ];
+
   SavedPosition? position(Uri reference) => _positions[reference];
   Map<Uri, SavedPosition> get positions => Map.unmodifiable({
     for (final MapEntry(:key, :value) in _positions.entries)
@@ -912,6 +948,9 @@ class VideoStore extends ChangeNotifier {
       await removeExpiredFound();
     } on Exception {
       storageFailed = true;
+      // The next save writes over what could not be read, so keep a copy.
+      await _data?.keepAside();
+      await _catalog?.keepAside();
     }
     _notify();
   }
@@ -1086,16 +1125,17 @@ class VideoStore extends ChangeNotifier {
       for (final MapEntry(:key, :value) in _intros.entries)
         key: [value.$1.inMilliseconds, value.$2?.inMilliseconds],
     },
-    'folders': _folders,
+    // Copies: a failed save puts these back.
+    'folders': [..._folders],
     'sorts': {
       for (final MapEntry(:key, :value) in _sorts.entries)
         key: [value.$1, value.$2],
     },
-    'grid': _grid,
+    'grid': {..._grid},
     'posters': {
       for (final MapEntry(:key, :value) in _posters.entries) '$key': value,
     },
-    'filters': _filters,
+    'filters': {..._filters},
     'found': {
       for (final MapEntry(:key, :value) in _found.entries) key: value.toJson(),
     },
@@ -1169,7 +1209,14 @@ class VideoStore extends ChangeNotifier {
     await _rekey(reference, null);
   }
 
-  Future<void> _rekey(Uri from, Uri? to) => _save(() {
+  Future<void> _rekey(Uri from, Uri? to) async {
+    // Pictures PORTA made for a video removed for good go with it.
+    final gone = to == null ? [_posters[from], _found['$from']?.poster] : null;
+    await _save(() => _move(from, to));
+    if (gone != null) await _deletePictures(gone);
+  }
+
+  void _move(Uri from, Uri? to) {
     void move<V>(Map<Uri, V> map) {
       final value = map.remove(from);
       if (value != null && to != null) map[to] = value;
@@ -1205,7 +1252,7 @@ class VideoStore extends ChangeNotifier {
         _history[i] = HistoryEntry(renamed(entry.file), entry.watchedAt);
       }
     }
-  });
+  }
 
   // Settings and list preferences ----------------------------------------------
 
@@ -1215,33 +1262,39 @@ class VideoStore extends ChangeNotifier {
   Future<void> setSubtitleStyle(SubtitleStyle style) =>
       updateSettings({'subtitleStyle': style.toJson()});
 
-  Future<void> setFolderPinned(String path, bool pinned) => updateSettings({
-    'pinnedFolders': [
-      ..._settings.pinnedFolders.where((other) => other != path),
-      if (pinned) path,
-    ],
-  });
+  Future<void> setFolderPinned(String path, bool pinned) =>
+      _mark('pinnedFolders', _settings.pinnedFolders, path, pinned);
 
-  Future<void> setFolderHidden(String path, bool hidden) => updateSettings({
-    'hiddenFolders': [
-      ..._settings.hiddenFolders.where((other) => other != path),
-      if (hidden) path,
-    ],
-  });
+  Future<void> setFolderHidden(String path, bool hidden) =>
+      _mark('hiddenFolders', _settings.hiddenFolders, path, hidden);
 
-  Future<void> setKidsFolder(String path, bool shown) => updateSettings({
-    'kidsFolders': [
-      ..._settings.kidsFolders.where((other) => other != path),
-      if (shown) path,
-    ],
-  });
+  Future<void> setKidsFolder(String path, bool shown) =>
+      _mark('kidsFolders', _settings.kidsFolders, path, shown);
 
-  Future<void> setKidsVideo(String reference, bool shown) => updateSettings({
-    'kidsVideos': [
-      ..._settings.kidsVideos.where((other) => other != reference),
-      if (shown) reference,
-    ],
-  });
+  Future<void> setKidsVideo(String reference, bool shown) =>
+      _mark('kidsVideos', _settings.kidsVideos, reference, shown);
+
+  /// Puts [value] in one of the marked lists or takes it out. A full list
+  /// refuses it rather than dropping it on the next start.
+  Future<void> _mark(
+    String key,
+    List<String> now,
+    String value,
+    bool on,
+  ) async {
+    final others = [
+      for (final other in now)
+        if (other != value) other,
+    ];
+    if (on && others.length >= VideoSettings.maxFolderMarks) {
+      throw const VideoStoreLimit(
+        'That list is full. Take something out first.',
+      );
+    }
+    await updateSettings({
+      key: [...others, if (on) value],
+    });
+  }
 
   /// Time watched by day, for the recap.
   final watched = WatchStats();

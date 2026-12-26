@@ -3,10 +3,24 @@ import 'dart:io';
 import '../../files/file_operations.dart';
 import 'video_platform.dart';
 
+Future<void> _earlier = Future.value();
+
 /// Saves [start] to [end] of the video at [reference] as a new MP4 beside it.
 /// The original and every other file are left alone. Null when this video
 /// cannot be cut.
 Future<Uri?> saveTrim(
+  VideoPlatform platform,
+  Uri reference,
+  Duration start,
+  Duration end,
+) {
+  // Android cuts into one place in the cache, so cuts take turns.
+  final run = _earlier.then((_) => _cut(platform, reference, start, end));
+  _earlier = run.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+  return run;
+}
+
+Future<Uri?> _cut(
   VideoPlatform platform,
   Uri reference,
   Duration start,

@@ -58,7 +58,7 @@ class _WatchRecapScreenState extends State<WatchRecapScreen> {
       body: ListenableBuilder(
         listenable: store,
         builder: (context, _) {
-          final totals = store.watched.totals(_span, DateTime.now());
+          final totals = store.watchTotals(_span, DateTime.now());
           final all = totals.fold(Duration.zero, (sum, e) => sum + e.$2);
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
@@ -275,7 +275,9 @@ class KidsSetupScreen extends StatelessWidget {
                 ),
               ),
             ),
-          for (final reference in settings.kidsVideos)
+          for (final reference in settings.kidsVideos.where(
+            (reference) => !store.isAway(Uri.parse(reference)),
+          ))
             ListTile(
               leading: const Icon(Icons.movie_outlined),
               title: Text(
@@ -322,10 +324,27 @@ class KidsSetupScreen extends StatelessWidget {
 }
 
 /// The locked view: a wall of the chosen videos. No menus, sharing or delete.
-class KidsScreen extends StatelessWidget {
+class KidsScreen extends StatefulWidget {
   const KidsScreen({super.key, required this.haven});
 
   final Haven haven;
+
+  @override
+  State<KidsScreen> createState() => _KidsScreenState();
+}
+
+class _KidsScreenState extends State<KidsScreen> {
+  Haven get haven => widget.haven;
+
+  @override
+  void initState() {
+    super.initState();
+    // A video still playing would float over this view and open the full
+    // player, which leads out of it.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(VideoScope.of(context).playback.stop());
+    });
+  }
 
   Future<void> _leave(BuildContext context) async {
     var pin = '';

@@ -49,6 +49,17 @@ class JsonFile {
     return next;
   }
 
+  /// Copies a file that could not be read to `<name>.damaged`, so that a later
+  /// write is not the end of what it held.
+  Future<void> keepAside() async {
+    try {
+      final file = await _locate();
+      if (await file.exists()) await file.copy('${file.path}.damaged');
+    } on FileSystemException {
+      // Nothing more can be done for it.
+    }
+  }
+
   /// Completes after every queued write has finished.
   Future<void> get idle => _pending;
 }
