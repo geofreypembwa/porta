@@ -82,6 +82,14 @@ class _LibraryViewState extends State<LibraryView> {
   /// One choice for Recent, Favorites and collections, kept across restarts.
   bool get _grid => BrowsePreferences.shared.listGrid;
 
+  Future<void> _remember(String sort, bool descending) async {
+    try {
+      await BrowsePreferences.shared.setOrder('files', sort, descending);
+    } on Exception {
+      if (mounted) showMessage(context, 'The sort order could not be saved.');
+    }
+  }
+
   Future<void> _setGrid(bool grid) async {
     try {
       final saved = BrowsePreferences.shared.update(listGrid: grid);
@@ -92,8 +100,13 @@ class _LibraryViewState extends State<LibraryView> {
     }
   }
 
-  _ListSort _sort = _ListSort.original;
-  bool _descending = false;
+  late _ListSort _sort =
+      _ListSort.values.asNameMap()[BrowsePreferences.shared
+          .orderFor('files')
+          ?.$1] ??
+      _ListSort.original;
+  late bool _descending =
+      BrowsePreferences.shared.orderFor('files')?.$2 ?? false;
   final _selected = <Uri, LibraryFile>{};
   bool _updating = false;
 
@@ -217,10 +230,13 @@ class _LibraryViewState extends State<LibraryView> {
                     sort: _sort,
                     descending: _descending,
                     changed: _sort != _ListSort.original || _descending,
-                    onChanged: (sort, descending) => setState(() {
-                      _sort = sort;
-                      _descending = descending;
-                    }),
+                    onChanged: (sort, descending) {
+                      setState(() {
+                        _sort = sort;
+                        _descending = descending;
+                      });
+                      unawaited(_remember(sort.name, descending));
+                    },
                   ),
                   ListenableBuilder(
                     listenable: BrowsePreferences.shared,

@@ -93,6 +93,17 @@ void main() {
       },
     );
 
+    test('remembers the order of a list outside the sections', () async {
+      final saved = BrowsePreferences(file());
+      await saved.setOrder('haven', 'size', false);
+      await saved.update(sort: 'largest');
+      final restored = BrowsePreferences(file());
+      await restored.load();
+      expect(restored.orderFor('haven'), ('size', false));
+      await restored.reset();
+      expect(restored.orderFor('haven'), isNull);
+    });
+
     test('ignores unknown sorts and damaged files', () async {
       File('${directory.path}/browse.json').writeAsStringSync('{"sort":"x"');
       final preferences = BrowsePreferences(file());

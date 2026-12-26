@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../shared/list_filter.dart';
 import '../../../shared/back_steps.dart';
 import '../../../shared/brisk_library.dart';
 import '../../../shared/dock_insets.dart';
@@ -189,6 +190,18 @@ class VideoFilter {
 
   /// 'short' (under 5 minutes), 'long' (over 30 minutes), or null.
   final String? length;
+
+  /// How many separate filters are on.
+  int get count => [
+    formats.isNotEmpty,
+    favorites,
+    watch != null,
+    orientation != null,
+    length != null,
+    minStars > 0,
+    tag != null,
+    hd,
+  ].where((on) => on).length;
 
   bool get active =>
       formats.isNotEmpty ||
@@ -609,18 +622,31 @@ class VideoListView extends StatefulWidget {
 }
 
 class _VideoListViewState extends State<VideoListView> {
-  /// Remembered for each list, so it is still there next time.
-  VideoFilter get _filter => VideoFilter.decode(
-    VideoScope.of(context).store.filterFor(widget.listKey),
-  );
-  set _filter(VideoFilter filter) => unawaited(
-    runVideoAction(
-      context,
-      () =>
-          VideoScope.of(context).store
-              .setFilter(widget.listKey, filter.toJson()),
-    ),
-  );
+  /// Remembered by a list that is its own place. One key covers every show,
+  /// smart list or folder, where a filter left on would hide videos somewhere
+  /// else.
+  bool get _remembered =>
+      !const {'series', 'smart', 'explore:folder'}.contains(widget.listKey);
+  VideoFilter _localFilter = const VideoFilter();
+  VideoFilter get _filter => _remembered
+      ? VideoFilter.decode(
+          VideoScope.of(context).store.filterFor(widget.listKey),
+        )
+      : _localFilter;
+  set _filter(VideoFilter filter) {
+    if (!_remembered) {
+      _localFilter = filter;
+      return;
+    }
+    unawaited(
+      runVideoAction(
+        context,
+        () =>
+            VideoScope.of(context).store
+                .setFilter(widget.listKey, filter.toJson()),
+      ),
+    );
+  }
 
   final _selected = <Uri>{};
   bool _selecting = false;
@@ -981,7 +1007,6 @@ class _VideoListViewState extends State<VideoListView> {
     bool descending,
     bool grid,
   ) {
-    final colors = Theme.of(context).colorScheme;
     void playAll() => playVideos(context, visible, continuous: true);
     // Six controls only fit on one line of a phone when Play all drops its
     // label; tap targets stay full size.
@@ -1029,11 +1054,8 @@ class _VideoListViewState extends State<VideoListView> {
             ),
           ),
         ),
-        IconButton(
-          tooltip: _filter.active ? 'Filters on' : 'Filter',
-          isSelected: _filter.active,
-          icon: const Icon(Icons.filter_list),
-          selectedIcon: Icon(Icons.filter_list_alt, color: colors.primary),
+        FilterButton(
+          count: _filter.count,
           onPressed: () => _chooseFilter(context),
         ),
         GridToggle(
@@ -1301,19 +1323,20 @@ class _VideoListViewState extends State<VideoListView> {
                   ),
                 ],
                 const SizedBox(height: 16),
-                Row(
-                  children: [
-                    TextButton(
-                      onPressed: () =>
-                          Navigator.pop(sheet, const VideoFilter()),
-                      child: const Text('Clear'),
-                    ),
-                    const Spacer(),
-                    FilledButton(
-                      onPressed: () => Navigator.pop(sheet, draft),
-                      child: const Text('Apply'),
-                    ),
-                  ],
+                FilterSheetActions(
+                  matching: draft.active
+                      ? plural(
+                          widget.items
+                              .where(
+                                (item) =>
+                                    draft.accepts(item, VideoScope.of(context)),
+                              )
+                              .length,
+                          'video',
+                        )
+                      : null,
+                  onClear: () => setSheet(() => draft = const VideoFilter()),
+                  onShow: () => Navigator.pop(sheet, draft),
                 ),
               ],
             ),

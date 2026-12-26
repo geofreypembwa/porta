@@ -60,11 +60,11 @@ List<ImageSection> arrangeImages(
   keyed.sort((a, b) {
     final order = switch (sort) {
       ImageSort.name => sign * byName(a.$1, b.$1),
-      ImageSort.size =>
-        sign *
-            (a.$1.details.byteLength ?? -1).compareTo(
-              b.$1.details.byteLength ?? -1,
-            ),
+      ImageSort.size => compareKnown<num>(
+        a.$1.details.byteLength,
+        b.$1.details.byteLength,
+        descending: descending,
+      ),
       ImageSort.date => switch ((a.$2, b.$2)) {
         (null, null) => 0,
         (null, _) => 1,
@@ -257,6 +257,12 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
     _imagesFor = (_revision, list);
     return list;
   }
+
+  /// The formats among the pictures, so no chip leads to an empty list.
+  Set<String> get _formats => {
+    for (final item in _images)
+      item.extension == 'jpg' ? 'jpeg' : item.extension ?? '',
+  };
 
   /// The filters that would show something.
   List<ImageKind> get _kinds {
@@ -545,15 +551,18 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
           child: Row(
             spacing: 8,
             children: [
-              for (final format in const [
+              for (final format in [
                 null,
-                'jpeg',
-                'png',
-                'webp',
-                'gif',
-                'bmp',
-                'heic',
-                'avif',
+                for (final format in const [
+                  'jpeg',
+                  'png',
+                  'webp',
+                  'gif',
+                  'bmp',
+                  'heic',
+                  'avif',
+                ])
+                  if (format == _format || _formats.contains(format)) format,
               ])
                 FilterChip(
                   label: Text(format?.toUpperCase() ?? 'All formats'),

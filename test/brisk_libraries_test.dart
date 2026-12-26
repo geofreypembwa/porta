@@ -123,9 +123,8 @@ void main() {
       final field = find.byType(TextField);
       await tester.enterText(field, 'sample');
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilterChip, 'WEBP'));
-      await tester.pumpAndSettle();
-      expect(find.text('sample.png'), findsNothing);
+      // Only formats some picture has are offered.
+      expect(find.widgetWithText(FilterChip, 'WEBP'), findsNothing);
       await tester.tap(find.widgetWithText(FilterChip, 'PNG'));
       await tester.pumpAndSettle();
       expect(find.text('sample.png'), findsOneWidget);

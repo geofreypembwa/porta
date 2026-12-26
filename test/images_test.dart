@@ -39,12 +39,13 @@ class _Dates extends ImagePlatform {
   }
 }
 
-ImageItem _item(String name, {DateTime? modified, int bytes = 10}) => ImageItem(
-  reference: Uri.file('/pictures/$name'),
-  details: FileDetails(name: name, byteLength: bytes),
-  folder: '/pictures',
-  modified: modified,
-);
+ImageItem _item(String name, {DateTime? modified, int? bytes = 10}) =>
+    ImageItem(
+      reference: Uri.file('/pictures/$name'),
+      details: FileDetails(name: name, byteLength: bytes),
+      folder: '/pictures',
+      modified: modified,
+    );
 
 /// A 24-bit BMP of [width] by [height] in one colour.
 Uint8List _bmp(int width, int height) {
@@ -91,6 +92,20 @@ void main() {
       for (final section in sections)
         for (final item in section.items) item.name,
     ];
+
+    test('by size, a picture of unknown size comes last both ways', () {
+      final sized = [
+        _item('unknown.jpg', bytes: null),
+        _item('one.jpg', bytes: 1),
+      ];
+      for (final descending in [false, true]) {
+        expect(
+          names(arrangeImages(sized, ImageSort.size, descending: descending))
+              .last,
+          'unknown.jpg',
+        );
+      }
+    });
 
     test('by date: newest month first, pictures without a date last', () {
       final sections = arrangeImages(items, ImageSort.date, descending: true);

@@ -241,6 +241,30 @@ void main() {
   });
 
   group('the filter sheet', () {
+    testWidgets('filters stay after leaving the list', (tester) async {
+      final audio = await _open(tester);
+      await tester.tap(_filterButton());
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Long recordings only'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Show 2 tracks'));
+      await tester.pumpAndSettle();
+      // The list is built afresh, as after another tab or a restart.
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        AudioScope(
+          services: audio,
+          child: const MaterialApp(home: AudioWorkspaceScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('2 of 5 tracks'), findsOneWidget);
+      expect(
+        TrackFilter.decode(audio.store.filterFor('tracks')).longFormOnly,
+        isTrue,
+      );
+    });
+
     testWidgets(
       'the button shows the count as it changes, and Show all resets',
       (tester) async {

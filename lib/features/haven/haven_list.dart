@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../library/browse_preferences.dart';
 import '../../shared/selection_bar.dart';
 import '../../shared/sort_sheet.dart';
 import '../files/file_action_list.dart';
@@ -58,8 +59,13 @@ class HavenList extends StatefulWidget {
 
 class _HavenListState extends State<HavenList> {
   LibraryCategory? _filter;
-  _Sort _sort = _Sort.added;
-  bool _descending = true;
+  late _Sort _sort =
+      _Sort.values.asNameMap()[BrowsePreferences.shared
+          .orderFor('haven')
+          ?.$1] ??
+      _Sort.added;
+  late bool _descending =
+      BrowsePreferences.shared.orderFor('haven')?.$2 ?? true;
   final _selected = <String>{};
   bool _opening = false;
 
@@ -360,10 +366,19 @@ class _HavenListState extends State<HavenList> {
           sort: _sort,
           descending: _descending,
           changed: _sort != _Sort.added || !_descending,
-          onChanged: (sort, descending) => setState(() {
-            _sort = sort;
-            _descending = descending;
-          }),
+          onChanged: (sort, descending) {
+            setState(() {
+              _sort = sort;
+              _descending = descending;
+            });
+            // Only the order is kept, never a name; if it cannot be saved it
+            // still holds for this visit.
+            unawaited(
+              BrowsePreferences.shared
+                  .setOrder('haven', sort.name, descending)
+                  .catchError((Object _) {}),
+            );
+          },
         ),
       ],
     ),

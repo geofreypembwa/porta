@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../shared/list_filter.dart';
 import '../../../shared/back_steps.dart';
 import '../../../shared/brisk_library.dart';
 import '../../../shared/dock_insets.dart';
@@ -120,6 +121,26 @@ class TrackFilter {
     this.unplayedOnly = false,
     this.recentOnly = false,
   });
+
+  /// Reads a remembered filter; anything unknown counts as not chosen.
+  factory TrackFilter.decode(Map<String, Object?>? value) => TrackFilter(
+    formats: {
+      if (value?['formats'] case final List<dynamic> saved)
+        ...saved.whereType<String>(),
+    },
+    favoritesOnly: value?['favorites'] == true,
+    longFormOnly: value?['long'] == true,
+    unplayedOnly: value?['unplayed'] == true,
+    recentOnly: value?['recent'] == true,
+  );
+
+  Map<String, Object?> toJson() => {
+    if (formats.isNotEmpty) 'formats': [...formats],
+    if (favoritesOnly) 'favorites': true,
+    if (longFormOnly) 'long': true,
+    if (unplayedOnly) 'unplayed': true,
+    if (recentOnly) 'recent': true,
+  };
 
   /// How far back "new" reaches.
   static const recentDays = 30;
@@ -299,7 +320,34 @@ class TrackListView extends StatefulWidget {
 }
 
 class _TrackListViewState extends State<TrackListView> {
-  TrackFilter _filter = const TrackFilter();
+  /// Only a list that is its own place remembers its filters. One key covers
+  /// every folder, album or artist, where a filter left on would hide songs
+  /// somewhere else.
+  String? get _filterKey => switch (widget.sortKey) {
+    final key? when key != 'explore' && !key.endsWith('-detail') => key,
+    _ => null,
+  };
+  TrackFilter _localFilter = const TrackFilter();
+  TrackFilter get _filter => switch (_filterKey) {
+    final key? => TrackFilter.decode(
+      AudioScope.of(context).store.filterFor(key),
+    ),
+    null => _localFilter,
+  };
+  set _filter(TrackFilter filter) {
+    final key = _filterKey;
+    if (key == null) {
+      _localFilter = filter;
+      return;
+    }
+    unawaited(
+      runAudioAction(
+        context,
+        () => AudioScope.of(context).store.setFilter(key, filter.toJson()),
+      ),
+    );
+  }
+
   final _selected = <Uri>{};
   bool _selecting = false;
   ScrollController? _scroll;
@@ -569,7 +617,6 @@ class _TrackListViewState extends State<TrackListView> {
     List<AudioTrack> visible,
   ) {
     final controller = audio.controller;
-    final colors = Theme.of(context).colorScheme;
     final (sort, descending) = _currentSort(audio);
     const compact = VisualDensity.compact;
     return BriskLibraryListControls(
@@ -617,16 +664,10 @@ class _TrackListViewState extends State<TrackListView> {
                 unawaited(_setSort(audio, sort, descending)),
           ),
         if (widget.filterable)
-          IconButton(
-            tooltip: _filter.active ? 'Filter: ${_filter.count} on' : 'Filter',
+          FilterButton(
+            count: _filter.count,
             visualDensity: compact,
-            isSelected: _filter.active,
-            icon: const Icon(Icons.filter_list),
-            selectedIcon: Badge.count(
-              count: _filter.count,
-              child: Icon(Icons.filter_list_alt, color: colors.primary),
-            ),
-            onPressed: () => _chooseFilter(context, audio),
+            onPressed: () => unawaited(_chooseFilter(context, audio)),
           ),
         IconButton(
           tooltip: 'Select tracks',
@@ -807,27 +848,15 @@ class _TrackListViewState extends State<TrackListView> {
                   ),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
-                    child: Row(
-                      children: [
-                        TextButton(
-                          onPressed: draft.active
-                              ? () =>
-                                    setSheet(() => draft = const TrackFilter())
-                              : null,
-                          child: const Text('Clear'),
-                        ),
-                        const Spacer(),
-                        FilledButton(
-                          // The count follows every change, so the effect is
-                          // known before the sheet closes.
-                          onPressed: () => Navigator.pop(sheet, draft),
-                          child: Text(
-                            draft.active
-                                ? 'Show ${countLabel(matching, 'track')}'
-                                : 'Show all',
-                          ),
-                        ),
-                      ],
+                    child: FilterSheetActions(
+                      matching: draft.active
+                          ? countLabel(matching, 'track')
+                          : null,
+                      onClear: () =>
+                          setSheet(() => draft = const TrackFilter()),
+                      // The count follows every change, so the effect is
+                      // known before the sheet closes.
+                      onShow: () => Navigator.pop(sheet, draft),
                     ),
                   ),
                 ],

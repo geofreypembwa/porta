@@ -336,6 +336,10 @@ class _DocumentListViewState extends State<DocumentListView> {
           sort: sort,
           descending: descending,
           visualDensity: VisualDensity.compact,
+          changed:
+              sort != widget.initialSort ||
+              descending !=
+                  (sort.words.bigEndFirst && sort != DocumentSort.name),
           onChanged: (sort, descending) =>
               unawaited(_setSort(context, sort, descending)),
         ),

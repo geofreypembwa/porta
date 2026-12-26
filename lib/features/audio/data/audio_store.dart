@@ -248,6 +248,7 @@ class AudioStore extends ChangeNotifier {
   int _skipBackSeconds = 10;
   int _skipForwardSeconds = 30;
   final _sorts = <String, (String, bool)>{};
+  final _filters = <String, Map<String, Object?>>{};
   bool _compactList = false;
   bool _tallCover = false;
   double _lyricsScale = 1;
@@ -397,6 +398,16 @@ class AudioStore extends ChangeNotifier {
 
   /// The saved sort of one list, as (sort name, descending).
   (String, bool)? sortFor(String list) => _sorts[list];
+  Map<String, Object?>? filterFor(String list) => _filters[list];
+
+  /// Remembers a list's filters; an empty map forgets them.
+  Future<void> setFilter(String list, Map<String, Object?> filter) => _save(() {
+    if (filter.isEmpty) {
+      _filters.remove(list);
+    } else {
+      _filters[list] = filter;
+    }
+  });
   bool get compactList => _compactList;
   double get lyricsScale => _lyricsScale;
   bool get lyricsCentered => _lyricsCentered;
@@ -574,6 +585,12 @@ class AudioStore extends ChangeNotifier {
         }
       }
     }
+    _filters.clear();
+    if (data['filters'] case final Map<String, dynamic> filters) {
+      for (final MapEntry(:key, :value) in filters.entries.take(100)) {
+        if (value is Map<String, dynamic>) _filters[key] = value;
+      }
+    }
     _compactList = data['compact'] == true;
     // Older data used one switch for history and counts.
     _countStatistics = switch (data['stats']) {
@@ -737,6 +754,7 @@ class AudioStore extends ChangeNotifier {
       for (final MapEntry(:key, :value) in _sorts.entries)
         key: [value.$1, value.$2],
     },
+    if (_filters.isNotEmpty) 'filters': _filters,
     'compact': _compactList,
     'stats': _countStatistics,
     'musicVideos': _includeMusicVideos,

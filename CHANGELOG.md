@@ -39,6 +39,12 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 ### Gallery: years, months and dates
 - The Library tab (was Photos) switches between **Years**, **Months** and **All**, and **Jump to date** goes straight to a day.
 
+### Sorting and filtering work and match
+- Filters in **Audio** are remembered; before, they were lost on leaving the list. The order of file lists and **Haven** is remembered too.
+- A large folder is read whole before it is sorted or filtered, not only its first 400 entries.
+- **Images** by size keeps pictures of unknown size last, and offers only formats you have.
+- Audio and Videos share one filter button and sheet; **Movies** can be sorted.
+
 ### Back and movement behave alike
 - **Back** takes the same steps everywhere: close a selection or search, go to the top of the list, show the first tab, go Home, go to Home's top, then leave.
 - Audio opens and goes back with the same animation as the other sections.

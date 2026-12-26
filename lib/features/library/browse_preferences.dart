@@ -22,6 +22,10 @@ class BrowsePreferences extends ChangeNotifier {
   bool _descending = false;
   bool _grid = false;
   bool _listGrid = false;
+  final _orders = <String, (String, bool)>{};
+
+  /// The order a list outside the sections was last given, such as Haven's.
+  (String, bool)? orderFor(String list) => _orders[list];
 
   String get sort => _sort;
   bool get descending => _descending;
@@ -53,6 +57,14 @@ class BrowsePreferences extends ChangeNotifier {
       };
       _grid = data['grid'] == true;
       _listGrid = data['lists'] == true;
+      _orders.clear();
+      if (data['orders'] case final Map<String, dynamic> orders) {
+        for (final MapEntry(:key, :value) in orders.entries.take(20)) {
+          if (value case [final String sort, final bool down]) {
+            _orders[key] = (sort, down);
+          }
+        }
+      }
       notifyListeners();
     } on Object {
       // Damaged or unreadable settings fall back to the defaults.
@@ -77,8 +89,20 @@ class BrowsePreferences extends ChangeNotifier {
       'descending': _descending,
       'grid': _grid,
       'lists': _listGrid,
+      'orders': {
+        for (final MapEntry(:key, :value) in _orders.entries)
+          key: [value.$1, value.$2],
+      },
     });
   }
 
-  Future<void> reset() => update(sort: 'name', grid: false, listGrid: false);
+  Future<void> setOrder(String list, String sort, bool descending) {
+    _orders[list] = (sort, descending);
+    return update();
+  }
+
+  Future<void> reset() {
+    _orders.clear();
+    return update(sort: 'name', grid: false, listGrid: false);
+  }
 }

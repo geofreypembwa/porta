@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../shared/dock_insets.dart';
+import '../../../shared/sort_sheet.dart';
 import '../domain/shows.dart';
 import '../domain/video_item.dart';
 import '../video_services.dart';
@@ -26,6 +27,16 @@ bool isMusicVideoIn(VideoServices video, VideoItem item) =>
     video.store.record(item.reference)?.music ??
     (video.loadedLibrary?.keptAsMusic(item) ?? false);
 
+/// The orders a wall of posters can be in.
+const _movieSorts = [
+  VideoSort.title,
+  VideoSort.modified,
+  VideoSort.added,
+  VideoSort.duration,
+  VideoSort.size,
+  VideoSort.lastWatched,
+];
+
 /// Videos' Movies tab: films as a wall of posters, newest first, under the
 /// ones that are part-way through.
 class MoviesView extends StatefulWidget {
@@ -46,15 +57,19 @@ class _MoviesViewState extends State<MoviesView> {
     return ListenableBuilder(
       listenable: Listenable.merge([library, video.store]),
       builder: (context, _) {
-        final all =
-            [
-              for (final item in library.items)
-                if (isMovieIn(video, item)) item,
-            ]..sort(
-              (a, b) => (b.modified ?? DateTime(0)).compareTo(
-                a.modified ?? DateTime(0),
-              ),
-            );
+        final saved = video.store.sortFor('movies');
+        final asked = VideoSort.values.asNameMap()[saved?.$1];
+        final sort = _movieSorts.contains(asked) ? asked! : VideoSort.modified;
+        final descending = asked == sort ? saved!.$2 : sort.words.bigEndFirst;
+        final all = sortVideos(
+          [
+            for (final item in library.items)
+              if (isMovieIn(video, item)) item,
+          ],
+          sort,
+          descending: descending,
+          store: video.store,
+        );
         final tags = {
           for (final item in all) ...video.store.details(item.reference).tags,
         }.toList()..sort();
@@ -111,7 +126,28 @@ class _MoviesViewState extends State<MoviesView> {
             SliverPadding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
               sliver: SliverToBoxAdapter(
-                child: Text(plural(movies.length, 'movie')),
+                child: Row(
+                  children: [
+                    Expanded(child: Text(plural(movies.length, 'movie'))),
+                    SortButton(
+                      options: _movieSorts,
+                      sort: sort,
+                      descending: descending,
+                      changed: sort != VideoSort.modified || !descending,
+                      visualDensity: VisualDensity.compact,
+                      onChanged: (sort, descending) => unawaited(
+                        runVideoAction(
+                          context,
+                          () => video.store.setSort(
+                            'movies',
+                            sort.name,
+                            descending,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
             SliverPadding(

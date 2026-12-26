@@ -628,12 +628,19 @@ class _BrowserFolderPageState extends State<BrowserFolderPage>
         nextOffset: null,
       );
     }
-    final page = await _listShared(folder.file.reference, offset: offset);
-    final merged = {
-      for (final item in [...previous, ..._withoutBin(page.entries)])
-        item.file.reference: item,
-    };
-    return (entries: merged.values.toList(), nextOffset: page.nextOffset);
+    // Sorting and filtering are only right over the whole folder, so its
+    // pages are read one after another. A very large one stops after fifty
+    // and offers the rest.
+    final merged = {for (final item in previous) item.file.reference: item};
+    int? next = offset;
+    for (var pages = 0; next != null && pages < 50; pages++) {
+      final page = await _listShared(folder.file.reference, offset: next);
+      for (final item in _withoutBin(page.entries)) {
+        merged[item.file.reference] = item;
+      }
+      next = page.nextOffset;
+    }
+    return (entries: merged.values.toList(), nextOffset: next);
   }
 
   /// PORTA's bin folder is reached through the Bin screen, never as a folder.
