@@ -82,16 +82,18 @@ class _IdenticalScreenState extends State<IdenticalScreen> {
   }
 
   Future<void> _checkAndDelete() async {
+    // What was chosen when Delete was pressed, whatever is ticked meanwhile.
+    final picked = {..._chosen};
     final files = <FileToDelete>[];
     for (final set in _sets!) {
       final chosen = [
         for (final file in set)
-          if (_chosen.contains(file.reference)) file,
+          if (picked.contains(file.reference)) file,
       ];
       if (chosen.isEmpty) continue;
       final staying = [
         for (final file in set)
-          if (!_chosen.contains(file.reference)) file,
+          if (!picked.contains(file.reference)) file,
       ];
       if (staying.isEmpty) {
         showMessage(context, 'Keep at least one copy of each file.');

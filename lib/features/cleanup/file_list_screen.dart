@@ -27,9 +27,13 @@ class FileListScreen extends StatefulWidget {
     required this.onOpen,
     this.onChanged,
     this.shrink,
+    this.onlyEmpty = false,
   });
 
   final String title;
+
+  /// The list is of empty files, so one that has content by now stays.
+  final bool onlyEmpty;
 
   /// At least one. Chips are shown when there are several.
   final List<FileChoice> choices;
@@ -81,7 +85,13 @@ class _FileListScreenState extends State<FileListScreen> {
   Future<void> _delete() async {
     final files = [
       for (final file in _files ?? const <LibraryFile>[])
-        if (_chosen.contains(file.reference)) FileToDelete.of(file),
+        if (_chosen.contains(file.reference))
+          FileToDelete(
+            file.reference,
+            label: file.details.name,
+            bytes: file.details.byteLength,
+            onlyIfEmpty: widget.onlyEmpty,
+          ),
     ];
     final deleted = await confirmAndDelete(
       context,
@@ -124,9 +134,12 @@ class _FileListScreenState extends State<FileListScreen> {
         context: context,
         builder: (dialog) => AlertDialog(
           title: const Text('Smaller copy saved'),
-          content: Text(
-            '“${file.details.name}” is ${sizeLabel(before)} and the copy is '
-            '${sizeLabel(after)}. Delete the original?',
+          content: SingleChildScrollView(
+            child: Text(
+              '“${file.details.name}” is ${sizeLabel(before)} and the copy is '
+              '${sizeLabel(after)}.\n\n${copyLoses(file)}\n\n'
+              'Delete the original?',
+            ),
           ),
           actions: [
             TextButton(

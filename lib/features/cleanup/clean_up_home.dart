@@ -102,9 +102,14 @@ class _CleanUpHomeState extends State<CleanUpHome> {
     Navigator.of(context).push<void>(PortaPageRoute(builder: (_) => screen)),
   );
 
-  void _list(String title, List<FileChoice> choices) => _open(
+  void _list(
+    String title,
+    List<FileChoice> choices, {
+    bool onlyEmpty = false,
+  }) => _open(
     FileListScreen(
       title: title,
+      onlyEmpty: onlyEmpty,
       choices: choices,
       bin: widget.bin,
       library: widget.library,
@@ -132,7 +137,8 @@ class _CleanUpHomeState extends State<CleanUpHome> {
     ('Biggest', () => widget.data.screenshots()),
   ]);
 
-  void _openEmpty() => _list('Empty files', [('All', widget.data.empty)]);
+  void _openEmpty() =>
+      _list('Empty files', [('All', widget.data.empty)], onlyEmpty: true);
 
   Future<void> _openTool(CleanUpTool tool) async {
     final screen = await tool.open();

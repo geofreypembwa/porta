@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -16,6 +17,7 @@ class FileToDelete {
     this.bytes,
     this.title,
     this.artist,
+    this.onlyIfEmpty = false,
   });
 
   FileToDelete.of(LibraryFile file)
@@ -26,6 +28,10 @@ class FileToDelete {
       );
 
   final Uri reference;
+
+  /// The person chose it as an empty file, so one that has content by now
+  /// stays.
+  final bool onlyIfEmpty;
 
   /// What the question calls it: a file name, or a song's title.
   final String label;
@@ -80,6 +86,13 @@ Future<DeleteOutcome> removeFiles(
       continue;
     }
     try {
+      if (file.onlyIfEmpty) {
+        final there = File.fromUri(file.reference);
+        if (there.existsSync() && there.lengthSync() > 0) {
+          problem = '${file.label} is not empty any more, so it was kept.';
+          continue;
+        }
+      }
       if (forGood) {
         await bin.deleteForGood(file.reference);
         done++;

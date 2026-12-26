@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:porta/app/porta_app.dart';
 import 'package:porta/features/bin/bin.dart';
+import 'package:porta/features/bin/delete_files.dart';
 import 'package:porta/features/cleanup/clean_up_data.dart';
 import 'package:porta/features/cleanup/clean_up_home.dart';
 import 'package:porta/features/cleanup/file_list_screen.dart';
@@ -519,6 +520,8 @@ void main() {
     size = 10;
     await tester.tap(button.first);
     await disk(tester);
+    // Before anything goes, what the copy does not have is said.
+    expect(find.textContaining('pictures of the pages'), findsOneWidget);
     await tester.tap(find.text('Keep both'));
     await disk(tester);
     expect(bin.items, isEmpty);
@@ -622,6 +625,74 @@ void main() {
       find.textContaining('still take space').hitTestable(),
       findsOneWidget,
     );
+  });
+
+  test('a stale row for a binned file keeps what PORTA knows', () async {
+    final forgotten = <Uri>[];
+    final bin = Bin()
+      ..follow(BinFollower(onForgotten: (uri) async => forgotten.add(uri)));
+    final song = copy('song.mp3', [1, 2, 3]);
+    final gone = copy('gone.mp3', [1]);
+    File.fromUri(gone.reference).deleteSync();
+    await bin.moveIn(song.reference);
+
+    for (final forGood in [false, true]) {
+      await removeFiles(bin, null, [FileToDelete.of(song)], forGood: forGood);
+    }
+    expect(forgotten, isEmpty);
+    expect(bin.items, hasLength(1));
+
+    // A leftover entry for a file that is simply gone is still tidied away.
+    await removeFiles(bin, null, [FileToDelete.of(gone)]);
+    expect(forgotten, [gone.reference]);
+  });
+
+  test('a file listed as empty that has content is not offered', () async {
+    final full = copy('download.part', [1, 2, 3]);
+    final data = libraries([
+      LibraryFile(
+        full.reference,
+        const FileDetails(name: 'download.part', byteLength: 0),
+      ),
+      copy('nothing.txt', []),
+    ]);
+    expect(names(await data.empty()), ['nothing.txt']);
+  });
+
+  testWidgets('an empty file that filled up meanwhile is kept', (tester) async {
+    final bin = Bin();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CleanUpHome(
+          data: libraries([copy('nothing.txt', [])]),
+          bin: bin,
+          library: LocalLibrary(),
+          onOpen: (_) {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Empty files'), 100);
+    await tester.tap(find.text('Empty files'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(Checkbox));
+    await tester.pump();
+    File('${root.path}/nothing.txt').writeAsStringSync('now it has words');
+    await tester.tap(find.text('Delete (1)'));
+    await disk(tester);
+    await tester.tap(find.text('Move to bin'));
+    await disk(tester);
+    expect(File('${root.path}/nothing.txt').existsSync(), isTrue);
+    expect(bin.items, isEmpty);
+    expect(find.textContaining('not empty any more'), findsOneWidget);
+  });
+
+  test('a photo copy says it loses the place and the detail', () {
+    final words = copyLoses(
+      LibraryFile(Uri.file('/x/a.jpg'), const FileDetails(name: 'a.jpg')),
+    );
+    expect(words, contains('fewer pixels'));
+    expect(words, contains('where it was taken'));
   });
 
   test('only photos and PDFs can be made smaller', () {

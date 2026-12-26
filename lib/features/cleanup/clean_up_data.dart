@@ -213,7 +213,9 @@ class CleanUpData {
                     !file.details.name.startsWith('.')
               : (file.details.byteLength ?? 0) > 0) &&
           FileOperations.canModify(file.reference) &&
-          File.fromUri(file.reference).existsSync())
+          File.fromUri(file.reference).existsSync() &&
+          // The size listed may be older than the file.
+          (!emptyOnly || File.fromUri(file.reference).lengthSync() == 0))
         file.reference: file,
   }.values.toList();
 }

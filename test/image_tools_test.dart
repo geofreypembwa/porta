@@ -165,6 +165,25 @@ void main() {
       expect(bin.items.single.name, 'two.png');
     });
 
+    testWidgets('pressing Delete twice asks once', (tester) async {
+      await show(tester);
+      await tester.tap(find.text('Select the extra copies'));
+      await tester.pump();
+      await tester.tap(find.text('Delete 1 (2.0 KB)…'));
+      await tester.tap(find.text('Delete 1 (2.0 KB)…'));
+      await settle(
+        tester,
+        () => find.byType(AlertDialog).evaluate().isNotEmpty,
+      );
+      for (var i = 0; i < 10; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 30)),
+        );
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+      expect(find.byType(AlertDialog), findsOneWidget);
+    });
+
     testWidgets('will not delete every copy', (tester) async {
       await show(tester);
       await tester.tap(find.text('one.png'));

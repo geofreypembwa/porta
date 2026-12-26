@@ -13,6 +13,10 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 ### Videos: film and series details (off until you switch it on)
 - **Find details** on a film or series gets its cover and description from TMDB, with your own key (Settings → Online features). Only the title you confirm is sent.
 
+### Clean up: nothing lost by accident
+- Deleting a stale list entry for a file that is already in the bin keeps its playlists and positions.
+- An "empty" file that has content by now is kept; the offer to delete an original says what its smaller copy lacks.
+
 ### Clean up, first part
 - **Clean up** (More, under Storage on Home, and the sidebar) shows the room left on each storage, what each kind of file takes, the **largest files** of any kind, and the bin. Nothing is chosen for you.
 - **Identical copies** of any kind of file: suggests which to keep, always leaves one, and compares again before deleting.

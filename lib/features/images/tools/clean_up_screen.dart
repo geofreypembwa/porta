@@ -41,6 +41,7 @@ class _CleanUpScreenState extends State<CleanUpScreen>
   final _chosen = <Uri>{};
   final _gone = <Uri>{};
   List<List<ImageItem>>? _sets;
+  var _deleting = false;
 
   @override
   void initState() {
@@ -83,13 +84,26 @@ class _CleanUpScreenState extends State<CleanUpScreen>
     }
   });
 
+  /// One delete at a time: checking the files takes a while.
   Future<void> _delete(List<ImageItem> items) async {
+    if (_deleting) return;
+    _deleting = true;
+    try {
+      await _checkAndDelete(items);
+    } finally {
+      _deleting = false;
+    }
+  }
+
+  Future<void> _checkAndDelete(List<ImageItem> items) async {
+    // What was chosen when Delete was pressed, whatever is ticked meanwhile.
+    final picked = {for (final item in items) item.reference};
     final bin = ImageScope.of(context).bin;
     if (_tabs.index == 0) {
       for (final set in _copies) {
         final staying = [
           for (final item in set)
-            if (!_chosen.contains(item.reference)) item,
+            if (!picked.contains(item.reference)) item,
         ];
         if (staying.isEmpty) {
           showMessage(context, 'Keep at least one copy of each picture.');
@@ -97,7 +111,7 @@ class _CleanUpScreenState extends State<CleanUpScreen>
         }
         // The files may have changed since they were compared.
         for (final item in set) {
-          if (!_chosen.contains(item.reference)) continue;
+          if (!picked.contains(item.reference)) continue;
           var same = false;
           try {
             same = await sameContents(

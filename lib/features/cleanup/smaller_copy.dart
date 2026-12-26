@@ -24,6 +24,15 @@ bool canShrink(LibraryFile file) {
   return extension == 'pdf' || _pictures.contains(extension);
 }
 
+/// What the original has that its smaller copy does not, said before the
+/// original is deleted.
+String copyLoses(LibraryFile file) => _extension(file) == 'pdf'
+    ? 'The copy is made of pictures of the pages: its text cannot be selected '
+          'or searched, and links and notes are gone.'
+    : 'The copy is not the same picture: it may have fewer pixels and lower '
+          'quality, and it does not say where it was taken. Camera details, a '
+          'motion photo’s movement and see-through areas can be lost.';
+
 /// Runs the PDF tool or Images' "Save a copy" on [file], which is only read.
 /// Where the copy is, or null when none was saved.
 Future<Uri?> saveSmallerCopy(

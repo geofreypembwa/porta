@@ -206,7 +206,9 @@ class Bin extends ChangeNotifier {
   Future<void> deleteForGood(Uri reference) async {
     await BinFiles.deleteForever(reference);
     await announceLeft(reference);
-    await announceForgotten(reference);
+    // A list may still show a file that already waits in the bin or in Haven.
+    // What PORTA knows about it is kept for when it comes back.
+    if (!isAway(reference)) await announceForgotten(reference);
   }
 
   // What followers hear. Haven uses these too, for files it takes and returns.
