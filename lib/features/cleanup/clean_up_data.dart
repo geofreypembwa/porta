@@ -4,6 +4,7 @@ import '../device_library/device_library.dart';
 import '../files/file_operations.dart';
 import '../library/library_view.dart' show LibraryCategory;
 import '../library/local_library.dart';
+import '../media/camera_folder.dart';
 import 'same_files.dart';
 
 /// The kinds Clean up counts. The first four are PORTA's libraries; [other]
@@ -105,37 +106,136 @@ class CleanUpData {
   }
 
   /// The biggest files PORTA can delete, of one [kind] or of all.
-  Future<List<LibraryFile>> largest(FileKind? kind) async {
-    final List<LibraryFile> files;
+  Future<List<LibraryFile>> largest(FileKind? kind) async => _deletable(
+    wholeStorage
+        ? await _indexed(order: 'size', kind: kind?.name, limit: listed)
+        : [
+            for (final file in await libraryFiles())
+              if (kind == null || FileKind.of(file) == kind) file,
+          ],
+  ).bySize().take(listed).toList();
+
+  /// What is in Download, [oldest] first or biggest first. [installers]
+  /// keeps only app packages.
+  Future<List<LibraryFile>> downloads({
+    bool oldest = false,
+    bool installers = false,
+  }) async {
+    final List<LibraryFile> found;
     if (wholeStorage) {
-      final page = await device!.page(
-        query: '',
-        kind: kind?.name,
-        volume: null,
-        order: 'size',
-        offset: 0,
-        limit: listed,
-      );
-      files = [for (final found in page.files) found.file];
+      final uri = device!.internalVolume?.downloadsUri;
+      if (uri == null) return const [];
+      final folder = uri.toFilePath().replaceFirst(RegExp(r'/$'), '');
+      found = [
+        for (final file in await _indexed(
+          order: oldest ? 'oldest' : 'size',
+          folder: folder,
+          extension: installers ? 'apk' : null,
+        ))
+          // The index matches any part of a path, so "Download-old" too.
+          if (file.reference.toFilePath().startsWith('$folder/')) file,
+      ];
     } else {
-      final known = <Uri, LibraryFile>{
+      final inDownloads = RegExp(r'/downloads?/', caseSensitive: false);
+      found = [
         for (final file in await libraryFiles())
-          if (kind == null || FileKind.of(file) == kind) file.reference: file,
-      };
-      files = known.values.toList()
-        ..sort(
-          (a, b) =>
-              (b.details.byteLength ?? 0).compareTo(a.details.byteLength ?? 0),
-        );
+          if (inDownloads.hasMatch(file.reference.path) &&
+              (!installers || file.details.name.toLowerCase().endsWith('.apk')))
+            file,
+      ];
     }
-    return files
-        .where(
-          (file) =>
-              (file.details.byteLength ?? 0) > 0 &&
-              FileOperations.canModify(file.reference) &&
-              File.fromUri(file.reference).existsSync(),
-        )
-        .take(listed)
-        .toList();
+    final files = _deletable(found);
+    return oldest ? files.byAge() : files.bySize();
+  }
+
+  /// Screenshots and recordings of the screen.
+  Future<List<LibraryFile>> screenshots({bool oldest = false}) async {
+    final order = oldest ? 'oldest' : 'size';
+    final found = wholeStorage
+        ? [
+            // They say so in the folder, the name or both.
+            ...await _indexed(order: order, folder: 'screen'),
+            ...await _indexed(order: order, query: 'screen'),
+          ]
+        : await libraryFiles();
+    final files = _deletable([
+      for (final file in found)
+        if (file.reference.isScheme('file') &&
+            const {
+              FileKind.images,
+              FileKind.videos,
+            }.contains(FileKind.of(file)) &&
+            isScreenCapture(
+              file.details.name,
+              File.fromUri(file.reference).parent.path,
+            ))
+          file,
+    ]);
+    return oldest ? files.byAge() : files.bySize();
+  }
+
+  /// Files with nothing in them. Hidden markers such as `.nomedia` are empty
+  /// on purpose, so they are left out.
+  Future<List<LibraryFile>> empty() async => _deletable(
+    wholeStorage ? await _indexed(order: 'smallest') : await libraryFiles(),
+    emptyOnly: true,
+  );
+
+  Future<List<LibraryFile>> _indexed({
+    required String order,
+    String query = '',
+    String? kind,
+    String? folder,
+    String? extension,
+    int limit = 500,
+  }) async {
+    final page = await device!.page(
+      query: query,
+      kind: kind,
+      volume: null,
+      order: order,
+      offset: 0,
+      folder: folder,
+      extension: extension,
+      limit: limit,
+    );
+    return [for (final found in page.files) found.file];
+  }
+
+  /// [files] once each, only those PORTA can delete and that are there.
+  List<LibraryFile> _deletable(
+    List<LibraryFile> files, {
+    bool emptyOnly = false,
+  }) => {
+    for (final file in files)
+      if ((emptyOnly
+              ? file.details.byteLength == 0 &&
+                    !file.details.name.startsWith('.')
+              : (file.details.byteLength ?? 0) > 0) &&
+          FileOperations.canModify(file.reference) &&
+          File.fromUri(file.reference).existsSync())
+        file.reference: file,
+  }.values.toList();
+}
+
+extension on List<LibraryFile> {
+  List<LibraryFile> bySize() => this
+    ..sort(
+      (a, b) =>
+          (b.details.byteLength ?? 0).compareTo(a.details.byteLength ?? 0),
+    );
+
+  List<LibraryFile> byAge() {
+    DateTime age(LibraryFile file) {
+      try {
+        return File.fromUri(file.reference).lastModifiedSync();
+      } on FileSystemException {
+        return DateTime.now();
+      }
+    }
+
+    final ages = {for (final file in this) file.reference: age(file)};
+    return this
+      ..sort((a, b) => ages[a.reference]!.compareTo(ages[b.reference]!));
   }
 }

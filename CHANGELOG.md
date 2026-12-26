@@ -10,6 +10,7 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 ### Clean up, first part
 - **Clean up** (More, under Storage on Home, and the sidebar) shows the room left on each storage, what each kind of file takes, the **largest files** of any kind, and the bin. Nothing is chosen for you.
 - **Identical copies** of any kind of file: suggests which to keep, always leaves one, and compares again before deleting.
+- **Downloads** (biggest, oldest, app installers), **screenshots and screen recordings** and **empty files**, and cards that open the videos clean-up and the look-alike songs.
 
 ### Videos: the owner's notes
 - **One show stays one** when its files spell it differently, and videos are named by their file names, not by a title tag inside the file.

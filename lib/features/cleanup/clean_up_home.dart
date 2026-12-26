@@ -12,10 +12,27 @@ import '../device_library/device_library.dart';
 import '../library/local_library.dart';
 import 'clean_up_data.dart';
 import 'identical_screen.dart';
-import 'large_files_screen.dart';
+import 'file_list_screen.dart';
 
 int _binBytes(Bin bin) =>
     bin.items.fold(0, (sum, item) => sum + (item.bytes ?? 0));
+
+/// A card that opens a screen another part of PORTA already has.
+class CleanUpTool {
+  const CleanUpTool({
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.open,
+  });
+
+  final String title;
+  final String subtitle;
+  final IconData icon;
+
+  /// Loads what the screen needs, then gives it.
+  final Future<Widget> Function() open;
+}
 
 /// What takes up space across every kind of file, and where to free it.
 /// Nothing here deletes by itself.
@@ -27,6 +44,7 @@ class CleanUpHome extends StatefulWidget {
     required this.library,
     required this.onOpen,
     this.onChanged,
+    this.tools = const [],
   });
 
   final CleanUpData data;
@@ -36,6 +54,7 @@ class CleanUpHome extends StatefulWidget {
 
   /// Called after files were deleted, so lists reload.
   final VoidCallback? onChanged;
+  final List<CleanUpTool> tools;
 
   @override
   State<CleanUpHome> createState() => _CleanUpHomeState();
@@ -79,14 +98,53 @@ class _CleanUpHomeState extends State<CleanUpHome> {
     Navigator.of(context).push<void>(PortaPageRoute(builder: (_) => screen)),
   );
 
-  void _openLargest() => _open(
-    LargeFilesScreen(
-      data: widget.data,
+  void _list(String title, List<FileChoice> choices) => _open(
+    FileListScreen(
+      title: title,
+      choices: choices,
       bin: widget.bin,
       library: widget.library,
       onOpen: widget.onOpen,
       onChanged: widget.onChanged,
     ),
+  );
+
+  void _openLargest() => _list('Large files', [
+    ('All', () => widget.data.largest(null)),
+    for (final kind in FileKind.values)
+      if (widget.data.wholeStorage || kind != FileKind.other)
+        (kind.label, () => widget.data.largest(kind)),
+  ]);
+
+  void _openDownloads() => _list('Downloads', [
+    ('Biggest', () => widget.data.downloads()),
+    ('Oldest', () => widget.data.downloads(oldest: true)),
+    ('App installers', () => widget.data.downloads(installers: true)),
+  ]);
+
+  void _openScreenshots() => _list('Screenshots and recordings', [
+    ('Oldest', () => widget.data.screenshots(oldest: true)),
+    ('Biggest', () => widget.data.screenshots()),
+  ]);
+
+  void _openEmpty() => _list('Empty files', [('All', widget.data.empty)]);
+
+  Future<void> _openTool(CleanUpTool tool) async {
+    final screen = await tool.open();
+    if (mounted) _open(screen);
+  }
+
+  Widget _card(
+    IconData icon,
+    String title,
+    String subtitle,
+    VoidCallback onTap,
+  ) => ListTile(
+    leading: Icon(icon),
+    title: Text(title),
+    subtitle: Text(subtitle),
+    trailing: const Icon(Icons.chevron_right),
+    onTap: onTap,
   );
 
   void _openIdentical() => _open(
@@ -165,19 +223,42 @@ class _CleanUpHomeState extends State<CleanUpHome> {
               ),
           ],
           const Divider(),
-          ListTile(
-            leading: const Icon(Icons.file_copy_outlined),
-            title: const Text('Identical copies'),
-            subtitle: const Text('The same file kept more than once'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: _openIdentical,
+          _card(
+            Icons.file_copy_outlined,
+            'Identical copies',
+            'The same file kept more than once',
+            _openIdentical,
           ),
-          ListTile(
-            leading: const Icon(Icons.sd_card_outlined),
-            title: const Text('Large files'),
-            subtitle: const Text('The biggest first, of any kind'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: _openLargest,
+          _card(
+            Icons.sd_card_outlined,
+            'Large files',
+            'The biggest first, of any kind',
+            _openLargest,
+          ),
+          _card(
+            Icons.download_outlined,
+            'Downloads',
+            'Old or big files, and app installers',
+            _openDownloads,
+          ),
+          _card(
+            Icons.screenshot_outlined,
+            'Screenshots and recordings',
+            'Pictures and videos of the screen',
+            _openScreenshots,
+          ),
+          for (final tool in widget.tools)
+            _card(
+              tool.icon,
+              tool.title,
+              tool.subtitle,
+              () => unawaited(_openTool(tool)),
+            ),
+          _card(
+            Icons.insert_drive_file_outlined,
+            'Empty files',
+            'Files with nothing in them',
+            _openEmpty,
           ),
           ListTile(
             leading: const Icon(Icons.delete_outline),

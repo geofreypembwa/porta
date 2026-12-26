@@ -7,7 +7,7 @@ import 'package:porta/app/porta_app.dart';
 import 'package:porta/features/bin/bin.dart';
 import 'package:porta/features/cleanup/clean_up_data.dart';
 import 'package:porta/features/cleanup/clean_up_home.dart';
-import 'package:porta/features/cleanup/large_files_screen.dart';
+import 'package:porta/features/cleanup/file_list_screen.dart';
 import 'package:porta/features/device_library/device_library.dart';
 import 'package:porta/features/files/file_details.dart';
 import 'package:porta/features/library/local_library.dart';
@@ -153,7 +153,7 @@ void main() {
 
     await tester.tap(find.text('Large files'));
     await tester.pumpAndSettle();
-    expect(find.byType(LargeFilesScreen), findsOneWidget);
+    expect(find.byType(FileListScreen), findsOneWidget);
     expect(find.text('Other files'), findsNothing);
     expect(
       tester.widgetList<Checkbox>(find.byType(Checkbox)).map((b) => b.value),
@@ -321,6 +321,160 @@ void main() {
     expect(File('${root.path}/two.txt').existsSync(), isFalse);
     expect(find.text('No identical copies found.'), findsOneWidget);
     expect(find.textContaining('still take space'), findsOneWidget);
+  });
+
+  test('downloads, screen captures and empty files are told apart', () async {
+    final data = libraries([
+      copy('Download/new.zip', [1, 2, 3, 4], age: 1),
+      copy('Download/old.apk', [1], age: 30),
+      copy('Downloadish/no.zip', [1, 2]),
+      copy('Screenshots/shot.png', [1, 2, 3], age: 2),
+      copy('Movies/Screenrecorder-1.mp4', [1, 2, 3, 4, 5], age: 20),
+      copy('Screenshots/notes.txt', [1]),
+      copy('nothing.txt', []),
+      copy('.nomedia', []),
+    ]);
+    expect(names(await data.downloads()), ['new.zip', 'old.apk']);
+    expect(names(await data.downloads(oldest: true)), ['old.apk', 'new.zip']);
+    expect(names(await data.downloads(installers: true)), ['old.apk']);
+    expect(names(await data.screenshots()), [
+      'Screenrecorder-1.mp4',
+      'shot.png',
+    ]);
+    expect(names(await data.screenshots(oldest: true)), [
+      'Screenrecorder-1.mp4',
+      'shot.png',
+    ]);
+    expect(names(await data.empty()), ['nothing.txt']);
+  });
+
+  test('with all files access the lists ask the index for them', () async {
+    const channel = MethodChannel('cleanup-lists');
+    final asked = <Map<Object?, Object?>>[];
+    final inside = copy('Download/in.bin', [1]);
+    final beside = copy('Download-old/out.bin', [1]);
+    final messenger =
+        TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'deviceIndexStatus') {
+        return {
+          'access': 'granted',
+          'volumes': [
+            {
+              'id': root.path,
+              'name': 'Phone',
+              'primary': true,
+              'downloadsUri': '${Uri.directory('${root.path}/Download')}',
+            },
+          ],
+        };
+      }
+      if (call.method != 'deviceIndexPage') return null;
+      asked.add(call.arguments as Map<Object?, Object?>);
+      return {
+        'items': [
+          for (final file in [inside, beside])
+            {
+              'uri': '${file.reference}',
+              'name': file.details.name,
+              'bytes': 1,
+              'parent': root.path,
+            },
+        ],
+      };
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final device = DeviceLibrary(android: true, channel: channel);
+    addTearDown(device.dispose);
+    await device.sync();
+    final data = CleanUpData(device: device, libraryFiles: () async => []);
+
+    expect(names(await data.downloads(oldest: true)), ['in.bin']);
+    expect(asked.last, containsPair('order', 'oldest'));
+    expect(asked.last, containsPair('folder', '${root.path}/Download'));
+    await data.downloads(installers: true);
+    expect(asked.last, containsPair('extension', 'apk'));
+    await data.empty();
+    expect(asked.last, containsPair('order', 'smallest'));
+    asked.clear();
+    await data.screenshots();
+    expect(asked.map((call) => (call['folder'], call['query'])), [
+      ('screen', ''),
+      (null, 'screen'),
+    ]);
+  });
+
+  testWidgets('every card opens its screen', (tester) async {
+    var opened = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CleanUpHome(
+          data: libraries([]),
+          bin: Bin(),
+          library: LocalLibrary(),
+          onOpen: (_) {},
+          tools: [
+            CleanUpTool(
+              title: 'Elsewhere',
+              subtitle: '',
+              icon: Icons.star,
+              open: () async {
+                opened++;
+                return const Scaffold(body: Text('their screen'));
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    for (final (card, chips) in const [
+      ('Downloads', ['Biggest', 'Oldest', 'App installers']),
+      ('Screenshots and recordings', ['Oldest', 'Biggest']),
+      ('Empty files', <String>[]),
+    ]) {
+      await tester.scrollUntilVisible(find.text(card), 100);
+      await tester.tap(find.text(card));
+      await tester.pumpAndSettle();
+      expect(find.byType(FileListScreen), findsOneWidget, reason: card);
+      expect(find.byType(ChoiceChip), findsNWidgets(chips.length));
+      for (final chip in chips) {
+        await tester.tap(find.widgetWithText(ChoiceChip, chip));
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('Nothing here.'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+    }
+    await tester.scrollUntilVisible(find.text('Elsewhere'), 100);
+    await tester.tap(find.text('Elsewhere'));
+    await tester.pumpAndSettle();
+    expect(find.text('their screen'), findsOneWidget);
+    expect(opened, 1);
+  });
+
+  testWidgets('the installers chip lists only app packages', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CleanUpHome(
+          data: libraries([
+            copy('Download/app.apk', [1]),
+            copy('Download/photos.zip', [1, 2]),
+          ]),
+          bin: Bin(),
+          library: LocalLibrary(),
+          onOpen: (_) {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Downloads'));
+    await tester.pumpAndSettle();
+    expect(find.text('photos.zip'), findsOneWidget);
+    await tester.tap(find.widgetWithText(ChoiceChip, 'App installers'));
+    await tester.pumpAndSettle();
+    expect(find.text('app.apk'), findsOneWidget);
+    expect(find.text('photos.zip'), findsNothing);
   });
 
   for (final (size, way) in const [

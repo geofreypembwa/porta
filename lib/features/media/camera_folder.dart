@@ -7,6 +7,12 @@ bool isCameraFolder(String folder) {
   return parts.contains('dcim') && !parts.any(_screens.hasMatch);
 }
 
+/// Whether a file called [name] in [folder] is a screenshot or a recording of
+/// the screen.
+bool isScreenCapture(String name, String folder) =>
+    _screens.hasMatch(name.toLowerCase()) ||
+    folder.toLowerCase().split(RegExp(r'[/\\]')).any(_screens.hasMatch);
+
 final _screenshots = RegExp(r'screen[ _-]?shot');
 
 /// Whether a picture called [name] in [folder] is a screenshot. Phones say so

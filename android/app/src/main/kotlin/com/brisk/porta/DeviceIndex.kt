@@ -443,6 +443,8 @@ internal class DeviceIndex private constructor(context: Context) {
         val order = when (call.argument<String>("order")) {
             "date" -> "modified DESC,folded,path"
             "size" -> "bytes DESC,folded,path"
+            "oldest" -> "modified ASC,folded,path"
+            "smallest" -> "bytes ASC,folded,path"
             "type" -> "extension,folded,path"
             else -> "folded,path"
         }

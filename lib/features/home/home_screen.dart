@@ -10,6 +10,7 @@ import '../../shared/list_notice.dart';
 import '../../shared/porta_page_route.dart';
 import '../audio/audio_services.dart';
 import '../audio/presentation/audio_workspace.dart';
+import '../audio/presentation/duplicates_screen.dart';
 import '../audio/presentation/mini_player.dart';
 import '../bin/bin_item.dart';
 import '../bin/bin_screen.dart';
@@ -42,6 +43,7 @@ import '../settings/library_folders_screen.dart';
 import '../settings/settings_host.dart';
 import '../settings/settings_screen.dart';
 import '../video/presentation/video_mini_player.dart';
+import '../video/presentation/video_tools.dart';
 import '../video/presentation/video_workspace.dart';
 import '../video/video_services.dart';
 import '../viewers/viewer_chrome.dart';
@@ -702,6 +704,26 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           library: widget.library,
           onOpen: _openSaved,
           onChanged: _reloadLibraries,
+          tools: [
+            CleanUpTool(
+              title: 'Watched and copied videos',
+              subtitle: 'Watched long ago, look-alikes and broken ones',
+              icon: Icons.movie_outlined,
+              open: () async {
+                await _video.loadedLibrary?.ensureLoaded();
+                return const VideoCleanupScreen();
+              },
+            ),
+            CleanUpTool(
+              title: 'Songs that look alike',
+              subtitle: 'Same title and artist, nearly the same length',
+              icon: Icons.library_music_outlined,
+              open: () async {
+                await _audio.loadedLibrary?.ensureLoaded();
+                return const DuplicatesScreen();
+              },
+            ),
+          ],
         ),
       ),
     ),

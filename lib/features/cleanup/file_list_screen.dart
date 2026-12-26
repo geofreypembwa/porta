@@ -8,32 +8,38 @@ import '../bin/bin.dart';
 import '../bin/delete_files.dart';
 import '../library/local_library.dart';
 import 'bin_note.dart';
-import 'clean_up_data.dart';
 
-/// The biggest files of any kind. Nothing is chosen until the person chooses
+/// One way of looking at a list: its chip and where the files come from.
+typedef FileChoice = (String label, Future<List<LibraryFile>> Function() load);
+
+/// A list of files to choose from. Nothing is chosen until the person chooses
 /// it, and deleting asks the usual question.
-class LargeFilesScreen extends StatefulWidget {
-  const LargeFilesScreen({
+class FileListScreen extends StatefulWidget {
+  const FileListScreen({
     super.key,
-    required this.data,
+    required this.title,
+    required this.choices,
     required this.bin,
     required this.library,
     required this.onOpen,
     this.onChanged,
   });
 
-  final CleanUpData data;
+  final String title;
+
+  /// At least one. Chips are shown when there are several.
+  final List<FileChoice> choices;
   final Bin bin;
   final LocalLibrary library;
   final ValueChanged<LibraryFile> onOpen;
   final VoidCallback? onChanged;
 
   @override
-  State<LargeFilesScreen> createState() => _LargeFilesScreenState();
+  State<FileListScreen> createState() => _FileListScreenState();
 }
 
-class _LargeFilesScreenState extends State<LargeFilesScreen> {
-  FileKind? _kind;
+class _FileListScreenState extends State<FileListScreen> {
+  var _choice = 0;
   List<LibraryFile>? _files;
   final _chosen = <Uri>{};
 
@@ -49,14 +55,14 @@ class _LargeFilesScreenState extends State<LargeFilesScreen> {
 
   Future<void> _load() async {
     final asked = ++_asked;
-    final files = await widget.data.largest(_kind);
+    final files = await widget.choices[_choice].$2();
     // A slower, older answer never replaces a newer one.
     if (mounted && asked == _asked) setState(() => _files = files);
   }
 
-  void _show(FileKind? kind) {
+  void _show(int choice) {
     setState(() {
-      _kind = kind;
+      _choice = choice;
       _files = null;
       _chosen.clear();
     });
@@ -86,14 +92,9 @@ class _LargeFilesScreenState extends State<LargeFilesScreen> {
   @override
   Widget build(BuildContext context) {
     final files = _files;
-    final kinds = [
-      null,
-      for (final kind in FileKind.values)
-        if (widget.data.wholeStorage || kind != FileKind.other) kind,
-    ];
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Large files'),
+        title: Text(widget.title),
         actions: [
           TextButton(
             onPressed: _chosen.isEmpty ? null : () => unawaited(_delete()),
@@ -105,21 +106,22 @@ class _LargeFilesScreenState extends State<LargeFilesScreen> {
       ),
       body: Column(
         children: [
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(
-              spacing: 8,
-              children: [
-                for (final kind in kinds)
-                  ChoiceChip(
-                    label: Text(kind?.label ?? 'All'),
-                    selected: _kind == kind,
-                    onSelected: (_) => _show(kind),
-                  ),
-              ],
+          if (widget.choices.length > 1)
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
+                spacing: 8,
+                children: [
+                  for (final (index, (label, _)) in widget.choices.indexed)
+                    ChoiceChip(
+                      label: Text(label),
+                      selected: _choice == index,
+                      onSelected: (_) => _show(index),
+                    ),
+                ],
+              ),
             ),
-          ),
           if (_deleted) BinNote(widget.bin),
           Expanded(
             child: files == null
