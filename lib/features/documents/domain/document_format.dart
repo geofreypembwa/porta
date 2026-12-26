@@ -103,7 +103,7 @@ const _plain = DocumentFormat(
   DocumentFamily.text,
   CapabilityTier.faithful,
   viewer: _text,
-  limits: ['Files larger than 512 KB cannot be opened yet.'],
+  limits: ['Files larger than 4 MB cannot be opened yet.'],
 );
 const _code = DocumentFormat(
   'Source code or configuration',
@@ -112,7 +112,7 @@ const _code = DocumentFormat(
   viewer: _text,
   limits: [
     'Highlighting is approximate. Code is never run.',
-    'Files larger than 512 KB cannot be opened yet.',
+    'Files larger than 4 MB cannot be opened yet.',
   ],
 );
 const _markdown = DocumentFormat(

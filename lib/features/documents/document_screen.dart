@@ -124,7 +124,9 @@ class _DocumentScreenState extends State<DocumentScreen> {
               if (snapshot.hasError) {
                 final message = switch (snapshot.error) {
                   FileReadException(failure: FileReadFailure.tooLarge) =>
-                    'This document exceeds the 512 KB text preview limit.',
+                    'This document exceeds the '
+                        '${widget.format == TextFormat.html ? '512 KB' : '4 MB'} '
+                        'text preview limit.',
                   FormatException() => 'This file contains binary data, so it cannot be shown as text.',
                   _ => 'Porta could not read the selected document.',
                 };

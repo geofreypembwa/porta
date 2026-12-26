@@ -1,11 +1,66 @@
 import 'dart:isolate';
+import 'dart:math' as math;
 
 import '../files/file_access.dart';
 import 'spreadsheet/delimited_reader.dart' show decodeText;
 import 'static_html.dart';
 import 'text_format.dart';
 
+/// The largest HTML file, whose preview is built all at once.
 const documentByteLimit = 512 * 1024;
+
+/// The largest text or code file, which is drawn a piece at a time.
+const textByteLimit = 4 * 1024 * 1024;
+
+int textLimitFor(TextFormat format) =>
+    format == TextFormat.html ? documentByteLimit : textByteLimit;
+
+/// [text] in pieces small enough to lay out one at a time: runs of whole
+/// lines, and a very long line cut near a space or a comma. A piece leaves
+/// out the line break that ends it.
+List<({int start, int end})> textPieces(
+  String text, {
+  int maxLength = 2000,
+  int maxLines = 40,
+}) {
+  final pieces = <({int start, int end})>[];
+  var start = 0;
+  var at = 0;
+  var lines = 0;
+  while (at < text.length) {
+    final found = text.indexOf('\n', at);
+    final end = found < 0 ? text.length : found;
+    if (end - at > maxLength) {
+      if (at > start) pieces.add((start: start, end: at - 1));
+      while (end - at > maxLength) {
+        var cut = at + maxLength;
+        for (var i = cut; i > at + maxLength ~/ 2; i--) {
+          if (' ,;}>'.contains(text[i - 1])) {
+            cut = i;
+            break;
+          }
+        }
+        // Not between the two halves of one character.
+        if (text.codeUnitAt(cut - 1) & 0xfc00 == 0xd800) cut--;
+        pieces.add((start: at, end: cut));
+        at = cut;
+      }
+      start = at;
+      lines = 0;
+    }
+    lines++;
+    if (lines >= maxLines || end - start >= maxLength || end == text.length) {
+      pieces.add((start: start, end: end));
+      start = end + 1;
+      lines = 0;
+    }
+    at = end + 1;
+  }
+  if (pieces.isEmpty || start < text.length) {
+    pieces.add((start: math.min(start, text.length), end: text.length));
+  }
+  return pieces;
+}
 
 class DocumentContent {
   const DocumentContent({
@@ -29,11 +84,12 @@ class DocumentContent {
     SelectedFile file,
     TextFormat format,
   ) async {
-    final limit = file.details.byteLength;
-    if (limit != null && limit > documentByteLimit) {
+    final limit = textLimitFor(format);
+    final length = file.details.byteLength;
+    if (length != null && length > limit) {
       throw const FileReadException(FileReadFailure.tooLarge);
     }
-    final bytes = await file.access.readAll(maxBytes: documentByteLimit);
+    final bytes = await file.access.readAll(maxBytes: limit);
     final extension = file.details.extension;
     return Isolate.run(() {
       final decoded = decodeText(bytes);

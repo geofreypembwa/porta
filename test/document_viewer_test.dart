@@ -64,7 +64,7 @@ void main() {
       );
       await expectLater(
         DocumentContent.load(
-          memorySelection('huge.txt', [], byteLength: documentByteLimit + 1),
+          memorySelection('huge.txt', [], byteLength: textByteLimit + 1),
           TextFormat.plain,
         ),
         throwsA(
