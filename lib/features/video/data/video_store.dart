@@ -110,6 +110,11 @@ class SubtitleStyle {
 const minVideoSpeed = 0.25;
 const maxVideoSpeed = 8.0;
 
+double _share(Object? value, double fallback, double low, double high) =>
+    value is num && value.isFinite
+    ? value.toDouble().clamp(low, high)
+    : fallback;
+
 class VideoSettings {
   const VideoSettings({
     this.resume = ResumeMode.ask,
@@ -119,7 +124,15 @@ class VideoSettings {
     this.seekForward = 10,
     this.defaultSpeed = 1,
     this.controlsTimeout = 3,
+    this.skipIntro = false,
+    this.miniFloating = false,
+    this.miniX = 1,
+    this.miniY = 1,
+    this.miniWidth = 0.55,
     this.doubleTapSeek = true,
+    this.doubleTapNext = false,
+    this.gestureSensitivity = 1,
+    this.swapGestureSides = false,
     this.swipeSeek = true,
     this.brightnessGesture = true,
     this.volumeGesture = true,
@@ -165,7 +178,29 @@ class VideoSettings {
 
   /// Seconds before playing controls hide. 0 keeps them visible.
   final int controlsTimeout;
+
+  /// The small player floats over PORTA instead of sitting in a bar.
+  final bool miniFloating;
+
+  /// Where it floats, as a share of the free room, and how wide it is, as a
+  /// share of the screen.
+  final double miniX;
+  final double miniY;
+  final double miniWidth;
+
+  /// Offers to skip a series' intro, where one is marked or named.
+  final bool skipIntro;
   final bool doubleTapSeek;
+
+  /// Double-tapping a side changes video instead of skipping seconds.
+  final bool doubleTapNext;
+
+  /// How far a swipe reaches; 1 is the usual amount.
+  final double gestureSensitivity;
+
+  /// Volume swiped on the right and brightness on the left becomes volume on
+  /// the left and brightness on the right.
+  final bool swapGestureSides;
   final bool swipeSeek;
   final bool brightnessGesture;
   final bool volumeGesture;
@@ -239,7 +274,18 @@ class VideoSettings {
         _ => 1,
       },
       controlsTimeout: seconds('controlsTimeout', 3, 0, 30),
+      skipIntro: value['skipIntro'] == true,
+      miniFloating: value['miniFloating'] == true,
+      miniX: _share(value['miniX'], 1, 0, 1),
+      miniY: _share(value['miniY'], 1, 0, 1),
+      miniWidth: _share(value['miniWidth'], 0.55, 0.3, 0.95),
       doubleTapSeek: value['doubleTapSeek'] != false,
+      doubleTapNext: value['doubleTapNext'] == true,
+      gestureSensitivity: switch (value['gestureSensitivity']) {
+        final num n when n >= 0.25 && n <= 3 => n.toDouble(),
+        _ => 1,
+      },
+      swapGestureSides: value['swapGestureSides'] == true,
       swipeSeek: value['swipeSeek'] != false,
       brightnessGesture: value['brightnessGesture'] != false,
       volumeGesture: value['volumeGesture'] != false,
@@ -296,7 +342,15 @@ class VideoSettings {
     'seekForward': seekForward,
     'speed': defaultSpeed,
     'controlsTimeout': controlsTimeout,
+    'skipIntro': skipIntro,
+    'miniFloating': miniFloating,
+    'miniX': miniX,
+    'miniY': miniY,
+    'miniWidth': miniWidth,
     'doubleTapSeek': doubleTapSeek,
+    'doubleTapNext': doubleTapNext,
+    'gestureSensitivity': gestureSensitivity,
+    'swapGestureSides': swapGestureSides,
     'swipeSeek': swipeSeek,
     'brightnessGesture': brightnessGesture,
     'volumeGesture': volumeGesture,
@@ -539,6 +593,9 @@ class VideoStore extends ChangeNotifier {
   final _details = <Uri, VideoDetails>{};
   final _showDetails = <String, VideoDetails>{};
 
+  /// Where each season's intro begins and ends, by "show|season".
+  final _intros = <String, (Duration, Duration?)>{};
+
   final JsonFile? _data;
   final JsonFile? _catalog;
   final Duration? catalogDelay;
@@ -684,6 +741,17 @@ class VideoStore extends ChangeNotifier {
         }
       }
     }
+    _intros.clear();
+    if (data['intros'] case final Map<String, dynamic> intros) {
+      for (final MapEntry(:key, :value) in intros.entries.take(maxDetails)) {
+        if (value case [final int start, final Object? end] when start >= 0) {
+          _intros[key] = (
+            Duration(milliseconds: start),
+            end is int && end > start ? Duration(milliseconds: end) : null,
+          );
+        }
+      }
+    }
     _folders
       ..clear()
       ..addAll(
@@ -733,6 +801,10 @@ class VideoStore extends ChangeNotifier {
     'shows': {
       for (final MapEntry(:key, :value) in _showDetails.entries)
         key: value.toJson(),
+    },
+    'intros': {
+      for (final MapEntry(:key, :value) in _intros.entries)
+        key: [value.$1.inMilliseconds, value.$2?.inMilliseconds],
     },
     'folders': _folders,
     'sorts': {
@@ -1141,6 +1213,23 @@ class VideoStore extends ChangeNotifier {
       _showDetails[key] = details;
     }
   });
+
+  /// The intro marked for a season: its start and, once given, its end.
+  (Duration, Duration?)? intro(String season) => _intros[season];
+
+  /// Marks one end of a season's intro. The other end is kept while the two
+  /// still make sense together.
+  Future<void> markIntro(String season, {Duration? start, Duration? end}) =>
+      _save(() {
+        if (!_intros.containsKey(season) && _intros.length >= maxDetails) {
+          return;
+        }
+        final old = _intros[season];
+        final from = start ?? old?.$1 ?? Duration.zero;
+        var to = end ?? old?.$2;
+        if (to != null && to <= from) to = null;
+        _intros[season] = (from, to);
+      });
 
   void markSeen(Iterable<Uri> references) {
     var changed = false;

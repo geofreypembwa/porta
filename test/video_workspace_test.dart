@@ -196,6 +196,52 @@ void main() {
     expect(video.playback.countdownViewers, 0);
   });
 
+  testWidgets('the floating window can be moved, opened and closed', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(412, 892)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final video = fakeVideo();
+    await video.store.updateSettings({'miniFloating': true});
+    await tester.pumpWidget(PortaApp(pickFile: () async => null, video: video));
+    unawaited(
+      video.playback.playSelection(memorySelection('Clip.mp4', const [])),
+    );
+    await pumpPlayback(tester);
+    expect(find.byType(FloatingVideo), findsOneWidget);
+    expect(video.playback.active, isTrue);
+    final window = find.byIcon(Icons.close);
+    expect(window, findsOneWidget);
+    expect(find.text('Clip'), findsNothing, reason: 'no bar as well');
+
+    final before = tester.getCenter(window);
+    // A finger moves in many small steps.
+    final finger = await tester.startGesture(
+      tester.getCenter(window) + const Offset(-90, 40),
+    );
+    for (var i = 0; i < 10; i++) {
+      await finger.moveBy(const Offset(0, -30));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(window).dy, lessThan(before.dy - 200));
+    expect(video.store.settings.miniY, lessThan(0.7));
+
+    // A tap on the picture opens the full player, and the window steps aside.
+    await tester.tapAt(tester.getCenter(window) + const Offset(-90, 40));
+    await tester.pumpAndSettle();
+    expect(find.byType(VideoPlayerScreen), findsOneWidget);
+    expect(window, findsNothing);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(window);
+    await tester.pumpAndSettle();
+    expect(video.playback.active, isFalse);
+  });
+
   testWidgets('screen lock hides controls and Back shows how to unlock', (
     tester,
   ) async {
@@ -375,6 +421,50 @@ void main() {
     await seek.up();
     await tester.pumpAndSettle();
     expect(video.playback.state.position, greaterThan(start));
+    await closePlayer(tester);
+  });
+
+  testWidgets('swiped sides can be swapped, and reach can be changed', (
+    tester,
+  ) async {
+    final video = await openPlayer(tester);
+    await video.store.updateSettings({
+      'swapGestureSides': true,
+      'gestureSensitivity': 0.5,
+    });
+    await video.playback.pause();
+    await tester.pumpAndSettle();
+    final player = tester.getRect(find.byType(VideoPlayerScreen));
+    Future<double> drag(double across) async {
+      await video.playback.setVolume(100);
+      await tester.dragFrom(
+        Offset(player.left + player.width * across, player.center.dy - 150),
+        const Offset(0, 240),
+      );
+      await tester.pumpAndSettle();
+      return 100 - video.playback.volume;
+    }
+
+    expect(await drag(0.2), 0, reason: 'the left side is brightness now');
+    final half = await drag(0.8);
+    await video.store.updateSettings({'gestureSensitivity': 1});
+    await tester.pumpAndSettle();
+    expect(await drag(0.8), closeTo(half * 2, 4));
+    await closePlayer(tester);
+  });
+
+  testWidgets('an upright phone shows fewer buttons at first', (tester) async {
+    tester.view
+      ..physicalSize = const Size(412, 892)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await openPlayer(tester);
+    expect(find.byTooltip('Mute'), findsNothing);
+    expect(find.byTooltip('Background play off'), findsNothing);
+    await tester.tap(find.byTooltip('More quick actions'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mute'), findsOneWidget);
+    expect(find.text('Background play'), findsOneWidget);
     await closePlayer(tester);
   });
 

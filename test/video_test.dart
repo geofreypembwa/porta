@@ -640,6 +640,62 @@ void main() {
     });
   });
 
+  test('the new gesture choices are kept and bounded', () {
+    final changed = const VideoSettings().merge({
+      'doubleTapNext': true,
+      'gestureSensitivity': 9,
+      'swapGestureSides': true,
+    });
+    expect(changed.doubleTapNext, isTrue);
+    expect(changed.swapGestureSides, isTrue);
+    expect(changed.gestureSensitivity, 1, reason: 'out of range');
+  });
+
+  group('skip intro', () {
+    Future<Harness> watching(String name, {bool on = true}) async {
+      final h = Harness();
+      addTearDown(h.playback.dispose);
+      await h.store.updateSettings({'skipIntro': on});
+      await h.playback.playItems([clip(name)]);
+      await settle();
+      return h;
+    }
+
+    test('is offered inside the marked part of that season only', () async {
+      final h = await watching('Show S01E01.mp4');
+      final season = h.playback.introSeason!;
+      await h.store.markIntro(season, start: const Duration(seconds: 10));
+      expect(h.playback.introEnd, isNull, reason: 'no end yet');
+      await h.store.markIntro(season, end: const Duration(seconds: 40));
+      Future<Duration?> at(int seconds) async {
+        await h.playback.seek(Duration(seconds: seconds));
+        return h.playback.introEnd;
+      }
+
+      expect(await at(5), isNull);
+      expect(await at(20), const Duration(seconds: 40));
+      expect(await at(40), isNull);
+      // Another season has its own.
+      expect((await watching('Show S02E01.mp4')).playback.introEnd, isNull);
+      expect(h.store.intro('show|2'), isNull);
+    });
+
+    test('needs the setting and an episode', () async {
+      expect(
+        (await watching('Show S01E01.mp4', on: false)).playback.introSeason,
+        isNull,
+      );
+      expect((await watching('holiday.mp4')).playback.introSeason, isNull);
+    });
+
+    test('a start after the end drops the end', () async {
+      final store = VideoStore();
+      await store.markIntro('s|1', end: const Duration(seconds: 30));
+      await store.markIntro('s|1', start: const Duration(seconds: 60));
+      expect(store.intro('s|1'), (const Duration(seconds: 60), null));
+    });
+  });
+
   group('countdown to the next video', () {
     Future<Harness> ended({
       bool viewer = true,

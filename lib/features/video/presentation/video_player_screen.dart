@@ -517,6 +517,12 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       return;
     }
     final forward = x >= size.width * 2 / 3;
+    if (settings.doubleTapNext) {
+      if (forward ? playback.hasNext : playback.hasPrevious) {
+        unawaited(forward ? playback.next() : playback.previous());
+      }
+      return;
+    }
     final step = forward ? settings.seekForward : -settings.seekBack;
     final now = DateTime.now();
     // Repeated double taps on the same side add up.
@@ -613,8 +619,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
         }
         _drag = _Drag.seek;
         _hideControls();
-      } else if (_dragStart.dx < size.width / 2) {
-        // Left half, up and down: volume.
+      } else if ((_dragStart.dx < size.width / 2) !=
+          settings.swapGestureSides) {
+        // Left half (or right, when swapped), up and down: volume.
         if (!settings.volumeGesture) return;
         _drag = _Drag.volume;
         _valueReady = false;
@@ -637,7 +644,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     final drag = _drag;
     if (!mounted || drag == null) return;
     // A finger travelling three quarters of the height covers the full range.
-    final travel = -delta.dy / (size.height * 0.75);
+    final travel =
+        -delta.dy / (size.height * 0.75) * settings.gestureSensitivity;
     switch (drag) {
       case _Drag.pan:
         setState(() => _pan = _panStart + delta);
@@ -647,7 +655,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
         final span = playback.state.duration < const Duration(minutes: 2)
             ? playback.state.duration
             : const Duration(minutes: 2);
-        final offset = span * (delta.dx / size.width);
+        final offset =
+            span * (delta.dx / size.width * settings.gestureSensitivity);
         var target = _seekBase + offset;
         if (target < Duration.zero) target = Duration.zero;
         if (target > playback.state.duration) target = playback.state.duration;
@@ -1005,6 +1014,17 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                   ),
                 ),
               ),
+              if (!pip && !_locked && _panel == null)
+                if (playback.introEnd case final end?)
+                  Positioned(
+                    right: insets.right + 16,
+                    bottom: insets.bottom + 150,
+                    child: FilledButton.icon(
+                      onPressed: () => unawaited(playback.seek(end)),
+                      icon: const Icon(Icons.fast_forward_rounded),
+                      label: const Text('Skip intro'),
+                    ),
+                  ),
               if (!pip && playback.upNext != null)
                 Positioned(
                   right: insets.right + 16,
@@ -1706,22 +1726,24 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
             () => unawaited(_rotate()),
             icon: Icons.screen_rotation_rounded,
           ),
-        chip(
-          playback.muted ? 'Unmute' : 'Mute',
-          () => _toggleMute(playback),
-          icon: playback.muted
-              ? Icons.volume_off_rounded
-              : Icons.volume_up_rounded,
-          selected: playback.muted,
-        ),
-        chip(
-          settings.backgroundPlay
-              ? 'Background play on'
-              : 'Background play off',
-          () => _toggleBackground(video),
-          icon: Icons.headphones_rounded,
-          selected: settings.backgroundPlay,
-        ),
+        if (landscape)
+          chip(
+            playback.muted ? 'Unmute' : 'Mute',
+            () => _toggleMute(playback),
+            icon: playback.muted
+                ? Icons.volume_off_rounded
+                : Icons.volume_up_rounded,
+            selected: playback.muted,
+          ),
+        if (landscape)
+          chip(
+            settings.backgroundPlay
+                ? 'Background play on'
+                : 'Background play off',
+            () => _toggleBackground(video),
+            icon: Icons.headphones_rounded,
+            selected: settings.backgroundPlay,
+          ),
         chip(
           'Playback speed $speed',
           () => _openPanel(_Panel.speed),
@@ -2517,6 +2539,35 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
             label: 'Adjust picture',
             onTap: () => _fromPanel(() => showAdjustments(context)),
           ),
+          if (playback.introSeason case final season?) ...[
+            PanelAction(
+              icon: Icons.start_rounded,
+              label: 'Intro starts here',
+              onTap: () {
+                unawaited(
+                  runVideoAction(
+                    context,
+                    () =>
+                        store.markIntro(season, start: playback.state.position),
+                  ),
+                );
+                _say('Intro start marked for this season');
+              },
+            ),
+            PanelAction(
+              icon: Icons.last_page_rounded,
+              label: 'Intro ends here',
+              onTap: () {
+                unawaited(
+                  runVideoAction(
+                    context,
+                    () => store.markIntro(season, end: playback.state.position),
+                  ),
+                );
+                _say('Intro end marked for this season');
+              },
+            ),
+          ],
           if (playback.chapters.isNotEmpty)
             PanelAction(
               icon: Icons.list_alt_rounded,

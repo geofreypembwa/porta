@@ -18,6 +18,7 @@ import '../features/home/home_screen.dart';
 import '../features/library/local_library.dart';
 import '../features/media/media_coordinator.dart';
 import '../features/online/online_services.dart';
+import '../features/video/presentation/video_mini_player.dart';
 import '../features/video/video_services.dart';
 import 'playback_tap.dart';
 import 'porta_theme.dart';
@@ -173,11 +174,14 @@ class _PortaAppState extends State<PortaApp> with WidgetsBindingObserver {
     ),
   );
 
+  final _navigator = GlobalKey<NavigatorState>();
+
   Widget _app() => ListenableBuilder(
     listenable: _library,
     builder: (context, _) => MaterialApp(
       title: 'Porta',
       debugShowCheckedModeBanner: false,
+      navigatorKey: _navigator,
       navigatorObservers: [_playbackTap],
       theme: portaTheme(Brightness.light),
       darkTheme: portaTheme(Brightness.dark),
@@ -186,7 +190,12 @@ class _PortaAppState extends State<PortaApp> with WidgetsBindingObserver {
       // icons that suit the theme actually in use, on every screen.
       builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
         value: portaSystemBars(Theme.of(context).brightness),
-        child: child ?? const SizedBox.shrink(),
+        child: Stack(
+          children: [
+            child ?? const SizedBox.shrink(),
+            Positioned.fill(child: FloatingVideo(navigator: _navigator)),
+          ],
+        ),
       ),
       home: _library.onboarded
           ? HomeScreen(

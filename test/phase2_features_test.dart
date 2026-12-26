@@ -382,7 +382,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 700));
         expect(playback.playing, isFalse);
 
-        // Turn on backgroundPlay in VideoSettingsScreen.
+        // Choose audio only in VideoSettingsScreen.
         await tester.pumpWidget(
           MaterialApp(
             home: VideoScope(
@@ -391,10 +391,11 @@ void main() {
             ),
           ),
         );
-        final toggleFinder = find.text('Continue video audio in background');
-        await tester.scrollUntilVisible(toggleFinder, 200);
-        expect(toggleFinder, findsOneWidget);
-        await tester.tap(toggleFinder);
+        final choice = find.text('When you leave PORTA');
+        await tester.scrollUntilVisible(choice, 200);
+        await tester.tap(find.text('Pause').last);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Audio only').last);
         await tester.pumpAndSettle();
         expect(store.settings.backgroundPlay, isTrue);
 

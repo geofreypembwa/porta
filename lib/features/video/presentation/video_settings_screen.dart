@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../data/video_library.dart';
@@ -93,6 +95,18 @@ class VideoSettingsScreen extends StatelessWidget {
                 settings.autoplay,
                 subtitle: 'Playlists, Play all and Shuffle always continue. With this off, a single video stops at the end.',
               ),
+              toggle(
+                'miniFloating',
+                'Floating video window',
+                settings.miniFloating,
+                subtitle: 'Drag it anywhere in PORTA and pinch to resize. Off: a bar at the bottom.',
+              ),
+              toggle(
+                'skipIntro',
+                'Offer to skip intros',
+                settings.skipIntro,
+                subtitle: 'In series. Mark where a season’s intro starts and ends in the player’s More panel; a chapter named Intro works by itself.',
+              ),
               choice<int>('Skip back', settings.seekBack, [
                 for (final s in const [5, 10, 15, 30]) (s, '$s s'),
               ], (value) => set('seekBack', value)),
@@ -104,11 +118,27 @@ class VideoSettingsScreen extends StatelessWidget {
                 'Keep the screen on while playing',
                 settings.keepScreenOn,
               ),
-              toggle(
-                'backgroundPlay',
-                'Continue video audio in background',
-                settings.backgroundPlay,
-                subtitle: 'Keep playing video audio with notification controls when leaving PORTA.',
+              choice<String>(
+                'When you leave PORTA',
+                settings.backgroundPlay
+                    ? 'audio'
+                    : settings.autoPip && video.platform.android
+                    ? 'popup'
+                    : 'pause',
+                [
+                  if (video.platform.android) ('popup', 'Pop-up'),
+                  ('audio', 'Audio only'),
+                  ('pause', 'Pause'),
+                ],
+                (value) => unawaited(
+                  runVideoAction(
+                    context,
+                    () => store.updateSettings({
+                      'autoPip': value == 'popup',
+                      'backgroundPlay': value == 'audio',
+                    }),
+                  ),
+                ),
               ),
               _heading(context, 'Player'),
               choice<int>('Hide controls after', settings.controlsTimeout, [
@@ -119,33 +149,48 @@ class VideoSettingsScreen extends StatelessWidget {
               ], (value) => set('controlsTimeout', value)),
               toggle(
                 'doubleTapSeek',
-                'Double-tap the sides to skip',
+                'Double-tap the sides',
                 settings.doubleTapSeek,
               ),
+              choice<bool>(
+                'A double-tap on a side',
+                settings.doubleTapNext,
+                const [(false, 'Skips seconds'), (true, 'Changes video')],
+                (value) => set('doubleTapNext', value),
+              ),
               toggle('swipeSeek', 'Swipe sideways to seek', settings.swipeSeek),
+              choice<double>(
+                'Swipe sensitivity',
+                settings.gestureSensitivity,
+                const [
+                  (0.5, 'Low'),
+                  (1.0, 'Normal'),
+                  (1.5, 'High'),
+                  (2.0, 'Very high'),
+                ],
+                (value) => set('gestureSensitivity', value),
+              ),
+              toggle(
+                'swapGestureSides',
+                'Swap the volume and brightness sides',
+                settings.swapGestureSides,
+              ),
               if (video.platform.android)
                 toggle(
                   'brightnessGesture',
-                  'Swipe on the left for brightness',
+                  'Swipe for brightness',
                   settings.brightnessGesture,
                   subtitle:
                       'Changes the screen brightness for the player only.',
                 ),
               toggle(
                 'volumeGesture',
-                'Swipe on the right for volume',
+                'Swipe for volume',
                 settings.volumeGesture,
                 subtitle:
                     'Changes PORTA’s volume, never above your system volume.',
               ),
               toggle('pinchZoom', 'Pinch to zoom', settings.pinchZoom),
-              if (video.platform.android)
-                toggle(
-                  'autoPip',
-                  'Picture-in-picture when leaving PORTA',
-                  settings.autoPip,
-                  subtitle: 'A playing video continues in a small window.',
-                ),
               _heading(context, 'Decoding'),
               choice<DecoderMode>('Video decoding', settings.decoder, [
                 for (final mode in DecoderMode.values) (mode, mode.label),

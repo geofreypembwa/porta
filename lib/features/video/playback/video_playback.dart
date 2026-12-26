@@ -14,6 +14,7 @@ import '../../media/playback_session.dart';
 import '../data/video_platform.dart';
 import '../data/video_store.dart';
 import '../domain/subtitle_files.dart';
+import '../domain/shows.dart';
 import '../domain/video_item.dart';
 import 'video_session.dart';
 
@@ -135,7 +136,14 @@ class VideoPlayback extends ChangeNotifier {
 
   /// Full players on screen, which can show the countdown to the next video.
   /// With none, playback moves on at once.
-  int countdownViewers = 0;
+  int get countdownViewers => _viewers;
+  int _viewers = 0;
+  set countdownViewers(int value) {
+    _viewers = value;
+    // Told after this frame: a player opens and closes while the tree builds.
+    scheduleMicrotask(_notify);
+  }
+
   static const countdownSeconds = 5;
   Timer? _countdownTimer;
   int? _countdown;
@@ -176,6 +184,9 @@ class VideoPlayback extends ChangeNotifier {
   bool get hasNext => queue.manualNext != null;
   bool get hasPrevious => queue.manualPrevious != null;
   bool get inPip => platform.inPip;
+
+  /// Whether what plays is a clip being swiped through.
+  bool get casual => _sessionCasual;
   DateTime? get sleepAt => _sleepAt;
   bool get sleepAfterVideo => _sleepAfterVideo;
 
@@ -568,6 +579,44 @@ class VideoPlayback extends ChangeNotifier {
 
   static String _seconds(Duration value) =>
       (value.inMilliseconds / 1000).toStringAsFixed(3);
+
+  // Skip intro -----------------------------------------------------------------
+
+  static final _introName = RegExp(
+    r'\b(intro|opening)\b',
+    caseSensitive: false,
+  );
+
+  /// The season of the episode playing, when Skip intro applies to it.
+  String? get introSeason {
+    final item = this.item;
+    if (item == null || !store.settings.skipIntro || _sessionCasual) {
+      return null;
+    }
+    if (store.record(item.reference)?.series == false) return null;
+    final episode = episodeOf(item);
+    return episode == null
+        ? null
+        : '${episode.show.toLowerCase()}|${episode.season}';
+  }
+
+  /// Where Skip intro would go from here, or null outside an intro. A chapter
+  /// named for it wins over what was marked for the season.
+  Duration? get introEnd {
+    final season = introSeason;
+    if (season == null) return null;
+    final at = state.position;
+    for (var i = 0; i + 1 < _chapters.length; i++) {
+      if (_introName.hasMatch(_chapters[i].title)) {
+        final end = _chapters[i + 1].start;
+        return at >= _chapters[i].start && at < end ? end : null;
+      }
+    }
+    return switch (store.intro(season)) {
+      (final start, final end?) when at >= start && at < end => end,
+      _ => null,
+    };
+  }
 
   // A–B repeat, chapters and frames ------------------------------------------
 

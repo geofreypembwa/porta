@@ -101,6 +101,14 @@ Code: `lib/features/media/music_video.dart` (the rule, shared with Audio), `data
 - The person's correction (`VideoRecord.music`) wins. A music video is not listed as a movie or episode unless it was put in Movies by hand.
 - The **Music** tab is a video list (list or grid, sorting, Play all, Shuffle).
 
+## Player comforts
+
+- **Gestures:** `gestureSensitivity`, `swapGestureSides` and `doubleTapNext` in `VideoSettings`.
+- **Leaving PORTA:** one choice that sets `autoPip` and `backgroundPlay`; no permission to draw over other apps.
+- **Portrait controls:** rotate, speed and the arrow; mute and background play are under the arrow. Landscape is unchanged.
+- **Floating window:** `FloatingVideo` sits above the app's navigator, shows the same session, keeps its place and width, and steps aside for a full player, Clips and picture-in-picture.
+- **Skip intro:** for episodes, a chapter named Intro or Opening, else the start and end marked for that season (`VideoStore.markIntro`). PORTA does not detect intros.
+
 ## Movies and Series
 
 Code: `domain/shows.dart` (the rules), `domain/details.dart`, `data/film_files.dart`, `presentation/movies_view.dart`, `film_page.dart`, `details_editor.dart` and `series_view.dart`. Both read the one library and have no index of their own ([ADR-007](ARCHITECTURE.md#adr-007--libraries-and-experiences)).

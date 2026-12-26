@@ -47,6 +47,13 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 - **Copy to… and Move to…** use one folder list with the full path below each name. On a computer, "Another folder…" opens the system's own chooser.
 - **Rename file** brings the extension back when it is left off. Songs, videos and pictures always keep theirs.
 
+### Player comforts
+- An upright phone shows **fewer buttons** at first; the arrow has the rest.
+- **Gestures:** swipe sensitivity, swapped volume and brightness sides, and a double-tap that can change video instead of skipping seconds.
+- **When you leave PORTA** is one choice: pop-up, audio only or pause.
+- A **floating video window** (a setting) that you drag and pinch, in place of the bottom bar.
+- **Skip intro** (off by default): mark a season's intro once in the player's More panel, or use a chapter named Intro.
+
 ### Clips options and Music videos
 - Fixed: a clip could fail with “The playback engine could not start” when the screen was still.
 - Clips are now swiped **sideways**; up and down is a setting.
