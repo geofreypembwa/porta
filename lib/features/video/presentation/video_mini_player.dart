@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
 import '../../../shared/dock_insets.dart';
+import '../../../shared/porta_motion.dart';
 import '../video_services.dart';
 import 'video_player_screen.dart';
 
@@ -27,7 +28,6 @@ class VideoMiniPlayer extends StatelessWidget {
         // The floating window stands in for the bar.
         final item = video.store.settings.miniFloating ? null : playback.item;
         final colors = Theme.of(context).colorScheme;
-        final animate = !MediaQuery.disableAnimationsOf(context);
         final dockInset = reserveDockSpace
             ? DockOverlayScope.visibleInsetOf(context)
             : 0.0;
@@ -35,10 +35,8 @@ class VideoMiniPlayer extends StatelessWidget {
         final child = item == null
             ? const SizedBox(width: double.infinity)
             : AnimatedPadding(
-                duration: animate
-                    ? const Duration(milliseconds: 220)
-                    : Duration.zero,
-                curve: Curves.easeOutCubic,
+                duration: PortaMotion.of(context),
+                curve: PortaMotion.enter,
                 padding: EdgeInsets.only(bottom: dockInset),
                 child: _PullUp(
                   onPulled: () => unawaited(openVideoPlayer(context)),
@@ -143,7 +141,7 @@ class VideoMiniPlayer extends StatelessWidget {
                 ),
               );
         return AnimatedSize(
-          duration: animate ? const Duration(milliseconds: 200) : Duration.zero,
+          duration: PortaMotion.of(context),
           alignment: Alignment.bottomCenter,
           child: child,
         );

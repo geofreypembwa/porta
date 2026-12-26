@@ -19,6 +19,7 @@ import 'video_list_view.dart';
 import 'video_player_screen.dart';
 import 'video_sheets.dart' show speedShort;
 import '../../../shared/messages.dart';
+import '../../../shared/porta_motion.dart';
 
 /// Opens [clips] full screen at [index].
 Future<void> openClips(
@@ -84,11 +85,17 @@ class _ClipFeedScreenState extends State<ClipFeedScreen> {
   /// The clip last opened ahead, so each is asked for once.
   Uri? _ahead;
 
-  /// Once the clip in view plays, the next one is opened behind it.
+  /// The way the feed was last moved: 1 onwards, -1 back.
+  int _towards = 1;
+
+  /// Once the clip in view plays, its neighbour that way is opened behind it,
+  /// or the other one at an end of the feed.
   void _openAhead() {
-    final next = _index + 1;
+    var next = _index + _towards;
+    if (next < 0 || next >= _clips.length) next = _index - _towards;
     if (!_here ||
         _playback.status != PlaybackStatus.ready ||
+        next < 0 ||
         next >= _clips.length ||
         _ahead == _clips[next].reference) {
       return;
@@ -154,6 +161,7 @@ class _ClipFeedScreenState extends State<ClipFeedScreen> {
 
   void _show(int index) {
     _endFast();
+    if (index != _index) _towards = index > _index ? 1 : -1;
     setState(() {
       _index = index;
       _dragging = null;
@@ -183,8 +191,8 @@ class _ClipFeedScreenState extends State<ClipFeedScreen> {
     unawaited(
       _pages.animateToPage(
         next,
-        duration: const Duration(milliseconds: 250),
-        curve: Curves.easeOut,
+        duration: PortaMotion.standard,
+        curve: PortaMotion.enter,
       ),
     );
   }

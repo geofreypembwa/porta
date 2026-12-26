@@ -284,6 +284,25 @@ void main() {
       expect(sessions, hasLength(3), reason: 'only c is new');
     });
 
+    testWidgets('going back opens the one before that ahead', (tester) async {
+      await open(tester);
+      Future<void> swipe(double dx) async {
+        await tester.fling(find.byType(PageView), Offset(dx, 0), 2000);
+        await _settle(tester);
+      }
+
+      await swipe(-400);
+      await swipe(-400);
+      await swipe(400);
+      expect(playing(), 'b.mp4');
+      expect(
+        sessions
+            .where((session) => !session.disposed && session != current())
+            .map((session) => session.file.reference?.pathSegments.last),
+        ['a.mp4'],
+      );
+    });
+
     testWidgets('the clip opened ahead starts before the glide ends', (
       tester,
     ) async {
