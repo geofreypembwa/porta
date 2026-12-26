@@ -50,6 +50,10 @@ class _CleanUpHomeState extends State<CleanUpHome> {
     widget.bin.addListener(_look);
     widget.data.device?.addListener(_look);
     _look();
+    // Files added since the last scan would be missing from every list here.
+    if (widget.data.wholeStorage) {
+      unawaited(widget.data.device!.refreshIfOlder(const Duration(minutes: 1)));
+    }
   }
 
   @override

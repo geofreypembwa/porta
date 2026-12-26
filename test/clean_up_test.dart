@@ -60,12 +60,16 @@ void main() {
     const channel = MethodChannel('cleanup-test');
     final asked = <Object?>[];
     final found = file('huge.iso', 40);
+    var scans = 0;
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
       call,
     ) async {
       switch (call.method) {
         case 'deviceIndexStatus':
-          return {'access': 'granted'};
+          return {'access': 'granted', 'last': 1000};
+        case 'deviceIndexStart':
+          scans++;
+          return null;
         case 'deviceIndexSummary':
           return {
             'volumes': [
@@ -119,6 +123,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(scans, 1);
     expect(find.text('1.0 GB free of 4.0 GB'), findsOneWidget);
     expect(find.text('2.0 MB'), findsOneWidget);
     expect(find.text('3.0 MB'), findsOneWidget);
