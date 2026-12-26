@@ -4,6 +4,9 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 
 ## [Unreleased] — Audio overhaul and release tooling
 
+### Videos: a banner on Movies
+- The first film you have not started is shown large at the top, with its cover, description and Play.
+
 ### Videos: film and series details (off until you switch it on)
 - **Find details** on a film or series gets its cover and description from TMDB, with your own key (Settings → Online features). Only the title you confirm is sent.
 

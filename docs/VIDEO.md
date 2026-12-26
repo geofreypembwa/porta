@@ -143,6 +143,7 @@ Code: `lib/features/media/music_video.dart` (the rule, shared with Audio), `data
 Code: `domain/shows.dart` (the rules), `domain/details.dart`, `data/film_files.dart`, `presentation/movies_view.dart`, `film_page.dart`, `details_editor.dart` and `series_view.dart`. Both read the one library and have no index of their own ([ADR-007](ARCHITECTURE.md#adr-007--libraries-and-experiences)).
 
 - **A movie** is 40 minutes or longer, outside the camera's folders and not an episode. An unknown length means no. On a computer, lengths are read at once for MP4, MOV and M4V; other files learn theirs when first played.
+- **Banner:** with three or more films, the first one not yet started is shown large above the wall, with Play.
 - **An episode** has `S01E02`, `1x02`, `Season 1 Episode 2` or `Episode 2` in its name, or sits in a season folder (`Season 1`, `Show S02`). The show's name is the text before the marker, else the folder. Camera videos are never episodes.
 - **One show:** spellings that differ in case, punctuation, a year, a site or release tag are one show; `(US)` and `(UK)` stay apart from each other. Two shows with the same name from different years are shown as one.
 - **Names** come from the file name or the title set in PORTA, never from the title tag inside the file.

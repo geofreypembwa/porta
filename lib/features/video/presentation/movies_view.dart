@@ -8,6 +8,7 @@ import '../domain/shows.dart';
 import '../domain/video_item.dart';
 import '../video_services.dart';
 import 'film_page.dart';
+import 'movie_spotlight.dart';
 import 'video_collections.dart';
 import 'video_common.dart';
 import 'video_list_view.dart';
@@ -105,6 +106,13 @@ class _MoviesViewState extends State<MoviesView> {
                 only: (item) => isMovieIn(video, item),
               ),
             ),
+            if (_spotlight(video, movies) case final film?)
+              SliverToBoxAdapter(
+                child: MovieSpotlight(
+                  key: ValueKey(film.reference),
+                  movie: film,
+                ),
+              ),
             if (tags.isNotEmpty)
               SliverPadding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
@@ -187,6 +195,19 @@ class _MoviesViewState extends State<MoviesView> {
   }
 }
 
+/// The first film in [movies] not yet started, once there are enough films
+/// for one to stand out.
+VideoItem? _spotlight(VideoServices video, List<VideoItem> movies) {
+  if (movies.length < 3) return null;
+  for (final movie in movies) {
+    if (video.store.position(movie.reference) == null &&
+        video.store.watchState(movie.reference) != WatchState.watched) {
+      return movie;
+    }
+  }
+  return null;
+}
+
 class _Poster extends StatelessWidget {
   const _Poster({super.key, required this.movie});
 
@@ -202,6 +223,11 @@ class _Poster extends StatelessWidget {
       movie: movie,
       builder: (context, files) {
         final title = movie.customTitle ?? files.title ?? movie.title;
+        // The person's picture, then one beside the file, then TMDB's.
+        final picture =
+            video.store.poster(movie.reference) ??
+            files.poster ??
+            video.store.found('${movie.reference}')?.poster;
         return Semantics(
           button: true,
           label: '$title${watched ? ', watched' : ''}',
@@ -220,13 +246,7 @@ class _Poster extends StatelessWidget {
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
-                        FilmPoster(
-                          movie: movie,
-                          picture:
-                              VideoScope.of(context).store
-                                  .poster(movie.reference) ??
-                              files.poster,
-                        ),
+                        FilmPoster(movie: movie, picture: picture),
                         if (watched)
                           const Positioned(
                             top: 6,

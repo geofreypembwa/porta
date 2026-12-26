@@ -8,6 +8,7 @@ import 'package:porta/features/library/local_library.dart';
 import 'package:porta/features/video/data/video_store.dart';
 import 'package:porta/features/video/domain/shows.dart';
 import 'package:porta/features/video/domain/video_item.dart';
+import 'package:porta/features/video/presentation/movie_spotlight.dart';
 import 'package:porta/features/video/presentation/movies_view.dart';
 import 'package:porta/features/video/presentation/series_view.dart';
 import 'package:porta/features/video/video_services.dart';
@@ -241,6 +242,29 @@ void main() {
       );
       await tester.pumpAndSettle();
     }
+
+    testWidgets('Movies headlines an unstarted film once there are three', (
+      tester,
+    ) async {
+      await open(
+        tester,
+        const MoviesView(),
+        files: const [('a.mp4', 90), ('b.mp4', 100), ('c.mp4', 110)],
+      );
+      final banner = find.byType(MovieSpotlight);
+      expect(banner, findsOneWidget);
+      final first = tester.widget<MovieSpotlight>(banner).movie;
+      // Once it is started it lives under Continue, so another takes over.
+      await tester.runAsync(
+        () => services.store.savePosition(
+          first.reference,
+          const Duration(minutes: 10),
+          first.duration!,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.widget<MovieSpotlight>(banner).movie, isNot(first));
+    });
 
     testWidgets('Movies lists films, and the menu takes one out', (
       tester,
