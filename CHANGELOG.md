@@ -4,6 +4,10 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 
 ## [Unreleased] — Audio overhaul and release tooling
 
+### Gallery: memories
+- **Memories** play like a story: On this day, the same month last year, a busy day and a look back. They come from dates alone; hiding one is remembered.
+- **Clean up pictures** is under Gallery's Collections too.
+
 ### Gallery: your own albums
 - The **Collections** tab (was Albums) has Pinned, **Albums** you make from chosen pictures (rename, cover, pin, delete), Folders and Utilities. Albums are PORTA's collections; no file is moved or copied.
 - A collection now holds up to **500 files** (was 100).

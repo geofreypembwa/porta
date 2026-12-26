@@ -10,6 +10,9 @@ import 'package:porta/features/device_library/device_library.dart';
 import 'package:porta/features/files/file_details.dart';
 import 'package:porta/features/gallery/data/gallery_store.dart';
 import 'package:porta/features/gallery/domain/gallery_item.dart';
+import 'package:porta/features/gallery/domain/memories.dart';
+import 'package:porta/features/gallery/presentation/memory_screen.dart';
+import 'package:porta/features/images/tools/clean_up_screen.dart';
 import 'package:porta/features/gallery/gallery_services.dart';
 import 'package:porta/features/gallery/presentation/clip_page.dart';
 import 'package:porta/features/gallery/presentation/gallery_collections.dart';
@@ -250,6 +253,46 @@ void main() {
       expect(of(null), items.first);
       expect(of(items.last.reference), items.last);
       expect(of(Uri.file('/gone.jpg')), items.first);
+    });
+
+    test('memories come from dates, play oldest first and can be hidden', () {
+      final items = newestFirst([
+        _photo('a.jpg', date: DateTime(2025, 12, 24, 8)),
+        _photo('b.jpg', date: DateTime(2025, 12, 24, 9)),
+        for (var i = 0; i < 4; i++)
+          _photo('m$i.jpg', date: DateTime(2025, 12, 2)),
+        for (var i = 0; i < 30; i++)
+          _photo('busy$i.jpg', date: DateTime(2026, 6, 14, 1, i)),
+        for (var i = 0; i < 9; i++)
+          _photo('recent$i.jpg', date: DateTime(2026, 12, 20)),
+      ]);
+      final found = memoriesAt(items, now);
+      expect(
+        [for (final memory in found) (memory.title, memory.items.length)],
+        [('On this day', 2), ('December last year', 6), ('A busy day', 20)],
+      );
+      expect(
+        [for (final item in found.first.items) item.file.details.name],
+        ['a.jpg', 'b.jpg'],
+      );
+      // Twenty of thirty, from the first to the last.
+      final busy = found.last.items;
+      expect(busy.first.file.details.name, 'busy0.jpg');
+      expect(busy.last.file.details.name, 'busy29.jpg');
+      expect(found.last.subtitle, '14 June 2026');
+      expect(
+        memoriesAt(items, now, hidden: {found.first.id}).map((m) => m.title),
+        ['December last year', 'A busy day'],
+      );
+      // A whole year is worth a look from twelve pictures on.
+      expect(
+        memoriesAt(items, DateTime(2027, 3, 1)).map((m) => m.title),
+        contains('2026'),
+      );
+      expect(
+        memoriesAt(items, now).map((m) => m.title),
+        isNot(contains('2025')),
+      );
     });
 
     test('29 February is remembered on the 28th in other years', () {
@@ -690,6 +733,90 @@ void main() {
         hasLength(4),
         reason: 'no file was touched',
       );
+    });
+
+    testWidgets('a memory plays through, stops while held and can be hidden', (
+      tester,
+    ) async {
+      put('DCIM/Camera/IMG_20241224_100000.png');
+      await open(tester);
+      await tester.tap(find.bySemanticsLabel('2 years ago, 2 items'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(MemoryScreen), findsOneWidget);
+      Finder shown(int i) => find.bySemanticsLabel('On this day, $i of 2');
+      expect(shown(1), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pump();
+      expect(shown(2), findsOneWidget);
+
+      // Back with a tap near the left edge, on with one elsewhere.
+      await tester.tapAt(const Offset(40, 450));
+      await tester.pump();
+      expect(shown(1), findsOneWidget);
+      final finger = await tester.startGesture(const Offset(300, 450));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 20));
+      expect(shown(1), findsOneWidget, reason: 'held');
+      await finger.up();
+      await tester.pump();
+      expect(shown(1), findsOneWidget);
+      await tester.tapAt(const Offset(300, 450));
+      await tester.pump();
+      expect(shown(2), findsOneWidget);
+      // The end closes it.
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+      expect(find.byType(MemoryScreen), findsNothing);
+
+      await tester.tap(find.bySemanticsLabel('2 years ago, 2 items'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(find.byTooltip('Hide this memory'));
+      await tester.pumpAndSettle();
+      expect(find.byType(MemoryScreen), findsNothing);
+      expect(find.text('On this day'), findsNothing);
+      expect(gallery.store.hidden, ['day:2024-12-24']);
+
+      await collections(tester);
+      await tester.scrollUntilVisible(
+        find.text('Show hidden memories'),
+        100,
+        scrollable: find
+            .descendant(
+              of: find.byType(GalleryCollections),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Show hidden memories'));
+      await tester.pumpAndSettle();
+      expect(gallery.store.hidden, isEmpty);
+    });
+
+    testWidgets('Collections lists memories and opens Clean up', (
+      tester,
+    ) async {
+      await open(tester);
+      await collections(tester);
+      expect(find.text('Memories'), findsOneWidget);
+      expect(find.bySemanticsLabel('On this day, 2 years ago'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Clean up pictures'),
+        100,
+        scrollable: find
+            .descendant(
+              of: find.byType(GalleryCollections),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Clean up pictures'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byType(CleanUpScreen), findsOneWidget);
     });
 
     testWidgets('Utilities open the bin and Haven', (tester) async {

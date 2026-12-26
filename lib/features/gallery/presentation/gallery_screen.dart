@@ -10,18 +10,20 @@ import '../../device_library/device_library.dart';
 import '../../files/file_actions.dart' show promptForName;
 import '../../images/image_services.dart';
 import '../../images/image_viewer_screen.dart';
+import '../../images/tools/clean_up_screen.dart';
 import '../../library/local_library.dart';
 import '../../video/domain/video_item.dart';
 import '../../video/video_services.dart';
 import '../data/gallery_store.dart';
 import '../domain/gallery_item.dart';
+import '../domain/memories.dart';
 import '../gallery_services.dart';
-import 'gallery_cover.dart';
 import 'clip_page.dart';
 import 'gallery_collections.dart';
 import 'gallery_folders.dart';
 import 'gallery_periods.dart';
 import 'gallery_timeline.dart';
+import 'memory_screen.dart';
 
 /// What Gallery needs from the screen that opens it.
 class GalleryHost {
@@ -414,7 +416,10 @@ class _GalleryScreenState extends State<GalleryScreen>
   }
 
   Widget _all(List<GalleryItem> items) {
-    final memories = onThisDay(items, widget.now ?? DateTime.now());
+    final memories = [
+      for (final memory in _memories(items))
+        if (memory.id.startsWith('day:')) memory,
+    ];
     return GalleryTimeline(
       items: items,
       library: host.library,
@@ -427,10 +432,7 @@ class _GalleryScreenState extends State<GalleryScreen>
       onOpen: (item) => open(item, items),
       header: memories.isEmpty
           ? null
-          : _OnThisDay(
-              memories: memories,
-              onOpen: (items) => open(items.first, items),
-            ),
+          : _OnThisDay(memories: memories, onOpen: _play),
     );
   }
 
@@ -450,6 +452,46 @@ class _GalleryScreenState extends State<GalleryScreen>
 
   void _openAlbum(String name) => _push(
     GalleryAlbumScreen(host: host, title: name, album: name, now: widget.now),
+  );
+
+  List<Memory> _memories(List<GalleryItem> items) => memoriesAt(
+    items,
+    widget.now ?? DateTime.now(),
+    hidden: gallery.store.hidden,
+  );
+
+  void _play(Memory memory) => unawaited(
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => MemoryScreen(
+          memory: memory,
+          onHide: () => unawaited(gallery.store.hideMemory(memory.id)),
+        ),
+      ),
+    ),
+  );
+
+  void _cleanUp() => unawaited(
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (context) => CleanUpScreen(
+          items: [
+            for (final item in images.loadedLibrary?.items ?? const [])
+              if (!images.bin.isAway(item.reference)) item,
+          ],
+          library: host.library,
+          onOpen: (file) => unawaited(
+            Navigator.of(context).push<void>(
+              MaterialPageRoute(
+                builder: (_) =>
+                    ImageViewerScreen.browse(gallery: ImageGallery([file], 0)),
+              ),
+            ),
+          ),
+          onChanged: () => unawaited(images.loadedLibrary?.reload()),
+        ),
+      ),
+    ),
   );
 
   Widget _collections() {
@@ -505,6 +547,12 @@ class _GalleryScreenState extends State<GalleryScreen>
       onFolders: _folders,
       onBin: host.onBin,
       onHaven: host.onHaven,
+      memories: _memories(items),
+      onMemory: _play,
+      onShowHidden: store.hidden.isEmpty
+          ? null
+          : () => unawaited(store.showHiddenMemories()),
+      onCleanUp: images.loadedLibrary == null ? null : _cleanUp,
     );
   }
 
@@ -861,81 +909,46 @@ class _SizeMenu extends StatelessWidget {
 class _OnThisDay extends StatelessWidget {
   const _OnThisDay({required this.memories, required this.onOpen});
 
-  final List<({int years, List<GalleryItem> items})> memories;
-  final ValueChanged<List<GalleryItem>> onOpen;
+  final List<Memory> memories;
+  final ValueChanged<Memory> onOpen;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
-          child: Semantics(
-            header: true,
-            child: Text('On this day', style: theme.textTheme.titleMedium),
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+        child: Semantics(
+          header: true,
+          child: Text(
+            'On this day',
+            style: Theme.of(context).textTheme.titleMedium,
           ),
         ),
-        SizedBox(
-          height: 168,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            itemCount: memories.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 10),
-            itemBuilder: (context, index) {
-              final (:years, :items) = memories[index];
-              final label = years == 1 ? '1 year ago' : '$years years ago';
-              return Semantics(
-                button: true,
-                label: '$label, ${countOf(items.length)}',
-                excludeSemantics: true,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(16),
-                  child: SizedBox(
-                    width: 128,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        GalleryCover(item: items.first),
-                        const DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.center,
-                              end: Alignment.bottomCenter,
-                              colors: [Color(0x00000000), Color(0xCC000000)],
-                            ),
-                          ),
-                        ),
-                        Align(
-                          alignment: Alignment.bottomLeft,
-                          child: Padding(
-                            padding: const EdgeInsets.all(10),
-                            child: Text(
-                              label,
-                              style: theme.textTheme.titleSmall?.copyWith(
-                                color: Colors.white,
-                              ),
-                            ),
-                          ),
-                        ),
-                        Material(
-                          type: MaterialType.transparency,
-                          child: InkWell(onTap: () => onOpen(items)),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              );
-            },
+      ),
+      SizedBox(
+        height: 168,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          itemCount: memories.length,
+          separatorBuilder: (_, _) => const SizedBox(width: 10),
+          itemBuilder: (_, index) => MemoryCard(
+            // The heading already says "On this day".
+            memory: (
+              id: memories[index].id,
+              title: memories[index].subtitle,
+              subtitle: countOf(memories[index].items.length),
+              items: memories[index].items.reversed.toList(),
+            ),
+            width: 128,
+            onTap: () => onOpen(memories[index]),
           ),
         ),
-        const SizedBox(height: 6),
-      ],
-    );
-  }
+      ),
+      const SizedBox(height: 6),
+    ],
+  );
 }
 
 class _Empty extends StatelessWidget {

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../shared/cover_card.dart';
 import '../../../shared/dock_insets.dart';
 import '../domain/gallery_item.dart';
+import '../domain/memories.dart';
 import 'gallery_cover.dart';
 
 String countOf(int count) => '$count ${count == 1 ? 'item' : 'items'}';
@@ -57,7 +58,18 @@ class GalleryCollections extends StatelessWidget {
     required this.onFolders,
     this.onBin,
     this.onHaven,
+    this.memories = const [],
+    this.onMemory,
+    this.onShowHidden,
+    this.onCleanUp,
   });
+
+  final List<Memory> memories;
+  final ValueChanged<Memory>? onMemory;
+
+  /// Null while no memory is hidden.
+  final VoidCallback? onShowHidden;
+  final VoidCallback? onCleanUp;
 
   final List<GalleryGroup> groups;
   final List<GalleryAlbum> albums;
@@ -137,6 +149,25 @@ class GalleryCollections extends StatelessWidget {
     return CustomScrollView(
       key: const PageStorageKey('gallery collections'),
       slivers: [
+        if (memories.isNotEmpty) ...[
+          _heading(context, 'Memories'),
+          SliverToBoxAdapter(
+            child: SizedBox(
+              height: 220,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                itemCount: memories.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 12),
+                itemBuilder: (_, index) => MemoryCard(
+                  memory: memories[index],
+                  width: 180,
+                  onTap: () => onMemory?.call(memories[index]),
+                ),
+              ),
+            ),
+          ),
+        ],
         _heading(context, 'Pinned'),
         SliverToBoxAdapter(
           child: SizedBox(
@@ -205,6 +236,10 @@ class GalleryCollections extends StatelessWidget {
             if (onBin case final open?) _row(Icons.delete_outline, 'Bin', open),
             if (onHaven case final open?)
               _row(Icons.lock_outline, 'Haven', open),
+            if (onCleanUp case final open?)
+              _row(Icons.cleaning_services_outlined, 'Clean up pictures', open),
+            if (onShowHidden case final show?)
+              _row(Icons.visibility_outlined, 'Show hidden memories', show),
             _row(Icons.create_new_folder_outlined, 'Choose folders', onFolders),
           ],
         ),
@@ -212,6 +247,82 @@ class GalleryCollections extends StatelessWidget {
           child: SizedBox(height: 16 + bottomOverlayClearance(context)),
         ),
       ],
+    );
+  }
+}
+
+/// A memory's cover with its name, as large as the list it is in makes it.
+class MemoryCard extends StatelessWidget {
+  const MemoryCard({
+    super.key,
+    required this.memory,
+    required this.width,
+    required this.onTap,
+  });
+
+  final Memory memory;
+  final double width;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Semantics(
+      container: true,
+      button: true,
+      label: '${memory.title}, ${memory.subtitle}',
+      onTap: onTap,
+      excludeSemantics: true,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: SizedBox(
+          width: width,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              GalleryCover(item: memory.items.first, large: true),
+              const DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.center,
+                    end: Alignment.bottomCenter,
+                    colors: [Color(0x00000000), Color(0xCC000000)],
+                  ),
+                ),
+              ),
+              Positioned(
+                left: 10,
+                right: 10,
+                bottom: 8,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      memory.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        color: Colors.white,
+                      ),
+                    ),
+                    Text(
+                      memory.subtitle,
+                      maxLines: 1,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: Colors.white,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Material(
+                type: MaterialType.transparency,
+                child: InkWell(onTap: onTap),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

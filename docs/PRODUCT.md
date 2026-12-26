@@ -80,7 +80,7 @@ Each approved Phase 2 milestone receives its own focused report under [Milestone
 | Documents rounds D1 to D5 | PDF reading options, page thumbnails and progress slider, grid view, page tools that save new files (Extract, Rotate, Delete, Merge), highlights and notes kept beside the PDF, reader view for PDF and Word, slideshow and speaker notes ([Documents](DOCUMENTS.md)) | Built and tested and committed locally (not pushed). The library, previews and the file actions in the ⋮ menu (Rename, Copy, Delete) have been seen on a phone; the reading screens of D2 to D5 have not. A bin shared by every file type is built and committed locally (not pushed). Print, Convert to PDF and PDF tools (split, make smaller, pages as pictures, extract text) are built and tested but not yet seen on a phone. Refinements left are listed in [Documents](DOCUMENTS.md#refinements-left). |
 | Images made solid (G1) | Real thumbnails, date taken, HEIC, a grid by month and a new viewer ([Images](IMAGES.md)) | Built and tested; waiting for the owner's review. |
 | Gallery (G2) | Camera photos and clips together by day, with On this day and albums, on its own Home tile | Built, see [Images and Gallery](IMAGES.md#gallery). |
-| Gallery redesign (G3 to G7) | Years and Months, Collections with own albums, Memories, a livelier viewer, and WhatsApp pictures if added ([design](IMAGES.md#redesign-approved-2026-12-26-g3-and-g4-built)) | G3 (Years, Months, Jump to date) and G4 (Collections, own albums) built. G5 and G6 approved, not built; G7 needs its own approval. |
+| Gallery redesign (G3 to G7) | Years and Months, Collections with own albums, Memories, a livelier viewer, and WhatsApp pictures if added ([design](IMAGES.md#redesign-approved-2026-12-26-g3-to-g5-built)) | G3 (Years, Months, Jump to date) G4 (Collections, own albums) and G5 (Memories) built. G6 approved, not built; G7 needs its own approval. |
 | Image editor | Crop, turn, straighten, adjust, filters and drawing, always saved as a new picture ([Images](IMAGES.md#editing)) | Built and tested. |
 | Images browsing | Folder covers, quick filters, pinch sizes, a side handle, drag selection and Locate in storage ([Images](IMAGES.md#interactions)). Next: more editing and formats | Built, tested and seen on a phone. |
 | Images tools | Clean up (identical copies, largest), save a smaller or converted copy, slideshow, set as wallpaper ([Images](IMAGES.md#tools)) | Built and tested. |
@@ -111,7 +111,7 @@ Build order: **R1** card tap resumes; **R2** remember the music queue (setting "
 
 ### Consistency, second round (approved, not built)
 
-Follows the first round (menus, sorting, selecting, dates and messages). Audio is the model: it already has the shared top bar and search screen. Gallery keeps its own design and has a separate, [more interactive plan](IMAGES.md#redesign-approved-2026-12-26-g3-and-g4-built).
+Follows the first round (menus, sorting, selecting, dates and messages). Audio is the model: it already has the shared top bar and search screen. Gallery keeps its own design and has a separate, [more interactive plan](IMAGES.md#redesign-approved-2026-12-26-g3-to-g5-built).
 
 - **S1 Lists and screens:** "Show as grid" and "Show as list" everywhere, remembered (Audio and Video folder views too); one empty, loading and error design; pull down to refresh in every list that can rescan.
 - **S2 Playlists and collections:** one create, rename and delete flow. Deleting a whole list asks first; removing one item is immediate, with Undo.

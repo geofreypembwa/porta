@@ -20,6 +20,7 @@ class GalleryStore extends ChangeNotifier {
 
   static const maxFolders = 200;
   static const maxAlbums = 30;
+  static const maxHidden = 500;
 
   /// Thumbnail sizes, largest first.
   static const densities = 3;
@@ -28,6 +29,7 @@ class GalleryStore extends ChangeNotifier {
   final _folders = <String>[];
   final _covers = <String, String>{};
   final _pinned = <String>[];
+  final _hidden = <String>{};
   bool _camera = true;
   int _density = 1;
   bool _disposed = false;
@@ -42,6 +44,9 @@ class GalleryStore extends ChangeNotifier {
 
   /// Names of the albums kept among the pinned ones.
   List<String> get pinned => List.unmodifiable(_pinned);
+
+  /// Memories not to be shown again, named by date or period.
+  Set<String> get hidden => Set.unmodifiable(_hidden);
 
   /// The picture chosen for [album], or null for its newest.
   Uri? cover(String album) => switch (_covers[album]) {
@@ -73,6 +78,14 @@ class GalleryStore extends ChangeNotifier {
       }
       if (data['pinned'] case final List<dynamic> pinned) {
         _pinned.addAll(pinned.whereType<String>().toSet().take(maxAlbums));
+      }
+      if (data['hidden'] case final List<dynamic> hidden) {
+        _hidden.addAll(
+          hidden
+              .whereType<String>()
+              .where((id) => id.length <= 40)
+              .take(maxHidden),
+        );
       }
     } on Exception {
       // Damaged data: start with defaults and leave the file untouched until
@@ -138,6 +151,18 @@ class GalleryStore extends ChangeNotifier {
     return _save();
   }
 
+  Future<void> hideMemory(String id) {
+    // Full: the oldest choice makes room.
+    if (_hidden.length >= maxHidden) _hidden.remove(_hidden.first);
+    _hidden.add(id);
+    return _save();
+  }
+
+  Future<void> showHiddenMemories() {
+    _hidden.clear();
+    return _save();
+  }
+
   Future<void> _save() async {
     if (!_disposed) notifyListeners();
     try {
@@ -147,6 +172,7 @@ class GalleryStore extends ChangeNotifier {
         'folders': _folders,
         'covers': _covers,
         'pinned': _pinned,
+        'hidden': _hidden.toList(),
       });
       storageFailed = false;
     } on Exception {
