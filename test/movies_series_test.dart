@@ -107,6 +107,8 @@ void main() {
       expect(read(video('Dark Season 2 Episode 3.mkv')), ('Dark', 2, 3));
       expect(read(video('Dark Episode 5.mkv')), ('Dark', 1, 5));
       expect(read(video('Dark.S01E01E02.mkv')), ('Dark', 1, 1));
+      expect(read(video('Dark_1080P_S01_E02.mkv')), ('Dark', 1, 2));
+      expect(read(video('Dark 720p S01E02.mkv')), ('Dark', 1, 2));
       expect(read(video('04.mkv', folder: '/tv/Dark S02')), ('Dark', 2, 4));
       expect(read(video('E05.mkv', folder: '/tv/Dark/Season 3 (1080p)')), (
         'Dark',

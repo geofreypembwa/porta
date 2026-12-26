@@ -59,10 +59,13 @@ final _separators = RegExp(r'[._]+|\s{2,}');
 final _edges = RegExp(r'^[\s\-–([]+|[\s\-–)\]([]+$');
 
 String _clean(String name) {
-  final spaced = name
+  var spaced = name
       .replaceFirst(_prefix, '')
       .replaceAll(_separators, ' ')
       .trim();
+  // `Show 720P` and `Show 1080P` are one show.
+  final untagged = spaced.replaceFirst(_release, '').trim();
+  if (untagged.isNotEmpty) spaced = untagged;
   final bare = spaced.replaceFirst(_suffix, '').replaceAll(_edges, '').trim();
   return bare.isEmpty ? spaced.replaceAll(_edges, '').trim() : bare;
 }
@@ -77,9 +80,7 @@ final _release = RegExp(
 /// A file's name as a title to search for: without its extension, release
 /// tags or year. The viewer sees it, and can change it, before it is sent.
 String searchTitleOf(String name) {
-  final plain = _withoutExtension(name).replaceAll(_separators, ' ');
-  final cut = plain.replaceFirst(_release, '').trim();
-  return _clean(cut.isEmpty ? plain : cut);
+  return _clean(_withoutExtension(name));
 }
 
 /// Spellings that differ only in case, spacing or punctuation are one show.
