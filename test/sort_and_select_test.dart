@@ -129,6 +129,8 @@ void main() {
 
     // Selecting uses the shared bar, and takes files only.
     await tester.longPress(find.text('big.txt'));
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.tap(find.text('Select'));
     await tester.pumpAndSettle();
     expect(find.byType(SelectionBar), findsOneWidget);
     await tester.tap(find.byTooltip('Select all'));

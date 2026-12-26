@@ -274,6 +274,8 @@ void main() {
       await _show(tester, audio, AlbumScreen(albumKey: album.key));
 
       await tester.longPress(find.text('Sunrise'));
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.tap(find.text('Select'));
       await tester.pumpAndSettle();
       expect(find.text('1 selected'), findsOneWidget);
       expect(find.byTooltip('Select all'), findsOneWidget);

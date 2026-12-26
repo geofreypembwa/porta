@@ -495,6 +495,8 @@ void main() {
     testWidgets('selection stays reachable while scrolled', (tester) async {
       await openLongList(tester, 60);
       await tester.longPress(find.text('Track 02'));
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.tap(find.text('Select'));
       await tester.pumpAndSettle();
       await tester.drag(find.text('Track 02'), const Offset(0, -700));
       await tester.pumpAndSettle();
