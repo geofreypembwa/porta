@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../shared/busy_line.dart';
 import '../../shared/back_steps.dart';
 import '../../shared/brisk_artwork.dart';
 import '../../shared/brisk_library.dart';
@@ -732,8 +733,7 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _controls(count),
-          if (loading || widget.device.running)
-            const LinearProgressIndicator(minHeight: 2),
+          BusyLine(busy: loading || widget.device.running),
           if (catalog?.truncated ?? false)
             const Text('Showing the first ${ImageLibrary.maxImages} images.'),
           if (widget.device.access == DeviceAccess.limited &&

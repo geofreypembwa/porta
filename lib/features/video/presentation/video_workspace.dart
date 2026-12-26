@@ -4,6 +4,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../shared/busy_line.dart';
 import '../../../shared/back_steps.dart';
 import '../../../shared/brisk_artwork.dart';
 import '../../../shared/brisk_library.dart';
@@ -329,14 +330,15 @@ class _VideoLibraryStatus extends StatelessWidget {
             ),
           );
         }
-        if (device != null && device.running) {
+        final empty = library.items.isEmpty;
+        if (empty && device != null && device.running) {
           messages.add(
             Text('Finding files on your device… ${device.count} found'),
           );
         }
-        if (library.loading) {
+        if (empty && library.loading) {
           messages.add(const Text('Loading your videos…'));
-        } else if (library.readingDetails) {
+        } else if (empty && library.readingDetails) {
           messages.add(
             Text(
               'Reading video details · ${plural(library.pendingDetails, 'file')} left',
@@ -348,14 +350,12 @@ class _VideoLibraryStatus extends StatelessWidget {
             Text('Showing the first ${VideoLibrary.maxVideos} videos.'),
           );
         }
-        if (messages.isEmpty) return const SizedBox.shrink();
         return Semantics(
           liveRegion: true,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (library.loading || (device?.running ?? false))
-                const LinearProgressIndicator(minHeight: 2),
+              BusyLine(busy: library.loading || (device?.running ?? false)),
               for (final message in messages)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),

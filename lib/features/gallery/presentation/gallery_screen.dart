@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../shared/busy_line.dart';
 import '../../../shared/back_steps.dart';
 import '../../../shared/dock_insets.dart';
 import '../../../shared/messages.dart';
@@ -624,7 +625,7 @@ class _GalleryScreenState extends State<GalleryScreen>
           bottom: false,
           child: Column(
             children: [
-              if (loading) const LinearProgressIndicator(minHeight: 2),
+              BusyLine(busy: loading),
               Expanded(
                 child: TabBarView(
                   controller: _tabs,

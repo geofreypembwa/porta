@@ -43,6 +43,10 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 ### Gallery: years, months and dates
 - The Library tab (was Photos) switches between **Years**, **Months** and **All**, and **Jump to date** goes straight to a day.
 
+### Loading and refreshing are calmer
+- Lists no longer jump down when a look for files starts and ends: a thin line has its own room, and words appear only while a list is empty.
+- **Audio** and **Documents** keep their files listed while the device is being scanned, as Videos and Images already did.
+
 ### Sorting and filtering work and match
 - Filters in **Audio** are remembered; before, they were lost on leaving the list. The order of file lists and **Haven** is remembered too.
 - A large folder is read whole before it is sorted or filtered, not only its first 400 entries.

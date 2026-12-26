@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
+import '../../device_library/still_on_device.dart';
 import '../../bin/bin_files.dart';
 import '../../device_library/device_library.dart';
 import '../../files/file_details.dart';
@@ -257,6 +258,7 @@ class AudioLibrary extends ChangeNotifier {
     final found = <Uri, AudioTrack>{};
     final unavailableMusicFolders = <String>[];
     var truncated = false;
+    var partial = false;
     void add(AudioTrack track) {
       if (store.isHidden(track.reference)) return;
       // Songs waiting in PORTA's bin are not part of the library, even when
@@ -273,13 +275,18 @@ class AudioLibrary extends ChangeNotifier {
       switch (source) {
         case AudioLibrarySource.deviceIndex:
           final audioFolders = <String>{};
-          await for (final track in _deviceTracks()) {
+          await for (final track in _deviceTracks(
+            onPartial: () => partial = true,
+          )) {
             add(track);
             if (track.folder case final folder?) audioFolders.add(folder);
             if (truncated || generation != _generation) break;
           }
           if (store.includeMusicVideos && audioFolders.isNotEmpty) {
-            await for (final track in _deviceTracks(kind: 'videos')) {
+            await for (final track in _deviceTracks(
+              kind: 'videos',
+              onPartial: () => partial = true,
+            )) {
               if (besideSongs(track.folder, audioFolders)) add(track);
               if (truncated || generation != _generation) break;
             }
@@ -306,7 +313,22 @@ class AudioLibrary extends ChangeNotifier {
           }
       }
     } on Exception {
-      // A source that fails keeps the tracks found so far.
+      // What was listed before stays, as during a scan.
+      partial = true;
+    }
+    // While a scan runs the index holds only what it has reached. What was
+    // listed before stays until the scan ends, unless its file has gone.
+    if (partial) {
+      for (final track in [..._byReference.values]) {
+        if (generation != _generation || _disposed) return;
+        if (!found.containsKey(track.reference) &&
+            await stillOnDevice(
+              track.reference,
+              device?.excluded ?? const [],
+            )) {
+          add(track);
+        }
+      }
     }
     // Audio saved in PORTA's own library, including Android picker grants.
     for (final file in library.knownFiles) {
@@ -327,7 +349,10 @@ class AudioLibrary extends ChangeNotifier {
     unawaited(_readMissingTags(generation));
   }
 
-  Stream<AudioTrack> _deviceTracks({String kind = 'audio'}) async* {
+  Stream<AudioTrack> _deviceTracks({
+    String kind = 'audio',
+    required void Function() onPartial,
+  }) async* {
     final device = this.device;
     if (device == null || device.access != DeviceAccess.granted) return;
     var offset = 0;
@@ -339,6 +364,7 @@ class AudioLibrary extends ChangeNotifier {
         order: 'name',
         offset: offset,
       );
+      if (page.partial) onPartial();
       for (final file in page.files) {
         yield AudioTrack(
           reference: file.file.reference,

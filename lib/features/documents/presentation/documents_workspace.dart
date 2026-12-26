@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../shared/busy_line.dart';
 import '../../../shared/back_steps.dart';
 import '../../continue/continue_actions.dart';
 import '../../continue/continue_card.dart';
@@ -223,8 +224,7 @@ class _DocumentsWorkspaceScreenState extends State<DocumentsWorkspaceScreen>
                         ? Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              _status(context, library) ??
-                                  const SizedBox.shrink(),
+                              _status(context, library),
                               Expanded(
                                 child: DocumentExploreView(onOpen: _open),
                               ),
@@ -287,7 +287,7 @@ class _DocumentsWorkspaceScreenState extends State<DocumentsWorkspaceScreen>
                 ),
             ],
           ),
-          if (tall) _status(context, library) ?? const SizedBox.shrink(),
+          if (tall) _status(context, library),
         ],
       ),
       body: TabBarView(
@@ -313,7 +313,7 @@ class _DocumentsWorkspaceScreenState extends State<DocumentsWorkspaceScreen>
     );
   }
 
-  Widget? _status(BuildContext context, DocumentLibrary library) {
+  Widget _status(BuildContext context, DocumentLibrary library) {
     final String? text;
     if (library.loading && library.items.isEmpty) {
       text = 'Loading your documents…';
@@ -328,10 +328,16 @@ class _DocumentsWorkspaceScreenState extends State<DocumentsWorkspaceScreen>
     } else {
       text = null;
     }
-    if (text == null) return null;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-      child: Text(text, style: Theme.of(context).textTheme.bodySmall),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        BusyLine(busy: library.loading || (library.device?.running ?? false)),
+        if (text != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+            child: Text(text, style: Theme.of(context).textTheme.bodySmall),
+          ),
+      ],
     );
   }
 

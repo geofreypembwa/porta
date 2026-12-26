@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
+import '../../device_library/still_on_device.dart';
 import '../../audio/domain/tag_reader.dart';
 import '../../device_library/device_library.dart';
 import '../../files/file_details.dart';
@@ -179,7 +180,8 @@ class VideoLibrary extends ChangeNotifier {
     if (partial) {
       for (final item in _items) {
         if (generation != _generation || _disposed) return;
-        if (!found.containsKey(item.reference) && await _stillThere(item)) {
+        if (!found.containsKey(item.reference) &&
+            await stillOnDevice(item.reference, device?.excluded ?? const [])) {
           add(item);
         }
       }
@@ -235,14 +237,6 @@ class VideoLibrary extends ChangeNotifier {
     _truncated = truncated;
     _notify();
     unawaited(_readMissing(generation));
-  }
-
-  Future<bool> _stillThere(VideoItem item) async {
-    if (!item.reference.isScheme('file')) return false;
-    final path = item.reference.toFilePath();
-    final excluded = device?.excluded ?? const [];
-    if (excluded.any((folder) => path.startsWith('$folder/'))) return false;
-    return _exists(item.reference);
   }
 
   static Future<bool> _exists(Uri reference) async {

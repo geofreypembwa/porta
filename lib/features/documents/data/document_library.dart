@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
+import '../../device_library/still_on_device.dart';
 import '../../device_library/device_library.dart';
 import '../../files/file_details.dart';
 import '../../library/local_library.dart';
@@ -141,6 +142,7 @@ class DocumentLibrary extends ChangeNotifier {
   Future<void> _load(int generation) async {
     final found = <Uri, DocumentItem>{};
     var truncated = false;
+    var partial = false;
     void add(DocumentItem item) {
       if (found.length >= maxDocuments) {
         truncated = true;
@@ -161,7 +163,9 @@ class DocumentLibrary extends ChangeNotifier {
     try {
       switch (source) {
         case DocumentLibrarySource.deviceIndex:
-          await for (final item in _deviceDocuments()) {
+          await for (final item in _deviceDocuments(
+            onPartial: () => partial = true,
+          )) {
             add(item);
             if (truncated || generation != _generation) break;
           }
@@ -174,7 +178,19 @@ class DocumentLibrary extends ChangeNotifier {
           }
       }
     } on Exception {
-      // Keep what was found before the failure.
+      // What was listed before stays, as during a scan.
+      partial = true;
+    }
+    // While a scan runs the index holds only what it has reached. What was
+    // listed before stays until the scan ends, unless its file has gone.
+    if (partial) {
+      for (final item in _items) {
+        if (generation != _generation || _disposed) return;
+        if (!found.containsKey(item.reference) &&
+            await stillOnDevice(item.reference, device?.excluded ?? const [])) {
+          add(item);
+        }
+      }
     }
     for (final file in library.knownFiles) {
       add(DocumentItem.fromLibraryFile(file));
@@ -189,7 +205,9 @@ class DocumentLibrary extends ChangeNotifier {
     _notify();
   }
 
-  Stream<DocumentItem> _deviceDocuments() async* {
+  Stream<DocumentItem> _deviceDocuments({
+    required void Function() onPartial,
+  }) async* {
     final device = this.device;
     if (device == null || device.access != DeviceAccess.granted) return;
     var offset = 0;
@@ -201,6 +219,7 @@ class DocumentLibrary extends ChangeNotifier {
         order: 'name',
         offset: offset,
       );
+      if (page.partial) onPartial();
       for (final file in page.files) {
         yield DocumentItem(
           reference: file.file.reference,
