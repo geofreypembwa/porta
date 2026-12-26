@@ -36,6 +36,8 @@ class PortaSidebar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = PortaPalette.of(context);
+    // A short window draws the rows closer, so every section stays in sight.
+    final compact = MediaQuery.sizeOf(context).height < 900;
     return Semantics(
       container: true,
       label: 'Main navigation',
@@ -50,9 +52,11 @@ class PortaSidebar extends StatelessWidget {
                   child: ListView(
                     padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
                     children: [
-                      const Padding(
-                        padding: EdgeInsets.fromLTRB(10, 14, 10, 18),
-                        child: Align(
+                      Padding(
+                        padding: compact
+                            ? const EdgeInsets.fromLTRB(10, 4, 10, 6)
+                            : const EdgeInsets.fromLTRB(10, 14, 10, 18),
+                        child: const Align(
                           alignment: Alignment.centerLeft,
                           child: PortaBrand(),
                         ),
@@ -63,9 +67,11 @@ class PortaSidebar extends StatelessWidget {
                         group++
                       ) ...[
                         if (group > 0)
-                          const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 8),
-                            child: Divider(height: 1),
+                          Padding(
+                            padding: EdgeInsets.symmetric(
+                              vertical: compact ? 3 : 8,
+                            ),
+                            child: const Divider(height: 1),
                           ),
                         if (group < titles.length && titles[group] != null)
                           Padding(
@@ -82,6 +88,7 @@ class PortaSidebar extends StatelessWidget {
                           _SidebarTile(
                             item: item,
                             selected: item.label == selected,
+                            compact: compact,
                           ),
                       ],
                     ],
@@ -96,6 +103,7 @@ class PortaSidebar extends StatelessWidget {
                         _SidebarTile(
                           item: item,
                           selected: item.label == selected,
+                          compact: compact,
                         ),
                     ],
                   ),
@@ -110,10 +118,15 @@ class PortaSidebar extends StatelessWidget {
 }
 
 class _SidebarTile extends StatelessWidget {
-  const _SidebarTile({required this.item, required this.selected});
+  const _SidebarTile({
+    required this.item,
+    required this.selected,
+    required this.compact,
+  });
 
   final SidebarItem item;
   final bool selected;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -126,6 +139,7 @@ class _SidebarTile extends StatelessWidget {
         button: true,
         child: ListTile(
           dense: true,
+          visualDensity: compact ? const VisualDensity(vertical: -4) : null,
           selected: selected,
           selectedTileColor: colors.primaryContainer,
           selectedColor: palette.accent,

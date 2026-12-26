@@ -140,7 +140,8 @@ void main() {
       await tester.ensureVisible(viewAll);
       await tester.tap(viewAll);
       await tester.pumpAndSettle();
-      expect(find.text('My collections'), findsOneWidget);
+      // A wide window names it in the sidebar too.
+      expect(find.widgetWithText(AppBar, 'My collections'), findsOneWidget);
       expect(find.text('Archive'), findsOneWidget);
 
       await tester.pageBack();

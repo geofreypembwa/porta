@@ -521,7 +521,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   );
 
   void _openSettings() => Navigator.of(context).push<void>(
-    MaterialPageRoute(builder: (_) => PortaSettingsScreen(host: _settingsHost)),
+    MaterialPageRoute(
+      builder: (_) =>
+          _workspaceShell('Settings', PortaSettingsScreen(host: _settingsHost)),
+    ),
   );
 
   void _openImageSettings() {
@@ -635,15 +638,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     unawaited(_deviceLibrary.sync(autoStart: true));
     Navigator.of(context).push<void>(
       MaterialPageRoute(
-        builder: (_) => DeviceLibraryScreen(
-          title: title,
-          library: _deviceLibrary,
-          kind: category?.name,
-          search: search,
-          history: _searchHistory,
-          onOpen: _openSaved,
-          onMenu: _fileMenu,
-          onSaved: saved,
+        builder: (_) => _workspaceShell(
+          title,
+          DeviceLibraryScreen(
+            title: title,
+            library: _deviceLibrary,
+            kind: category?.name,
+            search: search,
+            history: _searchHistory,
+            onOpen: _openSaved,
+            onMenu: _fileMenu,
+            onSaved: saved,
+          ),
         ),
       ),
     );
@@ -656,22 +662,26 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     String query = '',
     String empty = 'No files here yet.',
     List<Widget> actions = const [],
+    String? section,
   }) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (context) => ListenableBuilder(
-          listenable: widget.library,
-          builder: (context, _) => Scaffold(
-            appBar: AppBar(title: Text(title), actions: actions),
-            body: _scroll(
-              LibraryView(
-                files: files(),
-                onOpen: _openSaved,
-                onMenu: _fileMenu,
-                emptyMessage: empty,
-                onBatch: _batchActions,
-                filter: filter,
-                query: query,
+        builder: (_) => _workspaceShell(
+          section ?? title,
+          ListenableBuilder(
+            listenable: widget.library,
+            builder: (context, _) => Scaffold(
+              appBar: AppBar(title: Text(title), actions: actions),
+              body: _scroll(
+                LibraryView(
+                  files: files(),
+                  onOpen: _openSaved,
+                  onMenu: _fileMenu,
+                  emptyMessage: empty,
+                  onBatch: _batchActions,
+                  filter: filter,
+                  query: query,
+                ),
               ),
             ),
           ),
@@ -685,42 +695,51 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (haven != null) unawaited(openHaven(context, haven));
   }
 
-  void _showBin() => unawaited(openBin(context, _audio.bin));
+  void _showBin() => unawaited(
+    Navigator.of(context).push<void>(
+      PortaPageRoute(
+        builder: (_) => _workspaceShell('Bin', BinScreen(bin: _audio.bin)),
+      ),
+    ),
+  );
 
   void _showCleanUp() => unawaited(
     Navigator.of(context).push<void>(
       PortaPageRoute(
-        builder: (_) => CleanUpHome(
-          data: CleanUpData(
-            device: Platform.isAndroid ? _deviceLibrary : null,
-            libraryFiles: _libraryFiles,
+        builder: (_) => _workspaceShell(
+          'Clean up',
+          CleanUpHome(
+            data: CleanUpData(
+              device: Platform.isAndroid ? _deviceLibrary : null,
+              libraryFiles: _libraryFiles,
+            ),
+            bin: _audio.bin,
+            library: widget.library,
+            onOpen: _openSaved,
+            onChanged: _reloadLibraries,
+            shrink: (context, file) =>
+                saveSmallerCopy(context, file, platform: _images.platform),
+            tools: [
+              CleanUpTool(
+                title: 'Watched and copied videos',
+                subtitle: 'Watched long ago, look-alikes and broken ones',
+                icon: Icons.movie_outlined,
+                open: () async {
+                  await _video.loadedLibrary?.ensureLoaded();
+                  return const VideoCleanupScreen();
+                },
+              ),
+              CleanUpTool(
+                title: 'Songs that look alike',
+                subtitle: 'Same title and artist, nearly the same length',
+                icon: Icons.library_music_outlined,
+                open: () async {
+                  await _audio.loadedLibrary?.ensureLoaded();
+                  return const DuplicatesScreen();
+                },
+              ),
+            ],
           ),
-          bin: _audio.bin,
-          library: widget.library,
-          onOpen: _openSaved,
-          onChanged: _reloadLibraries,
-          shrink: (context, file) =>
-              saveSmallerCopy(context, file, platform: _images.platform),
-          tools: [
-            CleanUpTool(
-              title: 'Watched and copied videos',
-              subtitle: 'Watched long ago, look-alikes and broken ones',
-              icon: Icons.movie_outlined,
-              open: () async {
-                await _video.loadedLibrary?.ensureLoaded();
-                return const VideoCleanupScreen();
-              },
-            ),
-            CleanUpTool(
-              title: 'Songs that look alike',
-              subtitle: 'Same title and artist, nearly the same length',
-              icon: Icons.library_music_outlined,
-              open: () async {
-                await _audio.loadedLibrary?.ensureLoaded();
-                return const DuplicatesScreen();
-              },
-            ),
-          ],
         ),
       ),
     ),
@@ -801,6 +820,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     () => widget.library.members(name),
     filter: false,
     empty: 'Add files from their menu or from a selection.',
+    section: 'My collections',
   );
 
   void _showFavorites() => _showFiles(
@@ -813,49 +833,57 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final library = widget.library;
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (context) => ListenableBuilder(
-          listenable: library,
-          builder: (context, _) => Scaffold(
-            appBar: AppBar(title: const Text('My collections')),
-            body: _scroll(
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: FilledButton.icon(
-                      onPressed: _createCollection,
-                      icon: const Icon(Icons.add),
-                      label: const Text('New collection'),
-                    ),
-                  ),
-                  if (library.collections.isEmpty)
-                    const ListNotice(
-                      'Create a collection, then add files from their actions menu.',
-                    ),
-                  for (final name in library.collections)
-                    ListTile(
-                      leading: const Icon(Icons.collections_bookmark_outlined),
-                      title: Text(name),
-                      subtitle: Text(
-                        '${library.members(name).length} saved files',
-                      ),
-                      onTap: () => _openCollection(name),
-                      trailing: PopupMenuButton<String>(
-                        tooltip: 'Collection actions',
-                        onSelected: (value) => value == 'rename'
-                            ? _renameCollection(name)
-                            : _deleteCollection(name),
-                        itemBuilder: (_) => const [
-                          PopupMenuItem(value: 'rename', child: Text('Rename')),
-                          PopupMenuItem(
-                            value: 'delete',
-                            child: Text('Delete collection'),
-                          ),
-                        ],
+        builder: (_) => _workspaceShell(
+          'My collections',
+          ListenableBuilder(
+            listenable: library,
+            builder: (context, _) => Scaffold(
+              appBar: AppBar(title: const Text('My collections')),
+              body: _scroll(
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: FilledButton.icon(
+                        onPressed: _createCollection,
+                        icon: const Icon(Icons.add),
+                        label: const Text('New collection'),
                       ),
                     ),
-                ],
+                    if (library.collections.isEmpty)
+                      const ListNotice(
+                        'Create a collection, then add files from their actions menu.',
+                      ),
+                    for (final name in library.collections)
+                      ListTile(
+                        leading: const Icon(
+                          Icons.collections_bookmark_outlined,
+                        ),
+                        title: Text(name),
+                        subtitle: Text(
+                          '${library.members(name).length} saved files',
+                        ),
+                        onTap: () => _openCollection(name),
+                        trailing: PopupMenuButton<String>(
+                          tooltip: 'Collection actions',
+                          onSelected: (value) => value == 'rename'
+                              ? _renameCollection(name)
+                              : _deleteCollection(name),
+                          itemBuilder: (_) => const [
+                            PopupMenuItem(
+                              value: 'rename',
+                              child: Text('Rename'),
+                            ),
+                            PopupMenuItem(
+                              value: 'delete',
+                              child: Text('Delete collection'),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
           ),
