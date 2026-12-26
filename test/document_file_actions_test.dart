@@ -593,6 +593,9 @@ void main() {
     ) async {
       final (_, item) = await open(tester, menu: false);
       await tester.longPress(find.text('report.pdf'));
+      // The preview reads the file, which a test's clock does not wait for.
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.tap(find.text('Select'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Actions'));
       await tester.pumpAndSettle();
@@ -617,6 +620,9 @@ void main() {
     ) async {
       await open(tester, menu: false);
       await tester.longPress(find.text('report.pdf'));
+      // The preview reads the file, which a test's clock does not wait for.
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.tap(find.text('Select'));
       await tester.pumpAndSettle();
       expect(find.text('1 selected'), findsOneWidget);
       await tester.tap(find.byTooltip('Select none'));

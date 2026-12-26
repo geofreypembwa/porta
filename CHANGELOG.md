@@ -4,6 +4,9 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 
 ## [Unreleased] — Audio overhaul and release tooling
 
+### Preview: hold a file to look inside
+- **Holding a document** shows it in a card without opening it: PDF and Word pages, slides, a workbook's sheets, or the start of a text file. **Open**, **Select** and the file's menu are on the card. Looking changes no history or reading place.
+
 ### Videos: a banner on Movies
 - The first film you have not started is shown large at the top, with its cover, description and Play.
 

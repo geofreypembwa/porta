@@ -120,6 +120,10 @@ Follows the first round (menus, sorting, selecting, dates and messages). Audio i
 - **S3 Search and Images:** one search screen with recent searches in every section; Images gets the shared top bar.
 - **S4 Player panels:** sleep timer, speed, A–B repeat and bookmarks become one design (Audio's), used by Video too. Video keeps "End of this video" and speeds up to 8×.
 
+### Preview without opening (being built)
+
+Holding a file shows it in a card over the list: documents, then long video and music, then Space on a computer. Selecting moves to a button on the card. Pictures and Gallery keep hold to select. Looking never changes history, places, counts or the queue.
+
 ### Clean up for the whole app
 
 One place that shows what takes up space, across every kind of file, and lets the person remove what they choose (owner's request, 2026-12-26). It grows from the Images clean-up ([Images](IMAGES.md#tools)), the Videos clean-up and Audio's duplicate finder, and uses the shared bin. It is offline and reads only what PORTA may already read.

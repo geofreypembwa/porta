@@ -22,6 +22,7 @@ import 'package:porta/features/documents/spreadsheet/spreadsheet_grid.dart';
 import 'package:porta/features/documents/spreadsheet/xlsx_reader.dart';
 import 'package:porta/features/files/file_details.dart';
 import 'package:porta/features/files/file_router.dart';
+import 'package:porta/features/preview/preview_card.dart';
 import 'package:porta/features/library/local_library.dart';
 import 'package:porta/features/office/office_package.dart';
 
@@ -909,6 +910,21 @@ void main() {
       return (documents, library);
     }
 
+    testWidgets('holding a document looks inside without opening it', (
+      tester,
+    ) async {
+      final (documents, _) = await openWorkspace(tester, ['notes.txt']);
+      await tester.longPress(find.text('notes.txt'));
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.byType(PreviewCard), findsOneWidget);
+      expect(find.text('1 selected'), findsNothing);
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+      expect(find.byType(PreviewCard), findsNothing);
+      expect(documents.store.history, isEmpty);
+      expect(documents.store.position(Uri.file('/docs/notes.txt')), isNull);
+    });
+
     testWidgets(
       'opens on Library, sorts by family and always reopens on Library',
       (tester) async {
@@ -1042,6 +1058,9 @@ void main() {
       });
       await openWorkspace(tester, ['a.pdf', 'b.pdf'], folder: directory.path);
       await tester.longPress(find.text('a.pdf'));
+      // The preview reads the file, which a test's clock does not wait for.
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.tap(find.text('Select'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Actions'));
       await tester.pumpAndSettle();
@@ -1190,6 +1209,9 @@ void main() {
 
         // Selection stays reachable, and Back cancels it before leaving.
         await tester.longPress(find.text('doc 01.txt'));
+        // The preview reads the file, which a test's clock does not wait for.
+        await tester.pump(const Duration(milliseconds: 600));
+        await tester.tap(find.text('Select'));
         await tester.pumpAndSettle();
         expect(find.text('1 selected'), findsOneWidget);
         await tester.pageBack();
@@ -1347,6 +1369,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.widgetWithText(Tab, 'All').hitTestable(), findsOneWidget);
       await tester.longPress(find.textContaining('doc').at(4));
+      // The preview reads the file, which a test's clock does not wait for.
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.tap(find.text('Select'));
       await tester.pumpAndSettle();
       expect(find.text('1 selected').hitTestable(), findsOneWidget);
       expect(find.widgetWithText(Tab, 'All').hitTestable(), findsNothing);

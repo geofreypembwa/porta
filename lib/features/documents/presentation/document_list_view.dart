@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../preview/document_preview.dart';
+import '../../preview/preview.dart';
 import '../../../shared/back_steps.dart';
 import '../../../shared/brisk_library.dart';
 import '../../../shared/dock_insets.dart';
@@ -154,6 +156,9 @@ class _DocumentListViewState extends State<DocumentListView> {
   final _selected = <Uri>{};
   bool _selecting = false;
 
+  /// What is listed now, in order, for the preview to move through.
+  List<DocumentItem> _listed = const [];
+
   (DocumentSort, bool) _sort(DocumentStore store) {
     final key = widget.sortKey;
     final saved = key == null ? null : store.sortFor(key);
@@ -205,6 +210,7 @@ class _DocumentListViewState extends State<DocumentListView> {
                 descending: descending,
                 store: store,
               );
+        _listed = items;
         return BackHold(
           active: _selecting,
           child: PopScope(
@@ -292,24 +298,49 @@ class _DocumentListViewState extends State<DocumentListView> {
 
   Widget _tile(BuildContext context, DocumentItem item, {required bool grid}) {
     void open() => _selecting ? _toggle(item) : widget.onOpen(item);
-    void select() => setState(() {
+    void select(DocumentItem item) => setState(() {
       _selecting = true;
       _selected.add(item.reference);
     });
-    void more() => showDocumentActions(
+    Future<void> more(DocumentItem item) => showDocumentActions(
       context,
       item,
       onOpen: widget.onOpen,
       extra: widget.extraActions?.call(item) ?? const [],
     );
+    // Holding looks inside; while selecting it picks, as before.
+    void hold() {
+      if (_selecting) {
+        select(item);
+        return;
+      }
+      final listed = _listed;
+      unawaited(
+        showFilePreview(
+          context,
+          count: listed.length,
+          index: listed.indexOf(item),
+          entry: (index) {
+            final shown = listed[index];
+            return documentPreviewEntry(
+              shown,
+              open: () => widget.onOpen(shown),
+              select: () => select(shown),
+              menu: () => unawaited(more(shown)),
+            );
+          },
+        ),
+      );
+    }
+
     return grid
         ? DocumentGridTile(
             item: item,
             selecting: _selecting,
             selected: _selected.contains(item.reference),
             onTap: open,
-            onLongPress: select,
-            onMore: more,
+            onLongPress: hold,
+            onMore: () => unawaited(more(item)),
           )
         : DocumentTile(
             item: item,
@@ -317,8 +348,8 @@ class _DocumentListViewState extends State<DocumentListView> {
             selecting: _selecting,
             selected: _selected.contains(item.reference),
             onTap: open,
-            onLongPress: select,
-            onMore: more,
+            onLongPress: hold,
+            onMore: () => unawaited(more(item)),
           );
   }
 

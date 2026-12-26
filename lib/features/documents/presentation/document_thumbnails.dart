@@ -218,8 +218,9 @@ class DocumentThumbnails {
   }
 
   /// Word and PowerPoint go through the same admission checks as opening the
-  /// file (size, entries, macros, encryption), and the same engine.
-  static Future<ui.Image?> _renderOffice(String path, int width) async {
+  /// file (size, entries, macros, encryption), and the same engine. Close the
+  /// handle when done.
+  static Future<office.OfficeDocumentHandle?> openOffice(String path) async {
     final package = await readOfficePackage(LocalFileAccess(path));
     if (package == null) return null;
     final engine = DartOfficeEngine(
@@ -232,13 +233,18 @@ class DocumentThumbnails {
         maxTableCells: 10000,
       ),
     );
-    final handle = await engine.open(
+    return engine.open(
       office.DocumentSource.bytes(
         package.bytes,
         fileName: 'document.${package.kind.label.toLowerCase()}',
       ),
       options: const office.OpenOptions(maxBytes: officeMaxBytes),
     );
+  }
+
+  static Future<ui.Image?> _renderOffice(String path, int width) async {
+    final handle = await openOffice(path);
+    if (handle == null) return null;
     try {
       if (handle.parts.isEmpty) return null;
       final part = handle.parts.first;
@@ -251,7 +257,7 @@ class DocumentThumbnails {
           scale: scale,
         ),
       );
-      return await _onPaper(tile.rgba, tile.width, tile.height);
+      return await onPaper(tile.rgba, tile.width, tile.height);
     } finally {
       await handle.close();
     }
@@ -259,7 +265,7 @@ class DocumentThumbnails {
 
   /// Draws the engine's pixels (premultiplied, possibly transparent) over a
   /// white sheet, so an unpainted page is not see-through.
-  static Future<ui.Image?> _onPaper(
+  static Future<ui.Image?> onPaper(
     Uint8List rgba,
     int width,
     int height,

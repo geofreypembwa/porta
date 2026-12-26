@@ -342,6 +342,14 @@ Status: chosen by the owner on 2026-12-26. TMDB over Wikipedia for its covers an
 - **TMDB's terms:** their logo and notice beside what came from them, non-commercial use only, and nothing kept beyond six months (`FoundDetails.keptFor`).
 - The viewer's own poster and details, and files beside a film, come first.
 
+### ADR-014 · Holding a file previews it
+
+Status: chosen by the owner on 2026-12-26.
+
+- **Hold looks, a button selects.** In file lists, holding opens the preview card (`lib/features/preview/`); **Select** on the card starts selecting. Pictures and Gallery keep hold and drag to select.
+- **Looking is not opening.** A preview reads only: no Recent, Continue, reading position, watched state, play count or queue change, nothing written to disk, no network, and work stops when the card closes.
+- **One card, one source per kind.** `PreviewSource` gives the steps of the line, their names and a picture; lists only say which files the card moves through.
+
 ### ADR-006 · Document page tools and marks never change the original
 
 **Status:** Proposed. Chosen by the assistant under the owner's instruction to "go with the best options" while they were away (2026-12-23); the owner has not reviewed it.
