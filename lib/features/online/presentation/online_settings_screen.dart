@@ -82,7 +82,9 @@ class _OnlineSettingsScreenState extends State<OnlineSettingsScreen> {
               subtitle: Text(
                 store.enabled
                     ? 'On. Each feature below still has its own switch.'
-                    : 'Off. PORTA makes no network requests.',
+                    : 'Off. PORTA makes no network requests. Switched on, the '
+                          'update check and lyrics start on; each has its own '
+                          'switch.',
               ),
               value: store.enabled,
               onChanged: (value) => _save(store.setEnabled(value)),
@@ -147,7 +149,7 @@ class _OnlineSettingsScreenState extends State<OnlineSettingsScreen> {
           '${feature.hosts.join(', ')}. Sends ${feature.sends}, no file names '
           'or paths. What it sends back is kept for up to six months.',
         ),
-        value: store.featureOn(feature),
+        value: master && store.featureOn(feature),
         onChanged: master ? (v) => _save(store.setFeature(feature, v)) : null,
       ),
       ListTile(
@@ -157,8 +159,9 @@ class _OnlineSettingsScreenState extends State<OnlineSettingsScreen> {
         subtitle: Text(
           store.tmdbKey == null
               ? 'Paste the “API Read Access Token” from your account at '
-                    'themoviedb.org. It stays on this device.'
-              : 'Saved on this device. Tap to replace it.',
+                    'themoviedb.org. It is kept on this device and sent only '
+                    'to TMDB, with each search.'
+              : 'Saved on this device and sent only to TMDB. Tap to replace it.',
         ),
         onTap: () => unawaited(_enterKey(context, store)),
         trailing: store.tmdbKey == null
@@ -224,7 +227,7 @@ class _OnlineSettingsScreenState extends State<OnlineSettingsScreen> {
           'Talks to ${feature.hosts.join(', ')}. Sends ${feature.sends}, '
           'never a file name.',
         ),
-        value: store.featureOn(feature),
+        value: store.enabled && store.featureOn(feature),
         onChanged: store.enabled
             ? (v) => _save(store.setFeature(feature, v))
             : null,
@@ -250,14 +253,14 @@ class _OnlineSettingsScreenState extends State<OnlineSettingsScreen> {
         subtitle: Text(
           '${feature.summary} Talks to ${feature.hosts.join(', ')}. Sends ${feature.sends}.',
         ),
-        value: store.featureOn(feature),
+        value: on,
         onChanged: master ? (v) => _save(store.setFeature(feature, v)) : null,
       ),
       SwitchListTile(
         key: const Key('online-auto'),
         secondary: const SizedBox(width: 24),
         title: const Text('Check once a day when PORTA opens'),
-        value: store.autoCheck,
+        value: on && store.autoCheck,
         onChanged: on ? (v) => _save(store.setAutoCheck(v)) : null,
       ),
       ListTile(

@@ -161,12 +161,20 @@ class HavenLock extends ChangeNotifier {
       for (var i = 1; i < pin.length; i++)
         pin.codeUnitAt(i) - pin.codeUnitAt(i - 1),
     };
-    if (steps.length == 1 && steps.single.abs() <= 1) {
+    final row = steps.length == 1 && steps.single.abs() <= 1;
+    if (row || _common.hasMatch(pin)) {
       return 'That PIN is easy to guess. Choose one that is not a row such as '
-          '1234 or 0000.';
+          '1234, a repeat such as 1212 or a year.';
     }
     return null;
   }
+
+  /// What people choose most after rows: a repeated block, two pairs, a year,
+  /// and lines drawn on the keypad.
+  static final _common = RegExp(
+    r'^(?:(\d{2,4})\1+|(\d)\2(\d)\3|19[4-9]\d|20[0-3]\d|'
+    r'1004|2580|0852|8520|5683|112233|147258|159753|789456)$',
+  );
 
   // Setting up ---------------------------------------------------------------
 

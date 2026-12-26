@@ -24,7 +24,7 @@ void main() {
       await tester.pumpWidget(_screen(online));
       expect(online.store.enabled, isFalse);
       expect(
-        find.text('Off. PORTA makes no network requests.'),
+        find.textContaining('Off. PORTA makes no network requests.'),
         findsOneWidget,
       );
       // Neither the check button nor the feature switch can be used.
@@ -35,6 +35,12 @@ void main() {
         find.byKey(const Key('online-updates')),
       );
       expect(updates.onChanged, isNull);
+      // Under an off master nothing reads as on.
+      for (final tile in tester.widgetList<SwitchListTile>(
+        find.byType(SwitchListTile),
+      )) {
+        expect(tile.value, isFalse, reason: '${tile.key}');
+      }
     });
 
     testWidgets('has a lyrics switch that names its host and what it sends', (

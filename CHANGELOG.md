@@ -4,6 +4,12 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 
 ## [0.0.2] — not released yet
 
+### From an outside review
+- **Search** finds every word wherever it is ("clip 20s" finds clip20s.mp4), lists the name asked for first, and looks for new files when it opens.
+- **Identical copies:** the original is kept over "name (1)", and a ringtone where the phone plays it.
+- A long list of pictures no longer decodes what a fling flies past. Edited JPEGs are written with a valid orientation.
+- **Haven** refuses the most common PINs, and on Android 14 keeps its screens from accessibility services that are not accessibility tools. Online switches read off while online features are off, and say where the TMDB key goes.
+
 ### From the outside review
 - Opening one sound keeps the music queue: it plays as the next song.
 - After a restart, queued songs keep their title, artist and length.

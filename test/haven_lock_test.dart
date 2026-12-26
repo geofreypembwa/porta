@@ -58,6 +58,20 @@ void main() {
     }
   });
 
+  test('the PINs people choose most are refused', () {
+    for (final bad in [
+      '1212',
+      '6969',
+      '123123',
+      '1122',
+      '1998',
+      '2026',
+      '2580',
+    ]) {
+      expect(HavenLock.checkPin(bad), contains('easy to guess'), reason: bad);
+    }
+  });
+
   group('setup', () {
     test('saves nothing until the recovery code is confirmed', () async {
       final lock = build();

@@ -18,6 +18,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import android.view.View
 import android.view.WindowManager
 import androidx.annotation.RequiresApi
 import io.flutter.plugin.common.BinaryMessenger
@@ -137,6 +138,17 @@ internal class HavenKeys(private val activity: Activity, messenger: BinaryMessen
                     activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
                 } else {
                     activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                }
+                // Android 14 hides such a screen, the recovery code with it, from
+                // accessibility services that are not accessibility tools.
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    activity.window.decorView.setAccessibilityDataSensitive(
+                        if (call.argument<Boolean>("on") == true) {
+                            View.ACCESSIBILITY_DATA_SENSITIVE_YES
+                        } else {
+                            View.ACCESSIBILITY_DATA_SENSITIVE_AUTO
+                        },
+                    )
                 }
                 result.success(null)
             }
