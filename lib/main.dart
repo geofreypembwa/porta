@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart'
@@ -39,22 +40,27 @@ Future<void> main() async {
     retainGrant: retainFile,
     pruneGrants: pruneFileGrants,
   );
-  await library.load();
-  await BrowsePreferences.shared.attach();
-  if (!library.storageUnavailable) {
-    try {
-      await library.reconcileGrants();
-    } on LibraryFailure {
-      // The library reports pending cleanup in the app and will retry.
-    }
-  }
-  // One coordinator decides whether Audio or Video may be heard.
-  final coordinator = MediaCoordinator();
   // One bin for every kind of file.
   final bin = Bin.persistent();
-  await bin.load();
-  final audio = await AudioServices.start(coordinator: coordinator, bin: bin);
-  final video = await VideoServices.start(coordinator: coordinator, bin: bin);
+  // Nothing here needs anything else here, so none of it waits in line.
+  await Future.wait([
+    library.load(),
+    BrowsePreferences.shared.attach(),
+    bin.load(),
+  ]);
+  // One coordinator decides whether Audio or Video may be heard.
+  final coordinator = MediaCoordinator();
+  // Each reads its own files. Haven needs Android's key store; other platforms
+  // do not offer it yet.
+  final (audio, video, documents, images, gallery, online, haven) = await (
+    AudioServices.start(coordinator: coordinator, bin: bin),
+    VideoServices.start(coordinator: coordinator, bin: bin),
+    DocumentServices.start(bin: bin),
+    ImageServices.start(bin: bin),
+    GalleryServices.start(),
+    OnlineServices.start(),
+    Platform.isAndroid ? Haven.start(bin: bin) : Future<Haven?>.value(),
+  ).wait;
   audio.videoThumbnail = (track) => video.store.settings.thumbnails
       ? video.platform.thumbnail(track.reference, width: 320)
       : Future.value(null);
@@ -64,12 +70,6 @@ Future<void> main() async {
         ? video.platform.thumbnail(item.reference, width: 320)
         : Future.value(null),
   );
-  final documents = await DocumentServices.start(bin: bin);
-  final images = await ImageServices.start(bin: bin);
-  final gallery = await GalleryServices.start();
-  final online = await OnlineServices.start();
-  // Haven needs Android's key store; other platforms do not offer it yet.
-  final haven = Platform.isAndroid ? await Haven.start(bin: bin) : null;
   runApp(
     PortaApp(
       library: library,
@@ -82,4 +82,16 @@ Future<void> main() async {
       haven: haven,
     ),
   );
+  // Giving back access PORTA no longer needs changes nothing on screen, so the
+  // first frame does not wait for it. Later changes to the library queue
+  // behind it.
+  if (!library.storageUnavailable) unawaited(_tidyGrants(library));
+}
+
+Future<void> _tidyGrants(LocalLibrary library) async {
+  try {
+    await library.reconcileGrants();
+  } on LibraryFailure {
+    // The library reports pending cleanup in the app and will retry.
+  }
 }

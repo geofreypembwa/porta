@@ -4,6 +4,9 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 
 ## [Unreleased] — Audio overhaul and release tooling
 
+### Quicker start
+- PORTA reads its stored data side by side and tidies old file access after the first screen, not before it.
+
 ### A new icon
 - A gate with a lit file in its doorway: on the Android launcher (with a themed version) and start screen, in the app, and on Linux, which now has a window icon and launcher files.
 
