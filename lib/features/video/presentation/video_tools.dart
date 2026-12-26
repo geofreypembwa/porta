@@ -124,7 +124,25 @@ class VideoCleanupScreen extends StatefulWidget {
 class _VideoCleanupScreenState extends State<VideoCleanupScreen> {
   final _chosen = <Uri>{};
 
+  /// Reading lengths again takes a moment, in which a second tap would ask
+  /// twice.
+  bool _binning = false;
+
   Future<void> _bin(
+    List<VideoItem> chosen,
+    List<List<VideoItem>> copies,
+    List<VideoItem> broken,
+  ) async {
+    if (_binning) return;
+    _binning = true;
+    try {
+      await _binOnce(chosen, copies, broken);
+    } finally {
+      _binning = false;
+    }
+  }
+
+  Future<void> _binOnce(
     List<VideoItem> chosen,
     List<List<VideoItem>> copies,
     List<VideoItem> broken,

@@ -11,6 +11,7 @@ import '../../library/local_library.dart';
 import '../../media/folder_tree.dart';
 import '../../media/music_video.dart';
 import '../domain/video_item.dart';
+import 'mp4_frame.dart';
 import 'video_platform.dart';
 import 'video_store.dart';
 
@@ -431,13 +432,22 @@ class VideoLibrary extends ChangeNotifier {
   }
 }
 
-/// Reads the movie duration of MP4, MOV and M4V files without decoding.
-/// Other containers learn their duration the first time they play.
+/// Reads the duration, picture size and turn of MP4, MOV and M4V files without
+/// decoding. Other containers learn them the first time they play.
 Future<VideoInfo?> _readContainerInfo(String path) async {
   try {
-    final parsed = await withFileTagSource(path, readAudioTags);
-    final duration = parsed.duration;
-    return duration == null ? null : VideoInfo(duration: duration);
+    return await withFileTagSource(path, (source) async {
+      final duration = (await readAudioTags(source)).duration;
+      final frame = await readMp4Frame(source);
+      return duration == null && frame == null
+          ? null
+          : VideoInfo(
+              duration: duration,
+              width: frame?.width,
+              height: frame?.height,
+              rotation: frame?.rotation,
+            );
+    });
   } on FileSystemException {
     return null;
   }
