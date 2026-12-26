@@ -5,6 +5,7 @@ import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/porta_theme.dart';
+import '../../shared/porta_motion.dart';
 export '../../shared/dock_insets.dart'
     show DockOverlayScope, dockReservedHeight;
 
@@ -116,15 +117,11 @@ class PremiumDock extends StatelessWidget {
         child: IgnorePointer(
           ignoring: !visible,
           child: AnimatedSlide(
-            duration: animate
-                ? const Duration(milliseconds: 220)
-                : Duration.zero,
-            curve: Curves.easeOutCubic,
+            duration: animate ? PortaMotion.standard : Duration.zero,
+            curve: PortaMotion.enter,
             offset: visible ? Offset.zero : const Offset(0, 1.35),
             child: AnimatedOpacity(
-              duration: animate
-                  ? const Duration(milliseconds: 160)
-                  : Duration.zero,
+              duration: animate ? PortaMotion.quick : Duration.zero,
               opacity: visible ? 1 : 0,
               child: MediaQuery.removePadding(
                 context: context,
@@ -223,10 +220,8 @@ class _DockDestination extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             AnimatedContainer(
-              duration: animate
-                  ? const Duration(milliseconds: 160)
-                  : Duration.zero,
-              curve: Curves.easeOutCubic,
+              duration: animate ? PortaMotion.quick : Duration.zero,
+              curve: PortaMotion.enter,
               padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 5),
               decoration: BoxDecoration(
                 color: selected
