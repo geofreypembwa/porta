@@ -475,6 +475,28 @@ void main() {
     await closePlayer(tester);
   });
 
+  testWidgets('the tool tray stays until a tap beside it', (tester) async {
+    final video = await openPlayer(tester);
+    await video.playback.play();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.byTooltip('More quick actions'));
+    await tester.pump(const Duration(seconds: 1));
+    // Far longer than the controls stay by themselves.
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Night mode'), findsOneWidget);
+    expect(find.byTooltip('Lock controls'), findsOneWidget);
+
+    final player = tester.getRect(find.byType(VideoPlayerScreen));
+    final beside = Offset(player.center.dx, player.top + player.height * 0.55);
+    await tester.tapAt(beside);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Night mode'), findsNothing);
+    expect(find.byTooltip('Lock controls'), findsOneWidget);
+    await closePlayer(tester);
+  });
+
   testWidgets('an upright phone shows fewer buttons at first', (tester) async {
     tester.view
       ..physicalSize = const Size(412, 892)

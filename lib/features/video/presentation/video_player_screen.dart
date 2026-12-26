@@ -253,8 +253,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     });
   }
 
-  /// Controls hide after the chosen delay while playing, never while a menu
-  /// or panel is open, the viewer is seeking, or playback is paused.
+  /// Controls hide after the chosen delay while playing, never while a menu,
+  /// panel or the tool tray is open, the viewer is seeking, or playback is
+  /// paused.
   void _scheduleHide() {
     _hide?.cancel();
     _hide = null;
@@ -264,6 +265,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
         !video.playback.playing ||
         _menus > 0 ||
         _panel != null ||
+        _quickExpanded ||
         _scrub != null) {
       return;
     }
@@ -527,7 +529,11 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       });
       return;
     }
-    if (_controls) {
+    if (_controls && _quickExpanded) {
+      // The first tap beside the tool tray only puts the tray away.
+      setState(() => _quickExpanded = false);
+      _scheduleHide();
+    } else if (_controls) {
       _hideControls();
     } else {
       _showControls();
@@ -1489,6 +1495,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                         thumbColor: portaEmber,
                         inactiveTrackColor: Colors.white30,
                         secondaryActiveTrackColor: Colors.white54,
+                        trackHeight: 2,
+                        thumbShape: const RoundSliderThumbShape(
+                          enabledThumbRadius: 6,
+                        ),
                       ),
                       child: Slider(
                         value: value,
@@ -1783,8 +1793,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     );
   }
 
-  /// The row under the title: four one-tap actions, and an arrow that turns
-  /// it into a longer, labelled toolbar until the controls hide.
+  /// The row under the title: four one-tap actions, and an arrow that slides
+  /// out a longer, labelled toolbar. It stays until a tap beside it.
   Widget _quickActions(BuildContext context, VideoServices video) {
     final playback = video.playback;
     final settings = video.store.settings;
@@ -1803,6 +1813,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       IconData? icon,
       String? text,
       bool selected = false,
+      bool bare = false,
     }) => Padding(
       padding: const EdgeInsets.only(right: 10),
       child: Tooltip(
@@ -1813,7 +1824,11 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
               ? selected
               : null,
           child: Material(
-            color: selected ? portaEmber : dim,
+            color: selected
+                ? portaEmber
+                : bare
+                ? Colors.transparent
+                : dim,
             shape: const CircleBorder(),
             child: InkWell(
               customBorder: const CircleBorder(),
@@ -1883,6 +1898,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
           'More quick actions',
           () => setState(() => _quickExpanded = true),
           icon: Icons.chevron_right_rounded,
+          bare: true,
         ),
       ],
     );
@@ -1968,16 +1984,17 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
         duration: motion,
         switchInCurve: Curves.easeOutCubic,
         switchOutCurve: Curves.easeInCubic,
-        transitionBuilder: (child, animation) => FadeTransition(
-          opacity: animation,
-          child: SlideTransition(
-            position: Tween(
-              begin: const Offset(-0.04, 0),
-              end: Offset.zero,
-            ).animate(animation),
-            child: child,
-          ),
-        ),
+        // The tray stretches out to the right, its tools coming in from the
+        // left edge; the short row only fades.
+        transitionBuilder: (child, animation) =>
+            child.key == const ValueKey(true)
+            ? SizeTransition(
+                sizeFactor: animation,
+                axis: Axis.horizontal,
+                alignment: Alignment.centerRight,
+                child: child,
+              )
+            : FadeTransition(opacity: animation, child: child),
         layoutBuilder: (current, previous) => Stack(
           alignment: Alignment.topLeft,
           children: [...previous, ?current],
