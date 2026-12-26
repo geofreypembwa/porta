@@ -45,6 +45,15 @@ Home → Images ──► ImagesWorkspace ──► ImageLibrary ◄── Devic
 - **Viewer:** swipe for the next picture, pinch or double-tap to zoom (100% to 800%), tap to hide the bars, drag down to close. The bar holds Share, Favorites, Rotate (view only), Edit, File information, More (zoom, Add to a collection, Open with…, Copy to…, Move to…, Rename file, Locate in storage, Move to Haven) and Delete.
 - **Keyboard:** ←/→ pictures, +/− zoom, 0 fit, R rotate, Esc close, Ctrl+K search.
 
+## Tools
+
+Code: `lib/features/images/tools/`.
+
+- **Clean up** (a chip on All images): **Same pictures** lists files that are byte for byte identical, compared only among files of one size. Links to one file count once. The camera's copy, else the oldest, is suggested to keep. Nothing is chosen until the person chooses it, one copy of every set always stays, and each file is compared again just before it goes. **Largest** lists the 100 biggest pictures. Both delete through the usual question, so they go to the bin unless the person says otherwise. Edited or resized versions are not "the same" and are not listed.
+- **Save a copy** (viewer menu): the size as shown or a longest side of 2048, 1280 or 640, as JPEG (Android) or PNG, beside the original. A JPEG keeps the camera's date, leaves out the place, and puts white behind transparent parts. It is also how a HEIC photo becomes JPEG.
+- **Slideshow** (viewer menu): each picture for four seconds, round again after the last, bars hidden and screen kept on. A tap ends it.
+- **Set as wallpaper** (viewer menu, Android): home screen, lock screen or both. It uses `SET_WALLPAPER`, which Android grants on install and which reads nothing.
+
 ## Editing
 
 Code: `lib/features/images/edit/`. **Edit** is in the viewer's bar, for pictures PORTA reaches by path. It is absent for GIF, which would lose its movement, and for files opened through the system picker.

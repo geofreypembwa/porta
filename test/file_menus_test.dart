@@ -412,6 +412,8 @@ void main() {
         'Move to…',
         'Rename file',
         'Move to Haven',
+        // The viewer's own, below the shared ones.
+        'Slideshow',
       ],
     );
     await tester.tapAt(const Offset(5, 5));

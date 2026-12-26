@@ -18,6 +18,7 @@ import 'package:porta/features/images/image_thumbnail.dart';
 import 'package:porta/features/images/image_viewer_screen.dart';
 import 'package:porta/features/images/images_workspace.dart';
 import 'package:porta/features/images/zoomable_image.dart';
+import 'package:porta/shared/keep_awake.dart';
 import 'package:porta/shared/cover_card.dart';
 import 'package:porta/shared/picture_timeline.dart';
 import 'package:porta/features/library/local_library.dart';
@@ -342,12 +343,17 @@ void main() {
       WidgetTester tester,
       Widget Function() home, {
       Size size = const Size(412, 892),
+      ImagePlatform? platform,
     }) async {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       library = LocalLibrary();
-      services = ImageServices.inMemory(bin: Bin());
+      services = ImageServices(
+        store: ImageStore(),
+        bin: Bin(),
+        platform: platform,
+      );
       files = [
         for (final name in ['one.png', 'two.png', 'three.png'])
           LibraryFile(
@@ -602,6 +608,91 @@ void main() {
         expect(chosen, hasLength(3));
         expect(find.textContaining('selected'), findsNothing);
       });
+    });
+
+    testWidgets('a slideshow moves on, comes round and stops at a tap', (
+      tester,
+    ) async {
+      final awake = <bool>[];
+      final before = KeepAwake.apply;
+      KeepAwake.apply = (on) async => awake.add(on);
+      addTearDown(() => KeepAwake.apply = before);
+      await open(tester, () => viewer(1));
+      await _settle(tester, () => shows('2 of 3'));
+      await tester.tap(find.byTooltip('More options'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Slideshow'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('More options'), findsNothing);
+      expect(awake, [true]);
+      int page() => tester
+          .widget<PageView>(find.byType(PageView))
+          .controller!
+          .page!
+          .round();
+      for (final expected in [2, 0, 1]) {
+        await tester.pump(const Duration(seconds: 4));
+        await tester.pumpAndSettle();
+        expect(page(), expected);
+      }
+      await tester.tapAt(const Offset(200, 400));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('More options'), findsOneWidget);
+      expect(awake, [true, false]);
+      await tester.pump(const Duration(seconds: 9));
+      expect(page(), 1);
+    });
+
+    testWidgets('a copy saved from the viewer is shown next', (tester) async {
+      await open(tester, () => viewer(1));
+      await _settle(tester, () => shows('2 of 3'));
+      await _settle(tester, () => shows('96 × 64'));
+      final before = File.fromUri(files[1].reference).readAsBytesSync();
+      await tester.tap(find.byTooltip('More options'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save a copy…'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save copy'));
+      await _settle(tester, () => shows('3 of 4'));
+      expect(find.textContaining('Saved as two (copy).png'), findsOneWidget);
+      expect(File('${root.path}/two (copy).png').existsSync(), isTrue);
+      expect(File.fromUri(files[1].reference).readAsBytesSync(), before);
+    });
+
+    testWidgets('the wallpaper goes where the person says', (tester) async {
+      const channel = MethodChannel('test/wallpaper');
+      final calls = <Map<Object?, Object?>>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+        call,
+      ) async {
+        if (call.method != 'setWallpaper') return null;
+        calls.add(call.arguments as Map);
+        return true;
+      });
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          channel,
+          null,
+        ),
+      );
+      await open(
+        tester,
+        () => viewer(1),
+        platform: ImagePlatform(android: true, channel: channel),
+      );
+      await _settle(tester, () => shows('2 of 3'));
+      await tester.tap(find.byTooltip('More options'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Set as wallpaper'));
+      await tester.pumpAndSettle();
+      expect(calls, isEmpty);
+      await tester.tap(find.text('Lock screen'));
+      await tester.pumpAndSettle();
+      expect(calls.single['home'], false);
+      expect(calls.single['lock'], true);
+      expect(calls.single['uri'], files[1].reference.toString());
+      expect(find.text('Wallpaper set.'), findsOneWidget);
     });
 
     testWidgets('the viewer can show where a picture is', (tester) async {

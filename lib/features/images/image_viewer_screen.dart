@@ -21,6 +21,8 @@ import 'image_services.dart';
 import 'image_thumbnail.dart';
 import 'viewer_image.dart';
 import 'zoomable_image.dart';
+import 'tools/save_copy.dart';
+import '../../shared/keep_awake.dart';
 import '../../shared/messages.dart';
 import '../../shared/file_labels.dart';
 
@@ -109,6 +111,10 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
   double _drag = 0;
   bool _dragging = false;
 
+  /// Running while the pictures move on by themselves.
+  Timer? _show;
+  static const _showEach = Duration(seconds: 4);
+
   _Entry get _entry => _entries[_index];
   ZoomableImageState? get _view => _entry.view.currentState;
 
@@ -142,6 +148,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
 
   @override
   void dispose() {
+    _show?.cancel();
     if (!_controls) _systemBars(shown: true);
     _pages.dispose();
     _focus.dispose();
@@ -158,9 +165,109 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
     );
   }
 
+  /// A tap during a slideshow ends it.
   void _toggleControls() {
+    if (_show != null) {
+      _show!.cancel();
+      _show = null;
+    }
     setState(() => _controls = !_controls);
     _systemBars(shown: _controls);
+  }
+
+  void _startShow() {
+    setState(() {
+      _controls = false;
+      _show = Timer.periodic(_showEach, (_) => _showNext());
+    });
+    _systemBars(shown: false);
+  }
+
+  void _showNext() {
+    // Round again after the last.
+    if (_index == _entries.length - 1) {
+      _pages.jumpToPage(0);
+    } else {
+      _step(1);
+    }
+  }
+
+  Future<void> _saveCopy(ImageServices images, _Entry entry) async {
+    final loaded = entry.loaded;
+    if (loaded == null) return;
+    final size = loaded.width > loaded.height ? loaded.width : loaded.height;
+    final shown = loaded.reduced ? 4096 / size : 1.0;
+    final choice = await chooseCopy(
+      context,
+      width: (loaded.width * shown).round(),
+      height: (loaded.height * shown).round(),
+      canWriteJpeg: images.platform.android,
+    );
+    if (choice == null || !mounted) return;
+    final Uri saved;
+    try {
+      final picture = await decodedPicture(loaded.provider);
+      try {
+        saved = await saveCopy(
+          file: entry.file!,
+          picture: picture,
+          choice: choice,
+          platform: images.platform,
+        );
+      } finally {
+        picture.dispose();
+      }
+    } on CopyFailure catch (failure) {
+      if (mounted) _say(failure.message);
+      return;
+    }
+    await _added(images, entry, saved);
+    if (mounted) _say('Saved as ${_name(saved)}. The original is unchanged.');
+  }
+
+  Future<void> _wallpaper(ImageServices images, _Entry entry) async {
+    final where = await showDialog<(bool, bool)>(
+      context: context,
+      builder: (dialog) => SimpleDialog(
+        title: const Text('Set as wallpaper'),
+        children: [
+          for (final (label, value) in const [
+            ('Home screen', (true, false)),
+            ('Lock screen', (false, true)),
+            ('Both', (true, true)),
+          ])
+            SimpleDialogOption(
+              onPressed: () => Navigator.of(dialog).pop(value),
+              child: Text(label),
+            ),
+        ],
+      ),
+    );
+    if (where == null) return;
+    final done = await images.platform.setWallpaper(
+      entry.reference!,
+      home: where.$1,
+      lock: where.$2,
+    );
+    if (mounted) {
+      _say(done ? 'Wallpaper set.' : 'This phone would not set the wallpaper.');
+    }
+  }
+
+  static String _name(Uri reference) => reference.pathSegments.last;
+
+  /// Puts a file PORTA just wrote after [entry] and shows it.
+  Future<void> _added(ImageServices images, _Entry entry, Uri saved) async {
+    // The device's index has to hear of the new file; elsewhere PORTA looks.
+    if (!(await images.loadedLibrary?.device?.rescan() ?? false)) {
+      unawaited(images.loadedLibrary?.reload());
+    }
+    if (!mounted) return;
+    final at = _entries.indexOf(entry) + 1;
+    setState(
+      () => _entries.insert(at, _Entry(FileDetails(name: _name(saved)), saved)),
+    );
+    _step(at - _index);
   }
 
   void _changed(_Entry entry) {
@@ -277,19 +384,12 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
       ),
     );
     if (saved == null) return;
-    // The device's index has to hear of the new file; elsewhere PORTA looks.
-    if (!(await images.loadedLibrary?.device?.rescan() ?? false)) {
-      unawaited(images.loadedLibrary?.reload());
-    }
+    await _added(images, entry, saved);
     if (!mounted) return;
-    final name = saved.pathSegments.last;
-    final at = _entries.indexOf(entry) + 1;
-    setState(() => _entries.insert(at, _Entry(FileDetails(name: name), saved)));
-    _step(at - _index);
     _say(
       reduced
-          ? 'Saved as $name, up to 4096 pixels wide or high. The original is unchanged.'
-          : 'Saved as $name. The original is unchanged.',
+          ? 'Saved as ${_name(saved)}, up to 4096 pixels wide or high. The original is unchanged.'
+          : 'Saved as ${_name(saved)}. The original is unchanged.',
     );
   }
 
@@ -505,6 +605,30 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
         }.contains(key))
           key: value,
     });
+    final saved =
+        picture &&
+        file != null &&
+        FileOperations.canModify(file.reference) &&
+        entry.format != ImageFormat.gif;
+    // Built when the menu opens, so it knows whether the picture has loaded.
+    List<PopupMenuEntry<VoidCallback>> extras() => [
+      if (saved)
+        PopupMenuItem<VoidCallback>(
+          enabled: entry.loaded != null,
+          value: () => unawaited(_saveCopy(images, entry)),
+          child: const Text('Save a copy…'),
+        ),
+      if (picture && images.platform.android && file != null)
+        PopupMenuItem<VoidCallback>(
+          value: () => unawaited(_wallpaper(images, entry)),
+          child: const Text('Set as wallpaper'),
+        ),
+      if (_entries.length > 1)
+        PopupMenuItem<VoidCallback>(
+          value: _startShow,
+          child: const Text('Slideshow'),
+        ),
+    ];
     return Material(
       color: _shade,
       child: SafeArea(
@@ -593,7 +717,9 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
                   icon: const Icon(Icons.info_outline),
                   onPressed: _information,
                 ),
-                if ((picture && !wide) || inMenu.isNotEmpty)
+                if ((picture && !wide) ||
+                    inMenu.isNotEmpty ||
+                    extras().isNotEmpty)
                   PopupMenuButton<VoidCallback>(
                     tooltip: 'More options',
                     icon: const Icon(Icons.more_horiz),
@@ -621,6 +747,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
                           value: () => unawaited(run()),
                           child: Text(action.label),
                         ),
+                      ...extras(),
                     ],
                   ),
                 if (actions[FileAction.delete] case final delete?)
@@ -669,19 +796,22 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
           onKeyEvent: _key,
           child: Scaffold(
             backgroundColor: Colors.black,
-            body: Stack(
-              fit: StackFit.expand,
-              children: [
-                _stage(),
-                if (_controls && !_dragging && !tiny) ...[
-                  if (wide) ...[_sideButton(-1), _sideButton(1)],
-                  Align(alignment: Alignment.topCenter, child: _topBar()),
-                  Align(
-                    alignment: Alignment.bottomCenter,
-                    child: Builder(builder: _bottomBar),
-                  ),
+            body: KeepAwake(
+              enabled: _show != null,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  _stage(),
+                  if (_controls && !_dragging && !tiny) ...[
+                    if (wide) ...[_sideButton(-1), _sideButton(1)],
+                    Align(alignment: Alignment.topCenter, child: _topBar()),
+                    Align(
+                      alignment: Alignment.bottomCenter,
+                      child: Builder(builder: _bottomBar),
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),
@@ -807,9 +937,14 @@ class _ImagePageState extends State<_ImagePage> {
     final entry = widget.entry;
     if (_problem case final problem?) return _error(problem);
     final file = entry.file;
-    final waiting = file == null
-        ? const ViewerStatus.loading('Loading image…')
-        : ImageThumbnail(file: file, fit: BoxFit.contain, plain: true);
+    // A tap counts while the picture is still being read, too.
+    final waiting = GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: widget.onTap,
+      child: file == null
+          ? const ViewerStatus.loading('Loading image…')
+          : ImageThumbnail(file: file, fit: BoxFit.contain, plain: true),
+    );
     final image = _image;
     if (image == null) return waiting;
     return ZoomableImage(

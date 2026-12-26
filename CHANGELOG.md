@@ -16,6 +16,11 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 - **Your music comes back:** the queue, song and second are there again, paused, when PORTA reopens, with a card on Home. Haven and one-off files are never remembered. Turn it off with **Remember the queue** in Audio settings, or clear it in Privacy.
 - **One Continue card everywhere:** its **⋮** button (or a long press) offers Resume, Start over, Remove from Continue, Mark as watched, Locate and File information. **See all** lists everything by kind, with **Clear all**. Removing only forgets your place, never the file, and can be undone. Videos, Documents (now on by default) and Audio show their own row, which each can hide.
 
+### Images: useful tools
+- **Clean up** finds identical copies of pictures and the largest ones. One copy always stays, and deleting goes to the bin.
+- **Save a copy** of a picture, smaller or as JPEG or PNG. The original is never changed.
+- **Slideshow** and **Set as wallpaper** (Android; adds the ordinary wallpaper permission) in the picture viewer.
+
 ### Images: finding your way around
 - **Drag to select:** touch and hold a picture, then drag across others, in Images and Gallery.
 - Images now has **pinch to change the picture size** and a **side handle** for moving through a long list, as Gallery does.

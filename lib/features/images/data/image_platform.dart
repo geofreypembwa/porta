@@ -23,6 +23,20 @@ class ImagePlatform {
 
   Future<void> clearThumbnails() => _call('clearThumbnails');
 
+  /// Makes [reference] the wallpaper of the home screen, the lock screen or
+  /// both. False when the system would not.
+  Future<bool> setWallpaper(
+    Uri reference, {
+    required bool home,
+    required bool lock,
+  }) async =>
+      await _call<bool>('setWallpaper', {
+        'uri': reference.toString(),
+        'home': home,
+        'lock': lock,
+      }) ??
+      false;
+
   /// [rgba] pixels as a JPEG with the camera's date from [source], or null
   /// where the system cannot write one. Where the photo was taken is left out,
   /// so an edited copy does not carry it along when shared.

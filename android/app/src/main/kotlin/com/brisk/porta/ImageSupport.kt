@@ -1,5 +1,6 @@
 package com.brisk.porta
 
+import android.app.WallpaperManager
 import android.content.Context
 import android.content.res.AssetFileDescriptor
 import android.graphics.Bitmap
@@ -60,6 +61,13 @@ internal class ImageSupport(
             "clearThumbnails" -> background(pictures, result) {
                 thumbnails.clear()
                 null
+            }
+            "setWallpaper" -> background(dates, result) {
+                setWallpaper(
+                    call.argument<String>("uri").orEmpty(),
+                    call.argument<Boolean>("home") == true,
+                    call.argument<Boolean>("lock") == true,
+                )
             }
             "encodeJpeg" -> background(dates, result) {
                 encodeJpeg(
@@ -231,6 +239,25 @@ internal class ImageSupport(
             return target.readBytes()
         } finally {
             target.delete()
+        }
+    }
+
+    /** Sets the picture, turned upright and no larger than the screen needs. */
+    private fun setWallpaper(source: String, home: Boolean, lock: Boolean): Boolean {
+        if (!home && !lock) return false
+        val screen = context.resources.displayMetrics
+        // The system crops a wallpaper to the screen, and may let it scroll.
+        val size = max(screen.widthPixels, screen.heightPixels)
+        val bitmap = open(Uri.parse(source)).use { file ->
+            if (file.statSize > MAX_BYTES) throw IOException()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) decode(file, size) else decodeSampled(file, size)
+        } ?: return false
+        try {
+            val which = (if (home) WallpaperManager.FLAG_SYSTEM else 0) or
+                (if (lock) WallpaperManager.FLAG_LOCK else 0)
+            return WallpaperManager.getInstance(context).setBitmap(bitmap, null, true, which) != 0
+        } finally {
+            bitmap.recycle()
         }
     }
 

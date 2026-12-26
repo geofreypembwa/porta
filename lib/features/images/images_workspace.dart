@@ -18,6 +18,7 @@ import 'domain/image_groups.dart';
 import 'domain/image_item.dart';
 import 'image_services.dart';
 import 'image_thumbnail.dart';
+import 'tools/clean_up_screen.dart';
 import '../../shared/messages.dart';
 import '../../shared/file_labels.dart';
 
@@ -379,6 +380,19 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
     if (done && mounted) _selection.end();
   }
 
+  void _cleanUp() => unawaited(
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => CleanUpScreen(
+          items: _images,
+          library: widget.library,
+          onOpen: widget.onOpen,
+          onChanged: () => unawaited(_catalog?.reload()),
+        ),
+      ),
+    ),
+  );
+
   void _open(ImageItem item) {
     // Or the keyboard comes back with the list when the viewer closes.
     _focus.unfocus();
@@ -463,6 +477,12 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
                         ActionChip(
                           label: Text(kind.label),
                           onPressed: () => setState(() => _kind = kind),
+                        ),
+                      if (_images.isNotEmpty)
+                        ActionChip(
+                          avatar: const Icon(Icons.cleaning_services_outlined),
+                          label: const Text('Clean up'),
+                          onPressed: _cleanUp,
                         ),
                     ],
                   ),
