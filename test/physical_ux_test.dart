@@ -290,6 +290,8 @@ void main() {
       expect(find.text('Root / Child'), findsOneWidget);
 
       await tester.longPress(find.text('First.txt'));
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.tap(find.text('Select'));
       await tester.pumpAndSettle();
       expect(find.text('1 selected'), findsOneWidget);
       await tester.tap(find.text('Second.txt'));
@@ -368,6 +370,8 @@ void main() {
         ),
       );
       await tester.longPress(find.text(first.details.name));
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.tap(find.text('Select'));
       await tester.pumpAndSettle();
       expect(find.text('1 selected'), findsOneWidget);
       await tester.tap(find.text(second.details.name));

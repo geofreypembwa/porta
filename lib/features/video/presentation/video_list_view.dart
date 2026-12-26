@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../preview/preview.dart';
+import '../../preview/video_preview.dart';
 import '../../../shared/list_filter.dart';
 import '../../../shared/back_steps.dart';
 import '../../../shared/brisk_library.dart';
@@ -800,6 +802,29 @@ class _VideoListViewState extends State<VideoListView> {
     _selected.add(item.reference);
   });
 
+  /// Holding looks inside; while selecting it picks, as before.
+  void _hold(BuildContext context, List<VideoItem> visible, int index) {
+    if (_selecting) {
+      _select(visible[index]);
+      return;
+    }
+    final platform = VideoScope.of(context).platform;
+    unawaited(
+      showFilePreview(
+        context,
+        count: visible.length,
+        index: index,
+        entry: (i) => videoPreviewEntry(
+          visible[i],
+          platform: platform,
+          open: () => _activate(context, visible, i),
+          select: () => _select(visible[i]),
+          menu: () => _menu(context, visible[i], i),
+        ),
+      ),
+    );
+  }
+
   void _menu(BuildContext context, VideoItem item, int index) =>
       showVideoActions(
         context,
@@ -898,7 +923,7 @@ class _VideoListViewState extends State<VideoListView> {
             ],
           ),
           onTap: () => _activate(context, visible, index),
-          onLongPress: () => _select(item),
+          onLongPress: () => _hold(context, visible, index),
         ),
       ),
     );
@@ -926,7 +951,7 @@ class _VideoListViewState extends State<VideoListView> {
         child: InkWell(
           borderRadius: BorderRadius.circular(16),
           onTap: () => _activate(context, visible, index),
-          onLongPress: () => _select(item),
+          onLongPress: () => _hold(context, visible, index),
           onSecondaryTap: _selecting ? null : () => _menu(context, item, index),
           child: Padding(
             padding: const EdgeInsets.all(4),

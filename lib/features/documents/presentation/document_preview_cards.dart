@@ -15,24 +15,47 @@ const _ink = Color(0xFF2B2B2B);
 const _rule = Color(0xFFD9D6CF);
 const _header = Color(0xFFEDEAE2);
 
+/// The text between the tags. One pass along the file: patterns that look
+/// ahead for a closing tag take very long on a file that never closes one.
+String _withoutMarkup(String html) {
+  final lower = html.toLowerCase();
+  final out = StringBuffer();
+  var at = 0;
+  while (at < html.length) {
+    final open = html.indexOf('<', at);
+    if (open < 0) break;
+    out.write(html.substring(at, open));
+    final comment = lower.startsWith('<!--', open);
+    final end = comment
+        ? lower.indexOf('-->', open + 4)
+        : lower.indexOf('>', open + 1);
+    // What is never closed is dropped with the rest.
+    if (end < 0) return out.toString();
+    at = end + (comment ? 3 : 1);
+    if (comment) continue;
+    final tag = _tagName.matchAsPrefix(lower, open + 1)?.group(0) ?? '';
+    if (tag == 'script' || tag == 'style' || tag == 'head') {
+      final close = lower.indexOf('</$tag', at);
+      final after = close < 0 ? -1 : lower.indexOf('>', close);
+      if (after < 0) return out.toString();
+      at = after + 1;
+    }
+    final closing = lower.startsWith('/', open + 1)
+        ? _tagName.matchAsPrefix(lower, open + 2)?.group(0)
+        : null;
+    out.write(tag == 'br' || _blocks.contains(closing) ? '\n' : ' ');
+  }
+  out.write(html.substring(at));
+  return out.toString();
+}
+
+final _tagName = RegExp('[a-z][a-z0-9]*');
+const _blocks = {'p', 'div', 'li', 'tr', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'};
+
 /// The text of an HTML file without its markup, scripts or styles, for the
 /// preview only. Not a parser: it keeps what a reader would see first.
 String htmlToPreviewText(String html) {
-  var text = html
-      .replaceAll(
-        RegExp(
-          r'<(script|style|head)\b[^>]*>.*?</\1\s*>',
-          caseSensitive: false,
-          dotAll: true,
-        ),
-        ' ',
-      )
-      .replaceAll(RegExp(r'<!--.*?-->', dotAll: true), ' ')
-      .replaceAll(
-        RegExp(r'<(br|/p|/div|/h[1-6]|/li|/tr)\b[^>]*>', caseSensitive: false),
-        '\n',
-      )
-      .replaceAll(RegExp(r'<[^>]*>'), ' ');
+  var text = _withoutMarkup(html);
   text = text
       .replaceAll('&nbsp;', ' ')
       .replaceAll('&amp;', '&')

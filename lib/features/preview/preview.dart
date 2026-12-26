@@ -59,6 +59,9 @@ abstract class PreviewSource {
 
   Widget build(BuildContext context, int step);
 
+  /// Left and right on a source that keeps its own line.
+  void nudge(int by) {}
+
   void dispose() {}
 }
 

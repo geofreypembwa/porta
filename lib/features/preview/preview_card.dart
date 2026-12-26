@@ -87,6 +87,11 @@ class _PreviewCardState extends State<PreviewCard> {
     if (next != _step) setState(() => _step = next);
   }
 
+  void _arrow(int by) {
+    if (!_ready) return;
+    _source.steps > 1 ? _seek(_step + by) : _source.nudge(by);
+  }
+
   void _close() => Navigator.of(context).pop();
 
   /// Closes the card first: what follows belongs to the list behind it.
@@ -111,10 +116,8 @@ class _PreviewCardState extends State<PreviewCard> {
       bindings: {
         const SingleActivator(LogicalKeyboardKey.space): _close,
         const SingleActivator(LogicalKeyboardKey.escape): _close,
-        const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
-            _seek(_step - 1),
-        const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
-            _seek(_step + 1),
+        const SingleActivator(LogicalKeyboardKey.arrowLeft): () => _arrow(-1),
+        const SingleActivator(LogicalKeyboardKey.arrowRight): () => _arrow(1),
         const SingleActivator(LogicalKeyboardKey.arrowUp): () => _move(-1),
         const SingleActivator(LogicalKeyboardKey.arrowDown): () => _move(1),
       },

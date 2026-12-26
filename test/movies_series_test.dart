@@ -275,6 +275,8 @@ void main() {
       expect(find.text('1 movie'), findsOneWidget);
       expect(find.text('Long film'), findsOneWidget);
       await tester.longPress(find.text('Long film'));
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.tap(find.byTooltip('More actions'));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
         find.text('Not a movie'),

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../preview/file_preview.dart';
 import '../../shared/file_labels.dart';
 import '../../shared/grid_toggle.dart';
 import '../../shared/list_notice.dart';
@@ -661,6 +662,9 @@ class _BrowserFolderPageState extends State<BrowserFolderPage>
   final _selected = <Uri, LibraryFile>{};
   String _query = '';
   FileCategory? _category;
+
+  /// The files listed now, in order, for the preview to move through.
+  List<BrowserEntry> _listed = const [];
   final _preferences = BrowsePreferences.shared;
 
   Future<void> _saveView({String? sort, bool? descending, bool? grid}) async {
@@ -722,6 +726,17 @@ class _BrowserFolderPageState extends State<BrowserFolderPage>
     }
   }
 
+  void _preview(BrowserEntry entry) {
+    final listed = _listed.contains(entry) ? _listed : [entry];
+    previewFiles(
+      context,
+      files: [for (final item in listed) item.file],
+      index: listed.indexOf(entry),
+      open: (file) => _activate(listed.firstWhere((e) => e.file == file)),
+      select: (file) => _toggle(listed.firstWhere((e) => e.file == file)),
+    );
+  }
+
   Widget _entry(BrowserEntry entry) {
     final file = entry.file;
     final selected = _selected.containsKey(file.reference);
@@ -764,7 +779,10 @@ class _BrowserFolderPageState extends State<BrowserFolderPage>
               ),
             ),
       onTap: () => _activate(entry),
-      onLongPress: entry.directory ? null : () => _toggle(entry),
+      // Holding looks inside; while selecting it picks, as before.
+      onLongPress: entry.directory
+          ? null
+          : () => _selecting ? _toggle(entry) : _preview(entry),
     );
   }
 
@@ -868,6 +886,10 @@ class _BrowserFolderPageState extends State<BrowserFolderPage>
                 };
                 return order != 0 ? order : byName;
               });
+              _listed = [
+                for (final entry in visible)
+                  if (!entry.directory) entry,
+              ];
               final files = [
                 for (final entry in visible)
                   if (!entry.directory) entry.file,

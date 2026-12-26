@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../preview/file_preview.dart';
 import '../../shared/dock_insets.dart';
 import '../../shared/file_labels.dart';
 import '../../shared/messages.dart';
@@ -241,6 +242,14 @@ class _IdenticalScreenState extends State<IdenticalScreen> {
         overflow: TextOverflow.ellipsis,
       ),
       onTap: () => widget.onOpen(file),
+      // Holding looks inside before anything is chosen.
+      onLongPress: () => previewFiles(
+        context,
+        files: [file],
+        index: 0,
+        open: widget.onOpen,
+        select: (file) => setState(() => _chosen.add(file.reference)),
+      ),
     );
   }
 }

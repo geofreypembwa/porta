@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -249,7 +250,7 @@ class DocumentThumbnails {
       if (handle.parts.isEmpty) return null;
       final part = handle.parts.first;
       if (part.size.width <= 0 || part.size.height <= 0) return null;
-      final scale = width / part.size.width;
+      final scale = pageScale(part.size, width.toDouble());
       final tile = await handle.renderTile(
         office.TileRequest(
           partIndex: 0,
@@ -262,6 +263,12 @@ class DocumentThumbnails {
       await handle.close();
     }
   }
+
+  /// How much to scale a page of [size] to be [width] wide. A page far taller
+  /// than wide, or of absurd size, is scaled by its height instead, so a
+  /// crafted file cannot ask for an enormous picture.
+  static double pageScale(Size size, double width) =>
+      math.min(width / size.width, width * 3 / size.height);
 
   /// Draws the engine's pixels (premultiplied, possibly transparent) over a
   /// white sheet, so an unpainted page is not see-through.

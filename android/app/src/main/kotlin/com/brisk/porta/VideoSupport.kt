@@ -372,7 +372,7 @@ internal class VideoSupport(
             previewRetriever = retriever
         }
         val retriever = previewRetriever ?: return null
-        val frame = scaledFrame(retriever, ms.coerceAtLeast(0L) * 1000L, requestedWidth.coerceIn(64, 480))
+        val frame = scaledFrame(retriever, ms.coerceAtLeast(0L) * 1000L, requestedWidth.coerceIn(64, 1280))
             ?: return null
         return try {
             ByteArrayOutputStream().use { out ->

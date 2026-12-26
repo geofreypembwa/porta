@@ -2,7 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
-enum MediaKind { audio, video }
+/// [preview] is a song heard in the preview card, which only borrows the
+/// speaker.
+enum MediaKind { audio, video, preview }
 
 /// Decides which PORTA playback session may be audible.
 ///
@@ -54,6 +56,12 @@ class MediaCoordinator extends ChangeNotifier {
   Future<void> claim(MediaKind kind) async {
     final changed = _activeKind != kind;
     _activeKind = kind;
+    // It plays again, so it no longer waits for anyone. And what a preview had
+    // paused now waits for whoever plays next, not for the preview to close.
+    _pausedBy.remove(kind);
+    if (kind != MediaKind.preview) {
+      _pausedBy.updateAll((_, by) => by == MediaKind.preview ? kind : by);
+    }
     for (final MapEntry(key: other, value: session) in _sessions.entries) {
       if (other == kind || !session.isPlaying()) continue;
       _pausedBy[other] = kind;
@@ -80,9 +88,10 @@ class MediaCoordinator extends ChangeNotifier {
     for (final other in paused) {
       _pausedBy.remove(other);
       final resume =
-          other == MediaKind.audio &&
-          kind == MediaKind.video &&
-          resumeAudioAfterVideo;
+          kind == MediaKind.preview ||
+          (other == MediaKind.audio &&
+              kind == MediaKind.video &&
+              resumeAudioAfterVideo);
       if (resume) {
         _activeKind = other;
         changed = true;

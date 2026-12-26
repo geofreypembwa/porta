@@ -366,6 +366,8 @@ void main() {
   testWidgets('selecting songs offers Delete… for all of them', (tester) async {
     await start(tester, () => const AudioWorkspaceScreen());
     await tester.longPress(find.text('Alpha'));
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.tap(find.text('Select'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Bravo'));
     await tester.pumpAndSettle();

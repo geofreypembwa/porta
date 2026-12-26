@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../preview/audio_preview.dart';
+import '../../preview/preview.dart';
 import '../../../shared/list_filter.dart';
 import '../../../shared/back_steps.dart';
 import '../../../shared/brisk_library.dart';
@@ -553,13 +555,7 @@ class _TrackListViewState extends State<TrackListView> {
                         start: index,
                         sourceLabel: widget.queueSourceLabel,
                       ),
-                onLongPress: () {
-                  setState(() {
-                    _selecting = true;
-                    _selected.add(track.reference);
-                  });
-                  _syncBackHost();
-                },
+                onLongPress: () => _hold(context, audio, visible, index),
                 onMenu: () => showTrackActions(
                   context,
                   track,
@@ -747,6 +743,53 @@ class _TrackListViewState extends State<TrackListView> {
       ],
     );
     if (done && mounted) _endSelection();
+  }
+
+  /// Holding looks inside; while selecting it picks, as before.
+  void _hold(
+    BuildContext context,
+    AudioServices audio,
+    List<AudioTrack> visible,
+    int index,
+  ) {
+    void select(AudioTrack track) {
+      setState(() {
+        _selecting = true;
+        _selected.add(track.reference);
+      });
+      _syncBackHost();
+    }
+
+    if (_selecting) {
+      select(visible[index]);
+      return;
+    }
+    unawaited(
+      showFilePreview(
+        context,
+        count: visible.length,
+        index: index,
+        entry: (i) => audioPreviewEntry(
+          visible[i],
+          audio: audio,
+          open: () => unawaited(
+            audio.controller.playTracks(
+              visible,
+              start: i,
+              sourceLabel: widget.queueSourceLabel,
+            ),
+          ),
+          select: () => select(visible[i]),
+          menu: () => unawaited(
+            showTrackActions(
+              context,
+              visible[i],
+              extra: widget.trackActions?.call(visible[i], i) ?? const [],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _chooseFilter(BuildContext context, AudioServices audio) async {

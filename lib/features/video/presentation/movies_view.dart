@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../preview/preview.dart';
+import '../../preview/video_preview.dart';
 import '../../../shared/dock_insets.dart';
 import '../../../shared/sort_sheet.dart';
 import '../domain/shows.dart';
@@ -183,6 +185,20 @@ class _MoviesViewState extends State<MoviesView> {
                     itemBuilder: (context, index) => _Poster(
                       key: ValueKey(movies[index].reference),
                       movie: movies[index],
+                      onHold: () => unawaited(
+                        showFilePreview(
+                          context,
+                          count: movies.length,
+                          index: movies.indexOf(movies[index]),
+                          entry: (i) => videoPreviewEntry(
+                            movies[i],
+                            platform: video.platform,
+                            open: () => openFilmPage(context, movies[i]),
+                            menu: () =>
+                                unawaited(showVideoActions(context, movies[i])),
+                          ),
+                        ),
+                      ),
                     ),
                   );
                 },
@@ -209,9 +225,10 @@ VideoItem? _spotlight(VideoServices video, List<VideoItem> movies) {
 }
 
 class _Poster extends StatelessWidget {
-  const _Poster({super.key, required this.movie});
+  const _Poster({super.key, required this.movie, required this.onHold});
 
   final VideoItem movie;
+  final VoidCallback onHold;
 
   @override
   Widget build(BuildContext context) {
@@ -235,7 +252,7 @@ class _Poster extends StatelessWidget {
           child: InkWell(
             borderRadius: BorderRadius.circular(14),
             onTap: () => openFilmPage(context, movie),
-            onLongPress: () => unawaited(showVideoActions(context, movie)),
+            onLongPress: onHold,
             onSecondaryTap: () => unawaited(showVideoActions(context, movie)),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

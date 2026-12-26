@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../preview/file_preview.dart';
 import '../../shared/back_steps.dart';
 import '../../shared/grid_toggle.dart';
 import '../../shared/list_notice.dart';
@@ -77,6 +78,9 @@ class LibraryView extends StatefulWidget {
 
 class _LibraryViewState extends State<LibraryView> {
   late String _query = widget.query;
+
+  /// What is listed now, in order, for the preview to move through.
+  List<LibraryFile> _listed = const [];
   LibraryCategory? _category;
 
   /// One choice for Recent, Favorites and collections, kept across restarts.
@@ -163,6 +167,7 @@ class _LibraryViewState extends State<LibraryView> {
     final shown = _sort == _ListSort.original && _descending
         ? filtered.reversed.toList()
         : filtered;
+    _listed = shown;
     final all = filtered.every((file) => _selected.containsKey(file.reference));
     return BackHold(
       active: _selected.isNotEmpty,
@@ -283,11 +288,22 @@ class _LibraryViewState extends State<LibraryView> {
     );
   }
 
+  void _preview(LibraryFile file) => previewFiles(
+    context,
+    files: _listed.contains(file) ? _listed : [file],
+    index: _listed.contains(file) ? _listed.indexOf(file) : 0,
+    open: widget.onOpen,
+    select: widget.onBatch == null ? null : _toggle,
+    menu: widget.onMenu,
+  );
+
   Widget fileRow(LibraryFile file) => LibraryRow(
     file: file,
     onOpen: _selected.isEmpty ? () => widget.onOpen(file) : () => _toggle(file),
     onMenu: () => widget.onMenu(file),
     onSelect: widget.onBatch == null ? null : () => _toggle(file),
+    // Holding looks inside; while selecting it picks, as before.
+    onHold: () => _selected.isEmpty ? _preview(file) : _toggle(file),
     selected: _selected.containsKey(file.reference),
   );
 }
@@ -299,6 +315,7 @@ class LibraryRow extends StatelessWidget {
     required this.onOpen,
     required this.onMenu,
     this.onSelect,
+    this.onHold,
     this.selected = false,
     this.location,
   });
@@ -306,6 +323,7 @@ class LibraryRow extends StatelessWidget {
   final VoidCallback onOpen;
   final VoidCallback onMenu;
   final VoidCallback? onSelect;
+  final VoidCallback? onHold;
   final bool selected;
   final String? location;
 
@@ -342,7 +360,7 @@ class LibraryRow extends StatelessWidget {
         icon: const Icon(Icons.more_vert),
       ),
       onTap: onOpen,
-      onLongPress: onSelect,
+      onLongPress: onHold ?? onSelect,
     );
   }
 }

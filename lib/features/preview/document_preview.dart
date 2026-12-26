@@ -165,7 +165,7 @@ class OfficePreview extends PreviewSource {
         office.TileRequest(
           partIndex: step,
           region: Offset.zero & part.size,
-          scale: width / part.size.width,
+          scale: DocumentThumbnails.pageScale(part.size, width),
         ),
       );
       return DocumentThumbnails.onPaper(tile.rgba, tile.width, tile.height);
@@ -250,10 +250,37 @@ class WorkbookPreview extends PreviewSource {
 
   final String path;
   XlsxWorkbook? _workbook;
-  final _sheets = <int, Future<Worksheet>>{};
+  final _sheets = <int, Future<Worksheet?>>{};
+
+  /// One sheet is read at a time; a sheet passed over is not read.
+  Future<void> _queue = Future.value();
+  int _wanted = 0;
+  bool _disposed = false;
+
+  Future<Worksheet?> _read(int step) {
+    _wanted = step;
+    final read = _queue.then<Worksheet?>((_) {
+      if (_disposed || _wanted != step) {
+        _sheets.remove(step);
+        return null;
+      }
+      return _workbook!.readSheet(_workbook!.visibleSheets[step]);
+    });
+    _queue = read.then((_) {}, onError: (_) {});
+    return read;
+  }
+
+  @override
+  void dispose() => _disposed = true;
 
   @override
   Future<void> load() async {
+    // The size listed may be unknown, or the file grown since.
+    if (await File(path).length() > previewOfficeBytes) {
+      throw const PreviewUnavailable(
+        'This file is too large to preview. Open it instead.',
+      );
+    }
     final workbook = await XlsxWorkbook.open(
       await File(path).readAsBytes(),
       limits: const XlsxLimits(maxCells: 20000),
@@ -274,9 +301,7 @@ class WorkbookPreview extends PreviewSource {
   @override
   Widget build(BuildContext context, int step) => FutureBuilder(
     key: ValueKey(step),
-    future: _sheets[step] ??= _workbook!.readSheet(
-      _workbook!.visibleSheets[step],
-    ),
+    future: _sheets[step] ??= _read(step),
     builder: (context, snapshot) {
       if (snapshot.hasError) {
         return const Center(child: Text('This sheet could not be read.'));

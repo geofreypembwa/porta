@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:porta/features/documents/domain/document_item.dart';
+import 'package:porta/features/documents/presentation/document_preview_cards.dart';
+import 'package:porta/features/documents/presentation/document_thumbnails.dart';
 import 'package:porta/features/files/file_details.dart';
 import 'package:porta/features/preview/document_preview.dart';
 import 'package:porta/features/preview/preview.dart';
@@ -165,6 +167,27 @@ void main() {
     ]) {
       await expectLater(source.load(), throwsA(isA<PreviewUnavailable>()));
     }
+  });
+
+  test('a page of absurd shape is drawn no larger than the card', () {
+    for (final size in [const Size(1, 1000000), const Size(1000000, 1)]) {
+      final scale = DocumentThumbnails.pageScale(size, 1000);
+      expect(size.width * scale, lessThanOrEqualTo(1000));
+      expect(size.height * scale, lessThanOrEqualTo(3000));
+    }
+  });
+
+  test('markup that never closes is read in one pass', () {
+    expect(
+      htmlToPreviewText('<head><t>x</head><p>One</p><br>two <!-- no -->'),
+      'One\ntwo',
+    );
+    final watch = Stopwatch()..start();
+    htmlToPreviewText('<script ' * 20000);
+    htmlToPreviewText('<script>' * 20000);
+    htmlToPreviewText('<!--' * 40000);
+    htmlToPreviewText('<' * 80000);
+    expect(watch.elapsed, lessThan(const Duration(seconds: 2)));
   });
 
   test('text and CSV are read from their start', () async {
