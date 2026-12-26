@@ -236,6 +236,22 @@ void main() {
     }
   });
 
+  testWidgets('the forgot PIN dialog fits large text', (tester) async {
+    size(tester, const Size(320, 640));
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await ready();
+    await show(tester);
+    tester.takeException();
+    final forgot = find.textContaining('Forgot');
+    await tester.ensureVisible(forgot);
+    await tester.pumpAndSettle();
+    await tester.tap(forgot);
+    await tester.pumpAndSettle();
+    expect(find.text('Forgot your PIN?'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   group('files', () {
     late FakeHavenFiles files;
 

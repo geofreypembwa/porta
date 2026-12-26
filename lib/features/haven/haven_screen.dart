@@ -243,6 +243,7 @@ class _LockedState extends State<_Locked> {
     final choice = await showDialog<String>(
       context: context,
       builder: (dialog) => AlertDialog(
+        scrollable: true,
         title: const Text('Forgot your PIN?'),
         content: Text(
           'Your recovery code opens Haven at once.\n\n${_lock.screenLockCanReset ? 'Without it, confirm this phone’s screen lock and wait 24 hours. '
@@ -360,6 +361,7 @@ class _CodeDialogState extends State<_CodeDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
+    scrollable: true,
     title: const Text('Recovery code'),
     content: TextField(
       controller: _code,

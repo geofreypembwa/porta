@@ -110,6 +110,7 @@ The detail follows.
 - The phone's own storage is called **Phone storage**, not "0".
 
 ### Large text
+- Haven's dialogs scroll, so their buttons stay reachable with large text.
 - The image viewer's top bar and the PDF page actions fit large text.
 - The Recent page's header and Audio's storage notice no longer overflow with text twice as large.
 

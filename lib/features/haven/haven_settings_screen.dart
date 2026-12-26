@@ -82,6 +82,7 @@ class _HavenSettingsScreenState extends State<HavenSettingsScreen> {
     final sure = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
+        scrollable: true,
         title: const Text('Make a new recovery code?'),
         content: const Text('The code you have now will stop working.'),
         actions: [

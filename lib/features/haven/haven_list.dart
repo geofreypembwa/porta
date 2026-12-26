@@ -164,6 +164,7 @@ class _HavenListState extends State<HavenList> {
     final yes = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
+        scrollable: true,
         title: const Text('Move to Downloads instead?'),
         content: Text(
           '${havenFileCount(items.length)} could not go back to the old '
@@ -249,6 +250,7 @@ class _HavenListState extends State<HavenList> {
   Future<void> _details(HavenItem item) => showDialog<void>(
     context: context,
     builder: (dialog) => AlertDialog(
+      scrollable: true,
       title: const Text('Details'),
       content: Text(
         [

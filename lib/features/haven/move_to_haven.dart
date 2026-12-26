@@ -41,6 +41,7 @@ Future<HavenRun> runWithProgress<T>(
     builder: (_) => PopScope(
       canPop: false,
       child: AlertDialog(
+        scrollable: true,
         title: Text(title),
         content: ValueListenableBuilder(
           valueListenable: progress,
@@ -94,6 +95,7 @@ Future<bool> moveToHaven(
   final sure = await showDialog<bool>(
     context: context,
     builder: (dialog) => AlertDialog(
+      scrollable: true,
       title: Text(
         single ? 'Move to Haven?' : 'Move ${files.length} files to Haven?',
       ),

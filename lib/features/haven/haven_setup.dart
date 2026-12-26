@@ -190,6 +190,7 @@ Future<void> showNewCode(BuildContext context, String code) => showDialog<void>(
   context: context,
   barrierDismissible: false,
   builder: (dialog) => AlertDialog(
+    scrollable: true,
     title: const Text('Your new recovery code'),
     content: SingleChildScrollView(
       child: Column(
