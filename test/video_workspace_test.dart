@@ -22,6 +22,8 @@ import 'package:porta/features/video/data/video_store.dart';
 import 'package:porta/features/video/domain/video_item.dart';
 import 'package:porta/features/video/playback/video_playback.dart';
 
+import 'package:porta/features/video/presentation/video_common.dart';
+
 import 'support/fake_audio.dart';
 import 'support/fake_video.dart';
 import 'support/test_file_access.dart';
@@ -70,6 +72,26 @@ Future<void> openVideos(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('a started video says how much of it was watched', (
+    tester,
+  ) async {
+    final item = VideoItem(
+      reference: Uri.file('/v/a.mp4'),
+      details: const FileDetails(name: 'a.mp4', byteLength: 1),
+    );
+    Future<void> show(double? progress) => tester.pumpWidget(
+      MaterialApp(
+        home: VideoThumbnail(item: item, progress: progress),
+      ),
+    );
+    await show(0.434);
+    expect(find.text('43%'), findsOneWidget);
+    await show(0.999);
+    expect(find.text('99%'), findsOneWidget);
+    await show(null);
+    expect(find.textContaining('%'), findsNothing);
+  });
+
   testWidgets('Videos opens on Player and remembers Explore in a session', (
     tester,
   ) async {

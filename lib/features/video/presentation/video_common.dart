@@ -214,6 +214,27 @@ Future<void> addVideosToPlaylist(
 
 // Thumbnails ------------------------------------------------------------------
 
+class _Badge extends StatelessWidget {
+  const _Badge(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: const Color(0xCC000000),
+      borderRadius: BorderRadius.circular(4),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+      child: Text(
+        text,
+        style: const TextStyle(color: Colors.white, fontSize: 11),
+      ),
+    ),
+  );
+}
+
 /// A video thumbnail with duration and watch progress. Thumbnails are read
 /// from PORTA's bounded cache on Android; other platforms show a placeholder.
 class VideoThumbnail extends StatefulWidget {
@@ -330,25 +351,14 @@ class _VideoThumbnailState extends State<VideoThumbnail> {
                   Positioned(
                     right: 4,
                     bottom: widget.progress == null ? 4 : 7,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: const Color(0xCC000000),
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 4,
-                          vertical: 1,
-                        ),
-                        child: Text(
-                          videoTime(duration),
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 11,
-                          ),
-                        ),
-                      ),
-                    ),
+                    child: _Badge(videoTime(duration)),
+                  ),
+                if (widget.progress case final progress?)
+                  Positioned(
+                    left: 4,
+                    bottom: 7,
+                    // Never 0% or 100%: it was started and is not finished.
+                    child: _Badge('${(progress * 100).round().clamp(1, 99)}%'),
                   ),
                 if (widget.watched)
                   const Positioned(
