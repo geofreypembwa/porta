@@ -332,7 +332,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.textContaining(message), findsOneWidget);
-      expect(find.text('Choose file'), findsOneWidget);
+      expect(find.text('Details'), findsOneWidget);
       expect(find.text('File information'), findsNothing);
       expect(find.text('Browse'), findsWidgets);
     });
@@ -450,6 +450,38 @@ void main() {
     expect(visible(), isTrue);
     await scroll();
     expect(visible(), isTrue);
+  });
+
+  testWidgets('a deleted file in Recent can be taken off the list', (
+    tester,
+  ) async {
+    final library = LocalLibrary();
+    addTearDown(library.dispose);
+    await library.record(
+      LibraryFile(
+        Uri.file('/nowhere/gone.pdf'),
+        const FileDetails(name: 'gone.pdf'),
+      ),
+    );
+    await tester.pumpWidget(
+      PortaApp(pickFile: () async => null, library: library),
+    );
+    await tester.tap(find.text('Recent'));
+    await tester.pumpAndSettle();
+    await tester.runAsync(() async {
+      await tester.tap(find.text('gone.pdf').first);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    });
+    await tester.pumpAndSettle();
+    expect(find.text('This file is no longer there.'), findsOneWidget);
+    // The message sits above the floating navigation.
+    expect(
+      tester.getBottomLeft(find.byType(SnackBarAction)).dy,
+      lessThan(tester.getTopLeft(find.byType(PremiumDock)).dy + 16),
+    );
+    await tester.tap(find.text('Remove'));
+    await tester.pumpAndSettle();
+    expect(library.recent, isEmpty);
   });
 }
 

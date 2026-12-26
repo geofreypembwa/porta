@@ -546,6 +546,15 @@ class BrowserFolderPage extends StatefulWidget {
   final LibraryBatchAction onBatch;
   final Future<List<BrowserEntry>> Function(BrowserEntry) list;
 
+  /// The file menu, set by the screen that owns the library and the bin;
+  /// [changed] is called when a file was renamed, moved or deleted.
+  static Future<void> Function(
+    BuildContext context,
+    LibraryFile file,
+    VoidCallback changed,
+  )?
+  fileMenu;
+
   @override
   State<BrowserFolderPage> createState() => _BrowserFolderPageState();
 }
@@ -727,6 +736,12 @@ class _BrowserFolderPageState extends State<BrowserFolderPage>
     }
   }
 
+  void _menu(LibraryFile file) => unawaited(
+    BrowserFolderPage.fileMenu!(context, file, () {
+      if (mounted) _refreshFolder();
+    }),
+  );
+
   void _preview(BrowserEntry entry) {
     final listed = _listed.contains(entry) ? _listed : [entry];
     previewFiles(
@@ -735,6 +750,7 @@ class _BrowserFolderPageState extends State<BrowserFolderPage>
       index: listed.indexOf(entry),
       open: (file) => _activate(listed.firstWhere((e) => e.file == file)),
       select: (file) => _toggle(listed.firstWhere((e) => e.file == file)),
+      menu: BrowserFolderPage.fileMenu == null ? null : _menu,
     );
   }
 
@@ -774,13 +790,28 @@ class _BrowserFolderPageState extends State<BrowserFolderPage>
               ),
         trailing: entry.directory
             ? (_grid ? null : const Icon(Icons.chevron_right))
-            : IconButton(
-                tooltip:
-                    '${selected ? 'Deselect' : 'Select'} ${file.details.name}',
-                onPressed: _updating ? null : () => _toggle(entry),
-                icon: Icon(
-                  selected ? Icons.check_box : Icons.check_box_outline_blank,
-                ),
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    tooltip:
+                        '${selected ? 'Deselect' : 'Select'} ${file.details.name}',
+                    onPressed: _updating ? null : () => _toggle(entry),
+                    icon: Icon(
+                      selected
+                          ? Icons.check_box
+                          : Icons.check_box_outline_blank,
+                    ),
+                  ),
+                  if (!_grid &&
+                      !_selecting &&
+                      BrowserFolderPage.fileMenu != null)
+                    IconButton(
+                      tooltip: 'More options for ${file.details.name}',
+                      onPressed: () => _menu(file),
+                      icon: const Icon(Icons.more_vert),
+                    ),
+                ],
               ),
         onTap: () => _activate(entry),
         // Holding looks inside; while selecting it picks, as before.

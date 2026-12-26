@@ -17,6 +17,8 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 - A new name that cannot be used keeps the rename dialog and what you typed.
 - The bottom navigation stays while a mini player shows, so the player no longer slides into its place.
 - The song menu is grouped: playing, finding, this song, the file.
+- A file deleted elsewhere can be taken off Recent from the message that says it is gone; messages sit above the bottom navigation, and an unsupported file offers its details.
+- Files listed while browsing a folder have the file menu, with Rename and File information.
 
 ### In short
 

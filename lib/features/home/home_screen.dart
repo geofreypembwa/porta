@@ -85,6 +85,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   bool _choosingBatch = false;
   bool _dockVisible = true;
   final _dockScroll = DockScrollVisibility();
+
+  /// The room the floating navigation takes now, for messages to clear.
+  double _dockInset = 0;
   Listenable? _players;
   final _tabHistory = [0];
   final _searchHistory = SearchHistory();
@@ -94,6 +97,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     Future<SelectedFile?> Function()? source,
     bool fromLibrary = false,
     FileDetails? savedDetails,
+    Uri? saved,
   }) async {
     if (_opening) return;
     ScaffoldMessenger.of(context).clearSnackBars();
@@ -104,7 +108,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       final selected = selection = await (source ?? widget.pickFile)();
       pickerFailed = false;
       if (selected == null && savedDetails != null && mounted) {
-        _notify(savedFileErrorMessage, recover: _openFile);
+        final listed = widget.library.recent.any(
+          (file) => file.reference == saved,
+        );
+        if (listed) {
+          _notify(
+            'This file is no longer there.',
+            recover: () =>
+                unawaited(_manage(() => widget.library.removeRecent(saved!))),
+            recoveryLabel: 'Remove',
+          );
+        } else {
+          _notify(savedFileErrorMessage, recover: _openFile);
+        }
       }
       if (mounted && selected != null) {
         final route = await routeFile(selected);
@@ -125,16 +141,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         if (!mounted) return;
         if (viewer == null) {
           final message = fileRouteMessage(selected.details, route);
-          final homePicker =
-              _tab == 0 &&
-              !fromLibrary &&
-              ModalRoute.of(context)?.isCurrent == true;
           _notify(
             message,
-            recover: homePicker
-                ? () => _showSelectionDetails(selected.details, message)
-                : _openFile,
-            recoveryLabel: homePicker ? 'Details' : 'Choose file',
+            recover: () => _showSelectionDetails(selected.details, message),
+            recoveryLabel: 'Details',
           );
         }
         if (viewer != null) {
@@ -221,6 +231,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       device: Platform.isAndroid ? _deviceLibrary : null,
     );
     _images = ImageScope.of(context)..onLocate = _locate;
+    // Folders offer the same file menu as every other list.
+    BrowserFolderPage.fileMenu = (context, file, changed) => showFileActions(
+      context,
+      file,
+      _actionHostWith(() {
+        _reloadLibraries();
+        changed();
+      }),
+    );
     _images.library(
       library: widget.library,
       device: Platform.isAndroid ? _deviceLibrary : null,
@@ -329,7 +348,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _openSaved(LibraryFile file) => _openFile(
-    source: () => reopenFile(file.reference, file.details),
+    source: () async {
+      // On a computer a path reopens whether or not anything is there.
+      final uri = file.reference;
+      if (uri.scheme == 'file' && !await File.fromUri(uri).exists()) {
+        return null;
+      }
+      return reopenFile(uri, file.details);
+    },
+    saved: file.reference,
     fromLibrary: true,
     savedDetails: file.details,
   );
@@ -410,7 +437,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (recover == null) {
       showMessage(context, message);
     } else {
-      offerMessage(context, message, action: recoveryLabel, onPressed: recover);
+      offerMessage(
+        context,
+        message,
+        action: recoveryLabel,
+        onPressed: recover,
+        // Above the floating navigation, not over it.
+        margin: _dockInset == 0
+            ? null
+            : EdgeInsets.fromLTRB(16, 0, 16, _dockInset),
+      );
     }
   }
 
@@ -424,12 +460,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
-  FileActionHost get _actionHost => FileActionHost(
+  FileActionHost get _actionHost => _actionHostWith(_reloadLibraries);
+
+  FileActionHost _actionHostWith(VoidCallback onChanged) => FileActionHost(
     library: widget.library,
     bin: _audio.bin,
     onOpen: _openSaved,
     onLocate: _locate,
-    onChanged: _reloadLibraries,
+    onChanged: onChanged,
   );
 
   /// Reloads every category library after PORTA renamed, moved or deleted
@@ -1000,6 +1038,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     : dockReservedHeight(context);
                 final dockVisible =
                     !desktop && !rail && (tab == 0 || _dockVisible);
+                _dockInset = dockVisible ? dockInset : 0;
                 final body = NotificationListener<ScrollNotification>(
                   onNotification: (notification) =>
                       _handleDockScroll(notification, tab),

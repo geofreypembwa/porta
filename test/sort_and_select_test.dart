@@ -75,6 +75,33 @@ void main() {
     }
   });
 
+  testWidgets('a file in a folder has the file menu', (tester) async {
+    await BrowsePreferences.shared.reset();
+    addTearDown(BrowsePreferences.shared.reset);
+    final asked = <String>[];
+    BrowserFolderPage.fileMenu = (_, file, _) async =>
+        asked.add(file.details.name);
+    addTearDown(() => BrowserFolderPage.fileMenu = null);
+    BrowserEntry entry(String name, {bool folder = false}) => BrowserEntry(
+      LibraryFile(Uri.file('/r/$name'), FileDetails(name: name)),
+      directory: folder,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: BrowserFolderPage(
+          path: [entry('Root', folder: true)],
+          open: (_) async {},
+          onBatch: (_) async => false,
+          list: (_) async => [entry('a.txt'), entry('Sub', folder: true)],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('More options for Sub'), findsNothing);
+    await tester.tap(find.byTooltip('More options for a.txt'));
+    expect(asked, ['a.txt']);
+  });
+
   testWidgets('Browse turns an order around and keeps folders first', (
     tester,
   ) async {

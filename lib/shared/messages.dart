@@ -16,9 +16,10 @@ void offerMessage(
   String message, {
   required String action,
   required VoidCallback onPressed,
+  EdgeInsets? margin,
 }) =>
     ScaffoldMessenger.maybeOf(context)
-        ?.offer(message, action: action, onPressed: onPressed);
+        ?.offer(message, action: action, onPressed: onPressed, margin: margin);
 
 extension PlainMessages on ScaffoldMessengerState {
   /// [showMessage] for code that outlives the screen it started on.
@@ -32,6 +33,8 @@ extension PlainMessages on ScaffoldMessengerState {
     String message, {
     required String action,
     required VoidCallback onPressed,
+    // Room to leave below, for a bar floating over the screen.
+    EdgeInsets? margin,
   }) {
     hideCurrentSnackBar();
     showSnackBar(
@@ -39,6 +42,7 @@ extension PlainMessages on ScaffoldMessengerState {
         content: Text(message),
         persist: false,
         duration: offerDuration,
+        margin: margin,
         action: SnackBarAction(label: action, onPressed: onPressed),
       ),
     );
