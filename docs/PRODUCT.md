@@ -85,6 +85,7 @@ Each approved Phase 2 milestone receives its own focused report under [Milestone
 | Images browsing | Folder covers, quick filters, pinch sizes, a side handle, drag selection and Locate in storage ([Images](IMAGES.md#interactions)). Next: more formats | Built, tested and seen on a phone. |
 | Images tools | Clean up (identical copies, largest), save a smaller or converted copy, slideshow, set as wallpaper ([Images](IMAGES.md#tools)) | Built and tested. |
 | Video sections (V1 to V3) | Clips (swipe up, looping), Movies (poster wall, resume) and Music videos. Each needs its own approval | Clips built ([Video](VIDEO.md#clips)). Movies and Series built ([Video](VIDEO.md#movies-and-series)). Clips options and Music videos built; later stages planned ([Video roadmap](VIDEO.md#roadmap)). |
+| Clean up for the whole app | Space used, identical copies, large files, downloads, bin, for every kind of file ([design](#clean-up-for-the-whole-app-proposed-not-built)) | Proposed 2026-12-26, waiting for the owner. |
 | Continue where you left off | One way to carry on reading, listening and watching ([design](#continue-where-you-left-off-approved-not-built)) | Approved 2026-12-26, not built. |
 | Consistency, second round | Search, lists and screens, playlists and collections, player panels ([design](#consistency-second-round-approved-not-built)) | Approved 2026-12-26, not built. |
 | Haven (was Audio round 8, Safe folder) | A place behind its own PIN for private files of every type, left out of the gallery, search, Recent and every library, with Move to Haven and Move out ([ADR-008](ARCHITECTURE.md#adr-008--haven-a-locked-place-for-private-files)). Android first. | Built: the lock, files, and the option in every file menu but the image viewer's. Locked, not encrypted, and the app says so. Left: the image viewer's menu. Encryption would be its own approved stage. |
@@ -117,6 +118,41 @@ Follows the first round (menus, sorting, selecting, dates and messages). Audio i
 - **S2 Playlists and collections:** one create, rename and delete flow. Deleting a whole list asks first; removing one item is immediate, with Undo.
 - **S3 Search and Images:** one search screen with recent searches in every section; Images gets the shared top bar.
 - **S4 Player panels:** sleep timer, speed, A–B repeat and bookmarks become one design (Audio's), used by Video too. Video keeps "End of this video" and speeds up to 8×.
+
+### Clean up for the whole app (proposed, not built)
+
+One place that shows what takes up space, across every kind of file, and lets the person remove what they choose (owner's request, 2026-12-26). It grows from the Images clean-up ([Images](IMAGES.md#tools)), the Videos clean-up and Audio's duplicate finder, and uses the shared bin. It is offline and reads only what PORTA may already read.
+
+**Name and entry.** "Clean up", not "optimise" or "boost": PORTA frees storage and does nothing else. It opens from **More → Yours → Clean up** (above Bin), from a row under Storage on Home, and beside Bin in the desktop sidebar. It gets no tile of its own on Home.
+
+**The screen.** At the top, used and free space per storage, then how much is Images, Videos, Audio, Documents, other files and the bin. Below, one card per finding with its size. A card opens a list to choose from.
+
+| Card | What it lists | Comes from |
+| --- | --- | --- |
+| Identical copies | Byte-for-byte the same file, any kind | Images' comparison, moved to shared code |
+| Large files | The biggest files, with filters by kind | Images' Largest |
+| Downloads | Files in Download, oldest or biggest first, installers (APK) as their own filter | New |
+| Screenshots and screen recordings | By age | Gallery's folder rules |
+| Watched videos | Watched and not opened for 90 days | Videos' clean-up |
+| Looks like a duplicate | Songs and videos that only *seem* the same; a guess, and said to be one | Audio and Videos |
+| Empty or broken | Zero bytes, or a video with no length | Videos' clean-up, extended |
+| Bin | What it holds, with Empty bin | The shared bin |
+
+**Rules.**
+- Nothing is chosen in advance and nothing is removed automatically or in the background. "Select extra copies" is a button the person presses.
+- One copy of every identical set always stays, and each file is compared again just before it goes. The suggested one to keep is the one PORTA knows about (favorite, playlist or collection), then the camera's, then the oldest.
+- Deleting uses the usual question, so the bin is the default. **A file in the bin still takes space**, so the result says so and offers Empty bin, which asks first.
+- Haven files are never listed. Hidden files and app media follow the existing library settings.
+- No clearing other apps' caches, no uninstalling, no memory "boost".
+
+**Where it works.** Android 11 and newer with All files access sees all shared storage. Otherwise, and on a computer, it covers only the files PORTA's libraries hold, and says so.
+
+**Stages**, each approved on its own:
+
+- **C1:** the screen and its entries, space per storage and per kind, Large files, Bin. Needs two small native queries (free space; totals by kind from the existing index) and no new package or permission.
+- **C2:** Identical copies for every kind. The Images and Gallery "Clean up" entries open it filtered to pictures.
+- **C3:** Downloads, screenshots, watched videos, look-alikes, empty files. The Videos tool and Audio's "Find duplicate tracks" open the matching card.
+- **C4 (optional):** make a smaller copy of a large photo or PDF with the existing tools, then offer to bin the original.
 
 ### Future modules (the digital workspace)
 
