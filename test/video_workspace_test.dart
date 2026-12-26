@@ -475,6 +475,24 @@ void main() {
     await closePlayer(tester);
   });
 
+  testWidgets('the bar opens the player when pulled up, not down', (
+    tester,
+  ) async {
+    final video = fakeVideo();
+    await tester.pumpWidget(PortaApp(pickFile: () async => null, video: video));
+    unawaited(
+      video.playback.playSelection(memorySelection('Clip.mp4', const [])),
+    );
+    await pumpPlayback(tester);
+    await tester.drag(find.text('Clip'), const Offset(0, 60));
+    await tester.pumpAndSettle();
+    expect(find.byType(VideoPlayerScreen), findsNothing);
+    await tester.drag(find.text('Clip'), const Offset(0, -60));
+    await tester.pumpAndSettle();
+    expect(find.byType(VideoPlayerScreen), findsOneWidget);
+    await closePlayer(tester);
+  });
+
   testWidgets('the tool tray stays until a tap beside it', (tester) async {
     final video = await openPlayer(tester);
     await video.playback.play();
