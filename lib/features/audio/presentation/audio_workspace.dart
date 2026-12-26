@@ -1,19 +1,21 @@
-import '../../continue/continue_actions.dart';
-import '../../continue/continue_card.dart';
-import '../../continue/continue_entries.dart';
-import '../../../shared/sort_sheet.dart';
-import '../../../shared/brisk_artwork.dart';
-import '../../../shared/brisk_library.dart';
-import '../../../shared/dock_insets.dart';
-import '../../../shared/library_floating_header.dart';
-
 import 'dart:async';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../shared/brisk_artwork.dart';
+import '../../../shared/brisk_library.dart';
+import '../../../shared/dock_insets.dart';
+import '../../../shared/grid_toggle.dart';
+import '../../../shared/library_floating_header.dart';
+import '../../../shared/list_notice.dart';
 import '../../../shared/porta_page_route.dart';
+import '../../../shared/sort_sheet.dart';
+import '../../bin/bin_screen.dart';
+import '../../continue/continue_actions.dart';
+import '../../continue/continue_card.dart';
+import '../../continue/continue_entries.dart';
 import '../../device_library/device_library.dart';
 import '../audio_services.dart';
 import '../data/audio_library.dart';
@@ -23,7 +25,6 @@ import 'audio_common.dart';
 import 'audio_folders_screen.dart';
 import 'audio_search_screen.dart';
 import 'audio_settings_screen.dart';
-import '../../bin/bin_screen.dart';
 import 'collection_screens.dart';
 import 'mini_player.dart';
 import 'now_playing_screen.dart';
@@ -167,7 +168,7 @@ class _AudioWorkspaceScreenState extends State<AudioWorkspaceScreen>
     final audio = AudioScope.of(context);
     final library = audio.loadedLibrary;
     if (library == null) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return const Scaffold(body: ListNotice.loading());
     }
     final controller = audio.controller;
     return CallbackShortcuts(
@@ -758,15 +759,7 @@ class _Empty extends StatelessWidget {
   Widget build(BuildContext context) => CustomScrollView(
     slivers: [
       const LibraryTabTop(),
-      SliverFillRemaining(
-        hasScrollBody: false,
-        child: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(32),
-            child: Text(message, textAlign: TextAlign.center),
-          ),
-        ),
-      ),
+      SliverFillRemaining(hasScrollBody: false, child: ListNotice(message)),
     ],
   );
 }
@@ -805,7 +798,7 @@ class _ExploreView extends StatefulWidget {
 class _ExploreViewState extends State<_ExploreView> {
   String _query = '';
   bool _searchEverywhere = false;
-  bool _grid = false;
+  bool get _grid => AudioScope.of(context).store.folderGrid;
   String? _lastPath;
 
   void _open(AudioServices audio, String? path) => setState(() {
@@ -1029,12 +1022,13 @@ class _ExploreViewState extends State<_ExploreView> {
                     ),
                   ),
                   if (folder.folders.isNotEmpty)
-                    IconButton(
-                      tooltip: _grid
-                          ? 'Show folders as a list'
-                          : 'Show folders as a grid',
-                      icon: Icon(_grid ? Icons.view_list : Icons.grid_view),
-                      onPressed: () => setState(() => _grid = !_grid),
+                    GridToggle(
+                      folders: true,
+                      grid: _grid,
+                      onChanged: (next) => runAudioAction(
+                        context,
+                        () => audio.store.setFolderGrid(next),
+                      ),
                     ),
                 ],
               ),

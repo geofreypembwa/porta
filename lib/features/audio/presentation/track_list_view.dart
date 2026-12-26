@@ -2,12 +2,14 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../shared/selection_bar.dart';
-import '../../../shared/sort_sheet.dart';
 import '../../../shared/brisk_library.dart';
-import '../../../shared/quick_return_header.dart';
 import '../../../shared/dock_insets.dart';
 import '../../../shared/library_floating_header.dart';
+import '../../../shared/list_notice.dart';
+import '../../../shared/messages.dart';
+import '../../../shared/quick_return_header.dart';
+import '../../../shared/selection_bar.dart';
+import '../../../shared/sort_sheet.dart';
 import '../../files/file_actions.dart';
 import '../audio_services.dart';
 import '../domain/audio_groups.dart';
@@ -15,7 +17,6 @@ import '../domain/audio_track.dart';
 import '../playback/audio_controller.dart';
 import 'audio_common.dart';
 import 'track_file_actions.dart' show trackActionHost, trackFileActions;
-import '../../../shared/messages.dart';
 
 enum TrackSort implements SortChoice {
   original('Default order'),
@@ -455,26 +456,20 @@ class _TrackListViewState extends State<TrackListView> {
           ),
         if (visible.isEmpty)
           SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.all(32),
-              child: Column(
-                children: [
-                  Text(
-                    _filter.active
-                        ? 'No tracks match these filters.'
-                        : widget.emptyMessage,
-                    textAlign: TextAlign.center,
-                  ),
-                  if (_filter.active)
-                    TextButton(
-                      onPressed: () =>
-                          setState(() => _filter = const TrackFilter()),
-                      child: const Text('Clear filters'),
-                    )
-                  else
-                    ?widget.emptyAction,
-                ],
-              ),
+            child: ListNotice(
+              _filter.active
+                  ? 'No tracks match these filters.'
+                  : widget.emptyMessage,
+              actions: [
+                if (_filter.active)
+                  TextButton(
+                    onPressed: () =>
+                        setState(() => _filter = const TrackFilter()),
+                    child: const Text('Clear filters'),
+                  )
+                else
+                  ?widget.emptyAction,
+              ],
             ),
           )
         else

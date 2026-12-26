@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../shared/brisk_library.dart';
 import '../../../shared/dock_insets.dart';
+import '../../../shared/grid_toggle.dart';
 import '../../media/folder_tree.dart';
 import '../document_services.dart';
 import '../domain/document_format.dart';
@@ -55,7 +58,7 @@ class DocumentExploreView extends StatefulWidget {
 class _DocumentExploreViewState extends State<DocumentExploreView> {
   String _query = '';
   bool _searchEverywhere = false;
-  bool _grid = false;
+  bool get _grid => DocumentScope.of(context).store.folderGrid;
   String? _lastPath;
 
   void _go(String? path) {
@@ -255,12 +258,12 @@ class _DocumentExploreViewState extends State<DocumentExploreView> {
                         ),
                       ),
                       if (folder.folders.isNotEmpty)
-                        IconButton(
-                          tooltip: _grid
-                              ? 'Show folders as a list'
-                              : 'Show folders as a grid',
-                          icon: Icon(_grid ? Icons.view_list : Icons.grid_view),
-                          onPressed: () => setState(() => _grid = !_grid),
+                        GridToggle(
+                          folders: true,
+                          grid: _grid,
+                          onChanged: (next) => unawaited(
+                            DocumentScope.of(context).store.setFolderGrid(next),
+                          ),
                         ),
                     ],
                   ),

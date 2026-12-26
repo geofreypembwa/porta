@@ -2,16 +2,18 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../shared/sort_sheet.dart';
 import '../../shared/brisk_artwork.dart';
 import '../../shared/brisk_library.dart';
-import '../../shared/dock_insets.dart';
 import '../../shared/cover_card.dart';
+import '../../shared/dock_insets.dart';
+import '../../shared/file_labels.dart';
+import '../../shared/list_notice.dart';
+import '../../shared/messages.dart';
 import '../../shared/picture_timeline.dart';
 import '../../shared/scroll_peek.dart';
 import '../../shared/selection_bar.dart';
+import '../../shared/sort_sheet.dart';
 import '../device_library/device_library.dart';
-import '../library/library_view.dart';
 import '../library/local_library.dart';
 import 'data/image_library.dart';
 import 'domain/image_groups.dart';
@@ -19,8 +21,6 @@ import 'domain/image_item.dart';
 import 'image_services.dart';
 import 'image_thumbnail.dart';
 import 'tools/clean_up_screen.dart';
-import '../../shared/messages.dart';
-import '../../shared/file_labels.dart';
 
 /// The orders Images offers. The name is what [ImageStore] keeps.
 enum ImageSort implements SortChoice {
@@ -726,11 +726,16 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
               child: const Text('Library & storage'),
             ),
           if (count == 0 && !loading)
-            LibraryEmpty(
-              message: _query.isNotEmpty || _format != null
+            ListNotice(
+              _query.isNotEmpty || _format != null
                   ? 'No matching images.'
                   : 'No images here yet.',
-              onOpen: widget.onPick,
+              actions: [
+                TextButton(
+                  onPressed: widget.onPick,
+                  child: const Text('Choose a file'),
+                ),
+              ],
             ),
         ],
       ),

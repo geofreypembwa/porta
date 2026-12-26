@@ -6,6 +6,10 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../../shared/file_labels.dart';
+import '../../shared/grid_toggle.dart';
+import '../../shared/list_notice.dart';
+import '../../shared/messages.dart';
 import '../../shared/selection_bar.dart';
 import '../../shared/sort_sheet.dart';
 import '../bin/bin_files.dart';
@@ -15,8 +19,6 @@ import '../files/file_details.dart';
 import '../files/system_file_picker.dart' show storageVolumeChanges;
 import 'browse_preferences.dart';
 import 'local_library.dart';
-import '../../shared/messages.dart';
-import '../../shared/file_labels.dart';
 
 const _pickerChannel = MethodChannel('porta/file_picker');
 const _folderLimit = 1000;
@@ -592,6 +594,27 @@ class _BrowserFolderPageState extends State<BrowserFolderPage>
     });
   }
 
+  /// Reads the folder again, keeping the spinner up until it is done.
+  Future<void> _pull() async {
+    _refreshFolder();
+    try {
+      await _entries;
+    } on Exception {
+      // The list shows what went wrong.
+    }
+  }
+
+  /// Lets a message that does not scroll be pulled down too.
+  static Widget _pullable(Widget child) => LayoutBuilder(
+    builder: (context, constraints) => SingleChildScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: constraints.maxHeight),
+        child: child,
+      ),
+    ),
+  );
+
   late Future<_FolderListing> _entries = _readFolder();
 
   Future<_FolderListing> _readFolder({
@@ -748,10 +771,9 @@ class _BrowserFolderPageState extends State<BrowserFolderPage>
       appBar: AppBar(
         title: Text(widget.path.last.file.details.name),
         actions: [
-          IconButton(
-            tooltip: _grid ? 'List view' : 'Grid view',
-            onPressed: () => _saveView(grid: !_grid),
-            icon: Icon(_grid ? Icons.view_list_outlined : Icons.grid_view),
+          GridToggle(
+            grid: _grid,
+            onChanged: (next) => _saveView(grid: next),
           ),
           SortButton(
             options: _FolderSort.values,
@@ -764,22 +786,19 @@ class _BrowserFolderPageState extends State<BrowserFolderPage>
         ],
       ),
       body: SafeArea(
-        child: FutureBuilder(
-          future: _entries,
-          builder: (context, snapshot) {
-            if (snapshot.hasError) {
-              return Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      snapshot.error is PlatformException &&
-                              (snapshot.error as PlatformException).code ==
-                                  'storage_access_required'
-                          ? 'Shared storage access is off. Enable it in Settings -> Library & storage or grant folder access.'
-                          : 'This folder is unavailable. If access was removed, return and choose it again.',
-                      textAlign: TextAlign.center,
-                    ),
+        child: RefreshIndicator(
+          onRefresh: _pull,
+          child: FutureBuilder(
+            future: _entries,
+            builder: (context, snapshot) {
+              if (snapshot.hasError) {
+                return ListNotice.error(
+                  snapshot.error is PlatformException &&
+                          (snapshot.error as PlatformException).code ==
+                              'storage_access_required'
+                      ? 'Shared storage access is off. Enable it in Settings -> Library & storage or grant folder access.'
+                      : 'This folder is unavailable. If access was removed, return and choose it again.',
+                  actions: [
                     TextButton(
                       onPressed: _refreshFolder,
                       child: const Text('Retry'),
@@ -795,194 +814,196 @@ class _BrowserFolderPageState extends State<BrowserFolderPage>
                         child: const Text('Go back'),
                       ),
                   ],
-                ),
-              );
-            }
-            final listing = snapshot.data;
-            if (listing == null) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            final entries = listing.entries;
-            if (entries.isEmpty && listing.nextOffset == null) {
-              return const Center(child: Text('This folder is empty.'));
-            }
-            final visible = entries
-                .where(
-                  (item) =>
-                      item.file.details.name.toLowerCase().contains(_query) &&
-                      (item.directory ||
-                          _category == null ||
-                          item.file.details.category == _category),
-                )
-                .toList();
-            visible.sort((a, b) {
-              if (a.directory != b.directory) return a.directory ? -1 : 1;
-              final down = _preferences.descending;
-              final byName = a.file.details.name.toLowerCase().compareTo(
-                b.file.details.name.toLowerCase(),
-              );
-              final order = switch (_sort) {
-                _FolderSort.name => down ? -byName : byName,
-                _FolderSort.newest => compareKnown(
-                  a.modified,
-                  b.modified,
-                  descending: down,
-                ),
-                // A folder has no size or type of its own.
-                _ when a.directory => 0,
-                _FolderSort.largest => compareKnown<num>(
-                  a.file.details.byteLength,
-                  b.file.details.byteLength,
-                  descending: down,
-                ),
-                _FolderSort.type => compareKnown(
-                  a.file.details.extension,
-                  b.file.details.extension,
-                  descending: down,
-                ),
-              };
-              return order != 0 ? order : byName;
-            });
-            final files = [
-              for (final entry in visible)
-                if (!entry.directory) entry.file,
-            ];
-            final all = files.every(
-              (file) => _selected.containsKey(file.reference),
-            );
-            void selectAll() => setState(() {
-              for (final file in files) {
-                all
-                    ? _selected.remove(file.reference)
-                    : _selected[file.reference] = file;
+                );
               }
-            });
-            return Column(
-              children: [
-                if (_selecting)
-                  SelectionBar(
-                    count: _selected.length,
-                    allSelected: all,
-                    onCancel: _updating ? null : _cancel,
-                    onToggleAll: _updating ? null : selectAll,
-                    onActions: _updating ? null : _apply,
-                  ),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 8,
-                    ),
-                    child: PopupMenuButton<int>(
-                      tooltip: 'Go to parent folder',
-                      enabled: !_selecting && widget.path.length > 1,
-                      onSelected: (index) {
-                        for (
-                          var depth = widget.path.length - 1;
-                          depth > index;
-                          depth--
-                        ) {
-                          Navigator.of(context).pop();
-                        }
-                      },
-                      itemBuilder: (_) => [
-                        for (
-                          var index = 0;
-                          index < widget.path.length - 1;
-                          index++
-                        )
-                          PopupMenuItem(
-                            value: index,
-                            child: Text(widget.path[index].file.details.name),
-                          ),
-                      ],
-                      child: Text(
-                        widget.path
-                            .map((item) => item.file.details.name)
-                            .join(' / '),
-                      ),
-                    ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: TextField(
-                    decoration: const InputDecoration(
-                      labelText: 'Search this folder',
-                      prefixIcon: Icon(Icons.search),
-                    ),
-                    onChanged: (value) =>
-                        setState(() => _query = value.trim().toLowerCase()),
-                  ),
-                ),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    PopupMenuButton<String>(
-                      tooltip: 'Filter file types',
-                      onSelected: (value) => setState(
-                        () =>
-                            _category = FileCategory.values.asNameMap()[value],
-                      ),
-                      itemBuilder: (_) => [
-                        const PopupMenuItem(
-                          value: 'all',
-                          child: Text('All types'),
-                        ),
-                        for (final category in FileCategory.values)
-                          PopupMenuItem(
-                            value: category.name,
-                            child: Text(category.label),
-                          ),
-                      ],
-                      child: Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Text(_category?.label ?? 'All types'),
-                      ),
-                    ),
-                    if (!_selecting)
-                      TextButton(
-                        onPressed: files.isEmpty ? null : selectAll,
-                        child: const Text('Select all'),
-                      ),
-                  ],
-                ),
-                if (listing.nextOffset != null)
-                  TextButton(
-                    onPressed:
-                        snapshot.connectionState == ConnectionState.waiting ||
-                            _updating
-                        ? null
-                        : () => _loadMore(listing),
-                    child: const Text('Load more files and folders'),
+              final listing = snapshot.data;
+              if (listing == null) {
+                return const ListNotice.loading();
+              }
+              final entries = listing.entries;
+              if (entries.isEmpty && listing.nextOffset == null) {
+                return _pullable(const ListNotice('This folder is empty.'));
+              }
+              final visible = entries
+                  .where(
+                    (item) =>
+                        item.file.details.name.toLowerCase().contains(_query) &&
+                        (item.directory ||
+                            _category == null ||
+                            item.file.details.category == _category),
                   )
-                else if (!_directAndroid && entries.length >= _folderLimit)
-                  const Text('Showing the first 1,000 items in this folder.'),
-                Expanded(
-                  child: visible.isEmpty
-                      ? const Center(
-                          child: Text('No matching files or folders.'),
-                        )
-                      : _grid
-                      ? GridView.builder(
-                          gridDelegate:
-                              const SliverGridDelegateWithMaxCrossAxisExtent(
-                                maxCrossAxisExtent: 240,
-                                mainAxisExtent: 88,
-                              ),
-                          itemCount: visible.length,
-                          itemBuilder: (_, index) => _entry(visible[index]),
-                        )
-                      : ListView.builder(
-                          itemCount: visible.length,
-                          itemBuilder: (_, index) => _entry(visible[index]),
+                  .toList();
+              visible.sort((a, b) {
+                if (a.directory != b.directory) return a.directory ? -1 : 1;
+                final down = _preferences.descending;
+                final byName = a.file.details.name.toLowerCase().compareTo(
+                  b.file.details.name.toLowerCase(),
+                );
+                final order = switch (_sort) {
+                  _FolderSort.name => down ? -byName : byName,
+                  _FolderSort.newest => compareKnown(
+                    a.modified,
+                    b.modified,
+                    descending: down,
+                  ),
+                  // A folder has no size or type of its own.
+                  _ when a.directory => 0,
+                  _FolderSort.largest => compareKnown<num>(
+                    a.file.details.byteLength,
+                    b.file.details.byteLength,
+                    descending: down,
+                  ),
+                  _FolderSort.type => compareKnown(
+                    a.file.details.extension,
+                    b.file.details.extension,
+                    descending: down,
+                  ),
+                };
+                return order != 0 ? order : byName;
+              });
+              final files = [
+                for (final entry in visible)
+                  if (!entry.directory) entry.file,
+              ];
+              final all = files.every(
+                (file) => _selected.containsKey(file.reference),
+              );
+              void selectAll() => setState(() {
+                for (final file in files) {
+                  all
+                      ? _selected.remove(file.reference)
+                      : _selected[file.reference] = file;
+                }
+              });
+              return Column(
+                children: [
+                  if (_selecting)
+                    SelectionBar(
+                      count: _selected.length,
+                      allSelected: all,
+                      onCancel: _updating ? null : _cancel,
+                      onToggleAll: _updating ? null : selectAll,
+                      onActions: _updating ? null : _apply,
+                    ),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 8,
+                      ),
+                      child: PopupMenuButton<int>(
+                        tooltip: 'Go to parent folder',
+                        enabled: !_selecting && widget.path.length > 1,
+                        onSelected: (index) {
+                          for (
+                            var depth = widget.path.length - 1;
+                            depth > index;
+                            depth--
+                          ) {
+                            Navigator.of(context).pop();
+                          }
+                        },
+                        itemBuilder: (_) => [
+                          for (
+                            var index = 0;
+                            index < widget.path.length - 1;
+                            index++
+                          )
+                            PopupMenuItem(
+                              value: index,
+                              child: Text(widget.path[index].file.details.name),
+                            ),
+                        ],
+                        child: Text(
+                          widget.path
+                              .map((item) => item.file.details.name)
+                              .join(' / '),
                         ),
-                ),
-              ],
-            );
-          },
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: TextField(
+                      decoration: const InputDecoration(
+                        labelText: 'Search this folder',
+                        prefixIcon: Icon(Icons.search),
+                      ),
+                      onChanged: (value) =>
+                          setState(() => _query = value.trim().toLowerCase()),
+                    ),
+                  ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      PopupMenuButton<String>(
+                        tooltip: 'Filter file types',
+                        onSelected: (value) => setState(
+                          () => _category = FileCategory.values
+                              .asNameMap()[value],
+                        ),
+                        itemBuilder: (_) => [
+                          const PopupMenuItem(
+                            value: 'all',
+                            child: Text('All types'),
+                          ),
+                          for (final category in FileCategory.values)
+                            PopupMenuItem(
+                              value: category.name,
+                              child: Text(category.label),
+                            ),
+                        ],
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Text(_category?.label ?? 'All types'),
+                        ),
+                      ),
+                      if (!_selecting)
+                        TextButton(
+                          onPressed: files.isEmpty ? null : selectAll,
+                          child: const Text('Select all'),
+                        ),
+                    ],
+                  ),
+                  if (listing.nextOffset != null)
+                    TextButton(
+                      onPressed:
+                          snapshot.connectionState == ConnectionState.waiting ||
+                              _updating
+                          ? null
+                          : () => _loadMore(listing),
+                      child: const Text('Load more files and folders'),
+                    )
+                  else if (!_directAndroid && entries.length >= _folderLimit)
+                    const Text('Showing the first 1,000 items in this folder.'),
+                  Expanded(
+                    child: visible.isEmpty
+                        ? _pullable(
+                            const ListNotice('No matching files or folders.'),
+                          )
+                        : _grid
+                        ? GridView.builder(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            gridDelegate:
+                                const SliverGridDelegateWithMaxCrossAxisExtent(
+                                  maxCrossAxisExtent: 240,
+                                  mainAxisExtent: 88,
+                                ),
+                            itemCount: visible.length,
+                            itemBuilder: (_, index) => _entry(visible[index]),
+                          )
+                        : ListView.builder(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            itemCount: visible.length,
+                            itemBuilder: (_, index) => _entry(visible[index]),
+                          ),
+                  ),
+                ],
+              );
+            },
+          ),
         ),
       ),
     ),

@@ -2,12 +2,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/porta_theme.dart';
 import '../../shared/brisk_artwork.dart';
+import '../../shared/list_notice.dart';
 import '../../shared/porta_brand.dart';
+import '../continue/continue_actions.dart';
+import '../continue/continue_card.dart';
 import '../device_library/device_library.dart';
 import '../library/library_view.dart';
 import '../library/local_library.dart';
-import '../continue/continue_actions.dart';
-import '../continue/continue_card.dart';
 import 'home_data.dart';
 
 /// Everything the Home page needs from the screen that owns it.
@@ -461,8 +462,8 @@ class _Recent extends StatelessWidget {
   Widget build(BuildContext context) {
     final library = data.library;
     if (library.recent.isEmpty) {
-      return LibraryEmpty(
-        message: library.rememberRecent
+      return ListNotice(
+        library.rememberRecent
             ? 'Nothing here yet. Files you open will appear here.'
             : 'Recent history is off.',
       );

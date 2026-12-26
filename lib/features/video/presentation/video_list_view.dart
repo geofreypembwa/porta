@@ -2,11 +2,15 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../shared/highlighted_text.dart';
-import '../../../shared/selection_bar.dart';
-import '../../../shared/sort_sheet.dart';
 import '../../../shared/brisk_library.dart';
 import '../../../shared/dock_insets.dart';
+import '../../../shared/file_labels.dart';
+import '../../../shared/grid_toggle.dart';
+import '../../../shared/highlighted_text.dart';
+import '../../../shared/list_notice.dart';
+import '../../../shared/messages.dart';
+import '../../../shared/selection_bar.dart';
+import '../../../shared/sort_sheet.dart';
 import '../../bin/delete_files.dart';
 import '../../files/file_action_list.dart';
 import '../../files/file_actions.dart';
@@ -24,8 +28,6 @@ import 'video_player_screen.dart';
 import 'video_sheets.dart' show showVideoInfo;
 import 'video_tint.dart';
 import 'video_workspace.dart' show locateVideoFolder;
-import '../../../shared/messages.dart';
-import '../../../shared/file_labels.dart';
 
 enum VideoSort implements SortChoice {
   original('Default order'),
@@ -694,24 +696,18 @@ class _VideoListViewState extends State<VideoListView> {
           ),
           if (visible.isEmpty)
             SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.all(32),
-                child: Column(
-                  children: [
-                    Text(
-                      _filter.active
-                          ? 'No videos match these filters.'
-                          : widget.emptyMessage,
-                      textAlign: TextAlign.center,
+              child: ListNotice(
+                _filter.active
+                    ? 'No videos match these filters.'
+                    : widget.emptyMessage,
+                actions: [
+                  if (_filter.active)
+                    TextButton(
+                      onPressed: () =>
+                          setState(() => _filter = const VideoFilter()),
+                      child: const Text('Clear filters'),
                     ),
-                    if (_filter.active)
-                      TextButton(
-                        onPressed: () =>
-                            setState(() => _filter = const VideoFilter()),
-                        child: const Text('Clear filters'),
-                      ),
-                  ],
-                ),
+                ],
               ),
             )
           else if (grid)
@@ -1036,12 +1032,11 @@ class _VideoListViewState extends State<VideoListView> {
           selectedIcon: Icon(Icons.filter_list_alt, color: colors.primary),
           onPressed: () => _chooseFilter(context),
         ),
-        IconButton(
-          tooltip: grid ? 'Show as list' : 'Show as grid',
-          icon: Icon(grid ? Icons.view_list : Icons.grid_view),
-          onPressed: () => runVideoAction(
+        GridToggle(
+          grid: grid,
+          onChanged: (next) => runVideoAction(
             context,
-            () => video.store.setGrid(widget.listKey, !grid),
+            () => video.store.setGrid(widget.listKey, next),
           ),
         ),
         IconButton(

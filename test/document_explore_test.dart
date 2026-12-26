@@ -131,13 +131,13 @@ void main() {
     final documents = await open(tester);
     await tap(tester, find.textContaining('4 documents ·'));
     expect(find.widgetWithText(ListTile, 'Work'), findsOneWidget);
-    await tap(tester, find.byTooltip('Show folders as a grid'));
+    await tap(tester, find.byTooltip('Show folders as grid'));
     expect(find.widgetWithText(ListTile, 'Work'), findsNothing);
     expect(find.widgetWithText(Card, 'Work'), findsOneWidget);
     expect(find.text('2 files'), findsOneWidget);
     await tap(tester, find.widgetWithText(Card, 'Work'));
     expect(documents.exploreFolder, endsWith('Work'));
-    await tap(tester, find.byTooltip('Show folders as a list'));
+    await tap(tester, find.byTooltip('Show folders as list'));
     expect(find.widgetWithText(ListTile, 'Old'), findsOneWidget);
   });
 }

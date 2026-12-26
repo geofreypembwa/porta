@@ -15,6 +15,10 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 ### Gallery: years, months and dates
 - The Library tab (was Photos) switches between **Years**, **Months** and **All**, and **Jump to date** goes straight to a day.
 
+### Lists behave alike
+- One **Show as grid / Show as list** button everywhere, now remembered, including Audio, Video and Documents folder views.
+- Empty lists and errors look the same, and pulling a folder down in Browse reads it again.
+
 ### Continue where you left off
 - A **Continue** card on Home now goes straight to where you stopped, without asking again, for videos, documents and long recordings. **Start over** is offered for a few seconds. Opening the same file from a list still follows your Resume setting.
 - **Your music comes back:** the queue, song and second are there again, paused, when PORTA reopens, with a card on Home. Haven and one-off files are never remembered. Turn it off with **Remember the queue** in Audio settings, or clear it in Privacy.

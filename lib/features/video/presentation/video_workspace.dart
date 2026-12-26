@@ -6,9 +6,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../shared/brisk_artwork.dart';
 import '../../../shared/brisk_library.dart';
+import '../../../shared/grid_toggle.dart';
+import '../../../shared/list_notice.dart';
 import '../../device_library/device_library.dart';
-import '../../media/folder_tree.dart';
 import '../../files/file_action_list.dart';
+import '../../media/folder_tree.dart';
 import '../data/video_library.dart';
 import '../domain/video_item.dart';
 import '../video_services.dart';
@@ -130,7 +132,7 @@ class _VideoWorkspaceScreenState extends State<VideoWorkspaceScreen>
     final video = VideoScope.of(context);
     final library = video.loadedLibrary;
     if (library == null) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return const Scaffold(body: ListNotice.loading());
     }
     return CallbackShortcuts(
       bindings: {
@@ -525,7 +527,7 @@ class _ExploreView extends StatefulWidget {
 class _ExploreViewState extends State<_ExploreView> {
   String _query = '';
   bool _everywhere = false;
-  bool _grid = false;
+  bool get _grid => VideoScope.of(context).store.gridFor('folders') ?? false;
 
   void _open(VideoServices video, String? path) => setState(() {
     video.exploreFolder = path;
@@ -863,12 +865,13 @@ class _ExploreViewState extends State<_ExploreView> {
                     ),
                   ),
                   if (folder.folders.isNotEmpty)
-                    IconButton(
-                      tooltip: _grid
-                          ? 'Show folders as a list'
-                          : 'Show folders as a grid',
-                      icon: Icon(_grid ? Icons.view_list : Icons.grid_view),
-                      onPressed: () => setState(() => _grid = !_grid),
+                    GridToggle(
+                      folders: true,
+                      grid: _grid,
+                      onChanged: (next) => runVideoAction(
+                        context,
+                        () => video.store.setGrid('folders', next),
+                      ),
                     ),
                 ],
               ),

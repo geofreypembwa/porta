@@ -242,6 +242,7 @@ class AudioStore extends ChangeNotifier {
   bool _resumePositions = true;
   bool _rememberQueue = true;
   bool _continueRow = true;
+  bool _folderGrid = false;
   double _defaultSpeed = 1;
   int _skipBackSeconds = 10;
   int _skipForwardSeconds = 30;
@@ -305,6 +306,7 @@ class AudioStore extends ChangeNotifier {
   bool get resumePositions => _resumePositions;
   bool get rememberQueue => _rememberQueue;
   bool get continueRow => _continueRow;
+  bool get folderGrid => _folderGrid;
   double get defaultSpeed => _defaultSpeed;
   Duration get skipBack => Duration(seconds: _skipBackSeconds);
   Duration get skipForward => Duration(seconds: _skipForwardSeconds);
@@ -513,6 +515,7 @@ class AudioStore extends ChangeNotifier {
     _resumePositions = data['resume'] != false;
     _rememberQueue = data['queue'] != false;
     _continueRow = data['continueRow'] != false;
+    _folderGrid = data['folderGrid'] == true;
     if (data['speed'] case final num speed when speed >= 0.25 && speed <= 4) {
       _defaultSpeed = speed.toDouble();
     }
@@ -715,6 +718,7 @@ class AudioStore extends ChangeNotifier {
     'resume': _resumePositions,
     'queue': _rememberQueue,
     'continueRow': _continueRow,
+    'folderGrid': _folderGrid,
     'speed': _defaultSpeed,
     'skipBack': _skipBackSeconds,
     'skipForward': _skipForwardSeconds,
@@ -939,6 +943,8 @@ class AudioStore extends ChangeNotifier {
   });
 
   Future<void> clearOverrides() => _save(_overrides.clear);
+
+  Future<void> setFolderGrid(bool value) => _save(() => _folderGrid = value);
 
   Future<void> setContinueRow(bool value) => _save(() => _continueRow = value);
 

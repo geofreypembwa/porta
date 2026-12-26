@@ -5,40 +5,42 @@ import 'package:file_selector/file_selector.dart' show getDirectoryPath;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../shared/list_notice.dart';
+import '../audio/audio_services.dart';
+import '../audio/presentation/audio_workspace.dart';
+import '../audio/presentation/mini_player.dart';
 import '../bin/bin_item.dart';
 import '../bin/bin_screen.dart';
+import '../continue/continue_actions.dart';
+import '../continue/continue_screen.dart';
 import '../device_library/device_library.dart';
 import '../device_library/device_library_screen.dart';
 import '../documents/document_services.dart';
 import '../documents/presentation/documents_workspace.dart';
-import '../continue/continue_actions.dart';
-import '../continue/continue_screen.dart';
 import '../files/file_access.dart';
+import '../files/file_actions.dart';
 import '../files/file_details.dart';
 import '../files/file_route_message.dart';
 import '../files/file_router.dart';
 import '../files/system_file_picker.dart';
 import '../files/viewer_for.dart';
+import '../gallery/presentation/gallery_screen.dart';
+import '../haven/haven_scope.dart';
+import '../haven/haven_screen.dart';
+import '../images/image_services.dart';
+import '../images/images_workspace.dart';
+import '../images/presentation/image_settings_screen.dart';
 import '../library/folder_browser.dart';
 import '../library/library_view.dart';
 import '../library/local_library.dart';
 import '../search/search_history.dart';
-import '../audio/audio_services.dart';
-import '../audio/presentation/audio_workspace.dart';
-import '../audio/presentation/mini_player.dart';
-import '../video/presentation/video_mini_player.dart';
-import '../video/presentation/video_workspace.dart';
-import '../video/video_services.dart';
-import '../files/file_actions.dart';
-import '../haven/haven_scope.dart';
-import '../haven/haven_screen.dart';
-import '../gallery/presentation/gallery_screen.dart';
-import '../images/image_services.dart';
-import '../images/images_workspace.dart';
-import '../images/presentation/image_settings_screen.dart';
 import '../settings/library_folders_screen.dart';
 import '../settings/settings_host.dart';
 import '../settings/settings_screen.dart';
+import '../video/presentation/video_mini_player.dart';
+import '../video/presentation/video_workspace.dart';
+import '../video/video_services.dart';
+import '../viewers/viewer_chrome.dart';
 import 'browse_page.dart';
 import 'home_data.dart';
 import 'home_page.dart';
@@ -46,7 +48,6 @@ import 'more_page.dart';
 import 'porta_sidebar.dart';
 import 'premium_dock.dart';
 import 'recent_page.dart';
-import '../viewers/viewer_chrome.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
@@ -768,8 +769,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     ),
                   ),
                   if (library.collections.isEmpty)
-                    const LibraryEmpty(
-                      message: 'Create a collection, then add files from their actions menu.',
+                    const ListNotice(
+                      'Create a collection, then add files from their actions menu.',
                     ),
                   for (final name in library.collections)
                     ListTile(

@@ -3,11 +3,15 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../shared/selection_bar.dart';
-import '../../../shared/sort_sheet.dart';
 import '../../../shared/brisk_library.dart';
 import '../../../shared/dock_insets.dart';
+import '../../../shared/file_labels.dart';
+import '../../../shared/grid_toggle.dart';
 import '../../../shared/library_floating_header.dart';
+import '../../../shared/list_notice.dart';
+import '../../../shared/messages.dart';
+import '../../../shared/selection_bar.dart';
+import '../../../shared/sort_sheet.dart';
 import '../../files/file_action_list.dart';
 import '../../files/file_actions.dart';
 import '../../files/file_operations.dart';
@@ -17,8 +21,6 @@ import '../document_services.dart';
 import '../domain/document_item.dart';
 import 'document_file_actions.dart';
 import 'document_thumbnails.dart';
-import '../../../shared/messages.dart';
-import '../../../shared/file_labels.dart';
 
 /// Ways to order a document list. Missing values always sort last, and ties
 /// fall back to the name and then the file reference, so the order is stable.
@@ -241,23 +243,14 @@ class _DocumentListViewState extends State<DocumentListView> {
               if (items.isEmpty)
                 SliverFillRemaining(
                   hasScrollBody: false,
-                  child: Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(32),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            widget.emptyMessage,
-                            textAlign: TextAlign.center,
-                          ),
-                          if (widget.emptyAction case final action?) ...[
-                            const SizedBox(height: 12),
-                            action,
-                          ],
-                        ],
-                      ),
-                    ),
+                  child: ListNotice(
+                    widget.emptyMessage,
+                    actions: [
+                      if (widget.emptyAction case final action?) ...[
+                        const SizedBox(height: 12),
+                        action,
+                      ],
+                    ],
                   ),
                 )
               else if (store.gridView)
@@ -341,17 +334,9 @@ class _DocumentListViewState extends State<DocumentListView> {
           onChanged: (sort, descending) =>
               unawaited(_setSort(context, sort, descending)),
         ),
-      IconButton(
-        tooltip: DocumentScope.of(context).store.gridView
-            ? 'Show as list'
-            : 'Show as grid',
-        visualDensity: VisualDensity.compact,
-        onPressed: () => unawaited(_toggleGrid(context)),
-        icon: Icon(
-          DocumentScope.of(context).store.gridView
-              ? Icons.view_list_outlined
-              : Icons.grid_view_outlined,
-        ),
+      GridToggle(
+        grid: DocumentScope.of(context).store.gridView,
+        onChanged: (_) => unawaited(_toggleGrid(context)),
       ),
       if (count > 0)
         IconButton(

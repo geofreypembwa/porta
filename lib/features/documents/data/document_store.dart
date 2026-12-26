@@ -73,6 +73,9 @@ class DocumentStore extends ChangeNotifier {
   bool pagesHorizontal = false;
   bool gridView = false;
 
+  /// Grid or list for the folders in Explore.
+  bool folderGrid = false;
+
   /// Whether lists show a picture of each document's first page or lines.
   bool previews = true;
 
@@ -132,6 +135,7 @@ class DocumentStore extends ChangeNotifier {
       pageTone = PageTone.values.asNameMap()[data['tone']] ?? PageTone.original;
       pagesHorizontal = data['horizontal'] == true;
       gridView = data['grid'] == true;
+      folderGrid = data['folderGrid'] == true;
       previews = data['previews'] != false;
       // A new name: the older, off-by-default setting was saved for everyone.
       resumeCard = data['continueRow'] != false;
@@ -371,6 +375,11 @@ class DocumentStore extends ChangeNotifier {
     return _save();
   }
 
+  Future<void> setFolderGrid(bool value) {
+    folderGrid = value;
+    return _save();
+  }
+
   Future<void> setPagesHorizontal(bool value) {
     pagesHorizontal = value;
     return _save();
@@ -446,6 +455,7 @@ class DocumentStore extends ChangeNotifier {
     'tone': pageTone.name,
     'horizontal': pagesHorizontal,
     'grid': gridView,
+    'folderGrid': folderGrid,
     'previews': previews,
     'continueRow': resumeCard,
     'keepScreenOn': keepScreenOn,

@@ -1,8 +1,14 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
+import '../../shared/grid_toggle.dart';
+import '../../shared/list_notice.dart';
+import '../../shared/messages.dart';
 import '../../shared/selection_bar.dart';
 import '../../shared/sort_sheet.dart';
 import '../files/file_details.dart';
+import 'browse_preferences.dart';
 import 'local_library.dart';
 
 enum LibraryCategory {
@@ -71,7 +77,20 @@ class LibraryView extends StatefulWidget {
 class _LibraryViewState extends State<LibraryView> {
   late String _query = widget.query;
   LibraryCategory? _category;
-  bool _grid = false;
+
+  /// One choice for Recent, Favorites and collections, kept across restarts.
+  bool get _grid => BrowsePreferences.shared.listGrid;
+
+  Future<void> _setGrid(bool grid) async {
+    try {
+      final saved = BrowsePreferences.shared.update(listGrid: grid);
+      setState(() {});
+      await saved;
+    } on Exception {
+      if (mounted) showMessage(context, 'Couldn’t save the layout.');
+    }
+  }
+
   _ListSort _sort = _ListSort.original;
   bool _descending = false;
   final _selected = <Uri, LibraryFile>{};
@@ -200,21 +219,27 @@ class _LibraryViewState extends State<LibraryView> {
                     _descending = descending;
                   }),
                 ),
-                IconButton(
-                  tooltip: _grid ? 'List view' : 'Grid view',
-                  onPressed: () => setState(() => _grid = !_grid),
-                  icon: Icon(
-                    _grid ? Icons.view_list_outlined : Icons.grid_view_outlined,
+                ListenableBuilder(
+                  listenable: BrowsePreferences.shared,
+                  builder: (context, _) => GridToggle(
+                    grid: _grid,
+                    onChanged: (next) => unawaited(_setGrid(next)),
                   ),
                 ),
               ],
             ),
           if (filtered.isEmpty)
-            LibraryEmpty(
-              message: query.isNotEmpty || _category != null
+            ListNotice(
+              query.isNotEmpty || _category != null
                   ? 'No matching files.'
                   : widget.emptyMessage,
-              onOpen: widget.openPicker,
+              actions: [
+                if (widget.openPicker != null)
+                  TextButton(
+                    onPressed: widget.openPicker,
+                    child: const Text('Choose a file'),
+                  ),
+              ],
             )
           else if (_grid)
             LayoutBuilder(
@@ -298,38 +323,6 @@ class LibraryRow extends StatelessWidget {
       ),
       onTap: onOpen,
       onLongPress: onSelect,
-    );
-  }
-}
-
-class LibraryEmpty extends StatelessWidget {
-  const LibraryEmpty({super.key, required this.message, this.onOpen});
-  final String message;
-  final VoidCallback? onOpen;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Container(
-      margin: const EdgeInsets.symmetric(vertical: 8),
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: colors.outlineVariant),
-      ),
-      child: Column(
-        children: [
-          Icon(
-            Icons.folder_open_outlined,
-            color: colors.onSurfaceVariant,
-            size: 32,
-          ),
-          const SizedBox(height: 12),
-          Text(message, textAlign: TextAlign.center),
-          if (onOpen != null)
-            TextButton(onPressed: onOpen, child: const Text('Choose a file')),
-        ],
-      ),
     );
   }
 }

@@ -21,6 +21,7 @@ class BrowsePreferences extends ChangeNotifier {
   String _sort = 'name';
   bool _descending = false;
   bool _grid = false;
+  bool _listGrid = false;
 
   String get sort => _sort;
   bool get descending => _descending;
@@ -28,6 +29,9 @@ class BrowsePreferences extends ChangeNotifier {
   /// Before the order could be turned around, these two ran biggest first.
   static bool _usual(String sort) => sort == 'newest' || sort == 'largest';
   bool get grid => _grid;
+
+  /// Grid or list for lists of files, apart from folder browsing.
+  bool get listGrid => _listGrid;
 
   /// Saves to PORTA's private storage and loads what was saved earlier.
   Future<void> attach() async {
@@ -48,25 +52,33 @@ class BrowsePreferences extends ChangeNotifier {
         _ => _usual(_sort),
       };
       _grid = data['grid'] == true;
+      _listGrid = data['lists'] == true;
       notifyListeners();
     } on Object {
       // Damaged or unreadable settings fall back to the defaults.
     }
   }
 
-  Future<void> update({String? sort, bool? descending, bool? grid}) async {
+  Future<void> update({
+    String? sort,
+    bool? descending,
+    bool? grid,
+    bool? listGrid,
+  }) async {
     if (sort != null && sorts.contains(sort)) {
       _sort = sort;
       _descending = descending ?? _usual(sort);
     }
     if (grid != null) _grid = grid;
+    if (listGrid != null) _listGrid = listGrid;
     notifyListeners();
     await _file?.write({
       'sort': _sort,
       'descending': _descending,
       'grid': _grid,
+      'lists': _listGrid,
     });
   }
 
-  Future<void> reset() => update(sort: 'name', grid: false);
+  Future<void> reset() => update(sort: 'name', grid: false, listGrid: false);
 }
