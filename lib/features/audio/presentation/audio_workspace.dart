@@ -323,27 +323,37 @@ class _LibraryStatus extends StatelessWidget {
                     device?.access == DeviceAccess.limited
               ? onDeviceSettings
               : null;
+          // With large text the button goes below, where there is room.
+          final below = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+          final button = action == null
+              ? null
+              : TextButton(
+                  onPressed: action,
+                  child: Text(noFolders ? 'Add folder' : 'Allow'),
+                );
           messages.add(
             Row(
               children: [
                 Icon(Icons.info_outline, size: 18, color: colors.primary),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Text(
-                    noFolders
-                        ? 'Add a music folder to find your audio.'
-                        : device?.access == DeviceAccess.unavailable
-                        ? 'Showing audio opened or saved in PORTA.'
-                        : 'Allow storage access to find all your audio.',
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        noFolders
+                            ? 'Add a music folder to find your audio.'
+                            : device?.access == DeviceAccess.unavailable
+                            ? 'Showing audio opened or saved in PORTA.'
+                            : 'Allow storage access to find all your audio.',
+                        maxLines: below ? 4 : 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      if (below) ?button,
+                    ],
                   ),
                 ),
-                if (action != null)
-                  TextButton(
-                    onPressed: action,
-                    child: Text(noFolders ? 'Add folder' : 'Allow'),
-                  ),
+                if (!below) ?button,
               ],
             ),
           );

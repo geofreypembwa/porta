@@ -20,26 +20,37 @@ class HomeTabHeader extends StatelessWidget {
   final Widget? trailing;
 
   @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      Expanded(
-        child: Text(title, style: Theme.of(context).textTheme.headlineMedium),
-      ),
-      ?trailing,
-      if (!desktop) ...[
-        IconButton(
-          onPressed: onSearch,
-          tooltip: 'Search your files',
-          icon: const Icon(Icons.search),
+  Widget build(BuildContext context) {
+    // With large text a worded button beside the title has no room.
+    final below =
+        trailing != null && MediaQuery.textScalerOf(context).scale(1) > 1.3;
+    final row = Row(
+      children: [
+        Expanded(
+          child: Text(title, style: Theme.of(context).textTheme.headlineMedium),
         ),
-        IconButton(
-          onPressed: onSettings,
-          tooltip: 'Open settings',
-          icon: const Icon(Icons.settings_outlined),
-        ),
+        if (!below) ?trailing,
+        if (!desktop) ...[
+          IconButton(
+            onPressed: onSearch,
+            tooltip: 'Search your files',
+            icon: const Icon(Icons.search),
+          ),
+          IconButton(
+            onPressed: onSettings,
+            tooltip: 'Open settings',
+            icon: const Icon(Icons.settings_outlined),
+          ),
+        ],
       ],
-    ],
-  );
+    );
+    return below
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [row, ?trailing],
+          )
+        : row;
+  }
 }
 
 /// The Browse tab: file search, pickers, storage locations, and planned hooks.

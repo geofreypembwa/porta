@@ -53,6 +53,9 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 ### Videos: drag and drop
 - On a computer, **drop video files** onto the Videos window to play them.
 
+### Large text
+- The Recent page's header and Audio's storage notice no longer overflow with text twice as large.
+
 ### Gallery: memories come alive
 - Gallery fits **text twice as large**, and every control in it is named for a screen reader.
 - New memories: **a few days** in a row, **a weekend**, and **last month's clips**.
