@@ -578,6 +578,52 @@ void main() {
     expect(saved, isNot(photo.reference));
   });
 
+  testWidgets('the bin note stays in sight, and chips start on the left', (
+    tester,
+  ) async {
+    final files = [
+      for (var i = 0; i < 12; i++) ...[
+        copy('Download/a$i.txt', List.filled(i + 1, 1), age: 9),
+        copy('Download/b$i.txt', List.filled(i + 1, 1)),
+      ],
+    ];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CleanUpHome(
+          data: libraries(files),
+          bin: Bin(),
+          library: LocalLibrary(),
+          onOpen: (_) {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Downloads'));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.byType(ChoiceChip).first).dx, 16);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Identical copies'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    for (var i = 0; i < 20 && find.byType(Checkbox).evaluate().isEmpty; i++) {
+      await disk(tester);
+    }
+    await tester.drag(find.byType(ListView).last, const Offset(0, -900));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(Checkbox).last);
+    await tester.pump();
+    await tester.tap(find.text('Delete (1)'));
+    await disk(tester);
+    await tester.tap(find.text('Move to bin'));
+    await disk(tester);
+    expect(
+      find.textContaining('still take space').hitTestable(),
+      findsOneWidget,
+    );
+  });
+
   test('only photos and PDFs can be made smaller', () {
     bool can(String name) =>
         canShrink(LibraryFile(Uri.file('/x/$name'), FileDetails(name: name)));

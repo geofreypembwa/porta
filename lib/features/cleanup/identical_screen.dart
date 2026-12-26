@@ -168,48 +168,54 @@ class _IdenticalScreenState extends State<IdenticalScreen> {
                 ],
               ),
             )
-          : ListView(
-              padding: EdgeInsets.only(
-                bottom: 24 + bottomOverlayClearance(context),
-              ),
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                // Outside the list, so it is seen wherever the list is.
                 if (_deleted) BinNote(widget.bin),
-                if (_truncated)
-                  const ListTile(
-                    title: Text(
-                      'There are very many files of equal size, so only the '
-                      'biggest were compared.',
-                    ),
-                  ),
-                if (sets.isEmpty)
-                  const ListTile(title: Text('No identical copies found.'))
-                else
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: OutlinedButton(
-                        onPressed: _chooseExtras,
-                        child: const Text('Select extra copies'),
-                      ),
-                    ),
-                  ),
-                for (final set in sets) ...[
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-                    child: Text(
-                      '${set.length} copies · '
-                      '${sizeLabel(set.first.details.byteLength)} each',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                  ),
-                  for (final (index, file) in set.indexed)
-                    _row(file, suggested: index == 0),
-                ],
+                Expanded(child: _list(context, sets)),
               ],
             ),
     );
   }
+
+  Widget _list(BuildContext context, List<List<LibraryFile>> sets) => ListView(
+    padding: EdgeInsets.only(bottom: 24 + bottomOverlayClearance(context)),
+    children: [
+      if (_truncated)
+        const ListTile(
+          title: Text(
+            'There are very many files of equal size, so only the '
+            'biggest were compared.',
+          ),
+        ),
+      if (sets.isEmpty)
+        const ListTile(title: Text('No identical copies found.'))
+      else
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton(
+              onPressed: _chooseExtras,
+              child: const Text('Select extra copies'),
+            ),
+          ),
+        ),
+      for (final set in sets) ...[
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+          child: Text(
+            '${set.length} copies · '
+            '${sizeLabel(set.first.details.byteLength)} each',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+        ),
+        for (final (index, file) in set.indexed)
+          _row(file, suggested: index == 0),
+      ],
+    ],
+  );
 
   Widget _row(LibraryFile file, {required bool suggested}) {
     final uri = file.reference;

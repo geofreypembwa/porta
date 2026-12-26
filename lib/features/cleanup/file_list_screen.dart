@@ -173,6 +173,7 @@ class _FileListScreenState extends State<FileListScreen> {
         ],
       ),
       body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (widget.choices.length > 1)
             SingleChildScrollView(
