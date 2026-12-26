@@ -170,13 +170,18 @@ void main() {
     );
     final gapless = find.byKey(const ValueKey('gapless-switch'));
     final mix = find.byKey(const ValueKey('mix-switch'));
+    // The list builds only what is near the screen, so scroll to the switch.
+    await tester.scrollUntilVisible(gapless, 200);
     await tester.ensureVisible(gapless);
+    await tester.pumpAndSettle();
     expect(tester.widget<SwitchListTile>(gapless).value, isTrue);
     expect(tester.widget<SwitchListTile>(mix).value, isFalse);
     await tester.tap(gapless);
     await tester.pumpAndSettle();
     expect(h.store.gapless, isFalse);
+    await tester.scrollUntilVisible(mix, 100);
     await tester.ensureVisible(mix);
+    await tester.pumpAndSettle();
     await tester.tap(mix);
     await tester.pumpAndSettle();
     expect(h.store.mixWithOthers, isTrue);
