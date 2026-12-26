@@ -4,6 +4,10 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 
 ## [Unreleased] — Audio overhaul and release tooling
 
+### Gallery: viewer strip and dates
+- The picture viewer shows **when a picture was taken** and a **strip of small pictures** to jump along; Images has both too.
+- In Gallery a picture grows out of the grid, and the title names the days on screen.
+
 ### Gallery: memories
 - **Memories** play like a story: On this day, the same month last year, a busy day and a look back. They come from dates alone; hiding one is remembered.
 - **Clean up pictures** is under Gallery's Collections too.

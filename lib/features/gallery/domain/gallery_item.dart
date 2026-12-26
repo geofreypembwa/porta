@@ -165,3 +165,17 @@ GalleryItem? firstOnOrBefore(List<GalleryItem> items, DateTime day) {
   }
   return oldest;
 }
+
+/// The days from [from] to [to], as short as they can be said.
+String? dateRange(DateTime? from, DateTime? to) {
+  if (from == null || to == null) return null;
+  String day(DateTime date, {bool month = true, bool year = true}) => [
+    date.day,
+    if (month) monthNames[date.month - 1],
+    if (year) date.year,
+  ].join(' ');
+  final sameYear = from.year == to.year;
+  final sameMonth = sameYear && from.month == to.month;
+  if (sameMonth && from.day == to.day) return day(to);
+  return '${day(from, month: !sameMonth, year: !sameYear)} – ${day(to)}';
+}

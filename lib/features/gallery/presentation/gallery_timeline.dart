@@ -24,6 +24,7 @@ class GalleryTimeline extends StatefulWidget {
     this.now,
     this.reveal,
     this.storageKey,
+    this.onShown,
   });
 
   /// In order, newest first.
@@ -41,6 +42,7 @@ class GalleryTimeline extends StatefulWidget {
   /// See [PictureTimeline.reveal] and [PictureTimeline.storageKey].
   final PictureReveal? reveal;
   final String? storageKey;
+  final void Function(GalleryItem first, GalleryItem last)? onShown;
 
   @override
   State<GalleryTimeline> createState() => _GalleryTimelineState();
@@ -98,6 +100,7 @@ class _GalleryTimelineState extends State<GalleryTimeline> {
       onRefresh: widget.onRefresh,
       reveal: widget.reveal,
       storageKey: widget.storageKey,
+      onShown: widget.onShown,
       header: switch (widget.header) {
         final header? => _header(header),
         null => null,

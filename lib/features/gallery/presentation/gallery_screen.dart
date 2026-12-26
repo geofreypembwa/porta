@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../shared/messages.dart';
 import '../../../shared/dock_insets.dart';
 import '../../../shared/picture_timeline.dart';
+import '../../../shared/porta_page_route.dart';
 import '../../../shared/selection_bar.dart';
 import '../../device_library/device_library.dart';
 import '../../files/file_actions.dart' show promptForName;
@@ -13,6 +14,7 @@ import '../../images/image_viewer_screen.dart';
 import '../../images/tools/clean_up_screen.dart';
 import '../../library/local_library.dart';
 import '../../video/domain/video_item.dart';
+import '../../video/presentation/clip_cover.dart';
 import '../../video/video_services.dart';
 import '../data/gallery_store.dart';
 import '../domain/gallery_item.dart';
@@ -126,9 +128,14 @@ mixin _GalleryPage<T extends StatefulWidget> on State<T> {
     if (index < 0) return;
     unawaited(
       Navigator.of(context).push<void>(
-        MaterialPageRoute(
+        GrowRoute<void>(
+          from: PictureCell.openedAt,
           builder: (_) => ImageViewerScreen.browse(
             gallery: ImageGallery([for (final one in among) one.file], index),
+            otherCover: (file) => switch (clips[file.reference]) {
+              final clip? => ClipCover(clip: clip),
+              null => null,
+            },
             onDeleted: () => unawaited(video.loadedLibrary?.reload()),
             otherPage:
                 (file, {required current, required controls, required onTap}) =>
@@ -252,6 +259,9 @@ class _GalleryScreenState extends State<GalleryScreen>
   int? _monthsAt;
   final _reveal = PictureReveal();
 
+  /// The days of the pictures on screen in All.
+  final _range = ValueNotifier<String?>(null);
+
   /// Choosing what goes into a new album.
   bool _picking = false;
 
@@ -324,6 +334,7 @@ class _GalleryScreenState extends State<GalleryScreen>
     WidgetsBinding.instance.removeObserver(this);
     _tabs.dispose();
     _reveal.dispose();
+    _range.dispose();
     super.dispose();
   }
 
@@ -428,6 +439,7 @@ class _GalleryScreenState extends State<GalleryScreen>
       now: widget.now,
       reveal: _reveal,
       storageKey: 'gallery library',
+      onShown: (first, last) => _range.value = dateRange(last.date, first.date),
       onRefresh: refresh,
       onOpen: (item) => open(item, items),
       header: memories.isEmpty
@@ -560,7 +572,18 @@ class _GalleryScreenState extends State<GalleryScreen>
   Widget build(BuildContext context) => selectable(
     Scaffold(
       appBar: AppBar(
-        title: const Text('Gallery'),
+        title: ValueListenableBuilder(
+          valueListenable: _range,
+          builder: (context, range, _) => Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('Gallery'),
+              if (range != null && _tabs.index == 0 && _time == _Time.all)
+                Text(range, style: Theme.of(context).textTheme.bodySmall),
+            ],
+          ),
+        ),
         actions: [
           if (_tabs.index == 0) ...[
             IconButton(

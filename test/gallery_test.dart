@@ -295,6 +295,24 @@ void main() {
       );
     });
 
+    test('a range of days is said as shortly as it can be', () {
+      String? of(DateTime a, DateTime b) => dateRange(a, b);
+      expect(of(DateTime(2026, 8, 9), DateTime(2026, 8, 9)), '9 August 2026');
+      expect(
+        of(DateTime(2026, 8, 3), DateTime(2026, 8, 9)),
+        '3 – 9 August 2026',
+      );
+      expect(
+        of(DateTime(2026, 7, 28), DateTime(2026, 8, 3)),
+        '28 July – 3 August 2026',
+      );
+      expect(
+        of(DateTime(2025, 12, 30), DateTime(2026, 1, 2)),
+        '30 December 2025 – 2 January 2026',
+      );
+      expect(dateRange(null, now), isNull);
+    });
+
     test('29 February is remembered on the 28th in other years', () {
       final items = [_photo('leap.jpg', date: DateTime(2024, 2, 29))];
       expect(onThisDay(items, DateTime(2026, 2, 28)), hasLength(1));
@@ -733,6 +751,45 @@ void main() {
         hasLength(4),
         reason: 'no file was touched',
       );
+    });
+
+    testWidgets('the title names the days on screen, and the viewer shows the '
+        'date and a strip that goes to a picture', (tester) async {
+      putMonths();
+      await open(tester);
+      await tester.pump();
+      final range = find.textContaining(RegExp(r'2026$'));
+      Finder inBar(Finder text) =>
+          find.descendant(of: find.byType(AppBar), matching: text);
+      expect(inBar(range), findsOneWidget);
+      final first = tester.widget<Text>(inBar(range)).data;
+      await tester.drag(find.byType(GalleryTimeline), const Offset(0, -1500));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<Text>(inBar(find.textContaining(' – '))).data,
+        isNot(first),
+      );
+      await tester.tap(find.text('Months'));
+      await tester.pumpAndSettle();
+      expect(inBar(range), findsNothing);
+      await tester.tap(find.text('All'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byType(PictureCell).hitTestable().at(4));
+      await tester.pumpAndSettle();
+      expect(find.byType(ImageViewerScreen), findsOneWidget);
+      // The date leads; the name is with the count below it.
+      expect(
+        find.textContaining(RegExp(r'^\d+ \w{3} 202\d, ')),
+        findsOneWidget,
+      );
+      final where = find.textContaining(' of 94');
+      final before = tester.widget<Text>(where).data!;
+      expect(before, startsWith('IMG_'));
+      final at = int.parse(RegExp(r'(\d+) of 94').firstMatch(before)![1]!);
+      await tester.tap(find.bySemanticsLabel('Show ${at + 2} of 94'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('${at + 2} of 94'), findsOneWidget);
     });
 
     testWidgets('a memory plays through, stops while held and can be hidden', (

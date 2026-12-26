@@ -158,6 +158,7 @@ class PictureTimeline<T> extends StatefulWidget {
     this.header,
     this.storageKey,
     this.reveal,
+    this.onShown,
   });
 
   /// In order. Pass the same list as long as nothing changed: the places of
@@ -183,6 +184,9 @@ class PictureTimeline<T> extends StatefulWidget {
 
   /// Remembers how far the list was scrolled, under this name.
   final String? storageKey;
+
+  /// Told the first and the last picture on screen when they change.
+  final void Function(T first, T last)? onShown;
 
   /// Moves the list to a picture asked for.
   final PictureReveal? reveal;
@@ -251,6 +255,30 @@ class _PictureTimelineState<T> extends State<PictureTimeline<T>>
           ?.size
           .height ??
       0;
+
+  // Reporting what is on screen ----------------------------------------------
+
+  (Uri, Uri)? _shown;
+
+  void _reportShown() {
+    final report = widget.onShown;
+    final layout = _layout;
+    if (!mounted || report == null || !_scroll.hasClients) return;
+    if (layout == null || layout.lines.isEmpty) return;
+    final top = _scroll.offset - _headerHeight;
+    T at(double offset, {required bool last}) {
+      final line = layout.lines[layout.lineAt(math.max(0, offset))];
+      final index = line.heading ? 0 : line.first + (last ? line.count - 1 : 0);
+      return line.section.items[index];
+    }
+
+    final first = at(top, last: false);
+    final end = at(top + _height - 1, last: true);
+    final shown = (widget.referenceOf(first), widget.referenceOf(end));
+    if (shown == _shown) return;
+    _shown = shown;
+    report(first, end);
+  }
 
   // Revealing -----------------------------------------------------------------
 
@@ -511,6 +539,9 @@ class _PictureTimelineState<T> extends State<PictureTimeline<T>>
         _height = bounds.maxHeight;
         final heading = 32 + MediaQuery.textScalerOf(context).scale(16);
         final layout = _layoutFor(bounds.maxWidth, heading);
+        if (widget.onShown != null) {
+          WidgetsBinding.instance.addPostFrameCallback((_) => _reportShown());
+        }
         return Listener(
           onPointerDown: _finger,
           onPointerMove: _finger,
@@ -525,40 +556,46 @@ class _PictureTimelineState<T> extends State<PictureTimeline<T>>
                 onLongPressMoveUpdate: _holdMove,
                 onLongPressEnd: (_) => _holdEnd(),
                 onLongPressCancel: _holdEnd,
-                child: RefreshIndicator(
-                  onRefresh: widget.onRefresh,
-                  child: CustomScrollView(
-                    key: switch (widget.storageKey) {
-                      final name? => PageStorageKey(name),
-                      null => null,
-                    },
-                    controller: _scroll,
-                    physics: _fingers.length == 2
-                        ? const NeverScrollableScrollPhysics()
-                        : const AlwaysScrollableScrollPhysics(),
-                    slivers: [
-                      SliverToBoxAdapter(
-                        child: KeyedSubtree(
-                          key: _headerKey,
-                          child:
-                              widget.header ??
-                              const SizedBox(width: double.infinity),
+                child: NotificationListener<ScrollUpdateNotification>(
+                  onNotification: (_) {
+                    _reportShown();
+                    return false;
+                  },
+                  child: RefreshIndicator(
+                    onRefresh: widget.onRefresh,
+                    child: CustomScrollView(
+                      key: switch (widget.storageKey) {
+                        final name? => PageStorageKey(name),
+                        null => null,
+                      },
+                      controller: _scroll,
+                      physics: _fingers.length == 2
+                          ? const NeverScrollableScrollPhysics()
+                          : const AlwaysScrollableScrollPhysics(),
+                      slivers: [
+                        SliverToBoxAdapter(
+                          child: KeyedSubtree(
+                            key: _headerKey,
+                            child:
+                                widget.header ??
+                                const SizedBox(width: double.infinity),
+                          ),
                         ),
-                      ),
-                      SliverVariedExtentList.builder(
-                        itemCount: layout.lines.length,
-                        itemExtentBuilder: (index, _) =>
-                            index < layout.lines.length
-                            ? layout.extent(index)
-                            : null,
-                        itemBuilder: (context, index) => _line(layout, index),
-                      ),
-                      SliverToBoxAdapter(
-                        child: SizedBox(
-                          height: bottomOverlayClearance(context),
+                        SliverVariedExtentList.builder(
+                          itemCount: layout.lines.length,
+                          itemExtentBuilder: (index, _) =>
+                              index < layout.lines.length
+                              ? layout.extent(index)
+                              : null,
+                          itemBuilder: (context, index) => _line(layout, index),
                         ),
-                      ),
-                    ],
+                        SliverToBoxAdapter(
+                          child: SizedBox(
+                            height: bottomOverlayClearance(context),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -706,6 +743,21 @@ class PictureCell extends StatelessWidget {
   /// Shown at the bottom right, where there is room.
   final Widget? badge;
 
+  /// Where on the screen the picture last opened was, for the screen that
+  /// grows out of it.
+  static Alignment openedAt = Alignment.center;
+
+  static void _remember(BuildContext context) {
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return;
+    final at = box.localToGlobal(box.size.center(Offset.zero));
+    final screen = MediaQuery.sizeOf(context);
+    openedAt = Alignment(
+      (at.dx / screen.width * 2 - 1).clamp(-1, 1),
+      (at.dy / screen.height * 2 - 1).clamp(-1, 1),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final chosen = selection.contains(reference);
@@ -747,8 +799,11 @@ class PictureCell extends StatelessWidget {
           Material(
             type: MaterialType.transparency,
             child: InkWell(
-              onTap: () =>
-                  selection.active ? selection.toggle(reference) : onOpen(),
+              onTap: () {
+                if (selection.active) return selection.toggle(reference);
+                _remember(context);
+                onOpen();
+              },
             ),
           ),
           if (selection.active)

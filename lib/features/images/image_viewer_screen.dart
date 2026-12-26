@@ -17,6 +17,7 @@ import '../library/local_library.dart';
 import '../viewers/viewer_chrome.dart';
 import 'edit/image_editor_screen.dart';
 import 'domain/image_item.dart';
+import 'exif_info.dart';
 import 'image_services.dart';
 import 'image_thumbnail.dart';
 import 'viewer_image.dart';
@@ -45,6 +46,7 @@ class ImageViewerScreen extends StatefulWidget {
     required ImageFormat this.format,
     this.gallery,
   }) : otherPage = null,
+       otherCover = null,
        onDeleted = null;
 
   /// Opens a list of files directly. Each is opened when its page is near.
@@ -52,6 +54,7 @@ class ImageViewerScreen extends StatefulWidget {
     super.key,
     required ImageGallery this.gallery,
     this.otherPage,
+    this.otherCover,
     this.onDeleted,
   }) : file = null,
        format = null;
@@ -66,6 +69,9 @@ class ImageViewerScreen extends StatefulWidget {
 
   /// Pages for files that are not pictures.
   final ViewerPageBuilder? otherPage;
+
+  /// Small pictures for those files in the strip. Null for pictures.
+  final Widget? Function(LibraryFile file)? otherCover;
 
   /// Called after a file was deleted here or moved into Haven.
   final VoidCallback? onDeleted;
@@ -532,8 +538,19 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
     if ((before > 1) != (_pointers > 1)) setState(() {});
   }
 
+  /// When the picture in view was taken, from the camera or its name. When a
+  /// file was last changed is not that.
+  DateTime? _dateOf(_Entry entry) {
+    final reference = entry.reference;
+    final item = reference == null
+        ? null
+        : ImageScope.read(context)?.loadedLibrary?.item(reference);
+    return item?.taken ?? dateFromName(entry.details.name);
+  }
+
   Widget _topBar() {
     final entry = _entry;
+    final date = _dateOf(entry);
     return Material(
       color: _shade,
       child: SafeArea(
@@ -551,13 +568,14 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        entry.details.name,
+                        date == null ? entry.details.name : dateTimeLabel(date),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                       Text(
                         [
+                          if (date != null) entry.details.name,
                           if (_entries.length > 1)
                             '${_index + 1} of ${_entries.length}',
                           ?entry.format?.label,
@@ -764,6 +782,13 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
     );
   }
 
+  Widget _cover(_Entry entry) => switch (entry.file) {
+    final file? =>
+      widget.otherCover?.call(file) ??
+          ImageThumbnail(key: ObjectKey(entry), file: file),
+    null => const ColoredBox(color: Colors.black),
+  };
+
   Widget _sideButton(int direction) {
     final next = _index + direction;
     if (next < 0 || next >= _entries.length) return const SizedBox.shrink();
@@ -807,7 +832,22 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
                     Align(alignment: Alignment.topCenter, child: _topBar()),
                     Align(
                       alignment: Alignment.bottomCenter,
-                      child: Builder(builder: _bottomBar),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          // A clip's own time bar sits where the strip would.
+                          if (_entries.length > 1 &&
+                              size.height >= 500 &&
+                              _other(_entry, current: false) == null)
+                            _Filmstrip(
+                              count: _entries.length,
+                              index: _index,
+                              cover: (index) => _cover(_entries[index]),
+                              onTap: _pages.jumpToPage,
+                            ),
+                          Builder(builder: _bottomBar),
+                        ],
+                      ),
                     ),
                   ],
                 ],
@@ -818,6 +858,97 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
       ),
     );
   }
+}
+
+/// Small pictures of what is beside the one in view, which stays in the
+/// middle. A tap goes to one.
+class _Filmstrip extends StatefulWidget {
+  const _Filmstrip({
+    required this.count,
+    required this.index,
+    required this.cover,
+    required this.onTap,
+  });
+
+  final int count;
+  final int index;
+  final Widget Function(int index) cover;
+  final ValueChanged<int> onTap;
+
+  @override
+  State<_Filmstrip> createState() => _FilmstripState();
+}
+
+class _FilmstripState extends State<_Filmstrip> {
+  static const _width = 40.0;
+
+  late final _scroll = ScrollController(
+    initialScrollOffset: widget.index * _width,
+  );
+
+  @override
+  void didUpdateWidget(_Filmstrip oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.index == widget.index || !_scroll.hasClients) return;
+    final to = widget.index * _width;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _scroll.jumpTo(to);
+    } else {
+      unawaited(
+        _scroll.animateTo(
+          to,
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeOutCubic,
+        ),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: 56,
+    child: LayoutBuilder(
+      builder: (context, bounds) => ListView.builder(
+        key: const ValueKey('filmstrip'),
+        controller: _scroll,
+        scrollDirection: Axis.horizontal,
+        padding: EdgeInsets.symmetric(
+          horizontal: (bounds.maxWidth - _width) / 2,
+        ),
+        itemExtent: _width,
+        itemCount: widget.count,
+        itemBuilder: (context, index) => Semantics(
+          container: true,
+          button: true,
+          selected: index == widget.index,
+          label: 'Show ${index + 1} of ${widget.count}',
+          onTap: () => widget.onTap(index),
+          excludeSemantics: true,
+          child: GestureDetector(
+            onTap: () => widget.onTap(index),
+            child: Container(
+              margin: const EdgeInsets.symmetric(horizontal: 1, vertical: 4),
+              foregroundDecoration: index == widget.index
+                  ? BoxDecoration(
+                      border: Border.all(color: Colors.white, width: 2),
+                      borderRadius: BorderRadius.circular(6),
+                    )
+                  : null,
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(borderRadius: BorderRadius.circular(6)),
+              child: widget.cover(index),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 /// Opens one file while its page is near the screen, and lets it go after.
