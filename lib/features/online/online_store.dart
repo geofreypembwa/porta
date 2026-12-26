@@ -79,7 +79,7 @@ class OnlineStore extends ChangeNotifier {
 
   bool _asked = false;
   bool _enabled = false;
-  bool _autoCheck = true;
+  bool _autoCheck = false;
   final _features = <OnlineFeature, bool>{};
   int? _lastCheck;
   String? _tmdbKey;
@@ -93,10 +93,9 @@ class OnlineStore extends ChangeNotifier {
   /// The master switch. Off until the user turns it on.
   bool get enabled => _enabled;
 
-  /// Whether this feature is switched on. Most start on, so turning the
-  /// master switch on enables them; the master still decides.
-  bool featureOn(OnlineFeature feature) =>
-      _features[feature] ?? feature.onByDefault;
+  /// Whether this feature is switched on. Every one starts off, so the master
+  /// switch alone sends nothing.
+  bool featureOn(OnlineFeature feature) => _features[feature] ?? false;
 
   /// The viewer's own TMDB "API Read Access Token", kept only in this file.
   /// It is never put in the activity list, a log or an address.
@@ -121,7 +120,7 @@ class OnlineStore extends ChangeNotifier {
       final data = await _file?.read() ?? const <String, dynamic>{};
       _asked = data['asked'] == true;
       _enabled = data['enabled'] == true;
-      _autoCheck = data['autoCheck'] != false;
+      _autoCheck = data['autoCheck'] == true;
       if (data['features'] case final Map<String, dynamic> features) {
         for (final feature in OnlineFeature.values) {
           if (features[feature.name] case final bool on) {
@@ -129,6 +128,7 @@ class OnlineStore extends ChangeNotifier {
           }
         }
       }
+      if (data.isNotEmpty && data['version'] != _version) _keepEarlier(data);
       if (data['lastCheck'] case final int stamp) _lastCheck = stamp;
       if (data['tmdbKey'] case final String key when isTmdbKey(key)) {
         _tmdbKey = key;
@@ -151,6 +151,20 @@ class OnlineStore extends ChangeNotifier {
       storageFailed = true;
     }
     _notify();
+  }
+
+  /// Up to 0.0.1 the update check, its daily run and lyrics started on with
+  /// the master switch. Someone who had that switch on keeps what was running;
+  /// for anyone else nothing was, and nothing starts.
+  void _keepEarlier(Map<String, dynamic> data) {
+    if (!_enabled) {
+      // The saved value was only the old default.
+      _autoCheck = false;
+      return;
+    }
+    _autoCheck = data['autoCheck'] != false;
+    _features.putIfAbsent(OnlineFeature.updates, () => true);
+    _features.putIfAbsent(OnlineFeature.lyrics, () => true);
   }
 
   /// Records the answer to the first-launch question.
@@ -214,7 +228,10 @@ class OnlineStore extends ChangeNotifier {
     return _save();
   }
 
+  static const _version = 2;
+
   Map<String, Object?> _toJson() => {
+    'version': _version,
     'asked': _asked,
     'enabled': _enabled,
     'autoCheck': _autoCheck,

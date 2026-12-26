@@ -128,6 +128,8 @@ void main() {
     tester,
   ) async {
     await online.store.setEnabled(true);
+    await online.store.setFeature(OnlineFeature.lyrics, true);
+    await online.store.setFeature(OnlineFeature.lyrics, true);
     transport.add(jsonAnswer({}, status: 404));
     transport.add(jsonAnswer([]));
     await open(tester, track(tags: tagged));
@@ -143,6 +145,7 @@ void main() {
     tester,
   ) async {
     await online.store.setEnabled(true);
+    await online.store.setFeature(OnlineFeature.lyrics, true);
     await open(tester, track());
     await tapFind(tester);
     expect(find.textContaining('no title or artist'), findsOneWidget);
@@ -152,6 +155,7 @@ void main() {
 
   testWidgets('being offline says so and saves nothing', (tester) async {
     await online.store.setEnabled(true);
+    await online.store.setFeature(OnlineFeature.lyrics, true);
     transport.add(const OnlineFailure(OnlineProblem.offline));
     await open(tester, track(tags: tagged));
     await tapFind(tester);

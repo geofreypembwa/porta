@@ -89,7 +89,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                         contentPadding: EdgeInsets.zero,
                         title: const Text('Allow online features'),
                         subtitle: const Text(
-                          'Update checks, and lyrics when you ask for them. Off by default. You can change this any time in Settings.',
+                          'Lets you switch on update checks and lyrics lookups in Settings. Nothing is sent until you do. Off by default.',
                         ),
                         value: _online,
                         onChanged: (value) => setState(() => _online = value),

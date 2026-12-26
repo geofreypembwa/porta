@@ -4,6 +4,16 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 
 ## [0.0.2] — not released yet
 
+### Online features start off
+- Turning on **Allow online features** now sends nothing by itself: the update check, its daily run and lyrics each have their own switch, which starts off. If you had online features on before, what was running stays on.
+
+### Also fixed
+- **Larger text and screen readers:** navigation labels, the picture viewer, the PDF page sheet, Continue cards and Haven dialogs fit; checkboxes are named; Audio's buttons are full size.
+- **Video:** clips open ahead the way you swipe, trimming cuts picture and sound at the same point, and a file with no sound or nothing in it is not treated as a song.
+- **Audio** keeps song tags it should keep.
+- **Home and Browse:** an unreachable file is not called gone, the desktop sidebar stays on every section, and two Browse rows that led nowhere are removed.
+- **Words:** the app calls itself PORTA in its messages, dates read the same everywhere, and the welcome and empty screens say what happens next.
+
 ### From an outside review
 - **Search** finds every word wherever it is ("clip 20s" finds clip20s.mp4), lists the name asked for first, and looks for new files when it opens.
 - **Identical copies:** the original is kept over "name (1)", and a ringtone where the phone plays it.

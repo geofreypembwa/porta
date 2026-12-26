@@ -336,7 +336,7 @@ Status: accepted on 2026-12-26 by the owner. Videos only so far.
 
 Status: chosen by the owner on 2026-12-26. TMDB over Wikipedia for its covers and descriptions.
 
-- **Off by itself.** `OnlineFeature.filmDetails` does not start on with the master switch. Hosts: `api.themoviedb.org`, `image.tmdb.org`.
+- **Off by itself.** Like every online feature, `OnlineFeature.filmDetails` does not start on with the master switch. Hosts: `api.themoviedb.org`, `image.tmdb.org`.
 - **One at a time, on request.** The viewer taps "Find details", sees and can change the title, and picks the result. Sent: that title (and `include_adult=false`); no year, season, episode, file name or path. Cover requests carry no key.
 - **The viewer's own key**, an API Read Access Token typed in Settings, sent only in the `Authorization` header. This is the one feature that sends something tied to an account. It is kept in `porta-online-v1.json`, which is left out of backup and device transfer, and never in the repository or the activity list.
 - **TMDB's terms:** their logo and notice beside what came from them, non-commercial use only, and nothing kept beyond six months (`FoundDetails.keptFor`).

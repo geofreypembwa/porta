@@ -82,9 +82,8 @@ class _OnlineSettingsScreenState extends State<OnlineSettingsScreen> {
               subtitle: Text(
                 store.enabled
                     ? 'On. Each feature below still has its own switch.'
-                    : 'Off. PORTA makes no network requests. Switched on, the '
-                          'update check and lyrics start on; each has its own '
-                          'switch.',
+                    : 'Off. PORTA makes no network requests. Each feature '
+                          'also has its own switch, which starts off.',
               ),
               value: store.enabled,
               onChanged: (value) => _save(store.setEnabled(value)),

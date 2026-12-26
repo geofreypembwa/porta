@@ -32,7 +32,6 @@ enum OnlineFeature {
     sends: 'the title you confirm, with your TMDB key',
     hosts: ['api.themoviedb.org', 'image.tmdb.org'],
     built: true,
-    onByDefault: false,
   ),
   subtitles(
     label: 'Subtitle download',
@@ -48,7 +47,6 @@ enum OnlineFeature {
     required this.sends,
     required this.hosts,
     required this.built,
-    this.onByDefault = true,
   });
 
   final String label;
@@ -62,10 +60,6 @@ enum OnlineFeature {
   /// domain and everything under it.
   final List<String> hosts;
   final bool built;
-
-  /// Whether the master switch alone turns it on. A feature that needs its
-  /// own choice starts off.
-  final bool onByDefault;
 
   bool allowsHost(String host) {
     final name = host.toLowerCase();

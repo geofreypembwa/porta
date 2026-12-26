@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porta/features/online/online_feature.dart';
 import 'package:porta/features/online/network_gateway.dart';
 import 'package:porta/features/online/online_store.dart';
 import 'package:porta/features/online/update_checker.dart';
@@ -29,6 +30,8 @@ void main() {
   setUp(() async {
     store = OnlineStore();
     await store.setEnabled(true);
+    await store.setFeature(OnlineFeature.updates, true);
+    await store.setAutoCheck(true);
     transport = FakeTransport();
     now = DateTime(2026, 12, 21, 12);
   });

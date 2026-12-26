@@ -14,6 +14,7 @@ void main() {
   setUp(() async {
     store = OnlineStore();
     await store.setEnabled(true);
+    await store.setFeature(OnlineFeature.updates, true);
     transport = FakeTransport();
     gateway = NetworkGateway(store: store, transport: transport);
   });

@@ -47,9 +47,8 @@ class _FindLyricsOnlineButtonState extends State<FindLyricsOnlineButton> {
           'PORTA will send this song’s title, artist, album and length to '
           '${OnlineFeature.lyrics.hosts.join(', ')}, a free lyrics database. '
           'It never sends a file name or anything about your device.\n\n'
-          'This switches on Online features. Update checks stay off unless '
-          'you turn them on in Settings, and you can turn lyrics off there '
-          'at any time.',
+          '${store.enabled ? 'This switches on lyrics lookup.' : 'This switches on Online features, for lyrics only.'} '
+          'You can turn it off in Settings at any time.',
         ),
         actions: [
           TextButton(

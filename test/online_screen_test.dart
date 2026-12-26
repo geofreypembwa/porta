@@ -59,7 +59,7 @@ void main() {
       expect(tester.widget<SwitchListTile>(tile).onChanged, isNotNull);
       await tester.tap(tile);
       await tester.pump();
-      expect(online.store.featureOn(OnlineFeature.lyrics), isFalse);
+      expect(online.store.featureOn(OnlineFeature.lyrics), isTrue);
     });
 
     testWidgets('names the host and what is sent', (tester) async {
@@ -80,6 +80,7 @@ void main() {
       final online = OnlineServices.inMemory(transport: transport);
       addTearDown(online.dispose);
       await tester.pumpWidget(_screen(online));
+      await online.store.setFeature(OnlineFeature.updates, true);
       await tester.tap(find.byKey(const Key('online-master')));
       await tester.pump();
       expect(online.store.enabled, isTrue);
@@ -100,6 +101,7 @@ void main() {
       final online = OnlineServices.inMemory(transport: transport);
       addTearDown(online.dispose);
       await online.store.setEnabled(true);
+      await online.store.setFeature(OnlineFeature.updates, true);
       await tester.pumpWidget(_screen(online));
       await tester.tap(find.byKey(const Key('online-check-now')));
       await tester.pumpAndSettle();
@@ -112,6 +114,7 @@ void main() {
       final online = OnlineServices.inMemory(transport: transport);
       addTearDown(online.dispose);
       await online.store.setEnabled(true);
+      await online.store.setFeature(OnlineFeature.updates, true);
       await tester.pumpWidget(_screen(online));
       await tester.tap(find.byKey(const Key('online-check-now')));
       await tester.pumpAndSettle();
@@ -193,6 +196,8 @@ void main() {
       addTearDown(library.dispose);
       addTearDown(online.dispose);
       await online.store.setEnabled(true);
+      await online.store.setFeature(OnlineFeature.updates, true);
+      await online.store.setAutoCheck(true);
       await tester.pumpWidget(
         PortaApp(library: library, online: online, pickFile: () async => null),
       );

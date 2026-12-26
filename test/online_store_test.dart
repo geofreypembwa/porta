@@ -60,6 +60,61 @@ void main() {
     expect(again.latestUrl?.host, 'github.com');
   });
 
+  test('the master switch alone turns nothing on', () async {
+    final store = open();
+    await store.setEnabled(true);
+    final again = open();
+    await again.load();
+    for (final store in [store, again]) {
+      expect(store.autoCheck, isFalse);
+      for (final feature in OnlineFeature.values) {
+        expect(store.allows(feature), isFalse, reason: feature.name);
+      }
+    }
+  });
+
+  test('what was running before an update stays running', () async {
+    Future<OnlineStore> saved(Map<String, Object?> data) async {
+      file.writeAsStringSync(jsonEncode(data));
+      final store = open();
+      await store.load();
+      return store;
+    }
+
+    // As 0.0.1 wrote it for someone who switched Online on and touched nothing.
+    final on = await saved({
+      'asked': true,
+      'enabled': true,
+      'autoCheck': true,
+      'features': <String, Object?>{},
+    });
+    expect(on.allows(OnlineFeature.updates), isTrue);
+    expect(on.allows(OnlineFeature.lyrics), isTrue);
+    expect(on.allows(OnlineFeature.filmDetails), isFalse);
+    expect(on.autoCheck, isTrue);
+
+    // Their own choice to leave something off is kept.
+    final chosen = await saved({
+      'enabled': true,
+      'autoCheck': false,
+      'features': {'lyrics': false},
+    });
+    expect(chosen.featureOn(OnlineFeature.lyrics), isFalse);
+    expect(chosen.featureOn(OnlineFeature.updates), isTrue);
+    expect(chosen.autoCheck, isFalse);
+
+    // Online was off: nothing ran, so nothing starts when it is switched on.
+    final off = await saved({'enabled': false, 'autoCheck': true});
+    await off.setEnabled(true);
+    expect(off.autoCheck, isFalse);
+    expect(off.allows(OnlineFeature.updates), isFalse);
+
+    // And it is remembered that way.
+    final again = open();
+    await again.load();
+    expect(again.allows(OnlineFeature.updates), isFalse);
+  });
+
   test('damaged data leaves everything off', () async {
     file.writeAsStringSync('{ not json');
     final store = open();
@@ -95,8 +150,8 @@ void main() {
     final store = open();
     await store.load();
     expect(store.enabled, isFalse);
-    expect(store.autoCheck, isTrue);
-    expect(store.featureOn(OnlineFeature.updates), isTrue);
+    expect(store.autoCheck, isFalse);
+    expect(store.featureOn(OnlineFeature.updates), isFalse);
     expect(store.lastCheck, isNull);
     expect(store.latestVersion, isNull);
     expect(store.latestUrl, isNull);

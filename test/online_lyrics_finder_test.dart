@@ -30,6 +30,7 @@ void main() {
   setUp(() async {
     store = OnlineStore();
     await store.setEnabled(true);
+    await store.setFeature(OnlineFeature.lyrics, true);
     transport = FakeTransport();
     finder = LyricsFinder(
       gateway: NetworkGateway(store: store, transport: transport),
