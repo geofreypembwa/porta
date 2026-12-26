@@ -67,7 +67,7 @@ void main() {
     ReadingTracker.resumeNext(_file);
     final jumps = await _open(tester, store, _file);
     expect(jumps, [3]);
-    expect(find.text('Resumed at Page 4 of 9.'), findsOneWidget);
+    expect(find.text('Resumed at page 4 of 9.'), findsOneWidget);
     await tester.tap(find.text('Start over'));
     expect(jumps, [3, 0]);
     await tester.pump(const Duration(seconds: 10));

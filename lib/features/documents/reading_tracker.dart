@@ -157,7 +157,7 @@ class ReadingTracker {
         ?..hideCurrentSnackBar()
         ..showSnackBar(
           SnackBar(
-            content: Text('Resumed at ${position.label}.'),
+            content: Text(_resumedMessage(position)),
             persist: false,
             duration: const Duration(seconds: 8),
             action: SnackBarAction(
@@ -180,7 +180,7 @@ class ReadingTracker {
         return;
       case ResumeMode.automatic:
         resume(position);
-        showMessage(context, 'Resumed at ${position.label}.');
+        showMessage(context, _resumedMessage(position));
       case ResumeMode.ask:
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
           SnackBar(
@@ -195,4 +195,10 @@ class ReadingTracker {
         );
     }
   }
+}
+
+/// The place reads as part of the sentence: "Resumed at page 4 of 9."
+String _resumedMessage(ReadingPosition position) {
+  final label = position.label;
+  return 'Resumed at ${label[0].toLowerCase()}${label.substring(1)}.';
 }
