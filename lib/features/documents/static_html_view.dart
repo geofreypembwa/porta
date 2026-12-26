@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'static_html.dart';
 import '../../shared/messages.dart';
+import '../../shared/porta_motion.dart';
 
 class StaticHtmlView extends StatefulWidget {
   const StaticHtmlView({
@@ -347,7 +348,7 @@ class _StaticHtmlViewState extends State<StaticHtmlView> {
       if (section != null) {
         await Scrollable.ensureVisible(
           section,
-          duration: const Duration(milliseconds: 180),
+          duration: PortaMotion.of(context),
         );
       } else if (mounted) {
         showMessage(context, 'This section is unavailable in the preview.');

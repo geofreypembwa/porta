@@ -168,6 +168,7 @@ The same groups, in the same order (Images, Videos, Audio, Documents), wherever 
 | More (phone) and the desktop sidebar | Find · Library (Gallery and the four kinds) · Your files (Favorites, Collections, Haven) · Storage (Clean up, Bin) · Settings |
 | Settings | Appearance · Library (one page per kind) · Storage (Library & storage, Supported formats) · Home (Continue) · Online · Privacy · About, with a search button over all of them |
 | A kind's settings page | Playback or reading · Player, subtitles and decoding where it has them · Display · Library · Privacy and data |
+| Home | Hero (smaller once there is something to continue) · Search · Continue · Library · Recently opened · Your files (Favorites, Collections) · Storage (volumes, Downloads, Clean up, Bin) |
 
 - Settings search (`settings_search_screen.dart`) lists pages and the rows people are likely to look for, not every row, and opens the page. `settings_search_test.dart` opens each result and looks for its row, so a renamed row fails the test.
 - A dropdown with long options sits under its title, not beside it.

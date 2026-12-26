@@ -41,6 +41,7 @@ The detail follows.
 ### Settings and More, one map
 - **Search settings** from the button on Settings.
 - Settings and every page under it are grouped and ordered alike; More and the sidebar gain a **Storage** group for Clean up and Bin.
+- Home uses More's names and order, adds the bin under Storage, puts Continue higher, and its headings fit narrow screens with large text.
 
 ### Documents: reading fixes
 - A text file reopens at its saved line.

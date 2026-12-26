@@ -34,6 +34,7 @@ class HomeActions {
     required this.manageStorage,
     this.openVolume,
     this.cleanUp,
+    this.openBin,
     this.deviceSettings,
   });
 
@@ -57,6 +58,7 @@ class HomeActions {
   final VoidCallback manageStorage;
   final ValueChanged<DeviceVolume>? openVolume;
   final VoidCallback? cleanUp;
+  final VoidCallback? openBin;
 
   /// Opens Library & storage, where storage access is granted.
   final VoidCallback? deviceSettings;
@@ -91,7 +93,12 @@ class HomePage extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (!desktop) _header(context),
-          _Hero(actions: actions, opening: opening, desktop: desktop),
+          _Hero(
+            actions: actions,
+            opening: opening,
+            desktop: desktop,
+            compact: data.continueEntries().isNotEmpty,
+          ),
           const SizedBox(height: 12),
           _SearchBar(onTap: actions.search),
           if (data.continueEntries().isNotEmpty) ...[
@@ -111,9 +118,10 @@ class HomePage extends StatelessWidget {
           _Explore(data: data, actions: actions, device: device),
           _Heading('Recently opened', action: ('View all', actions.viewRecent)),
           _Recent(data: data, actions: actions),
+          // The names and order of More: Library, Your files, Storage.
           _Heading(
-            'Collections',
-            action: ('View all', actions.viewCollections),
+            'Your files',
+            action: ('All collections', actions.viewCollections),
           ),
           _Collections(data: data, actions: actions),
           _Heading(
@@ -128,6 +136,13 @@ class HomePage extends StatelessWidget {
                   icon: Icons.cleaning_services_outlined,
                   title: 'Clean up',
                   subtitle: 'See what takes up space',
+                  onTap: open,
+                ),
+              if (actions.openBin case final open?)
+                _DirectoryRow(
+                  icon: Icons.delete_outline,
+                  title: 'Bin',
+                  subtitle: 'Files you deleted',
                   onTap: open,
                 ),
             ],
@@ -229,17 +244,21 @@ class _Heading extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(top: 26, bottom: 8),
-    child: Row(
-      children: [
-        Expanded(
-          child: Semantics(
+    // The button drops under the heading when both do not fit on a line.
+    child: SizedBox(
+      width: double.infinity,
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Semantics(
             header: true,
             child: Text(label, style: Theme.of(context).textTheme.titleLarge),
           ),
-        ),
-        if (action case (final text, final onPressed))
-          TextButton(onPressed: onPressed, child: Text(text)),
-      ],
+          if (action case (final text, final onPressed))
+            TextButton(onPressed: onPressed, child: Text(text)),
+        ],
+      ),
     ),
   );
 }
@@ -249,11 +268,15 @@ class _Hero extends StatelessWidget {
     required this.actions,
     required this.opening,
     required this.desktop,
+    required this.compact,
   });
 
   final HomeActions actions;
   final bool opening;
   final bool desktop;
+
+  /// Smaller once there is something to continue, which then comes first.
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -262,16 +285,21 @@ class _Hero extends StatelessWidget {
       artwork: BriskArtwork.gateway,
       emphasis: true,
       radius: 16,
-      padding: EdgeInsets.fromLTRB(desktop ? 36 : 20, 24, 20, 24),
+      padding: EdgeInsets.fromLTRB(
+        desktop ? 36 : 20,
+        compact ? 14 : 24,
+        20,
+        compact ? 14 : 24,
+      ),
       child: SizedBox(
         width: double.infinity,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text.rich(
-              const TextSpan(
-                text: 'Your files.\n',
-                children: [
+              TextSpan(
+                text: compact ? 'Your files. ' : 'Your files.\n',
+                children: const [
                   TextSpan(
                     text: 'In focus.',
                     style: TextStyle(color: Color(0xFFFFB578)),
@@ -279,12 +307,18 @@ class _Hero extends StatelessWidget {
                 ],
               ),
               style:
-                  (desktop ? typography.displayLarge : typography.displaySmall)
+                  (compact
+                          ? typography.titleLarge
+                          : desktop
+                          ? typography.displayLarge
+                          : typography.displaySmall)
                       ?.copyWith(color: const Color(0xFFFFF5E9)),
             ),
-            const SizedBox(height: 12),
-            const Text('Pick up where you left off, or open something new.'),
-            const SizedBox(height: 18),
+            if (!compact) ...[
+              const SizedBox(height: 12),
+              const Text('Pick up where you left off, or open something new.'),
+            ],
+            SizedBox(height: compact ? 10 : 18),
             FilledButton.icon(
               onPressed: opening ? null : actions.openFile,
               style: portaActionStyle.copyWith(

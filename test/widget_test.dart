@@ -100,7 +100,7 @@ void main() {
 
       Finder homeText(String text) =>
           find.descendant(of: find.byType(HomePage), matching: find.text(text));
-      final collections = homeText('Collections');
+      final collections = homeText('Your files');
       final storage = homeText('Storage');
       expect(
         tester.getTopLeft(homeText('Recently opened')).dy,
@@ -134,7 +134,7 @@ void main() {
       final viewAll = find
           .descendant(
             of: find.byType(HomePage),
-            matching: find.widgetWithText(TextButton, 'View all'),
+            matching: find.widgetWithText(TextButton, 'All collections'),
           )
           .last;
       await tester.ensureVisible(viewAll);

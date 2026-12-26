@@ -153,26 +153,19 @@ class ReadingTracker {
     if (position == null) return;
     if (_resumeNow) {
       resume(position);
-      ScaffoldMessenger.maybeOf(context)
-        ?..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(_resumedMessage(position)),
-            persist: false,
-            duration: const Duration(seconds: 8),
-            action: SnackBarAction(
-              label: 'Start over',
-              onPressed: () => resume(
-                ReadingPosition(
-                  unit: position.unit,
-                  index: 0,
-                  total: position.total,
-                  updated: DateTime.now(),
-                ),
-              ),
-            ),
+      offerMessage(
+        context,
+        _resumedMessage(position),
+        action: 'Start over',
+        onPressed: () => resume(
+          ReadingPosition(
+            unit: position.unit,
+            index: 0,
+            total: position.total,
+            updated: DateTime.now(),
           ),
-        );
+        ),
+      );
       return;
     }
     switch (_store.resume) {
@@ -182,16 +175,11 @@ class ReadingTracker {
         resume(position);
         showMessage(context, _resumedMessage(position));
       case ResumeMode.ask:
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          SnackBar(
-            content: Text('Continue from ${position.label}?'),
-            persist: false,
-            duration: const Duration(seconds: 8),
-            action: SnackBarAction(
-              label: 'Resume',
-              onPressed: () => resume(position),
-            ),
-          ),
+        offerMessage(
+          context,
+          'Continue from ${position.label}?',
+          action: 'Resume',
+          onPressed: () => resume(position),
         );
     }
   }

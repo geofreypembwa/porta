@@ -5,6 +5,7 @@ import 'package:file_selector/file_selector.dart' show getDirectoryPath;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../shared/messages.dart';
 import '../../shared/back_steps.dart';
 import '../../shared/list_notice.dart';
 import '../../shared/porta_page_route.dart';
@@ -384,18 +385,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     String recoveryLabel = 'Choose file',
   }) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        // A snack bar with an action stays up until dismissed unless told
-        // otherwise, so say so: it hides by itself after a few seconds.
-        persist: false,
-        duration: const Duration(seconds: 6),
-        action: recover == null
-            ? null
-            : SnackBarAction(label: recoveryLabel, onPressed: recover),
-      ),
-    );
+    if (recover == null) {
+      showMessage(context, message);
+    } else {
+      offerMessage(context, message, action: recoveryLabel, onPressed: recover);
+    }
   }
 
   Future<void> _manage(Future<void> Function() operation) async {
@@ -903,6 +897,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     manageStorage: _manageStorage,
     openVolume: _openVolume,
     cleanUp: _showCleanUp,
+    openBin: _showBin,
     deviceSettings: Platform.isAndroid ? _deviceSettings : null,
   );
 

@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:porta/features/home/porta_sidebar.dart';
 import 'package:porta/app/porta_app.dart';
 import 'package:porta/features/audio/audio_services.dart';
 import 'package:porta/features/audio/data/json_file.dart';
@@ -465,7 +466,12 @@ void main() {
     phone(tester, const Size(1280, 900));
     await tester.pumpWidget(PortaApp(pickFile: () async => null));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Bin'));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(PortaSidebar),
+        matching: find.text('Bin'),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.textContaining('The bin is empty'), findsOneWidget);
   });

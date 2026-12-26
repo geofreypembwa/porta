@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../shared/keep_awake.dart';
+import '../../shared/porta_motion.dart';
 import '../documents/document_services.dart';
 
 /// The frame of a reading screen: the document fills it, and a top and bottom
@@ -312,8 +313,7 @@ class _ReaderShellState extends State<ReaderShell> {
 
   /// A bar that slides away past its own edge. Touching it keeps it longer.
   Widget _bar(Widget child, int edge) {
-    final still = MediaQuery.disableAnimationsOf(context);
-    final duration = still ? Duration.zero : const Duration(milliseconds: 180);
+    final duration = PortaMotion.of(context, PortaMotion.quick);
     return IgnorePointer(
       ignoring: !_visible,
       child: ExcludeSemantics(
@@ -323,7 +323,7 @@ class _ReaderShellState extends State<ReaderShell> {
           child: AnimatedSlide(
             offset: _visible ? Offset.zero : Offset(0, edge.toDouble()),
             duration: duration,
-            curve: Curves.easeOut,
+            curve: PortaMotion.enter,
             child: Listener(
               onPointerDown: (_) => _hide?.cancel(),
               onPointerUp: (_) => _schedule(),
