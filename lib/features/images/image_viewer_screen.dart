@@ -6,6 +6,9 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/porta_theme.dart';
+import '../../shared/file_labels.dart';
+import '../../shared/keep_awake.dart';
+import '../../shared/messages.dart';
 import '../files/file_access.dart';
 import '../files/file_action_list.dart';
 import '../files/file_actions.dart';
@@ -15,17 +18,14 @@ import '../files/file_router.dart';
 import '../files/system_file_picker.dart' show reopenFile;
 import '../library/local_library.dart';
 import '../viewers/viewer_chrome.dart';
-import 'edit/image_editor_screen.dart';
 import 'domain/image_item.dart';
+import 'edit/image_editor_screen.dart';
 import 'exif_info.dart';
 import 'image_services.dart';
 import 'image_thumbnail.dart';
+import 'tools/save_copy.dart';
 import 'viewer_image.dart';
 import 'zoomable_image.dart';
-import 'tools/save_copy.dart';
-import '../../shared/keep_awake.dart';
-import '../../shared/messages.dart';
-import '../../shared/file_labels.dart';
 
 /// Builds a page for a file that is not a picture, such as a clip in Gallery.
 /// Returns null for pictures. [controls] is whether the viewer's bars show.

@@ -2,8 +2,8 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../shared/messages.dart';
 import '../../../shared/dock_insets.dart';
+import '../../../shared/messages.dart';
 import '../../../shared/picture_timeline.dart';
 import '../../../shared/porta_page_route.dart';
 import '../../../shared/selection_bar.dart';

@@ -1,9 +1,9 @@
+import '../../../shared/file_labels.dart';
+import '../../../shared/picture_timeline.dart' show PictureSection;
 import '../../images/domain/image_item.dart';
 import '../../images/exif_info.dart' show dateFromName;
 import '../../library/local_library.dart';
 import '../../video/domain/video_item.dart';
-import '../../../shared/file_labels.dart';
-import '../../../shared/picture_timeline.dart' show PictureSection;
 
 export '../../media/camera_folder.dart';
 
