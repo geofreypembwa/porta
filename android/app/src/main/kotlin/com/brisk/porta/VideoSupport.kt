@@ -84,6 +84,9 @@ internal class VideoSupport(
                     call.argument<Number>("endMs")?.toLong() ?: 0L,
                 )
             }
+            "cutStart" -> background(result) {
+                cutStart(call.argument<String>("uri"), call.argument<Number>("startMs")?.toLong() ?: 0L)
+            }
             "releasePreview" -> background(result) {
                 releasePreview()
                 null
@@ -213,6 +216,36 @@ internal class VideoSupport(
         }
     }
 
+    /** Where a cut asked for at [startMs] really begins: the key frame at or before it. */
+    private fun cutStart(raw: String?, startMs: Long): Long? {
+        val uri = Uri.parse(raw ?: throw SecurityException())
+        openReadOnlyUri(uri).use { pfd ->
+            val extractor = MediaExtractor()
+            try {
+                extractor.setDataSource(pfd.fileDescriptor)
+                val at = keyFrame(extractor, startMs * 1000)
+                return if (at < 0) null else at / 1000
+            } finally {
+                extractor.release()
+            }
+        }
+    }
+
+    /**
+     * The time of the picture's key frame at or before [wantedUs], or
+     * [wantedUs] for a file without a picture. Leaves no track selected.
+     */
+    private fun keyFrame(extractor: MediaExtractor, wantedUs: Long): Long {
+        val video = (0 until extractor.trackCount).firstOrNull {
+            extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true
+        } ?: return wantedUs
+        extractor.selectTrack(video)
+        extractor.seekTo(wantedUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+        val at = extractor.sampleTime
+        extractor.unselectTrack(video)
+        return at
+    }
+
     /**
      * Copies the samples between [startMs] and [endMs] into a new MP4 in the
      * cache, without re-encoding, and returns its path. The cut begins at the
@@ -235,6 +268,10 @@ internal class VideoSupport(
                 extractor.setDataSource(pfd.fileDescriptor)
                 val writer = MediaMuxer(out.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
                 muxer = writer
+                // Picture and sound begin at the same moment, or the sound
+                // of the seconds before the chosen point is missing.
+                val from = keyFrame(extractor, startMs * 1000)
+                if (from < 0) return null
                 val tracks = mutableMapOf<Int, Int>()
                 var bufferSize = 1 shl 20
                 for (i in 0 until extractor.trackCount) {
@@ -253,10 +290,10 @@ internal class VideoSupport(
                         ?.toIntOrNull()
                 }?.let { writer.setOrientationHint(it) }
                 writer.start()
-                extractor.seekTo(startMs * 1000, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+                extractor.seekTo(from, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
                 val buffer = ByteBuffer.allocate(minOf(bufferSize, 16 shl 20))
                 val info = MediaCodec.BufferInfo()
-                var first = -1L
+                var written = false
                 val finished = mutableSetOf<Int>()
                 while (finished.size < tracks.size) {
                     val size = extractor.readSampleData(buffer, 0)
@@ -265,13 +302,13 @@ internal class VideoSupport(
                     val time = extractor.sampleTime
                     if (time > endMs * 1000) {
                         finished.add(track)
-                    } else {
-                        if (first < 0) first = time
+                    } else if (time >= from) {
+                        written = true
                         val key = extractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0
                         info.set(
                             0,
                             size,
-                            maxOf(0L, time - first),
+                            time - from,
                             if (key) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0,
                         )
                         writer.writeSampleData(tracks.getValue(track), buffer, info)
@@ -279,7 +316,7 @@ internal class VideoSupport(
                     extractor.advance()
                 }
                 writer.stop()
-                done = first >= 0
+                done = written
             } catch (error: IllegalArgumentException) {
                 return null
             } catch (error: IllegalStateException) {

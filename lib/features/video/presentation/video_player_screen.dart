@@ -18,6 +18,7 @@ import '../data/video_store.dart';
 import '../domain/video_item.dart';
 import '../playback/video_playback.dart';
 import '../video_services.dart';
+import 'trim_sheet.dart';
 import 'video_common.dart';
 import 'video_player_chrome.dart';
 import 'video_sheets.dart';
@@ -2677,6 +2678,14 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
               label: 'Playlist',
               onTap: () =>
                   _fromPanel(() => addVideosToPlaylist(context, [item])),
+            ),
+          if (platform.android &&
+              item.reference.scheme == 'file' &&
+              item.duration != null)
+            PanelAction(
+              icon: Icons.content_cut,
+              label: 'Trim',
+              onTap: () => _fromPanel(() => showTrimSheet(context, item)),
             ),
           PanelAction(
             icon: Icons.info_outline_rounded,

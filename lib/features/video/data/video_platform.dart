@@ -73,6 +73,16 @@ class VideoPlatform {
     }
   }
 
+  /// Where a cut asked for at [start] really begins, at the picture's key
+  /// frame before it, or null when that cannot be told.
+  Future<Duration?> cutStart(Uri reference, Duration start) async {
+    final ms = await _call<int>('cutStart', {
+      'uri': reference.toString(),
+      'startMs': start.inMilliseconds,
+    });
+    return ms == null ? null : Duration(milliseconds: ms);
+  }
+
   DesktopThumbnails get _thumbnails =>
       desktopThumbnails ?? (_ownedThumbnails ??= DesktopThumbnails());
 
