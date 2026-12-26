@@ -145,11 +145,11 @@ class VideoItem {
 
   String get filename => details.name;
 
-  /// The listener's title, then the container title, then the filename
-  /// without its extension.
+  /// The viewer's title, then the filename without its extension. The title
+  /// tag inside a video is often someone else's (a site's name, another
+  /// language), so it only appears among the file's details.
   String get title {
     if (customTitle case final custom?) return custom;
-    if (info.title case final embedded?) return embedded;
     final dot = filename.lastIndexOf('.');
     return dot > 0 ? filename.substring(0, dot) : filename;
   }

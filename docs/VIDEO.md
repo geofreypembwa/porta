@@ -142,7 +142,9 @@ Code: `lib/features/media/music_video.dart` (the rule, shared with Audio), `data
 Code: `domain/shows.dart` (the rules), `domain/details.dart`, `data/film_files.dart`, `presentation/movies_view.dart`, `film_page.dart`, `details_editor.dart` and `series_view.dart`. Both read the one library and have no index of their own ([ADR-007](ARCHITECTURE.md#adr-007--libraries-and-experiences)).
 
 - **A movie** is 40 minutes or longer, outside the camera's folders and not an episode. An unknown length means no. On a computer, lengths are read at once for MP4, MOV and M4V; other files learn theirs when first played.
-- **An episode** has `S01E02` or `1x02` in its name, or sits in a `Season 1` folder. The show's name is the text before the marker, else the folder above. Camera videos are never episodes.
+- **An episode** has `S01E02`, `1x02`, `Season 1 Episode 2` or `Episode 2` in its name, or sits in a season folder (`Season 1`, `Show S02`). The show's name is the text before the marker, else the folder. Camera videos are never episodes.
+- **One show:** spellings that differ in case, punctuation, a year, a site or release tag are one show; `(US)` and `(UK)` stay apart from each other. Two shows with the same name from different years are shown as one.
+- **Names** come from the file name or the title set in PORTA, never from the title tag inside the file.
 - **Corrections** (`VideoRecord.movie`, `VideoRecord.series`) win over the rules.
 - **Screens:** Movies is a 2:3 poster wall (a film frame over a blurred copy) with Continue watching for films only; a tap opens the film page. Series shows a card for each show; a show opens on the season being watched, with **Next** and season chips, and lists episodes with the usual video menu and selection.
 - **Film page:** poster, title, year, length, resolution, format and size; Play or Resume, Start over, Favorite and Add to playlist; the subtitle files found. Watch later comes with Stage 5.

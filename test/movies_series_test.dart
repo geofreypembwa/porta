@@ -98,6 +98,56 @@ void main() {
     });
   });
 
+  group('one show', () {
+    test('is read from more spellings of name and folder', () {
+      expect(read(video('[Grp] Dark.S01E02.mkv')), ('Dark', 1, 2));
+      expect(read(video('www.site.com - Dark S01E02.mkv')), ('Dark', 1, 2));
+      expect(read(video('Dark (2017) S01E02.mkv')), ('Dark', 1, 2));
+      expect(read(video('Dark Season 2 Episode 3.mkv')), ('Dark', 2, 3));
+      expect(read(video('Dark Episode 5.mkv')), ('Dark', 1, 5));
+      expect(read(video('Dark.S01E01E02.mkv')), ('Dark', 1, 1));
+      expect(read(video('04.mkv', folder: '/tv/Dark S02')), ('Dark', 2, 4));
+      expect(read(video('E05.mkv', folder: '/tv/Dark/Season 3 (1080p)')), (
+        'Dark',
+        3,
+        5,
+      ));
+      expect(read(video('Ep 6.mkv', folder: '/tv/Dark.Season.3.720p')), (
+        'Dark',
+        3,
+        6,
+      ));
+    });
+
+    test('stays one however its files spell it', () {
+      final shows = showsAmong(
+        [
+          video('The.Office.US.S01E01.mkv'),
+          video('the office (us) S02E01.mkv'),
+          video('The Office - US 3x01.mkv'),
+          video('03.mkv', folder: '/tv/The Office US (2005)/Season 4'),
+          video('The Office US S05E01.mkv'),
+          video('The Office US S05E02.mkv'),
+        ],
+        isMovie: _none,
+        inSeries: _none,
+      );
+      expect(shows, hasLength(1));
+      expect(shows.single.seasons, [1, 2, 3, 4, 5]);
+      expect(shows.single.name, 'The Office US');
+    });
+
+    test('a title tag inside the file does not rename it', () {
+      final tagged = VideoItem(
+        reference: Uri.file('/v/Dark S01E01.mkv'),
+        details: const FileDetails(name: 'Dark S01E01.mkv', byteLength: 1),
+        info: const VideoInfo(title: '暗黑 第一集'),
+      );
+      expect(tagged.title, 'Dark S01E01');
+      expect(tagged.copyWith(customTitle: 'Mine').title, 'Mine');
+    });
+  });
+
   group('what is a movie', () {
     bool movie(VideoItem item, {bool? chosen, bool? series}) =>
         isMovie(item, chosen: (_) => chosen, inSeries: (_) => series);

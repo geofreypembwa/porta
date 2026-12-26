@@ -635,7 +635,7 @@ class VideoPlayback extends ChangeNotifier {
     final episode = episodeOf(item);
     return episode == null
         ? null
-        : '${episode.show.toLowerCase()}|${episode.season}';
+        : '${showKeyOf(episode.show)}|${episode.season}';
   }
 
   /// Where Skip intro would go from here, or null outside an intro. A chapter
