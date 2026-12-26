@@ -82,6 +82,7 @@ class OnlineStore extends ChangeNotifier {
   bool _autoCheck = true;
   final _features = <OnlineFeature, bool>{};
   int? _lastCheck;
+  String? _tmdbKey;
   String? _latestVersion;
   String? _latestUrl;
   final _activity = <OnlineActivity>[];
@@ -92,9 +93,14 @@ class OnlineStore extends ChangeNotifier {
   /// The master switch. Off until the user turns it on.
   bool get enabled => _enabled;
 
-  /// Whether this feature is switched on. Features start on, so turning the
-  /// master switch on enables the ones that exist; the master still decides.
-  bool featureOn(OnlineFeature feature) => _features[feature] ?? true;
+  /// Whether this feature is switched on. Most start on, so turning the
+  /// master switch on enables them; the master still decides.
+  bool featureOn(OnlineFeature feature) =>
+      _features[feature] ?? feature.onByDefault;
+
+  /// The viewer's own TMDB "API Read Access Token", kept only in this file.
+  /// It is never put in the activity list, a log or an address.
+  String? get tmdbKey => _tmdbKey;
 
   /// Whether [feature] may use the network right now.
   bool allows(OnlineFeature feature) => _enabled && featureOn(feature);
@@ -124,6 +130,9 @@ class OnlineStore extends ChangeNotifier {
         }
       }
       if (data['lastCheck'] case final int stamp) _lastCheck = stamp;
+      if (data['tmdbKey'] case final String key when isTmdbKey(key)) {
+        _tmdbKey = key;
+      }
       if (data['latestVersion'] case final String version
           when version.length <= 64) {
         _latestVersion = version;
@@ -160,6 +169,18 @@ class OnlineStore extends ChangeNotifier {
   Future<void> setFeature(OnlineFeature feature, bool value) {
     _features[feature] = value;
     return _save();
+  }
+
+  /// Printable characters only, so it cannot break out of a request header.
+  static bool isTmdbKey(String key) =>
+      RegExp(r'^[A-Za-z0-9._-]{16,600}$').hasMatch(key);
+
+  /// Keeps [key], or forgets it when null. A key that is not one is refused.
+  Future<bool> setTmdbKey(String? key) async {
+    if (key != null && !isTmdbKey(key)) return false;
+    _tmdbKey = key;
+    await _save();
+    return true;
   }
 
   Future<void> setAutoCheck(bool value) {
@@ -203,6 +224,7 @@ class OnlineStore extends ChangeNotifier {
     'lastCheck': _lastCheck,
     'latestVersion': _latestVersion,
     'latestUrl': _latestUrl,
+    'tmdbKey': ?_tmdbKey,
     'activity': [for (final entry in _activity) entry.toJson()],
   };
 

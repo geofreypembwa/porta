@@ -8,6 +8,7 @@ import '../../audio/data/json_file.dart';
 import '../../library/local_library.dart';
 import '../../../shared/equalizer.dart';
 import '../domain/details.dart';
+import '../domain/found_details.dart';
 import '../domain/smart_list.dart';
 import '../domain/watch_stats.dart';
 import '../domain/video_item.dart';
@@ -717,6 +718,76 @@ class VideoStore extends ChangeNotifier {
     return true;
   }
 
+  /// Looked-up details, by a film's reference or `show:` and a show's key.
+  final _found = <String, FoundDetails>{};
+
+  static String showFoundKey(String showKey) => 'show:$showKey';
+
+  /// What was looked up for [key], unless it is older than it may be kept.
+  FoundDetails? found(String key) {
+    final found = _found[key];
+    return found == null || found.expired(DateTime.now()) ? null : found;
+  }
+
+  /// Keeps [details] and a copy of its cover [picture] for [key].
+  Future<void> setFound(
+    String key,
+    FoundDetails details, {
+    Uint8List? picture,
+  }) async {
+    final old = _found[key]?.poster;
+    String? path;
+    final folder = await posterFolder?.call();
+    if (picture != null && folder != null && isPicture(picture)) {
+      await folder.create(recursive: true);
+      path = '${folder.path}/found-${_newId()}.img';
+      await File(path).writeAsBytes(picture, flush: true);
+    }
+    await _save(() {
+      _found[key] = FoundDetails(
+        id: details.id,
+        title: details.title,
+        at: details.at,
+        year: details.year,
+        overview: details.overview,
+        poster: path,
+      );
+    });
+    await _deletePictures([old]);
+  }
+
+  /// Removes what was looked up for [keys] and PORTA's copies of the covers.
+  Future<void> removeFound(Iterable<String> keys) async {
+    final gone = <String?>[];
+    final list = keys.toList();
+    if (list.every((key) => !_found.containsKey(key))) return;
+    await _save(() {
+      for (final key in list) {
+        gone.add(_found.remove(key)?.poster);
+      }
+    });
+    await _deletePictures(gone);
+  }
+
+  Future<void> removeAllFound() => removeFound(_found.keys.toList());
+
+  /// Drops what has been kept for as long as it may be.
+  Future<void> removeExpiredFound([DateTime? now]) => removeFound([
+    for (final MapEntry(:key, :value) in _found.entries)
+      if (value.expired(now ?? DateTime.now())) key,
+  ]);
+
+  Future<void> _deletePictures(Iterable<String?> paths) async {
+    for (final path in paths) {
+      if (path == null) continue;
+      try {
+        await File(path).delete();
+      } on FileSystemException {
+        // Already gone.
+      }
+    }
+  }
+
   static bool isPicture(Uint8List bytes) {
     if (bytes.length < 12 || bytes.length > maxPosterBytes) return false;
     bool at(int from, List<int> mark) =>
@@ -838,6 +909,7 @@ class VideoStore extends ChangeNotifier {
         }
       }
       storageFailed = false;
+      await removeExpiredFound();
     } on Exception {
       storageFailed = true;
     }
@@ -958,6 +1030,14 @@ class VideoStore extends ChangeNotifier {
         if (uri != null && value is String) _posters[uri] = value;
       }
     }
+    _found.clear();
+    if (data['found'] case final Map<String, dynamic> found) {
+      for (final MapEntry(:key, :value) in found.entries.take(5000)) {
+        if (FoundDetails.decode(value) case final decoded?) {
+          _found[key] = decoded;
+        }
+      }
+    }
     _sorts.clear();
     if (data['sorts'] case final Map<String, dynamic> sorts) {
       for (final MapEntry(:key, :value) in sorts.entries.take(100)) {
@@ -1016,6 +1096,9 @@ class VideoStore extends ChangeNotifier {
       for (final MapEntry(:key, :value) in _posters.entries) '$key': value,
     },
     'filters': _filters,
+    'found': {
+      for (final MapEntry(:key, :value) in _found.entries) key: value.toJson(),
+    },
   };
 
   /// Applies [change] and saves. A failed save restores the previous state,
@@ -1094,6 +1177,9 @@ class VideoStore extends ChangeNotifier {
 
     move(_details);
     move(_posters);
+    if (_found.remove('$from') case final found? when to != null) {
+      _found['$to'] = found;
+    }
 
     LibraryFile renamed(LibraryFile file) =>
         LibraryFile(to!, file.details.copyWithName(to.pathSegments.last));

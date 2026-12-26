@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
 import '../../../shared/cover_card.dart';
 import '../../../shared/dock_insets.dart';
 import '../data/video_library.dart';
+import '../data/video_store.dart';
 import '../domain/shows.dart';
 import '../domain/video_item.dart';
 import '../video_services.dart';
@@ -12,6 +14,7 @@ import 'movies_view.dart' show isMusicVideoIn;
 import 'clip_cover.dart';
 import 'details_editor.dart';
 import 'video_collections.dart';
+import 'find_details.dart';
 import 'video_common.dart';
 import 'video_list_view.dart';
 
@@ -71,7 +74,18 @@ class SeriesView extends StatelessWidget {
                 left == 0 ? 'watched' : '$left to watch',
               ].join(' · '),
               icon: Icons.tv_outlined,
-              cover: ClipCover(clip: show.videos.first),
+              cover: switch (video.store
+                  .found(VideoStore.showFoundKey(show.key))
+                  ?.poster) {
+                final poster? => Image.file(
+                  File(poster),
+                  fit: BoxFit.cover,
+                  cacheWidth: 480,
+                  excludeFromSemantics: true,
+                  errorBuilder: (_, _, _) => ClipCover(clip: show.videos.first),
+                ),
+                null => ClipCover(clip: show.videos.first),
+              },
               onTap: () => unawaited(
                 Navigator.of(context).push<void>(
                   MaterialPageRoute(
@@ -157,6 +171,41 @@ class _ShowScreenState extends State<ShowScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: 8,
             children: [
+              if (video.store.found(VideoStore.showFoundKey(show.key))
+                  case final found?) ...[
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 12,
+                  children: [
+                    if (found.poster case final poster?)
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: Image.file(
+                          File(poster),
+                          width: 96,
+                          height: 144,
+                          fit: BoxFit.cover,
+                          excludeFromSemantics: true,
+                          errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                        ),
+                      ),
+                    Expanded(
+                      child: Text(
+                        found.overview,
+                        maxLines: 7,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+                const TmdbCredit(),
+              ],
+              FindDetailsButtons(
+                store: video.store,
+                foundKey: VideoStore.showFoundKey(show.key),
+                title: show.name,
+                series: true,
+              ),
               if (!details.isEmpty) ...[
                 if (details.year case final year?) Text('$year'),
                 DetailsSummary(

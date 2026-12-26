@@ -4,6 +4,9 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 
 ## [Unreleased] — Audio overhaul and release tooling
 
+### Videos: film and series details (off until you switch it on)
+- **Find details** on a film or series gets its cover and description from TMDB, with your own key (Settings → Online features). Only the title you confirm is sent.
+
 ### Clean up, first part
 - **Clean up** (More, under Storage on Home, and the sidebar) shows the room left on each storage, what each kind of file takes, the **largest files** of any kind, and the bin. Nothing is chosen for you.
 

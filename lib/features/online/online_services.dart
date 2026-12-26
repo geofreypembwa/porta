@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_info.dart';
+import 'film_finder.dart';
 import 'lyrics_finder.dart';
 import 'network_gateway.dart';
 import 'online_store.dart';
@@ -26,6 +27,7 @@ class OnlineServices {
           repository: portaRepository,
         );
     this.lyrics = lyrics ?? LyricsFinder(gateway: this.gateway);
+    films = FilmFinder(gateway: this.gateway, store: store);
   }
 
   static Future<OnlineServices> start() async {
@@ -48,6 +50,7 @@ class OnlineServices {
   final NetworkGateway gateway;
   late final UpdateChecker updates;
   late final LyricsFinder lyrics;
+  late final FilmFinder films;
 
   /// Runs the daily update check when it is allowed and due. It never throws:
   /// a failed automatic check just waits for the next start.

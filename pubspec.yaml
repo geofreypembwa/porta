@@ -74,6 +74,7 @@ flutter:
 
   assets:
     - assets/brisk/
+    - assets/tmdb/
     - assets/fonts/Inter-OFL.txt
     - assets/fonts/PlusJakartaSans-OFL.txt
   fonts:

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -8,6 +10,8 @@ import '../online_services.dart';
 import '../online_store.dart';
 import '../update_checker.dart';
 import '../../../shared/messages.dart';
+import '../../video/presentation/find_details.dart';
+import '../../video/video_services.dart';
 import '../../../shared/file_labels.dart';
 
 /// Settings → Online features: the master switch, one switch per feature, a
@@ -68,7 +72,7 @@ class _OnlineSettingsScreenState extends State<OnlineSettingsScreen> {
               leading: Icon(Icons.shield_outlined),
               title: Text('PORTA is offline unless you say otherwise'),
               subtitle: Text(
-                'Nothing here runs until you turn it on. When it does, PORTA talks only to the hosts named below, over HTTPS, sends no account, device or location details, and never sends file names or paths. Previewing a file never uses the network.',
+                'Nothing here runs until you turn it on. When it does, PORTA talks only to the hosts named below, over HTTPS, sends no account, device or location details, and never sends file names or paths. The one exception is Film and series details: if you turn it on, your own TMDB key goes with each search. Previewing a file never uses the network.',
               ),
             ),
             SwitchListTile(
@@ -86,6 +90,8 @@ class _OnlineSettingsScreenState extends State<OnlineSettingsScreen> {
             for (final feature in OnlineFeature.values.where((f) => f.built))
               if (feature == OnlineFeature.updates)
                 ..._featureTiles(context, online, feature)
+              else if (feature == OnlineFeature.filmDetails)
+                ..._filmTiles(context, online, feature)
               else
                 ..._simpleTiles(online, feature),
             const Divider(),
@@ -121,6 +127,80 @@ class _OnlineSettingsScreenState extends State<OnlineSettingsScreen> {
         ),
       ),
     );
+  }
+
+  List<Widget> _filmTiles(
+    BuildContext context,
+    OnlineServices online,
+    OnlineFeature feature,
+  ) {
+    final store = online.store;
+    final master = store.enabled;
+    return [
+      const _Heading('Films and series'),
+      SwitchListTile(
+        key: Key('online-${feature.name}'),
+        secondary: const Icon(Icons.movie_filter_outlined),
+        title: Text(feature.label),
+        subtitle: Text(
+          '${feature.summary} Only when you tap “Find details”. Talks to '
+          '${feature.hosts.join(', ')}. Sends ${feature.sends}, no file names '
+          'or paths. What it sends back is kept for up to six months.',
+        ),
+        value: store.featureOn(feature),
+        onChanged: master ? (v) => _save(store.setFeature(feature, v)) : null,
+      ),
+      ListTile(
+        key: const Key('online-tmdb-key'),
+        leading: const Icon(Icons.key_outlined),
+        title: const Text('Your TMDB key'),
+        subtitle: Text(
+          store.tmdbKey == null
+              ? 'Paste the “API Read Access Token” from your account at '
+                    'themoviedb.org. It stays on this device.'
+              : 'Saved on this device. Tap to replace it.',
+        ),
+        onTap: () => unawaited(_enterKey(context, store)),
+        trailing: store.tmdbKey == null
+            ? null
+            : IconButton(
+                tooltip: 'Forget the key',
+                icon: const Icon(Icons.delete_outline),
+                onPressed: () => _save(store.setTmdbKey(null)),
+              ),
+      ),
+      if (VideoScope.maybeOf(context) case final video?)
+        ListTile(
+          leading: const Icon(Icons.cleaning_services_outlined),
+          title: const Text('Remove everything downloaded from TMDB'),
+          onTap: () => unawaited(
+            _save(video.store.removeAllFound()).then((_) {
+              if (context.mounted) showMessage(context, 'Removed.');
+            }),
+          ),
+        ),
+      const Padding(
+        padding: EdgeInsets.fromLTRB(16, 4, 16, 8),
+        child: TmdbCredit(),
+      ),
+    ];
+  }
+
+  Future<void> _enterKey(BuildContext context, OnlineStore store) async {
+    final key = await showDialog<String>(
+      context: context,
+      builder: (_) => const _KeyDialog(),
+    );
+    if (key == null || key.isEmpty) return;
+    try {
+      if (!await store.setTmdbKey(key) && context.mounted) {
+        showMessage(context, 'That does not look like a TMDB token.');
+      }
+    } on Exception {
+      if (context.mounted) {
+        showMessage(context, 'Couldn’t save this setting. Try again.');
+      }
+    }
   }
 
   /// A feature that has only a switch: a heading, the switch and what it
@@ -278,5 +358,46 @@ class _Heading extends StatelessWidget {
       header: true,
       child: Text(text, style: Theme.of(context).textTheme.titleSmall),
     ),
+  );
+}
+
+/// Takes the key without showing it.
+class _KeyDialog extends StatefulWidget {
+  const _KeyDialog();
+
+  @override
+  State<_KeyDialog> createState() => _KeyDialogState();
+}
+
+class _KeyDialogState extends State<_KeyDialog> {
+  final _text = TextEditingController();
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  void _done() => Navigator.of(context).pop(_text.text.trim());
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Your TMDB key'),
+    content: TextField(
+      controller: _text,
+      autofocus: true,
+      obscureText: true,
+      autocorrect: false,
+      enableSuggestions: false,
+      decoration: const InputDecoration(labelText: 'API Read Access Token'),
+      onSubmitted: (_) => _done(),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(onPressed: _done, child: const Text('Save')),
+    ],
   );
 }

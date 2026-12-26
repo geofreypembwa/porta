@@ -67,6 +67,21 @@ String _clean(String name) {
   return bare.isEmpty ? spaced.replaceAll(_edges, '').trim() : bare;
 }
 
+/// Where a release tag starts in a file name.
+final _release = RegExp(
+  r'(?<![a-z0-9])(?:2160p|1080p|720p|480p|blu-?ray|brrip|web-?dl|webrip|'
+  r'hdtv|dvdrip|x26[45]|h\.?26[45]|hevc)(?![a-z0-9]).*$',
+  caseSensitive: false,
+);
+
+/// A file's name as a title to search for: without its extension, release
+/// tags or year. The viewer sees it, and can change it, before it is sent.
+String searchTitleOf(String name) {
+  final plain = _withoutExtension(name).replaceAll(_separators, ' ');
+  final cut = plain.replaceFirst(_release, '').trim();
+  return _clean(cut.isEmpty ? plain : cut);
+}
+
 /// Spellings that differ only in case, spacing or punctuation are one show.
 String showKeyOf(String name) {
   final key = name

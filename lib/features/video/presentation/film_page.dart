@@ -10,11 +10,13 @@ import '../data/film_files.dart';
 import '../data/video_store.dart';
 import '../../files/system_file_picker.dart';
 import '../../files/file_access.dart';
+import '../domain/shows.dart';
 import '../domain/video_item.dart';
 import '../video_services.dart';
 import 'clip_cover.dart';
 import 'details_editor.dart';
 import 'video_collections.dart';
+import 'find_details.dart';
 import 'video_common.dart';
 import 'video_list_view.dart';
 
@@ -146,8 +148,9 @@ class FilmPage extends StatelessWidget {
     final saved = store.position(movie.reference);
     final favorite = isVideoFavorite(video, movie);
     // What the person wrote wins over the file beside the film.
+    final found = store.found('${movie.reference}');
     final title = movie.customTitle ?? files.title ?? movie.title;
-    final year = details.year ?? files.year;
+    final year = details.year ?? files.year ?? found?.year;
     final facts = [
       ?year?.toString(),
       if (movie.duration case final length?) videoTime(length),
@@ -254,7 +257,19 @@ class FilmPage extends StatelessWidget {
           tags: details.tags.isEmpty ? files.genres : details.tags,
           note: details.note,
         ),
-        if (files.plot case final plot?) Text(plot),
+        if (files.plot case final plot?)
+          Text(plot)
+        else if (found != null && found.overview.isNotEmpty)
+          Text(found.overview),
+        FindDetailsButtons(
+          store: store,
+          foundKey: '${movie.reference}',
+          title: searchTitleOf(
+            movie.customTitle ?? files.title ?? movie.filename,
+          ),
+          series: false,
+        ),
+        if (found != null) const TmdbCredit(),
         if (files.subtitles.isNotEmpty)
           Text(
             'Subtitle files: ${files.subtitles.map((s) => s.language ?? s.name).join(', ')}',
@@ -268,7 +283,9 @@ class FilmPage extends StatelessWidget {
         aspectRatio: 2 / 3,
         child: FilmPoster(
           movie: movie,
-          picture: store.poster(movie.reference) ?? files.poster,
+          // The person's picture, then one beside the file, then TMDB's.
+          picture:
+              store.poster(movie.reference) ?? files.poster ?? found?.poster,
         ),
       ),
     );

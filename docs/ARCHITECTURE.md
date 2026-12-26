@@ -330,6 +330,16 @@ Status: accepted on 2026-12-26 by the owner. Videos only so far.
 - The package is used only in `lib/features/video/presentation/video_drop.dart`. A drop plays the files; nothing is moved, copied or added to the library's folders.
 - It also ships Android and iOS code. On Android the drop area is never built.
 
+### ADR-013 · Film and series details come from TMDB, with the viewer's key
+
+Status: chosen by the owner on 2026-12-26. TMDB over Wikipedia for its covers and descriptions.
+
+- **Off by itself.** `OnlineFeature.filmDetails` does not start on with the master switch. Hosts: `api.themoviedb.org`, `image.tmdb.org`.
+- **One at a time, on request.** The viewer taps "Find details", sees and can change the title, and picks the result. Sent: that title (and `include_adult=false`); no year, season, episode, file name or path. Cover requests carry no key.
+- **The viewer's own key**, an API Read Access Token typed in Settings, sent only in the `Authorization` header. This is the one feature that sends something tied to an account. It is kept in `porta-online-v1.json`, which is left out of backup and device transfer, and never in the repository or the activity list.
+- **TMDB's terms:** their logo and notice beside what came from them, non-commercial use only, and nothing kept beyond six months (`FoundDetails.keptFor`).
+- The viewer's own poster and details, and files beside a film, come first.
+
 ### ADR-006 · Document page tools and marks never change the original
 
 **Status:** Proposed. Chosen by the assistant under the owner's instruction to "go with the best options" while they were away (2026-12-23); the owner has not reviewed it.
