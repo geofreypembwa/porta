@@ -473,7 +473,7 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 100));
     });
     await tester.pumpAndSettle();
-    expect(find.text('This file is no longer there.'), findsOneWidget);
+    expect(find.text('This file cannot be opened right now.'), findsOneWidget);
     // The message sits above the floating navigation.
     expect(
       tester.getBottomLeft(find.byType(SnackBarAction)).dy,

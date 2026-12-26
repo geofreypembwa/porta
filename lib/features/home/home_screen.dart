@@ -113,7 +113,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         );
         if (listed) {
           _notify(
-            'This file is no longer there.',
+            'This file cannot be opened right now.',
             recover: () =>
                 unawaited(_manage(() => widget.library.removeRecent(saved!))),
             recoveryLabel: 'Remove',
