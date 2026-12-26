@@ -121,7 +121,7 @@ keytool -genkey -v -keystore porta-release.jks -keyalg RSA -keysize 2048 \
 - The version is `MAJOR.MINOR.PATCH` in `pubspec.yaml` and, identically, `portaVersion` in `lib/app/app_info.dart` (a test fails if they differ). The tag is `v` plus that version.
 - It is `0.x` while PORTA is being built. The owner decides when it is the first complete app and calls that `1.0.0`. Until then: `0.0.2`, `0.0.3` for fixes, `0.1.0` for larger steps.
 - A published version is never reused. (`1.0.0` was withdrawn once, with the owner's decision, because almost nobody had installed it.)
-- Android's build number comes from the GitHub run number of `release.yml`, so it only rises. **Never delete or rename `.github/workflows/release.yml`:** a new workflow starts counting at 1 and Android refuses to install a lower build number over a higher one. Never change the signing key.
+- Android's build number comes from the GitHub run number of `release.yml`, so it only rises; the workflow also passes it to the app, so About shows the same number (a local build shows the one in `pubspec.yaml`). **Never delete or rename `.github/workflows/release.yml`:** a new workflow starts counting at 1 and Android refuses to install a lower build number over a higher one. Never change the signing key.
 - The update check compares version names, so a higher version is what tells users an update exists.
 
 ### Every release

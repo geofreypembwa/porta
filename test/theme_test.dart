@@ -65,6 +65,15 @@ void main() {
     expect(line, 'version: $portaVersion+$portaBuildNumber');
   });
 
+  test('a release shows About the build number it was built with', () {
+    final workflow = File('.github/workflows/release.yml').readAsStringSync();
+    expect(workflow, contains(r'--build-number="$GITHUB_RUN_NUMBER"'));
+    expect(
+      workflow,
+      contains(r'--dart-define=PORTA_BUILD="$GITHUB_RUN_NUMBER"'),
+    );
+  });
+
   test('bundled fonts and their licenses are declared', () {
     final pubspec = File('pubspec.yaml').readAsStringSync();
     expect(pubspec, contains('assets/fonts/Inter.ttf'));

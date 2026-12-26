@@ -60,7 +60,10 @@ jobs:
           } > android/key.properties
 
       - name: Build the APKs
-        run: flutter build apk --release --split-per-abi --build-number="$GITHUB_RUN_NUMBER"
+        run: >-
+          flutter build apk --release --split-per-abi
+          --build-number="$GITHUB_RUN_NUMBER"
+          --dart-define=PORTA_BUILD="$GITHUB_RUN_NUMBER"
 
       - name: Remove the release key
         if: always()
