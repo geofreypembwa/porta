@@ -5,8 +5,9 @@ import 'package:path_provider/path_provider.dart';
 
 import '../../audio/data/json_file.dart';
 
-/// Gallery's own choices: which folders it shows and how large thumbnails
-/// are. It keeps nothing about single files.
+/// Gallery's own choices: which folders it shows, how large thumbnails are,
+/// and the cover and pinning of albums. The albums themselves are the
+/// library's collections.
 class GalleryStore extends ChangeNotifier {
   GalleryStore({this._data});
 
@@ -18,12 +19,15 @@ class GalleryStore extends ChangeNotifier {
   );
 
   static const maxFolders = 200;
+  static const maxAlbums = 30;
 
   /// Thumbnail sizes, largest first.
   static const densities = 3;
 
   final JsonFile? _data;
   final _folders = <String>[];
+  final _covers = <String, String>{};
+  final _pinned = <String>[];
   bool _camera = true;
   int _density = 1;
   bool _disposed = false;
@@ -35,6 +39,15 @@ class GalleryStore extends ChangeNotifier {
   /// Folders the person added, with everything below them.
   List<String> get folders => List.unmodifiable(_folders);
   int get density => _density;
+
+  /// Names of the albums kept among the pinned ones.
+  List<String> get pinned => List.unmodifiable(_pinned);
+
+  /// The picture chosen for [album], or null for its newest.
+  Uri? cover(String album) => switch (_covers[album]) {
+    final cover? => Uri.tryParse(cover),
+    null => null,
+  };
 
   Future<void> load() async {
     try {
@@ -52,6 +65,14 @@ class GalleryStore extends ChangeNotifier {
               .toSet()
               .take(maxFolders),
         );
+      }
+      if (data['covers'] case final Map<String, dynamic> covers) {
+        for (final MapEntry(:key, :value) in covers.entries.take(maxAlbums)) {
+          if (value is String && value.length <= 4096) _covers[key] = value;
+        }
+      }
+      if (data['pinned'] case final List<dynamic> pinned) {
+        _pinned.addAll(pinned.whereType<String>().toSet().take(maxAlbums));
       }
     } on Exception {
       // Damaged data: start with defaults and leave the file untouched until
@@ -86,6 +107,37 @@ class GalleryStore extends ChangeNotifier {
     return _save();
   }
 
+  Future<void> setCover(String album, Uri reference) {
+    if (!_covers.containsKey(album) && _covers.length >= maxAlbums) {
+      return Future.value();
+    }
+    _covers[album] = reference.toString();
+    return _save();
+  }
+
+  Future<void> setPinned(String album, bool pinned) {
+    if (pinned == _pinned.contains(album) ||
+        pinned && _pinned.length >= maxAlbums) {
+      return Future.value();
+    }
+    pinned ? _pinned.add(album) : _pinned.remove(album);
+    return _save();
+  }
+
+  Future<void> renameAlbum(String from, String to) {
+    final cover = _covers.remove(from);
+    if (cover != null) _covers[to] = cover;
+    final at = _pinned.indexOf(from);
+    if (at >= 0) _pinned[at] = to;
+    return _save();
+  }
+
+  Future<void> forgetAlbum(String album) {
+    _covers.remove(album);
+    _pinned.remove(album);
+    return _save();
+  }
+
   Future<void> _save() async {
     if (!_disposed) notifyListeners();
     try {
@@ -93,6 +145,8 @@ class GalleryStore extends ChangeNotifier {
         'camera': _camera,
         'density': _density,
         'folders': _folders,
+        'covers': _covers,
+        'pinned': _pinned,
       });
       storageFailed = false;
     } on Exception {

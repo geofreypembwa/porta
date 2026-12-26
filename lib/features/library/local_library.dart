@@ -57,9 +57,12 @@ class LocalLibrary extends ChangeNotifier {
          pruneGrants: pruneGrants,
        );
 
-  static const _maxBytes = 1024 * 1024;
+  static const _maxBytes = 4 * 1024 * 1024;
   static const _maxRecent = 40;
   static const _maxFavorites = 100;
+
+  /// Files in one collection, which also serves as an album in Gallery.
+  static const _maxMembers = 500;
   static const _maxCollections = 30;
   final Future<File> Function()? _locate;
   final Future<bool> Function(Uri)? _retainGrant;
@@ -110,10 +113,7 @@ class LocalLibrary extends ChangeNotifier {
       final collections = data['collections'];
       if (collections is Map<String, dynamic>) {
         for (final entry in collections.entries.take(_maxCollections)) {
-          snapshot.collections[entry.key] = _entries(
-            entry.value,
-            _maxFavorites,
-          );
+          snapshot.collections[entry.key] = _entries(entry.value, _maxMembers);
         }
       }
       _state = snapshot;
@@ -217,7 +217,8 @@ class LocalLibrary extends ChangeNotifier {
     final additions = unique.values
         .where((file) => !existing.contains(file.reference))
         .toList();
-    if (target.length + additions.length > _maxFavorites) {
+    final limit = collection == null ? _maxFavorites : _maxMembers;
+    if (target.length + additions.length > limit) {
       throw const LibraryLimit();
     }
     for (final file in additions) {
@@ -303,20 +304,21 @@ class LocalLibrary extends ChangeNotifier {
 
   Future<void> toggleMember(String name, LibraryFile file) => _update((next) {
     final files = next.collections[name];
-    if (files != null) _toggleReference(files, file);
+    if (files != null) _toggleReference(files, file, limit: _maxMembers);
   });
 
   void _toggleReference(
     List<LibraryFile> files,
     LibraryFile file, {
     bool newestFirst = false,
+    int limit = _maxFavorites,
   }) {
     final index = files.indexWhere((item) => item.reference == file.reference);
     if (index >= 0) {
       files.removeAt(index);
       return;
     }
-    if (files.length >= _maxFavorites) throw const LibraryLimit();
+    if (files.length >= limit) throw const LibraryLimit();
     if (_pruneGrants != null &&
         file.reference.scheme == 'content' &&
         !_state.contentReferences.contains(file.reference)) {

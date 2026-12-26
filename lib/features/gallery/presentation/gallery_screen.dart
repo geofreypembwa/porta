@@ -2,11 +2,12 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../shared/cover_card.dart';
+import '../../../shared/messages.dart';
 import '../../../shared/dock_insets.dart';
 import '../../../shared/picture_timeline.dart';
 import '../../../shared/selection_bar.dart';
 import '../../device_library/device_library.dart';
+import '../../files/file_actions.dart' show promptForName;
 import '../../images/image_services.dart';
 import '../../images/image_viewer_screen.dart';
 import '../../library/local_library.dart';
@@ -17,6 +18,7 @@ import '../domain/gallery_item.dart';
 import '../gallery_services.dart';
 import 'gallery_cover.dart';
 import 'clip_page.dart';
+import 'gallery_collections.dart';
 import 'gallery_folders.dart';
 import 'gallery_periods.dart';
 import 'gallery_timeline.dart';
@@ -29,6 +31,8 @@ class GalleryHost {
     required this.onBatch,
     this.onStorage,
     this.pickFolder,
+    this.onBin,
+    this.onHaven,
   });
 
   final LocalLibrary library;
@@ -42,6 +46,10 @@ class GalleryHost {
 
   /// Asks for a folder on desktop. On Android folders come from the index.
   final Future<String?> Function()? pickFolder;
+
+  /// Open the shared bin and Haven, where there are any.
+  final VoidCallback? onBin;
+  final VoidCallback? onHaven;
 }
 
 /// The part of the known files one screen shows.
@@ -138,30 +146,57 @@ mixin _GalleryPage<T extends StatefulWidget> on State<T> {
     );
   }
 
+  /// The selected files among those [shown].
+  List<LibraryFile> chosen(List<GalleryItem> shown) => [
+    for (final item in shown)
+      if (selection.contains(item.reference)) item.file,
+  ];
+
+  /// Changes the library's collections, and says why when that cannot be done.
+  Future<bool> change(Future<void> Function() operation) async {
+    try {
+      await operation();
+      return true;
+    } on LibraryLimit {
+      if (mounted) {
+        showMessage(
+          context,
+          'This list is full, or the name is already in use.',
+        );
+      }
+    } on LibraryFailure catch (error) {
+      if (mounted) showMessage(context, error.message);
+    }
+    return false;
+  }
+
   Future<void> _actions(List<GalleryItem> shown) async {
-    final files = [
-      for (final item in shown)
-        if (selection.contains(item.reference)) item.file,
-    ];
+    final files = chosen(shown);
     if (files.isEmpty) return;
     if (await host.onBatch(files) && mounted) selection.end();
   }
 
   /// The bar under the list while selecting. Counts only what is shown, so a
-  /// file that went away meanwhile is not acted on.
-  Widget selectionBar(List<GalleryItem> shown) => ListenableBuilder(
+  /// file that went away meanwhile is not acted on. [buttons] replaces
+  /// "Actions".
+  Widget selectionBar(
+    List<GalleryItem> shown, {
+    List<Widget>? Function(List<LibraryFile> chosen)? buttons,
+  }) => ListenableBuilder(
     listenable: selection,
     builder: (context, _) {
       if (!selection.active) return const SizedBox.shrink();
       final references = [for (final item in shown) item.reference];
-      final chosen = references.where(selection.contains).length;
+      final count = references.where(selection.contains).length;
+      final actions = count == 0 ? null : () => unawaited(_actions(shown));
       return SelectionBar(
         atBottom: true,
-        count: chosen,
-        allSelected: references.isNotEmpty && chosen == references.length,
+        count: count,
+        allSelected: references.isNotEmpty && count == references.length,
         onCancel: selection.end,
         onToggleAll: () => selection.toggleAll(references),
-        onActions: chosen == 0 ? null : () => unawaited(_actions(shown)),
+        onActions: actions,
+        buttons: buttons?.call(chosen(shown)),
       );
     },
   );
@@ -215,6 +250,9 @@ class _GalleryScreenState extends State<GalleryScreen>
   int? _monthsAt;
   final _reveal = PictureReveal();
 
+  /// Choosing what goes into a new album.
+  bool _picking = false;
+
   @override
   GalleryHost get host => widget.host;
 
@@ -222,6 +260,7 @@ class _GalleryScreenState extends State<GalleryScreen>
   void initState() {
     super.initState();
     _tabs.addListener(_tabChanged);
+    selection.addListener(_selectionChanged);
     WidgetsBinding.instance.addObserver(this);
     unawaited(host.device.refreshIfOlder(_scanAge));
   }
@@ -229,6 +268,46 @@ class _GalleryScreenState extends State<GalleryScreen>
   void _tabChanged() {
     selection.end();
     setState(() {});
+  }
+
+  void _selectionChanged() {
+    if (_picking && !selection.active) setState(() => _picking = false);
+  }
+
+  void _newAlbum() {
+    // Set, not animated to: the change is announced once, before the
+    // selection starts.
+    _tabs.index = 0;
+    _showTime(_Time.all);
+    selection.start();
+    setState(() => _picking = true);
+  }
+
+  Future<void> _createAlbum(List<LibraryFile> files) async {
+    final entered = await promptForName(
+      context,
+      title: 'New album',
+      label: 'Album name',
+      action: 'Create',
+    );
+    final name = entered?.trim();
+    if (name == null || name.isEmpty || !mounted) return;
+    if (!await change(() => host.library.createCollection(name))) return;
+    final filled = await change(
+      () => host.library.setMembership(files, collection: name, include: true),
+    );
+    if (!filled) {
+      // Not left behind empty.
+      await change(() => host.library.deleteCollection(name));
+      return;
+    }
+    // A forgotten album of this name may have left a cover or a pin.
+    await gallery.store.forgetAlbum(name);
+    if (!mounted) return;
+    selection.end();
+    // Back from the album leads to where albums are.
+    _tabs.index = 1;
+    _openAlbum(name);
   }
 
   @override
@@ -355,78 +434,77 @@ class _GalleryScreenState extends State<GalleryScreen>
     );
   }
 
-  void _album(String title, GalleryFilter filter, {String? folder}) =>
-      unawaited(
-        Navigator.of(context).push<void>(
-          MaterialPageRoute(
-            builder: (_) => GalleryAlbumScreen(
-              host: host,
-              title: title,
-              filter: filter,
-              folder: folder,
-              now: widget.now,
-            ),
-          ),
-        ),
-      );
+  void _push(GalleryAlbumScreen screen) => unawaited(
+    Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => screen)),
+  );
 
-  Widget _albums() {
+  void _group(String title, GalleryFilter filter, {String? folder}) => _push(
+    GalleryAlbumScreen(
+      host: host,
+      title: title,
+      filter: filter,
+      folder: folder,
+      now: widget.now,
+    ),
+  );
+
+  void _openAlbum(String name) => _push(
+    GalleryAlbumScreen(host: host, title: name, album: name, now: widget.now),
+  );
+
+  Widget _collections() {
     final items = _items;
     final store = gallery.store;
-    List<GalleryItem> where(GalleryFilter filter) =>
-        items.where(filter).toList();
-    bool camera(GalleryItem item) =>
-        item.folder != null && isCameraFolder(item.folder!);
-    bool favorite(GalleryItem item) => host.library.isFavorite(item.file);
-    bool clip(GalleryItem item) => item.isClip;
-    final cards = [
-      if (store.camera)
-        _AlbumCard(
-          title: 'Camera',
-          icon: Icons.photo_camera_outlined,
-          items: where(camera),
-          onTap: () => _album('Camera', camera),
+    GalleryGroup group(
+      String title,
+      IconData icon,
+      GalleryFilter filter, {
+      String? folder,
+    }) => (
+      title: title,
+      icon: icon,
+      items: items.where(filter).toList(),
+      onTap: () => _group(title, filter, folder: folder),
+    );
+    return GalleryCollections(
+      groups: [
+        group(
+          'Favorites',
+          Icons.star_outline,
+          (item) => host.library.isFavorite(item.file),
         ),
-      _AlbumCard(
-        title: 'Favorites',
-        icon: Icons.star_outline,
-        items: where(favorite),
-        onTap: () => _album('Favorites', favorite),
-      ),
-      _AlbumCard(
-        title: 'Clips',
-        icon: Icons.play_circle_outline,
-        items: where(clip),
-        onTap: () => _album('Clips', clip),
-      ),
-      for (final folder in store.folders)
-        _AlbumCard(
-          title: folderName(folder),
-          icon: Icons.folder_outlined,
-          items: where(
-            (item) => item.folder != null && isInFolder(item.folder!, folder),
+        if (store.camera)
+          group(
+            'Camera',
+            Icons.photo_camera_outlined,
+            (item) => item.folder != null && isCameraFolder(item.folder!),
           ),
-          onTap: () => _album(
+        group('Clips', Icons.play_circle_outline, (item) => item.isClip),
+      ],
+      // Everything known: an album may hold what Gallery does not show.
+      albums: galleryAlbums(
+        host.library.collections,
+        (name) => [
+          for (final file in host.library.members(name)) file.reference,
+        ],
+        known,
+        store.cover,
+      ),
+      pinned: store.pinned,
+      folders: [
+        for (final folder in store.folders)
+          group(
             folderName(folder),
+            Icons.folder_outlined,
             (item) => item.folder != null && isInFolder(item.folder!, folder),
             folder: folder,
           ),
-        ),
-      _AlbumCard(
-        title: 'Choose folders',
-        icon: Icons.create_new_folder_outlined,
-        onTap: _folders,
-      ),
-    ];
-    return CoverGrid(
-      padding: EdgeInsets.fromLTRB(
-        12,
-        12,
-        12,
-        12 + bottomOverlayClearance(context),
-      ),
-      itemCount: cards.length,
-      itemBuilder: (_, index) => cards[index],
+      ],
+      onAlbum: _openAlbum,
+      onNewAlbum: items.isEmpty ? null : _newAlbum,
+      onFolders: _folders,
+      onBin: host.onBin,
+      onHaven: host.onHaven,
     );
   }
 
@@ -459,7 +537,7 @@ class _GalleryScreenState extends State<GalleryScreen>
           controller: _tabs,
           tabs: const [
             Tab(text: 'Library', height: 40),
-            Tab(text: 'Albums', height: 40),
+            Tab(text: 'Collections', height: 40),
           ],
         ),
       ),
@@ -472,10 +550,22 @@ class _GalleryScreenState extends State<GalleryScreen>
             Expanded(
               child: TabBarView(
                 controller: _tabs,
-                children: [_library(), _albums()],
+                children: [_library(), _collections()],
               ),
             ),
-            selectionBar(_items),
+            selectionBar(
+              _items,
+              buttons: _picking
+                  ? (files) => [
+                      FilledButton(
+                        onPressed: files.isEmpty
+                            ? null
+                            : () => unawaited(_createAlbum(files)),
+                        child: const Text('Add to new album'),
+                      ),
+                    ]
+                  : null,
+            ),
           ],
         ),
       ),
@@ -483,23 +573,29 @@ class _GalleryScreenState extends State<GalleryScreen>
   );
 }
 
-/// One album, as its own timeline.
+/// One group or album, as its own timeline.
 class GalleryAlbumScreen extends StatefulWidget {
   const GalleryAlbumScreen({
     super.key,
     required this.host,
     required this.title,
-    required this.filter,
+    this.filter,
     this.folder,
+    this.album,
     this.now,
-  });
+  }) : assert((filter == null) != (album == null));
 
   final GalleryHost host;
   final String title;
-  final GalleryFilter filter;
 
-  /// The added folder this album shows, which can be taken out again.
+  /// What a group shows. An album shows its own files instead.
+  final GalleryFilter? filter;
+
+  /// The added folder this group shows, which can be taken out again.
   final String? folder;
+
+  /// The collection this album shows.
+  final String? album;
   final DateTime? now;
 
   @override
@@ -511,42 +607,171 @@ class _GalleryAlbumScreenState extends State<GalleryAlbumScreen>
   List<GalleryItem>? _shownFrom;
   List<GalleryItem> _shown = const [];
 
+  /// Follows a rename.
+  late String? _album = widget.album;
+
   @override
   GalleryHost get host => widget.host;
 
   List<GalleryItem> get _items {
     if (!identical(_shownFrom, known)) {
       _shownFrom = known;
-      _shown = known
-          .where((item) => gallery.shows(item.folder) && widget.filter(item))
-          .toList();
+      if (_album case final album?) {
+        final members = {
+          for (final file in host.library.members(album)) file.reference,
+        };
+        _shown = [
+          for (final item in known)
+            if (members.contains(item.reference)) item,
+        ];
+      } else {
+        _shown = known
+            .where((item) => gallery.shows(item.folder) && widget.filter!(item))
+            .toList();
+      }
     }
     return _shown;
   }
 
+  Future<void> _rename(String album) async {
+    final entered = await promptForName(
+      context,
+      title: 'Rename album',
+      label: 'Album name',
+      action: 'Rename',
+      initial: album,
+    );
+    final name = entered?.trim();
+    if (name == null || name.isEmpty || name == album || !mounted) return;
+    // Before the library tells, so the files are looked up under the new name.
+    _album = name;
+    if (await change(() => host.library.renameCollection(album, name))) {
+      await gallery.store.renameAlbum(album, name);
+    } else {
+      _album = album;
+    }
+    _changed();
+  }
+
+  Future<void> _delete(String album) async {
+    final others = host.library.members(album).length - _items.length;
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Delete this album?'),
+        content: Text(
+          [
+            'Your photos and clips stay where they are.',
+            if (others > 0)
+              'This collection also lists $others other '
+                  '${others == 1 ? 'file' : 'files'}, which stay too.',
+          ].join(' '),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('Delete album'),
+          ),
+        ],
+      ),
+    );
+    if (sure != true || !mounted) return;
+    final navigator = Navigator.of(context);
+    if (!await change(() => host.library.deleteCollection(album))) return;
+    await gallery.store.forgetAlbum(album);
+    if (mounted) navigator.pop();
+  }
+
+  /// The next picture tapped becomes the cover.
+  bool _choosingCover = false;
+
+  void _open(GalleryItem item, List<GalleryItem> among) {
+    final album = _album;
+    if (!_choosingCover || album == null) return open(item, among);
+    unawaited(gallery.store.setCover(album, item.reference));
+    setState(() => _choosingCover = false);
+  }
+
+  Future<void> _removeFromAlbum(String album, List<LibraryFile> files) async {
+    final removed = await change(
+      () =>
+          host.library.setMembership(files, collection: album, include: false),
+    );
+    if (removed && mounted) selection.end();
+  }
+
+  List<Widget> _albumButtons(String album, List<LibraryFile> files) => [
+    IconButton(
+      tooltip: 'Remove from album',
+      icon: const Icon(Icons.remove_circle_outline),
+      onPressed: files.isEmpty
+          ? null
+          : () => unawaited(_removeFromAlbum(album, files)),
+    ),
+    FilledButton(
+      onPressed: files.isEmpty ? null : () => unawaited(_actions(_items)),
+      child: const Text('Actions'),
+    ),
+  ];
+
+  Widget _menu() => PopupMenuButton<void>(
+    tooltip: 'Album options',
+    itemBuilder: (_) => [
+      if (_album case final album?) ...[
+        PopupMenuItem(
+          onTap: () => unawaited(_rename(album)),
+          child: const Text('Rename'),
+        ),
+        PopupMenuItem(
+          enabled: _items.isNotEmpty,
+          onTap: () {
+            selection.end();
+            setState(() => _choosingCover = true);
+          },
+          child: const Text('Change cover'),
+        ),
+        PopupMenuItem(
+          onTap: () => unawaited(
+            gallery.store.setPinned(
+              album,
+              !gallery.store.pinned.contains(album),
+            ),
+          ),
+          child: Text(
+            gallery.store.pinned.contains(album) ? 'Unpin' : 'Pin to top',
+          ),
+        ),
+        PopupMenuItem(
+          onTap: () => unawaited(_delete(album)),
+          child: const Text('Delete album'),
+        ),
+      ] else
+        PopupMenuItem(
+          onTap: () {
+            unawaited(gallery.store.removeFolder(widget.folder!));
+            Navigator.of(context).pop();
+          },
+          child: const Text('Take out of Gallery'),
+        ),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) {
     final items = _items;
+    final album = _album;
     return selectable(
       Scaffold(
         appBar: AppBar(
-          title: Text(widget.title),
+          title: Text(album ?? widget.title),
           actions: [
             selectButton(enabled: items.isNotEmpty),
             _SizeMenu(store: gallery.store),
-            if (widget.folder case final folder?)
-              PopupMenuButton<void>(
-                tooltip: 'Album options',
-                itemBuilder: (_) => [
-                  PopupMenuItem(
-                    onTap: () {
-                      unawaited(gallery.store.removeFolder(folder));
-                      Navigator.of(context).pop();
-                    },
-                    child: const Text('Take out of Gallery'),
-                  ),
-                ],
-              ),
+            if (album != null || widget.folder != null) _menu(),
           ],
         ),
         body: SafeArea(
@@ -554,6 +779,14 @@ class _GalleryAlbumScreenState extends State<GalleryAlbumScreen>
           bottom: false,
           child: Column(
             children: [
+              if (_choosingCover)
+                ListTile(
+                  title: const Text('Tap the picture to use as cover'),
+                  trailing: TextButton(
+                    onPressed: () => setState(() => _choosingCover = false),
+                    child: const Text('Cancel'),
+                  ),
+                ),
               Expanded(
                 child: items.isEmpty
                     ? const Center(child: Text('Nothing here yet.'))
@@ -564,10 +797,15 @@ class _GalleryAlbumScreenState extends State<GalleryAlbumScreen>
                         selection: selection,
                         now: widget.now,
                         onRefresh: refresh,
-                        onOpen: (item) => open(item, items),
+                        onOpen: (item) => _open(item, items),
                       ),
               ),
-              selectionBar(items),
+              selectionBar(
+                items,
+                buttons: album == null
+                    ? null
+                    : (files) => _albumButtons(album, files),
+              ),
             ],
           ),
         ),
@@ -698,36 +936,6 @@ class _OnThisDay extends StatelessWidget {
       ],
     );
   }
-}
-
-String countOf(int count) => '$count ${count == 1 ? 'item' : 'items'}';
-
-class _AlbumCard extends StatelessWidget {
-  const _AlbumCard({
-    required this.title,
-    required this.icon,
-    required this.onTap,
-    this.items,
-  });
-
-  final String title;
-  final IconData icon;
-  final VoidCallback onTap;
-
-  /// Null for a card that is not an album.
-  final List<GalleryItem>? items;
-
-  @override
-  Widget build(BuildContext context) => CoverCard(
-    title: title,
-    icon: icon,
-    detail: items == null ? null : countOf(items!.length),
-    cover: switch (items?.firstOrNull) {
-      final cover? => GalleryCover(key: ValueKey(cover.reference), item: cover),
-      null => null,
-    },
-    onTap: onTap,
-  );
 }
 
 class _Empty extends StatelessWidget {

@@ -547,6 +547,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               pickFolder: Platform.isAndroid || Platform.isIOS
                   ? null
                   : _chooseFolder,
+              onBin: _showBin,
+              onHaven: HavenScope.of(context) == null ? null : _showHaven,
             ),
           ),
         ),

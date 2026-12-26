@@ -4,6 +4,10 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 
 ## [Unreleased] — Audio overhaul and release tooling
 
+### Gallery: your own albums
+- The **Collections** tab (was Albums) has Pinned, **Albums** you make from chosen pictures (rename, cover, pin, delete), Folders and Utilities. Albums are PORTA's collections; no file is moved or copied.
+- A collection now holds up to **500 files** (was 100).
+
 ### Gallery: years, months and dates
 - The Library tab (was Photos) switches between **Years**, **Months** and **All**, and **Jump to date** goes straight to a day.
 

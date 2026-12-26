@@ -6,7 +6,8 @@ import '../../images/image_services.dart';
 import '../../video/video_services.dart';
 import '../data/gallery_store.dart';
 import '../domain/gallery_item.dart';
-import 'gallery_screen.dart' show GalleryHost, countOf;
+import 'gallery_collections.dart' show countOf;
+import 'gallery_screen.dart' show GalleryHost;
 
 String folderName(String folder) =>
     folder

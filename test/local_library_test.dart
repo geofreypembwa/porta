@@ -7,6 +7,51 @@ import 'package:porta/features/files/file_details.dart';
 import 'package:porta/features/library/local_library.dart';
 
 void main() {
+  test('a collection holds 500 files, and Favorites still 100', () async {
+    final root = Directory.systemTemp.createTempSync('porta-library-limit-');
+    addTearDown(() => root.deleteSync(recursive: true));
+    LocalLibrary library() =>
+        LocalLibrary(locate: () async => File('${root.path}/library.json'));
+    final files = [
+      for (var i = 0; i < 501; i++)
+        LibraryFile(
+          Uri.file('/storage/emulated/0/DCIM/Camera/IMG_$i.jpg'),
+          FileDetails(name: 'IMG_$i.jpg', byteLength: 4000000),
+        ),
+    ];
+    final first = library();
+    await first.createCollection('All');
+    await first.setMembership(
+      files.sublist(0, 500),
+      collection: 'All',
+      include: true,
+    );
+    await expectLater(
+      first.setMembership([files.last], collection: 'All', include: true),
+      throwsA(isA<LibraryLimit>()),
+    );
+    await expectLater(
+      first.toggleMember('All', files.last),
+      throwsA(isA<LibraryLimit>()),
+    );
+    await expectLater(
+      first.setMembership(files.sublist(0, 101), include: true),
+      throwsA(isA<LibraryLimit>()),
+    );
+    // One at a time goes past the limit of Favorites too.
+    await first.createCollection('Some');
+    await first.setMembership(
+      files.sublist(0, 100),
+      collection: 'Some',
+      include: true,
+    );
+    await first.toggleMember('Some', files[100]);
+    expect(first.members('Some'), hasLength(101));
+    final second = library();
+    await second.load();
+    expect(second.members('All'), hasLength(500));
+  });
+
   final fixture = LibraryFile(
     Uri.parse('content://provider/document/123'),
     const FileDetails(name: 'Notes.pdf', byteLength: 18),

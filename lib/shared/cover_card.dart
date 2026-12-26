@@ -13,30 +13,34 @@ class CoverGrid extends StatelessWidget {
   final IndexedWidgetBuilder itemBuilder;
   final EdgeInsets padding;
 
-  @override
-  Widget build(BuildContext context) {
-    final text = MediaQuery.textScalerOf(context);
-    return LayoutBuilder(
-      builder: (context, bounds) {
-        const gap = 12.0;
-        final room = bounds.maxWidth - padding.horizontal;
-        final columns = (room / 220).ceil().clamp(2, 12);
-        final width = (room - gap * (columns - 1)) / columns;
-        return GridView.builder(
-          padding: padding,
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: columns,
-            mainAxisSpacing: gap,
-            crossAxisSpacing: gap,
-            // A square picture, and room for two lines at any text size.
-            mainAxisExtent: width + 8 + text.scale(14) * 1.5 * 2.2,
-          ),
-          itemCount: itemCount,
-          itemBuilder: itemBuilder,
-        );
-      },
+  /// How cards are laid out in [room] pixels, also for a grid among other
+  /// things in a longer list.
+  static SliverGridDelegate delegate(BuildContext context, double room) {
+    const gap = 12.0;
+    final columns = (room / 220).ceil().clamp(2, 12);
+    final width = (room - gap * (columns - 1)) / columns;
+    return SliverGridDelegateWithFixedCrossAxisCount(
+      crossAxisCount: columns,
+      mainAxisSpacing: gap,
+      crossAxisSpacing: gap,
+      // A square picture, and room for two lines at any text size.
+      mainAxisExtent: width + 8 + height(context),
     );
   }
+
+  /// The room the two lines under a picture need.
+  static double height(BuildContext context) =>
+      MediaQuery.textScalerOf(context).scale(14) * 1.5 * 2.2;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, bounds) => GridView.builder(
+      padding: padding,
+      gridDelegate: delegate(context, bounds.maxWidth - padding.horizontal),
+      itemCount: itemCount,
+      itemBuilder: itemBuilder,
+    ),
+  );
 }
 
 /// A picture with a name and a line of detail under it.

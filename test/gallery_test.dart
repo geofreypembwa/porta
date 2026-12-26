@@ -12,6 +12,7 @@ import 'package:porta/features/gallery/data/gallery_store.dart';
 import 'package:porta/features/gallery/domain/gallery_item.dart';
 import 'package:porta/features/gallery/gallery_services.dart';
 import 'package:porta/features/gallery/presentation/clip_page.dart';
+import 'package:porta/features/gallery/presentation/gallery_collections.dart';
 import 'package:porta/features/gallery/presentation/gallery_screen.dart';
 import 'package:porta/features/gallery/presentation/gallery_timeline.dart';
 import 'package:porta/shared/picture_timeline.dart';
@@ -219,6 +220,38 @@ void main() {
       expect(firstOnOrBefore([_photo('none.jpg')], now), isNull);
     });
 
+    test('album covers and pins are kept, and follow a new name', () async {
+      final file = File('${root.path}/albums.json');
+      GalleryStore store() =>
+          GalleryStore(data: JsonFile(() async => file, maxBytes: 1 << 20));
+      final first = store();
+      await first.setCover('Lake', Uri.file('/s/a.jpg'));
+      await first.setPinned('Lake', true);
+      await first.renameAlbum('Lake', 'Summer');
+      final second = store();
+      await second.load();
+      expect(second.cover('Summer'), Uri.file('/s/a.jpg'));
+      expect(second.cover('Lake'), isNull);
+      expect(second.pinned, ['Summer']);
+      await second.forgetAlbum('Summer');
+      final third = store();
+      await third.load();
+      expect(third.cover('Summer'), isNull);
+      expect(third.pinned, isEmpty);
+    });
+
+    test('an album shows its chosen cover while it holds it', () {
+      final items = [
+        _photo('new.jpg', date: DateTime(2026, 2)),
+        _photo('old.jpg', date: DateTime(2026)),
+      ];
+      GalleryItem? of(Uri? cover) =>
+          albumCover((name: 'A', items: items, cover: cover));
+      expect(of(null), items.first);
+      expect(of(items.last.reference), items.last);
+      expect(of(Uri.file('/gone.jpg')), items.first);
+    });
+
     test('29 February is remembered on the 28th in other years', () {
       final items = [_photo('leap.jpg', date: DateTime(2024, 2, 29))];
       expect(onThisDay(items, DateTime(2026, 2, 28)), hasLength(1));
@@ -248,6 +281,8 @@ void main() {
     Future<void> open(
       WidgetTester tester, {
       Size size = const Size(412, 892),
+      VoidCallback? onBin,
+      VoidCallback? onHaven,
     }) async {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
@@ -293,6 +328,8 @@ void main() {
                   host: GalleryHost(
                     library: library,
                     device: device,
+                    onBin: onBin,
+                    onHaven: onHaven,
                     onBatch: (files) async {
                       acted = files;
                       return actionsDone;
@@ -457,7 +494,7 @@ void main() {
       tester,
     ) async {
       await open(tester);
-      await tester.tap(find.text('Albums'));
+      await tester.tap(find.text('Collections'));
       await tester.pumpAndSettle();
       expect(find.bySemanticsLabel('Camera, 4 items'), findsOneWidget);
       expect(find.bySemanticsLabel('Clips, 1 item'), findsOneWidget);
@@ -474,7 +511,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tapAt(const Offset(200, 20));
       await tester.pumpAndSettle();
-      final trips = find.bySemanticsLabel('Trips, 1 item');
+      final trips = find.widgetWithText(ListTile, 'Trips');
       expect(trips, findsOneWidget);
 
       await tester.tap(trips);
@@ -576,6 +613,135 @@ void main() {
       },
     );
 
+    Future<void> collections(WidgetTester tester) async {
+      await tester.tap(find.text('Collections'));
+      await tester.pumpAndSettle();
+    }
+
+    Finder card(String label) => find.bySemanticsLabel(label);
+
+    Future<void> choose(WidgetTester tester, String item) async {
+      await tester.tap(find.byTooltip('Album options'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(item));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('makes an album from chosen pictures, and names, covers, pins '
+        'and deletes it', (tester) async {
+      await open(tester);
+      await collections(tester);
+      await tester.tap(find.text('New album'));
+      await tester.pumpAndSettle();
+      expect(find.text('0 selected'), findsOneWidget);
+      await tester.tap(find.byTooltip('Select Today'));
+      await tester.pump();
+      await tester.tap(find.text('Add to new album'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '  Lake  ');
+      await tester.tap(find.text('Create'));
+      await tester.pumpAndSettle();
+      expect(library.collections, ['Lake']);
+      expect(library.members('Lake'), hasLength(2));
+      expect(find.byType(GalleryAlbumScreen), findsOneWidget);
+      expect(cell('Photo, 24 December 2026'), findsOneWidget);
+      expect(cell('Photo, 23 December 2026'), findsNothing);
+
+      await choose(tester, 'Rename');
+      await tester.enterText(find.byType(TextField), 'Summer');
+      await tester.tap(find.widgetWithText(FilledButton, 'Rename'));
+      await tester.pumpAndSettle();
+      expect(library.collections, ['Summer']);
+      expect(cell('Photo, 24 December 2026'), findsOneWidget);
+
+      await choose(tester, 'Change cover');
+      await tester.tap(cell('Photo, 24 December 2026'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ImageViewerScreen), findsNothing);
+      expect(find.textContaining('Tap the picture'), findsNothing);
+      expect(gallery.store.cover('Summer')!.path, endsWith('_090000.png'));
+
+      await choose(tester, 'Pin to top');
+      expect(gallery.store.pinned, ['Summer']);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      // Among the pinned ones and among the albums.
+      expect(card('Summer, 2 items'), findsNWidgets(2));
+
+      // The pinned one is beyond the edge of a phone.
+      await tester.tap(card('Summer, 2 items').last);
+      await tester.pumpAndSettle();
+      await tester.longPress(cell('Clip'));
+      await tester.pump();
+      await tester.tap(find.byTooltip('Remove from album'));
+      await tester.pumpAndSettle();
+      expect(library.members('Summer'), hasLength(1));
+      expect(cell('Clip'), findsNothing);
+
+      await choose(tester, 'Delete album');
+      await tester.tap(find.widgetWithText(FilledButton, 'Delete album'));
+      await tester.pumpAndSettle();
+      expect(library.collections, isEmpty);
+      expect(gallery.store.pinned, isEmpty);
+      expect(gallery.store.cover('Summer'), isNull);
+      expect(find.byType(GalleryAlbumScreen), findsNothing);
+      expect(
+        Directory('${root.path}/DCIM/Camera').listSync(),
+        hasLength(4),
+        reason: 'no file was touched',
+      );
+    });
+
+    testWidgets('Utilities open the bin and Haven', (tester) async {
+      var bins = 0, havens = 0;
+      await open(tester, onBin: () => bins++, onHaven: () => havens++);
+      await collections(tester);
+      await tester.scrollUntilVisible(
+        find.text('Haven'),
+        100,
+        scrollable: find
+            .descendant(
+              of: find.byType(GalleryCollections),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Bin'));
+      await tester.tap(find.text('Haven'));
+      expect((bins, havens), (1, 1));
+    });
+
+    testWidgets('a collection of other files is not an album, and one with a '
+        'picture from elsewhere is', (tester) async {
+      await open(tester);
+      LibraryFile file(String path) => LibraryFile(
+        File('${root.path}/$path').absolute.uri,
+        FileDetails(name: path.split('/').last, byteLength: 1),
+      );
+      await library.createCollection('Papers');
+      await library.setMembership(
+        [file('notes.pdf')],
+        collection: 'Papers',
+        include: true,
+      );
+      await library.createCollection('Away');
+      await library.setMembership(
+        [file('Trips/IMG_20260501_090000.png'), file('notes.pdf')],
+        collection: 'Away',
+        include: true,
+      );
+      await collections(tester);
+      expect(card('Away, 1 item'), findsOneWidget);
+      expect(find.text('Papers'), findsNothing);
+
+      await tester.tap(card('Away, 1 item'));
+      await tester.pumpAndSettle();
+      expect(cell('Photo, 1 May 2026'), findsOneWidget);
+      await choose(tester, 'Delete album');
+      expect(find.textContaining('also lists 1 other file,'), findsOneWidget);
+    });
+
     testWidgets('fits a phone on its side and a wide window', (tester) async {
       for (final size in const [Size(740, 360), Size(1400, 900)]) {
         await open(tester, size: size);
@@ -586,9 +752,9 @@ void main() {
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull, reason: '$size $time');
         }
-        await tester.tap(find.text('Albums'));
+        await tester.tap(find.text('Collections'));
         await tester.pumpAndSettle();
-        expect(tester.takeException(), isNull, reason: '$size albums');
+        expect(tester.takeException(), isNull, reason: '$size collections');
         await tester.pumpWidget(const SizedBox());
       }
     });
