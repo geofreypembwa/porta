@@ -315,6 +315,38 @@ void main() {
       expect(dateRange(null, now), isNull);
     });
 
+    test('days in a row, a weekend and last month\'s clips are memories', () {
+      List<GalleryItem> on(int month, int day, int count) => [
+        for (var i = 0; i < count; i++)
+          _photo('p$month-$day-$i.jpg', date: DateTime(2026, month, day, 9, i)),
+      ];
+      final items = newestFirst([
+        // Friday to Sunday, 7 to 9 August.
+        ...on(8, 7, 4), ...on(8, 8, 4), ...on(8, 9, 4),
+        // Saturday and Sunday, 13 and 14 June.
+        ...on(6, 13, 3), ...on(6, 14, 3),
+        // Two weekdays in a row are neither.
+        ...on(5, 5, 6), ...on(5, 6, 6),
+        for (var i = 1; i <= 3; i++)
+          _clip('c$i.mp4', date: DateTime(2026, 11, i * 4)),
+      ]);
+      final found = {
+        for (final memory in memoriesAt(items, now))
+          memory.title: (memory.subtitle, memory.items.length),
+      };
+      expect(found['A few days'], ('7 – 9 August 2026', 12));
+      expect(found['A weekend'], ('13 – 14 June 2026', 6));
+      expect(found['November in clips'], ('2026', 3));
+      final trip = memoriesAt(
+        items,
+        now,
+      ).firstWhere((memory) => memory.title == 'A few days');
+      expect(memoryName(trip), '7 – 9 August 2026');
+      // Every day for three weeks is not a trip.
+      final daily = newestFirst([for (var d = 1; d <= 21; d++) ...on(4, d, 1)]);
+      expect(memoriesAt(daily, now), isEmpty);
+    });
+
     test('29 February is remembered on the 28th in other years', () {
       final items = [_photo('leap.jpg', date: DateTime(2024, 2, 29))];
       expect(onThisDay(items, DateTime(2026, 2, 28)), hasLength(1));

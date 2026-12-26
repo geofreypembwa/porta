@@ -39,6 +39,7 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 - On a computer, **drop video files** onto the Videos window to play them.
 
 ### Gallery: memories come alive
+- New memories: **a few days** in a row, **a weekend**, and **last month's clips**.
 - **Today's memory is at the top of Gallery**, wide, with its picture changing; a tap plays it.
 - Photos in a memory **move slowly and fade into each other**, unless the phone asks for reduced motion.
 - **Favorite** from the story, **keep a memory as an album**, and go straight on to the next one.
