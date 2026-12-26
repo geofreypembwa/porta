@@ -813,7 +813,12 @@ class _PdfScreenState extends State<PdfScreen> {
                           scrollDirection: Axis.horizontal,
                           fitMode: PdfFitMode.fit,
                         )
-                      : LeadPagesLayout(_lead = math.max(_lead, bars.top)),
+                      : LeadPagesLayout(
+                          // A find field comes and goes: it gets no room.
+                          _lead = _searchOpen
+                              ? _lead
+                              : math.max(_lead, bars.top),
+                        ),
                   paging: _horizontal ? const PdfPaging() : null,
                   annotationRenderingMode:
                       PdfAnnotationRenderingMode.annotation,

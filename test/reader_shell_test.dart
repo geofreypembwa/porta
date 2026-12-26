@@ -157,6 +157,46 @@ void main() {
     expect(shown(tester), isTrue);
   });
 
+  testWidgets('a screen reader gets the page between the bars', (tester) async {
+    const page = ColoredBox(key: Key('page'), color: Colors.white);
+    await show(tester, screenReader: true, page: page);
+    await tester.pumpAndSettle();
+    final box = tester.getRect(find.byKey(const Key('page')));
+    expect(box.top, tester.getRect(find.byType(AppBar)).bottom);
+    expect(
+      box.bottom,
+      lessThanOrEqualTo(tester.getRect(find.byType(TextButton)).top),
+    );
+
+    // Otherwise the bars lie over the page.
+    await show(tester, page: page);
+    await tester.pumpAndSettle();
+    final full = tester.getRect(find.byKey(const Key('page')));
+    expect((full.top, full.bottom), (0, 600));
+  });
+
+  testWidgets('what hangs under the top bar is part of its room', (
+    tester,
+  ) async {
+    late EdgeInsets room;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ReaderShell(
+            top: AppBar(title: const Text('Report')),
+            under: const SizedBox(height: 40),
+            body: (context, bars) {
+              room = bars;
+              return const SizedBox.expand();
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(room.top, kToolbarHeight + 40);
+  });
+
   testWidgets('the screen stays on while reading, unless switched off', (
     tester,
   ) async {

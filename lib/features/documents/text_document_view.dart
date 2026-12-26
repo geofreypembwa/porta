@@ -8,8 +8,17 @@ import 'document_content.dart';
 /// Lets the screen around a [TextDocumentView] jump to a line.
 class TextReaderController {
   _TextDocumentViewState? _state;
+  int? _waiting;
 
-  void goToLine(int line) => _state?._goToLine(line);
+  /// Before the view exists, the line is kept until it does.
+  void goToLine(int line) {
+    final state = _state;
+    if (state == null) {
+      _waiting = line;
+    } else {
+      state._goToLine(line);
+    }
+  }
 }
 
 class TextDocumentView extends StatefulWidget {
@@ -64,6 +73,11 @@ class _TextDocumentViewState extends State<TextDocumentView> {
   void initState() {
     super.initState();
     widget.controller?._state = this;
+    final line = widget.controller?._waiting;
+    if (line != null) {
+      widget.controller?._waiting = null;
+      _goToLine(line);
+    }
   }
 
   /// A layout of the whole text, kept until the width, text scale, content or
@@ -107,7 +121,13 @@ class _TextDocumentViewState extends State<TextDocumentView> {
         TextPosition(offset: offset),
         Rect.zero,
       );
-      _vertical.jumpTo(caret.dy.clamp(0.0, _vertical.position.maxScrollExtent));
+      // Where [_report] reads from, so the line asked for is the line saved.
+      _vertical.jumpTo(
+        (offset == 0 ? 0.0 : caret.dy + _padding).clamp(
+          0.0,
+          _vertical.position.maxScrollExtent,
+        ),
+      );
       _report();
     });
   }

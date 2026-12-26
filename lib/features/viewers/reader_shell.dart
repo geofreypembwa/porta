@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -64,9 +65,15 @@ class _ReaderShellState extends State<ReaderShell> {
   Duration _downAt = Duration.zero;
   double _from = 0;
 
+  /// Measured heights of [ReaderShell.under] and the bottom bar.
+  double _underHeight = 0;
+  double _bottomHeight = 0;
+
   bool get _phone => Platform.isAndroid || Platform.isIOS;
 
-  bool get _visible => _shown || widget.pinned;
+  bool get _screenReader => MediaQuery.accessibleNavigationOf(context);
+
+  bool get _visible => _shown || widget.pinned || _screenReader;
 
   @override
   void didChangeDependencies() {
@@ -88,13 +95,12 @@ class _ReaderShellState extends State<ReaderShell> {
   void dispose() {
     _hide?.cancel();
     _tap?.cancel();
-    if (!_visible) _systemBars(true);
+    if (!_shown && !widget.pinned) _systemBars(true);
     super.dispose();
   }
 
   /// A screen reader needs the controls to stay where they are.
-  bool get _mayHide =>
-      !widget.pinned && !MediaQuery.accessibleNavigationOf(context);
+  bool get _mayHide => !widget.pinned && !_screenReader;
 
   void _schedule() {
     _hide?.cancel();
@@ -188,6 +194,12 @@ class _ReaderShellState extends State<ReaderShell> {
     final padding = MediaQuery.paddingOf(context);
     final colors = Theme.of(context).colorScheme;
     final topHeight = widget.top.preferredSize.height;
+    // Bars lie over the document, which scrolls out from under them. A screen
+    // reader keeps them up, so then the document goes between them instead.
+    final between = _screenReader;
+    final top =
+        topHeight + padding.top + (widget.under == null ? 0 : _underHeight);
+    final bottomBar = widget.bottom == null ? 0.0 : _bottomHeight;
     final shell = ColoredBox(
       color: colors.surface,
       child: Stack(
@@ -198,6 +210,8 @@ class _ReaderShellState extends State<ReaderShell> {
               padding: EdgeInsets.only(
                 left: padding.left,
                 right: padding.right,
+                top: between ? top : 0,
+                bottom: between ? bottomBar : 0,
               ),
               child: Listener(
                 // The margin around a small page takes a tap too.
@@ -213,7 +227,7 @@ class _ReaderShellState extends State<ReaderShell> {
                 },
                 child: widget.body(
                   context,
-                  EdgeInsets.only(top: topHeight + padding.top),
+                  EdgeInsets.only(top: between ? 0 : top),
                 ),
               ),
             ),
@@ -229,7 +243,14 @@ class _ReaderShellState extends State<ReaderShell> {
                 children: [
                   SizedBox(height: topHeight + padding.top, child: widget.top),
                   if (widget.under case final under?)
-                    Material(color: colors.surfaceContainer, child: under),
+                    _Measured(
+                      onHeight: (height) =>
+                          setState(() => _underHeight = height),
+                      child: Material(
+                        color: colors.surfaceContainer,
+                        child: under,
+                      ),
+                    ),
                 ],
               ),
               -1,
@@ -241,10 +262,13 @@ class _ReaderShellState extends State<ReaderShell> {
               left: 0,
               right: 0,
               child: _bar(
-                Material(
-                  elevation: 3,
-                  color: colors.surfaceContainer,
-                  child: SafeArea(top: false, child: bottom),
+                _Measured(
+                  onHeight: (height) => setState(() => _bottomHeight = height),
+                  child: Material(
+                    elevation: 3,
+                    color: colors.surfaceContainer,
+                    child: SafeArea(top: false, child: bottom),
+                  ),
                 ),
                 1,
               ),
@@ -310,6 +334,39 @@ class _ReaderShellState extends State<ReaderShell> {
         ),
       ),
     );
+  }
+}
+
+/// Says how tall its child turned out, once the frame is done.
+class _Measured extends SingleChildRenderObjectWidget {
+  const _Measured({required this.onHeight, required super.child});
+
+  final ValueChanged<double> onHeight;
+
+  @override
+  _RenderMeasured createRenderObject(BuildContext context) =>
+      _RenderMeasured(onHeight);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderMeasured renderObject) =>
+      renderObject.onHeight = onHeight;
+}
+
+class _RenderMeasured extends RenderProxyBox {
+  _RenderMeasured(this.onHeight);
+
+  ValueChanged<double> onHeight;
+  double? _told;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    final height = size.height;
+    if (height == _told) return;
+    _told = height;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (attached) onHeight(height);
+    });
   }
 }
 

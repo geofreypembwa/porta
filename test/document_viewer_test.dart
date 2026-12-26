@@ -4,6 +4,7 @@ import 'package:porta/features/documents/document_content.dart';
 import 'package:porta/features/documents/document_screen.dart';
 import 'package:porta/features/documents/static_html.dart';
 import 'package:porta/features/documents/static_html_view.dart';
+import 'package:porta/features/documents/text_document_view.dart';
 import 'package:porta/features/documents/text_format.dart';
 import 'package:porta/features/files/file_access.dart';
 import 'package:porta/features/files/file_details.dart';
@@ -161,6 +162,37 @@ void main() {
       expect(find.text('2 of 2'), findsOneWidget);
     },
   );
+
+  testWidgets('a saved line asked for before the text exists is kept', (
+    tester,
+  ) async {
+    final file = memorySelection(
+      'long.txt',
+      [for (var i = 0; i < 300; i++) 'line $i'].join('\n').codeUnits,
+    );
+    final content = (await tester.runAsync(
+      () => DocumentContent.load(file, TextFormat.plain),
+    ))!;
+    final reader = TextReaderController()..goToLine(120);
+    int? line;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: TextDocumentView(
+            content: content,
+            textSize: 16,
+            wrap: true,
+            showSearch: false,
+            monospace: false,
+            controller: reader,
+            onLine: (value) => line = value,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(line, 120);
+  });
 
   testWidgets('the menu says the encoding and opens File information', (
     tester,

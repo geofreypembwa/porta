@@ -4,6 +4,10 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 
 ## [0.0.2] — not released yet
 
+### Documents: reading fixes
+- A text file reopens at its saved line.
+- With a screen reader, the reading bars no longer cover the page, and the notice under the top bar no longer hides the first lines.
+
 ### Release preparation
 - Version 0.0.2. The licences page now carries the notices for the office fonts, libmpv with FFmpeg, and PDFium.
 - The release and site workflows use the current GitHub actions.
