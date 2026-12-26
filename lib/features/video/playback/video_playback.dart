@@ -211,6 +211,50 @@ class VideoPlayback extends ChangeNotifier {
   /// Plays [items] from [start]. [continuous] plays the following videos too.
   /// [casual] is for swiping through clips: nothing goes into Continue
   /// watching, history or view counts. [loop] repeats the video.
+  /// A clip opened ahead and left paused, so going on to it is immediate.
+  ({Uri reference, VideoSession session, SelectedFile selection})? _standby;
+  Uri? _preparing;
+
+  /// Opens [item] ahead of time for the Clips feed. A failure here is silent:
+  /// the clip then opens in the usual way when it is reached.
+  Future<void> prepare(VideoItem item) async {
+    final reference = item.reference;
+    if (!_casual ||
+        _disposed ||
+        _preparing == reference ||
+        _standby?.reference == reference ||
+        _sessionItem?.reference == reference) {
+      return;
+    }
+    _preparing = reference;
+    await _dropStandby();
+    SelectedFile? selection;
+    try {
+      selection = await _open(item);
+    } on Exception {
+      selection = null;
+    }
+    // Another clip was asked for, or the feed was left, meanwhile.
+    if (selection == null || _preparing != reference || !_casual || _disposed) {
+      await _releaseSelection(selection);
+      if (_preparing == reference) _preparing = null;
+      return;
+    }
+    final session = _createSession(selection, store.settings.decoder);
+    _standby = (reference: reference, session: session, selection: selection);
+    _preparing = null;
+    await session.open();
+  }
+
+  Future<void> _dropStandby() async {
+    final standby = _standby;
+    _standby = null;
+    if (standby == null) return;
+    standby.session.dispose();
+    await standby.session.closed;
+    await _releaseSelection(standby.selection);
+  }
+
   Future<void> playItems(
     List<VideoItem> items, {
     int? start,
@@ -246,6 +290,8 @@ class VideoPlayback extends ChangeNotifier {
   }
 
   Future<void> leaveClips() async {
+    _preparing = null;
+    await _dropStandby();
     final before = _beforeClips;
     if (before == null) return;
     _beforeClips = null;
@@ -456,6 +502,8 @@ class VideoPlayback extends ChangeNotifier {
     _token++;
     cancelSleepTimer();
     await _release();
+    _preparing = null;
+    await _dropStandby();
     queue.clear();
     _unavailable.clear();
     _handedOver.clear();
@@ -899,6 +947,10 @@ class VideoPlayback extends ChangeNotifier {
   Future<void> _load({required bool autoplay, Duration? startAt}) async {
     final token = ++_token;
     await _release();
+    if (!_casual) {
+      _preparing = null;
+      await _dropStandby();
+    }
     final entry = queue.current;
     if (entry == null || token != _token) {
       _notify();
@@ -949,6 +1001,23 @@ class VideoPlayback extends ChangeNotifier {
     DecoderMode decoder,
   ) async {
     final handedOver = _handedOver.remove(entry.track.reference);
+    final standby = _standby;
+    if (standby != null &&
+        handedOver == null &&
+        standby.reference == entry.track.reference &&
+        standby.session.decoder == decoder &&
+        standby.session.status != PlaybackStatus.failed) {
+      _standby = null;
+      _selection = standby.selection;
+      _sessionItem = entry.track;
+      _sessionCasual = _casual;
+      _ownsSelection = true;
+      final session = _session = standby.session;
+      session.addListener(_onSession);
+      // It may have become ready before anyone was listening.
+      _onSession();
+      return;
+    }
     SelectedFile? selection = handedOver;
     try {
       selection ??= await _open(entry.track);
@@ -1384,6 +1453,7 @@ class VideoPlayback extends ChangeNotifier {
     _backgroundPause?.cancel();
     unawaited(_pipChanges?.cancel());
     unawaited(_release());
+    unawaited(_dropStandby());
     coordinator?.unregister(MediaKind.video);
     super.dispose();
   }

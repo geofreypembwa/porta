@@ -81,8 +81,25 @@ class _ClipFeedScreenState extends State<ClipFeedScreen> {
     });
   }
 
+  /// The clip last opened ahead, so each is asked for once.
+  Uri? _ahead;
+
+  /// Once the clip in view plays, the next one is opened behind it.
+  void _openAhead() {
+    final next = _index + 1;
+    if (!_here ||
+        _playback.status != PlaybackStatus.ready ||
+        next >= _clips.length ||
+        _ahead == _clips[next].reference) {
+      return;
+    }
+    _ahead = _clips[next].reference;
+    unawaited(_playback.prepare(_clips[next]));
+  }
+
   /// With auto-advance, a clip that ends goes on to the next one.
   void _followEnd() {
+    _openAhead();
     if (!_here || !_playback.ended) {
       _passed = false;
     } else if (!_passed && _settings.clipAutoNext) {
@@ -144,9 +161,19 @@ class _ClipFeedScreenState extends State<ClipFeedScreen> {
   }
 
   /// Opening a video takes a moment, which would show as a stutter in the
-  /// swipe, so it waits until the page is at rest.
-  bool _settled(ScrollEndNotification end) {
-    if (end.depth == 0) _start();
+  /// swipe, so it waits until the page is at rest. The clip opened ahead
+  /// costs nothing to start, so it starts once the page is nearly there and
+  /// no finger is holding it: the last of the glide is long.
+  bool _onScroll(ScrollNotification scroll) {
+    if (scroll.depth != 0) return false;
+    if (scroll is ScrollEndNotification) {
+      _start();
+    } else if (scroll is ScrollUpdateNotification &&
+        scroll.dragDetails == null &&
+        _ahead == _clip.reference) {
+      final page = _pages.page;
+      if (page != null && (page - _index).abs() < 0.1) _start();
+    }
     return false;
   }
 
@@ -526,8 +553,8 @@ class _ClipFeedScreenState extends State<ClipFeedScreen> {
               body: Stack(
                 fit: StackFit.expand,
                 children: [
-                  NotificationListener<ScrollEndNotification>(
-                    onNotification: _settled,
+                  NotificationListener<ScrollNotification>(
+                    onNotification: _onScroll,
                     child: PageView.builder(
                       controller: _pages,
                       scrollDirection: _settings.clipsUp

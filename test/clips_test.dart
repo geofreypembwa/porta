@@ -192,6 +192,13 @@ void main() {
       await _settle(tester);
     }
 
+    /// The player on screen; the next clip has its own, opened ahead.
+    FakeVideoSession current() => sessions.firstWhere(
+      (session) =>
+          !session.disposed &&
+          session.file.reference == video.playback.item?.reference,
+    );
+
     String? playing() =>
         video.playback.playing ? video.playback.item?.filename : null;
 
@@ -200,14 +207,20 @@ void main() {
     ) async {
       await open(tester);
       expect(playing(), 'a.mp4');
-      expect(sessions.last.properties['loop-file'], 'inf');
+      expect(current().properties['loop-file'], 'inf');
+
+      // The next one is already open, and silent.
+      expect(sessions, hasLength(2));
+      final ahead = sessions.last;
+      expect(ahead.state.playing, isFalse);
 
       await tester.fling(find.byType(PageView), const Offset(-400, 0), 2000);
       await _settle(tester);
       expect(playing(), 'b.mp4');
+      expect(current(), same(ahead), reason: 'it was not opened again');
       expect(sessions.first.disposed, isTrue);
       // The engine repeats by itself; if it ever ends, it starts again.
-      sessions.last.finish();
+      current().finish();
       await _settle(tester);
       expect(playing(), 'b.mp4');
 
@@ -219,6 +232,7 @@ void main() {
       await _settle(tester);
       expect(find.byType(ClipFeedScreen), findsNothing);
       expect(video.playback.active, isFalse);
+      expect(sessions.where((session) => !session.disposed), isEmpty);
       expect(tester.takeException(), isNull);
     });
 
@@ -228,7 +242,7 @@ void main() {
       await open(tester);
       Future<void> watch() async {
         for (var i = 0; i < 40; i++) {
-          sessions.last.advance(const Duration(seconds: 1));
+          current().advance(const Duration(seconds: 1));
         }
         await _settle(tester);
       }
@@ -242,15 +256,13 @@ void main() {
       // Opened in the player, it counts like any other video.
       await video.playback.play();
       await video.playback.watchFully();
-      expect(sessions.last.properties['loop-file'], 'no');
-      sessions.last.state = sessions.last.state.copyWith(
-        position: Duration.zero,
-      );
+      expect(current().properties['loop-file'], 'no');
+      current().state = current().state.copyWith(position: Duration.zero);
       await watch();
       await video.playback.pause();
       expect(video.store.history, hasLength(1));
       expect(video.store.positions, hasLength(1));
-      sessions.last.finish();
+      current().finish();
       await _settle(tester);
       expect(video.playback.ended, isTrue, reason: 'no longer repeats');
     });
@@ -265,16 +277,31 @@ void main() {
         await tester.pump(const Duration(milliseconds: 16));
       }
       expect(playing(), 'a.mp4');
-      expect(sessions, hasLength(1));
+      expect(sessions, hasLength(2), reason: 'a, and b waiting behind it');
       await finger.up();
       await _settle(tester);
       expect(playing(), 'b.mp4');
-      expect(sessions, hasLength(2));
+      expect(sessions, hasLength(3), reason: 'only c is new');
+    });
+
+    testWidgets('the clip opened ahead starts before the glide ends', (
+      tester,
+    ) async {
+      await open(tester);
+      final pages = tester.widget<PageView>(find.byType(PageView)).controller!;
+      await tester.fling(find.byType(PageView), const Offset(-400, 0), 2000);
+      var early = false;
+      for (var i = 0; i < 200 && tester.binding.hasScheduledFrame; i++) {
+        await tester.pump(const Duration(milliseconds: 8));
+        early |= playing() == 'b.mp4' && pages.page! < 1;
+      }
+      expect(early, isTrue);
+      await _settle(tester);
     });
 
     testWidgets('a tap pauses and holding plays faster', (tester) async {
       await open(tester);
-      sessions.last.advance(const Duration(seconds: 1));
+      current().advance(const Duration(seconds: 1));
       await tester.tapAt(const Offset(200, 300));
       await _settle(tester);
       expect(playing(), isNull);
@@ -323,6 +350,7 @@ void main() {
       addTearDown(() => clips[0] = before);
       await open(tester);
       expect(playing(), 'mine.mp4');
+      final opened = sessions.length;
       await tester.tap(find.byTooltip('More options'));
       await tester.pumpAndSettle();
       for (final beside in ['Add to Favorites', 'Share', 'Delete…']) {
@@ -348,7 +376,7 @@ void main() {
       }
       await _settle(tester);
       expect(playing(), 'beach.mp4');
-      expect(sessions, hasLength(1), reason: 'it was not started again');
+      expect(sessions, hasLength(opened), reason: 'it was not started again');
       // The screen still knows this clip as the one playing.
       await tester.tap(find.byTooltip('More options'));
       await tester.pumpAndSettle();
@@ -424,15 +452,15 @@ void main() {
 
     testWidgets('can move on by itself when a clip ends', (tester) async {
       await open(tester, settings: {'clipAutoNext': true});
-      expect(sessions.last.properties['loop-file'], isNot('inf'));
-      sessions.last.finish();
+      expect(current().properties['loop-file'], isNot('inf'));
+      current().finish();
       await _settle(tester);
       expect(playing(), 'b.mp4');
-      sessions.last.finish();
+      current().finish();
       await _settle(tester);
       expect(playing(), 'c.mp4');
       // The last clip has nowhere to go and stays where it ended.
-      sessions.last.finish();
+      current().finish();
       await _settle(tester);
       expect(playing(), isNull);
       expect(video.playback.item?.filename, 'c.mp4');
