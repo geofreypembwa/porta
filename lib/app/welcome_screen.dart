@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../shared/porta_brand.dart';
@@ -9,11 +11,16 @@ class WelcomeScreen extends StatefulWidget {
     super.key,
     required this.onStart,
     this.storageUnavailable = false,
+    this.asksForFiles,
   });
 
   /// Called with the answer to "Allow online features", which starts off.
   final void Function(bool allowOnline) onStart;
   final bool storageUnavailable;
+
+  /// Whether Home will ask to find files after this, as it may on Android.
+  /// Null decides by the system.
+  final bool? asksForFiles;
 
   @override
   State<WelcomeScreen> createState() => _WelcomeScreenState();
@@ -82,11 +89,21 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                         contentPadding: EdgeInsets.zero,
                         title: const Text('Allow online features'),
                         subtitle: const Text(
-                          'Update checks and lyrics lookups when you ask; cover art later. Off by default. You can change this any time in Settings.',
+                          'Update checks, and lyrics when you ask for them. Off by default. You can change this any time in Settings.',
                         ),
                         value: _online,
                         onChanged: (value) => setState(() => _online = value),
                       ),
+                      if (widget.asksForFiles ?? Platform.isAndroid)
+                        const Padding(
+                          padding: EdgeInsets.only(top: 8),
+                          child: Text(
+                            'Next, PORTA may ask to find the files on this '
+                            'device. You can say “Not now” and choose them '
+                            'yourself.',
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
                       const SizedBox(height: 16),
                       SizedBox(
                         width: double.infinity,
