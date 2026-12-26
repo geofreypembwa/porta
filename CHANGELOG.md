@@ -4,6 +4,9 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 
 ## [0.0.2] — not released yet
 
+### Updates inside PORTA
+- When update checks are on and a newer release has a build for this phone, Settings → Online features offers **Download update** and **Install**. It fetches a small patch when the release has one for your version, otherwise the whole app, checks it against GitHub's SHA-256, and hands it to Android to install. Android asks before installing; playlists, favorites and settings stay.
+
 ### Online features start off
 - Turning on **Allow online features** now sends nothing by itself: the update check, its daily run and lyrics each have their own switch, which starts off. If you had online features on before, what was running stays on.
 

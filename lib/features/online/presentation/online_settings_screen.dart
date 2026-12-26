@@ -10,6 +10,7 @@ import '../online_services.dart';
 import '../online_store.dart';
 import '../update_checker.dart';
 import '../../../shared/messages.dart';
+import '../../updates/presentation/update_tile.dart';
 import '../../video/presentation/find_details.dart';
 import '../../video/video_services.dart';
 import '../../../shared/file_labels.dart';
@@ -281,11 +282,11 @@ class _OnlineSettingsScreenState extends State<OnlineSettingsScreen> {
           leading: Icon(Icons.error_outline, color: theme.colorScheme.error),
           title: Text(_problem!),
         ),
-      if (_result case final info?) ..._resultTiles(info),
+      if (_result case final info?) ..._resultTiles(online, info),
     ];
   }
 
-  List<Widget> _resultTiles(UpdateInfo info) {
+  List<Widget> _resultTiles(OnlineServices online, UpdateInfo info) {
     if (info.latest == null) {
       return const [
         ListTile(
@@ -299,6 +300,17 @@ class _OnlineSettingsScreenState extends State<OnlineSettingsScreen> {
         ListTile(
           leading: const Icon(Icons.check_circle_outline),
           title: Text('PORTA ${info.current} is up to date.'),
+        ),
+      ];
+    }
+    final plan = online.updater.planFor(info);
+    if (plan != null) {
+      return [
+        UpdateTile(
+          updater: online.updater,
+          plan: plan,
+          current: '${info.current}',
+          notes: info.notes == null ? null : _firstLine(info.notes!),
         ),
       ];
     }

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:porta/app/porta_app.dart';
@@ -5,13 +7,34 @@ import 'package:porta/features/library/local_library.dart';
 import 'package:porta/features/online/network_gateway.dart';
 import 'package:porta/features/online/online_feature.dart';
 import 'package:porta/features/online/online_services.dart';
+import 'package:porta/features/online/online_store.dart';
 import 'package:porta/features/online/presentation/online_settings_screen.dart';
+import 'package:porta/features/updates/app_updater.dart';
+import 'package:porta/features/updates/update_installer.dart';
 
 import 'support/fake_online.dart';
 
 Widget _screen(OnlineServices online) => MaterialApp(
   home: OnlineScope(services: online, child: const OnlineSettingsScreen()),
 );
+
+Future<void> _tapCheck(WidgetTester tester) async {
+  final button = find.byKey(const Key('online-check-now'));
+  await tester.ensureVisible(button);
+  await tester.pump();
+  await tester.tap(button);
+}
+
+class _NoInstaller implements UpdateInstaller {
+  @override
+  Future<String?> installedApk() async => null;
+  @override
+  Future<bool> canInstall() async => true;
+  @override
+  Future<void> openInstallSettings() async {}
+  @override
+  Future<void> install(String path) async {}
+}
 
 void main() {
   group('Online features screen', () {
@@ -27,10 +50,6 @@ void main() {
         find.textContaining('Off. PORTA makes no network requests.'),
         findsOneWidget,
       );
-      // Neither the check button nor the feature switch can be used.
-      await tester.tap(find.byKey(const Key('online-check-now')));
-      await tester.pump();
-      expect(transport.requests, isEmpty);
       final updates = tester.widget<SwitchListTile>(
         find.byKey(const Key('online-updates')),
       );
@@ -41,6 +60,10 @@ void main() {
       )) {
         expect(tile.value, isFalse, reason: '${tile.key}');
       }
+      // The check button cannot be used either.
+      await _tapCheck(tester);
+      await tester.pump();
+      expect(transport.requests, isEmpty);
     });
 
     testWidgets('has a lyrics switch that names its host and what it sends', (
@@ -84,14 +107,62 @@ void main() {
       await tester.tap(find.byKey(const Key('online-master')));
       await tester.pump();
       expect(online.store.enabled, isTrue);
-      await tester.tap(find.byKey(const Key('online-check-now')));
+      await _tapCheck(tester);
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('online-update-available')), findsOneWidget);
       expect(find.textContaining('PORTA 9.0.0 is available'), findsOneWidget);
       expect(transport.requests, hasLength(1));
       // The request is on the activity list.
-      expect(find.textContaining('api.github.com'), findsWidgets);
       expect(online.store.activity, hasLength(1));
+      await tester.scrollUntilVisible(
+        find.textContaining('api.github.com'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.textContaining('api.github.com'), findsWidgets);
+    });
+
+    testWidgets('a newer release offers the update on Android', (tester) async {
+      final transport = FakeTransport([
+        jsonAnswer({
+          'tag_name': 'v9.0.0',
+          'body': 'Fixes and a faster start.',
+          'assets': [
+            {
+              'name': 'PORTA-9.0.0-arm64-v8a.apk',
+              'size': 4096,
+              'digest': 'sha256:${'a' * 64}',
+              'browser_download_url':
+                  'https://github.com/geofreypembwa/porta/releases/download/'
+                  'v9.0.0/PORTA-9.0.0-arm64-v8a.apk',
+            },
+          ],
+        }),
+      ]);
+      final store = OnlineStore();
+      await store.setEnabled(true);
+      await store.setFeature(OnlineFeature.updates, true);
+      final gateway = NetworkGateway(store: store, transport: transport);
+      final updater = AppUpdater(
+        gateway: gateway,
+        installer: _NoInstaller(),
+        abi: 'arm64-v8a',
+        folder: () async => Directory.systemTemp,
+      );
+      final online = OnlineServices(
+        store: store,
+        gateway: gateway,
+        updater: updater,
+      );
+      addTearDown(online.dispose);
+      await tester.pumpWidget(_screen(online));
+      await _tapCheck(tester);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('update-tile')), findsOneWidget);
+      expect(find.byKey(const Key('update-download')), findsOneWidget);
+      expect(find.textContaining('PORTA 9.0.0 is available'), findsOneWidget);
+      expect(find.byKey(const Key('online-update-available')), findsNothing);
+      expect(transport.requests, hasLength(1));
     });
 
     testWidgets('an offline check shows a calm message', (tester) async {
@@ -103,7 +174,7 @@ void main() {
       await online.store.setEnabled(true);
       await online.store.setFeature(OnlineFeature.updates, true);
       await tester.pumpWidget(_screen(online));
-      await tester.tap(find.byKey(const Key('online-check-now')));
+      await _tapCheck(tester);
       await tester.pumpAndSettle();
       expect(find.textContaining('Couldn’t connect'), findsWidgets);
       expect(tester.takeException(), isNull);
@@ -116,7 +187,7 @@ void main() {
       await online.store.setEnabled(true);
       await online.store.setFeature(OnlineFeature.updates, true);
       await tester.pumpWidget(_screen(online));
-      await tester.tap(find.byKey(const Key('online-check-now')));
+      await _tapCheck(tester);
       await tester.pumpAndSettle();
       expect(online.store.activity, isNotEmpty);
       await tester.scrollUntilVisible(

@@ -294,10 +294,7 @@ class NetworkGateway {
     Uri uri,
     String? sends,
     Map<String, String> headers,
-    Future<TransportResponse> Function(
-      Uri target,
-      Map<String, String> headers,
-    )
+    Future<TransportResponse> Function(Uri target, Map<String, String> headers)
     send,
     int limit,
   ) async {

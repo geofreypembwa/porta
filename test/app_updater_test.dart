@@ -230,9 +230,17 @@ void main() {
     expect(ReleaseAsset.tryParse(good, _repo), isNotNull);
     for (final bad in [
       asset(apkName, next, url: 'http://github.com/$_repo/releases/download/x'),
-      asset(apkName, next, url: 'https://evil.example/$_repo/releases/download'),
+      asset(
+        apkName,
+        next,
+        url: 'https://evil.example/$_repo/releases/download',
+      ),
       asset(apkName, next, url: 'https://github.com/other/porta/releases/x'),
-      asset(apkName, next, url: 'https://a@github.com/$_repo/releases/download'),
+      asset(
+        apkName,
+        next,
+        url: 'https://a@github.com/$_repo/releases/download',
+      ),
       asset('../PORTA-1.apk', next, url: '$_base/x'),
       asset('notes.txt', next),
       asset(apkName, next, digest: 'md5:abc'),

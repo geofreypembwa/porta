@@ -96,9 +96,8 @@ class UpdateTile extends StatelessWidget {
                     if (updater.offerWhole)
                       FilledButton(
                         key: const Key('update-whole'),
-                        onPressed: () => unawaited(
-                          updater.download(plan, whole: true),
-                        ),
+                        onPressed: () =>
+                            unawaited(updater.download(plan, whole: true)),
                         child: Text(
                           'Download the whole app '
                           '(${sizeLabel(plan.whole.size)})',

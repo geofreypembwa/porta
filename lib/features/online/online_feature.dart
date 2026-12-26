@@ -7,9 +7,14 @@
 enum OnlineFeature {
   updates(
     label: 'Update check',
-    summary: 'Asks GitHub for the newest PORTA release.',
+    summary: 'Asks GitHub for the newest PORTA release and downloads it.',
     sends: 'PORTA’s name and version number only',
-    hosts: ['api.github.com'],
+    hosts: [
+      'api.github.com',
+      'github.com',
+      'release-assets.githubusercontent.com',
+      'objects.githubusercontent.com',
+    ],
     built: true,
   ),
   lyrics(

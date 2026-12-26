@@ -157,10 +157,7 @@ void main() {
       (patchWith(offset: 0, add: 0), 'outside'),
       (patchWith(newSize: maxPatchedBytes + 1, offset: 0, add: 1), 'size'),
     ]) {
-      await expectLater(
-        apply(old, patch, expected: old),
-        fails(reason),
-      );
+      await expectLater(apply(old, patch, expected: old), fails(reason));
     }
   });
 }

@@ -156,8 +156,7 @@ class UpdateChecker {
       assets: [
         if (listed is List)
           for (final entry in listed.take(100))
-            if (ReleaseAsset.tryParse(entry, repository) case final asset?)
-              asset,
+            ?ReleaseAsset.tryParse(entry, repository),
       ],
     );
   }
