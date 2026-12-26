@@ -60,11 +60,12 @@ Code: `lib/features/images/edit/`. **Edit** is in the viewer's bar, for pictures
 
 - **Crop:** drag a corner, a side or the middle; Free, Original, 1:1, 4:3, 3:4, 16:9 and 9:16; Rotate, Flip and Straighten (up to 45° each way, growing the picture so no corner is empty).
 - **Adjust:** Brightness, Contrast, Colour and Warmth. **Filters:** Vivid, Warm, Cool, Fade, Sepia, Mono and Noir. Touch and hold the picture to see it without them.
-- **Draw:** pen or highlighter in seven colours and any width. Lines belong to the picture, so they turn and crop with it.
+- **Draw:** pen or highlighter in seven colours and any width. Lines belong to the picture, so they turn and crop with it. The **Blur** brush hides what it is drawn over, such as a face or a number plate: under the line the picture is averaged down to sixteen points across its shorter side, so the detail is gone from the saved copy rather than smeared. The line is four times the pen's width, and Width makes it wider.
+- **Text:** tap the picture to add words (up to 200 characters), drag them to move them, tap them to change or remove them; size and seven colours. They keep their place when the picture is turned or mirrored and always read upright, with a soft shadow so they show on light and dark.
 - **Undo and Redo** cover every step. Leaving with changes asks first.
 - **Save copy** writes `name edited.jpg` beside the original (`(copy)`, `(copy 2)` when taken) and shows it as the next picture. On Android photos become JPEG at quality 95 with the camera's date, make and model. **The place is left out**, so a shared copy does not give it away. Elsewhere, and for PNG, WebP and BMP, the copy is a PNG, which holds no camera date.
 - **Limit:** edits work on what the viewer shows, so a picture over 4096 pixels on its long side is saved at 4096, and the message says so.
-- **Not in it:** text, stickers, blur, removing objects.
+- **Not in it:** fonts, turning words, stickers, removing objects.
 
 ## Formats and limits
 

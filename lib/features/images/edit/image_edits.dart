@@ -64,6 +64,7 @@ class EditStroke {
     required this.color,
     required this.width,
     this.marker = false,
+    this.blur = false,
   });
 
   final List<Offset> points;
@@ -73,12 +74,41 @@ class EditStroke {
   /// See-through, like a highlighter.
   final bool marker;
 
+  /// Blurs what is under the line instead of colouring it.
+  final bool blur;
+
   EditStroke extend(Offset point) => EditStroke(
     points: [...points, point],
     color: color,
     width: width,
     marker: marker,
+    blur: blur,
   );
+}
+
+/// Words put on the picture. [at] is their middle and [size] their height, in
+/// the picture's own pixels. They stay upright however the picture is turned.
+@immutable
+class EditText {
+  const EditText({
+    required this.text,
+    required this.at,
+    required this.color,
+    required this.size,
+  });
+
+  final String text;
+  final Offset at;
+  final Color color;
+  final double size;
+
+  EditText copyWith({String? text, Offset? at, Color? color, double? size}) =>
+      EditText(
+        text: text ?? this.text,
+        at: at ?? this.at,
+        color: color ?? this.color,
+        size: size ?? this.size,
+      );
 }
 
 const _identity = <double>[
@@ -114,6 +144,7 @@ class ImageEdits {
     this.warmth = 0,
     this.filter = PhotoFilter.none,
     this.strokes = const [],
+    this.texts = const [],
   });
 
   static const whole = Rect.fromLTRB(0, 0, 1, 1);
@@ -139,6 +170,7 @@ class ImageEdits {
 
   final PhotoFilter filter;
   final List<EditStroke> strokes;
+  final List<EditText> texts;
 
   ImageEdits copyWith({
     int? turns,
@@ -151,6 +183,7 @@ class ImageEdits {
     double? warmth,
     PhotoFilter? filter,
     List<EditStroke>? strokes,
+    List<EditText>? texts,
   }) => ImageEdits(
     turns: turns ?? this.turns,
     flipped: flipped ?? this.flipped,
@@ -162,6 +195,7 @@ class ImageEdits {
     warmth: warmth ?? this.warmth,
     filter: filter ?? this.filter,
     strokes: strokes ?? this.strokes,
+    texts: texts ?? this.texts,
   );
 
   /// A quarter turn clockwise as seen, taking the crop along.
@@ -256,7 +290,8 @@ class ImageEdits {
       angle == 0 &&
       crop == whole &&
       colors == null &&
-      strokes.isEmpty;
+      strokes.isEmpty &&
+      texts.isEmpty;
 }
 
 /// Draws [region] (parts of the turned frame) of the edited picture so that it
@@ -281,15 +316,16 @@ void paintEdited(
     )
     ..translate(-part.left * frame.width, -part.top * frame.height)
     ..clipRect(Offset.zero & frame)
+    ..save()
     ..transform(edits.toFrame(source).storage);
   final colors = edits.colors;
-  canvas.drawImage(
-    picture,
-    Offset.zero,
-    Paint()
-      ..filterQuality = quality
-      ..colorFilter = colors == null ? null : ColorFilter.matrix(colors),
-  );
+  final whole = Paint()
+    ..filterQuality = quality
+    ..colorFilter = colors == null ? null : ColorFilter.matrix(colors);
+  canvas.drawImage(picture, Offset.zero, whole);
+  final coarse = edits.strokes.any((stroke) => stroke.blur)
+      ? _coarse(picture)
+      : null;
   for (final stroke in edits.strokes) {
     final paint = Paint()
       ..color = stroke.marker
@@ -299,20 +335,130 @@ void paintEdited(
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round
       ..style = PaintingStyle.stroke;
-    final points = stroke.points;
-    if (points.length == 1) {
-      canvas.drawPoints(ui.PointMode.points, points, paint);
+    if (!stroke.blur) {
+      _line(canvas, stroke.points, paint);
       continue;
     }
-    final path = Path()..moveTo(points.first.dx, points.first.dy);
-    for (var i = 1; i < points.length - 1; i++) {
-      final middle = (points[i] + points[i + 1]) / 2;
-      path.quadraticBezierTo(points[i].dx, points[i].dy, middle.dx, middle.dy);
-    }
-    path.lineTo(points.last.dx, points.last.dy);
-    canvas.drawPath(path, paint);
+    // The line is a window onto a blurred copy of the picture.
+    canvas.saveLayer(null, Paint());
+    _line(canvas, stroke.points, paint..color = const Color(0xFF000000));
+    canvas
+      ..saveLayer(null, Paint()..blendMode = BlendMode.srcIn)
+      ..drawImageRect(
+        coarse!,
+        Offset.zero & Size(coarse.width.toDouble(), coarse.height.toDouble()),
+        Offset.zero & source,
+        Paint()
+          ..filterQuality = FilterQuality.low
+          ..colorFilter = whole.colorFilter,
+      )
+      ..restore()
+      ..restore();
+  }
+  coarse?.dispose();
+  canvas.restore();
+  // Outside the turn and the mirror, so words always read the right way.
+  for (final text in edits.texts) {
+    final words = _words(text, frame.width);
+    final bounds = textBounds(text, source, edits, words: words);
+    words
+      ..paint(canvas, bounds.topLeft)
+      ..dispose();
   }
   canvas.restore();
+}
+
+/// The picture in so few pixels, sixteen across its shorter side, that a face
+/// or a number cannot be made out. Stretched back over the picture it looks
+/// blurred. What it left out is gone, not just smeared, and unlike a blur
+/// filter it comes out the same on every renderer.
+ui.Image _coarse(ui.Image picture) {
+  final shorter = math.min(picture.width, picture.height);
+  final shrink = 16 / math.max(16, shorter);
+  final width = math.max(1, (picture.width * shrink).round());
+  final height = math.max(1, (picture.height * shrink).round());
+  // By halves, so that every pixel counts. One big step would skip most.
+  var image = picture.clone();
+  while (image.width > width || image.height > height) {
+    final next = _resized(
+      image,
+      math.max(width, image.width ~/ 2),
+      math.max(height, image.height ~/ 2),
+    );
+    image.dispose();
+    image = next;
+  }
+  return image;
+}
+
+ui.Image _resized(ui.Image image, int width, int height) {
+  final recorder = ui.PictureRecorder();
+  Canvas(recorder).drawImageRect(
+    image,
+    Offset.zero & Size(image.width.toDouble(), image.height.toDouble()),
+    Offset.zero & Size(width.toDouble(), height.toDouble()),
+    Paint()..filterQuality = FilterQuality.low,
+  );
+  final drawing = recorder.endRecording();
+  try {
+    return drawing.toImageSync(width, height);
+  } finally {
+    drawing.dispose();
+  }
+}
+
+void _line(Canvas canvas, List<Offset> points, Paint paint) {
+  if (points.length == 1) {
+    canvas.drawPoints(ui.PointMode.points, points, paint);
+    return;
+  }
+  final path = Path()..moveTo(points.first.dx, points.first.dy);
+  for (var i = 1; i < points.length - 1; i++) {
+    final middle = (points[i] + points[i + 1]) / 2;
+    path.quadraticBezierTo(points[i].dx, points[i].dy, middle.dx, middle.dy);
+  }
+  path.lineTo(points.last.dx, points.last.dy);
+  canvas.drawPath(path, paint);
+}
+
+TextPainter _words(EditText text, double width) => TextPainter(
+  text: TextSpan(
+    text: text.text,
+    style: TextStyle(
+      color: text.color,
+      fontSize: text.size,
+      fontWeight: FontWeight.w600,
+      height: 1.2,
+      // Readable on light and dark alike.
+      shadows: [
+        Shadow(
+          blurRadius: text.size * 0.12,
+          color: text.color.computeLuminance() > 0.2
+              ? const Color(0x99000000)
+              : const Color(0x99FFFFFF),
+        ),
+      ],
+    ),
+  ),
+  textAlign: TextAlign.center,
+  textDirection: TextDirection.ltr,
+)..layout(maxWidth: width);
+
+/// Where [text] lies, in the turned frame's pixels.
+Rect textBounds(
+  EditText text,
+  Size picture,
+  ImageEdits edits, {
+  TextPainter? words,
+}) {
+  final painter = words ?? _words(text, edits.frame(picture).width);
+  final bounds = Rect.fromCenter(
+    center: MatrixUtils.transformPoint(edits.toFrame(picture), text.at),
+    width: painter.width,
+    height: painter.height,
+  );
+  if (words == null) painter.dispose();
+  return bounds;
 }
 
 /// The edited picture at full size.

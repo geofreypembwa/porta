@@ -189,6 +189,105 @@ void main() {
     );
   });
 
+  group('blur and words', () {
+    /// 400 by 200, the quarters of [_quarters] made bigger.
+    Future<ui.Image> big() async {
+      final small = await _quarters();
+      final recorder = ui.PictureRecorder();
+      Canvas(recorder).drawImageRect(
+        small,
+        const Rect.fromLTWH(0, 0, 40, 20),
+        const Rect.fromLTWH(0, 0, 400, 200),
+        Paint()..filterQuality = FilterQuality.none,
+      );
+      return recorder.endRecording().toImage(400, 200);
+    }
+
+    const black = Color(0xFF000000);
+
+    test('blurs only what is under the line, in the same colours', () async {
+      const line = EditStroke(
+        // Across the edge between red and green.
+        points: [Offset(180, 50), Offset(220, 50)],
+        color: black,
+        width: 60,
+        blur: true,
+      );
+      final picture = await big();
+      final plain = await renderEdited(
+        picture,
+        const ImageEdits(strokes: [line]),
+      );
+      final mixed = await _at(plain, 201 / 400, 50 / 200);
+      expect(mixed.r, inExclusiveRange(0.15, 0.85));
+      expect(mixed.g, inExclusiveRange(0.15, 0.85));
+      // Outside the line the same edge is still sharp.
+      expect(await _at(plain, 204 / 400, 5 / 200), _green);
+      expect(await _at(plain, 50 / 400, 50 / 200), _red);
+
+      final grey = await renderEdited(
+        picture,
+        const ImageEdits(filter: PhotoFilter.mono, strokes: [line]),
+      );
+      final under = await _at(grey, 201 / 400, 50 / 200);
+      expect(under.r, closeTo(under.g, 0.02));
+      expect(under.g, closeTo(under.b, 0.02));
+    });
+
+    test('leaves nothing of fine detail under the line', () async {
+      // Stripes finer than what is kept, like the strokes of small writing.
+      final recorder = ui.PictureRecorder();
+      final canvas = Canvas(recorder)..drawColor(_white, BlendMode.src);
+      for (var x = 0.0; x < 400; x += 8) {
+        canvas.drawRect(Rect.fromLTWH(x, 0, 4, 200), Paint()..color = black);
+      }
+      final picture = await recorder.endRecording().toImage(400, 200);
+      final hidden = await renderEdited(
+        picture,
+        const ImageEdits(
+          strokes: [
+            EditStroke(
+              points: [Offset(100, 100), Offset(300, 100)],
+              color: black,
+              width: 60,
+              blur: true,
+            ),
+          ],
+        ),
+      );
+      var least = 1.0, most = 0.0;
+      for (var x = 120; x < 280; x += 4) {
+        final grey = (await _at(hidden, x / 400, 0.5)).r;
+        least = math.min(least, grey);
+        most = math.max(most, grey);
+      }
+      expect(most - least, lessThan(0.25));
+    });
+
+    test('words stay upright where they were put', () async {
+      const edits = ImageEdits(
+        texts: [
+          EditText(text: 'MMMM', at: Offset(100, 50), color: black, size: 20),
+        ],
+      );
+      expect(edits.unchanged, isFalse);
+      final picture = await big();
+      Future<bool> dark(ui.Image image, double x, double y) async =>
+          await _at(image, x / image.width, y / image.height) == black;
+
+      final plain = await renderEdited(picture, edits);
+      expect(await dark(plain, 70, 50), isTrue);
+      expect(await dark(plain, 100, 80), isFalse);
+
+      // Turned, the spot moves with the picture but the words still run
+      // left to right.
+      final turned = await renderEdited(picture, edits.turnedRight());
+      expect(await dark(turned, 120, 100), isTrue);
+      expect(await dark(turned, 180, 100), isTrue);
+      expect(await dark(turned, 150, 70), isFalse);
+    });
+  });
+
   group('crop', () {
     test('a corner, a side and the middle move what they should', () {
       const crop = Rect.fromLTRB(0.2, 0.2, 0.8, 0.8);
@@ -521,6 +620,96 @@ void main() {
       expect(stroke.points.last.dx, greaterThan(stroke.points.first.dx + 5));
     });
 
+    testWidgets('words are added, moved, changed and removed', (tester) async {
+      await open(tester);
+      await tester.tap(find.text('Text'));
+      await tester.pump();
+      final preview = tester.getRect(find.bySemanticsLabel('Preview of a.png'));
+      final middle = preview.center;
+      Future<void> typed(Offset at, String words) async {
+        await tester.tapAt(at);
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField), words);
+        await tester.tap(find.text('Done'));
+        await tester.pumpAndSettle();
+      }
+
+      Future<ImageEdits> save() async {
+        await tester.tap(saveButton());
+        await tester.pumpAndSettle();
+        return saved!;
+      }
+
+      // Nothing typed, and a tap beside the picture, add nothing.
+      await typed(middle, '  ');
+      await tester.tapAt(Offset(middle.dx, preview.top + 2));
+      await tester.pumpAndSettle();
+      expect(find.byType(TextField), findsNothing);
+      expect(tester.widget<FilledButton>(saveButton()).onPressed, isNull);
+
+      await typed(middle, 'Hi');
+      await tester.ensureVisible(find.byTooltip('Green'));
+      await tester.pump();
+      await tester.tap(find.byTooltip('Green'));
+      await tester.pump();
+      await tester.dragFrom(middle, const Offset(0, 60));
+      await tester.pump();
+      var text = (await save()).texts.single;
+      expect(text.text, 'Hi');
+      expect(text.color, const Color(0xFF43A047));
+      // The sample is 96 by 64.
+      expect(text.at.dx, closeTo(48, 1));
+      expect(text.at.dy, greaterThan(36));
+      expect(text.size, closeTo(64 * 0.066, 0.01));
+
+      await open(tester);
+      await tester.tap(find.text('Text'));
+      await tester.pump();
+      await typed(middle, 'Hi');
+      await typed(middle, 'Bye');
+      expect(find.text('Change words'), findsNothing);
+      await tester.drag(find.byType(Slider), const Offset(80, 0));
+      await tester.pump();
+      text = (await save()).texts.single;
+      expect(text.text, 'Bye');
+      expect(text.size, greaterThan(64 * 0.08));
+
+      await open(tester);
+      await tester.tap(find.text('Text'));
+      await tester.pump();
+      await typed(middle, 'Hi');
+      await tester.tapAt(middle);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Remove'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilledButton>(saveButton()).onPressed, isNull);
+      // Removing is a step like any other.
+      await tester.tap(find.byTooltip('Undo'));
+      await tester.pump();
+      expect((await save()).texts.single.text, 'Hi');
+    });
+
+    testWidgets('the blur brush hides instead of colouring', (tester) async {
+      await open(tester);
+      await tester.tap(find.text('Draw'));
+      await tester.pump();
+      await tester.tap(find.text('Blur'));
+      await tester.pump();
+      expect(find.byTooltip('Blue'), findsNothing);
+      await tester.dragFrom(
+        tester.getCenter(find.bySemanticsLabel('Preview of a.png')),
+        const Offset(60, 0),
+      );
+      await tester.pump();
+      await tester.tap(saveButton());
+      await tester.pumpAndSettle();
+      final stroke = saved!.strokes.single;
+      expect(stroke.blur, isTrue);
+      expect(stroke.marker, isFalse);
+      // Four times the pen's width, so one pass covers a face.
+      expect(stroke.width, closeTo(64 * 0.016 * 4, 0.01));
+    });
+
     testWidgets('a line lands under the finger on a turned picture', (
       tester,
     ) async {
@@ -605,7 +794,7 @@ void main() {
         tester,
       ) async {
         await open(tester, size: size);
-        for (final tool in ['Adjust', 'Filters', 'Draw', 'Crop']) {
+        for (final tool in ['Adjust', 'Filters', 'Draw', 'Text', 'Crop']) {
           await tester.tap(find.text(tool));
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull, reason: tool);

@@ -5,22 +5,33 @@ import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/porta_theme.dart';
+import '../../../shared/messages.dart';
 import '../../files/file_router.dart';
 import '../../library/local_library.dart';
 import '../data/image_platform.dart';
+import 'edit_text_dialog.dart';
 import 'image_edits.dart';
 import 'save_edited.dart';
-import '../../../shared/messages.dart';
 
 enum _Tool {
   crop('Crop', Icons.crop_rotate),
   adjust('Adjust', Icons.tune),
   filters('Filters', Icons.auto_awesome_outlined),
-  draw('Draw', Icons.draw_outlined);
+  draw('Draw', Icons.draw_outlined),
+  text('Text', Icons.title);
 
   const _Tool(this.label, this.icon);
   final String label;
   final IconData icon;
+}
+
+enum _Brush {
+  pen('Pen'),
+  marker('Highlighter'),
+  blur('Blur');
+
+  const _Brush(this.label);
+  final String label;
 }
 
 enum _Adjustment {
@@ -115,7 +126,16 @@ class _ImageEditorScreenState extends State<ImageEditorScreen> {
   String _shape = 'Free';
   Color _color = _colors.first;
   double _pen = 0.4;
-  bool _marker = false;
+  _Brush _brush = _Brush.pen;
+  Color _textColor = _colors[5];
+  double _textSize = 0.3;
+
+  /// The words last added or touched, which the colour and size apply to.
+  int? _text;
+
+  /// The words a finger is moving, and whether the move has been remembered.
+  int? _moving;
+  bool _moved = false;
   bool _comparing = false;
   bool _saving = false;
   CropGrip? _grip;
@@ -165,12 +185,14 @@ class _ImageEditorScreenState extends State<ImageEditorScreen> {
   }
 
   void _undo() => setState(() {
+    _text = null;
     _future.add(_edits);
     _edits = _past.removeLast();
     _shape = 'Free';
   });
 
   void _redo() => setState(() {
+    _text = null;
     _past.add(_edits);
     _edits = _future.removeLast();
     _shape = 'Free';
@@ -330,6 +352,16 @@ class _ImageEditorScreenState extends State<ImageEditorScreen> {
               onTapUp: (details) => _drawFrom(details.localPosition, place),
               child: view,
             ),
+            _Tool.text => GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapUp: (details) =>
+                  unawaited(_tapText(details.localPosition, place)),
+              onPanDown: (details) =>
+                  _moving = _textAt(details.localPosition, place),
+              onPanStart: (_) => _moved = false,
+              onPanUpdate: (details) => _moveText(details.delta, place),
+              child: view,
+            ),
             _ => GestureDetector(
               behavior: HitTestBehavior.opaque,
               onLongPressStart: (_) => setState(() => _comparing = true),
@@ -343,19 +375,126 @@ class _ImageEditorScreenState extends State<ImageEditorScreen> {
     );
   }
 
-  /// A point on the screen as a point in the picture's own pixels.
-  Offset _inPicture(Offset at, Rect place) {
+  /// A point on the screen as a point in the turned frame's pixels.
+  Offset _inFrame(Offset at, Rect place) {
     final frame = _edits.frame(_source);
     final crop = _edits.crop;
-    final point = Offset(
+    return Offset(
       (crop.left + (at.dx - place.left) / place.width * crop.width) *
           frame.width,
       (crop.top + (at.dy - place.top) / place.height * crop.height) *
           frame.height,
     );
-    return MatrixUtils.transformPoint(
-      Matrix4.inverted(_edits.toFrame(_source)),
-      point,
+  }
+
+  Offset _fromFrame(Offset point) => MatrixUtils.transformPoint(
+    Matrix4.inverted(_edits.toFrame(_source)),
+    point,
+  );
+
+  /// A point on the screen as a point in the picture's own pixels.
+  Offset _inPicture(Offset at, Rect place) => _fromFrame(_inFrame(at, place));
+
+  // Words ----------------------------------------------------------------------
+
+  /// The words under [at], the newest first.
+  int? _textAt(Offset at, Rect place) {
+    final point = _inFrame(at, place);
+    // About a fingertip, in the frame's pixels.
+    final reach =
+        16 / place.width * _edits.crop.width * _edits.frame(_source).width;
+    for (var i = _edits.texts.length - 1; i >= 0; i--) {
+      if (textBounds(
+        _edits.texts[i],
+        _source,
+        _edits,
+      ).inflate(reach).contains(point)) {
+        return i;
+      }
+    }
+    return null;
+  }
+
+  List<EditText> _textsWith(int index, EditText? text) => [
+    for (final (i, old) in _edits.texts.indexed)
+      if (i != index) old else ?text,
+  ];
+
+  /// Adds words where the picture was touched, or changes the ones there.
+  Future<void> _tapText(Offset at, Rect place) async {
+    final index = _textAt(at, place);
+    // Words put beside the picture would never be seen.
+    if (index == null && !place.contains(at)) return;
+    final old = index == null ? null : _edits.texts[index];
+    final point = _inPicture(at, place);
+    final words = await askForText(context, old?.text);
+    if (words == null || !mounted) return;
+    final empty = words.trim().isEmpty;
+    if (old == null) {
+      if (empty) return;
+      _change(
+        _edits.copyWith(
+          texts: [
+            ..._edits.texts,
+            EditText(
+              text: words,
+              at: point,
+              color: _textColor,
+              size: _fontSize,
+            ),
+          ],
+        ),
+      );
+      setState(() => _text = _edits.texts.length - 1);
+    } else if (words != old.text) {
+      _change(
+        _edits.copyWith(
+          texts: _textsWith(index!, empty ? null : old.copyWith(text: words)),
+        ),
+      );
+      setState(() => _text = empty ? null : index);
+    } else {
+      setState(() => _text = index);
+    }
+  }
+
+  void _moveText(Offset by, Rect place) {
+    final index = _moving;
+    if (index == null || index >= _edits.texts.length) return;
+    if (!_moved) {
+      _moved = true;
+      _begin();
+    }
+    final frame = _edits.frame(_source);
+    final crop = _edits.crop;
+    final old = _edits.texts[index];
+    final middle =
+        textBounds(old, _source, _edits).center +
+        Offset(
+          by.dx / place.width * crop.width * frame.width,
+          by.dy / place.height * crop.height * frame.height,
+        );
+    // Never out of what is kept, where it could not be reached again.
+    final kept = Offset(
+      middle.dx.clamp(crop.left * frame.width, crop.right * frame.width),
+      middle.dy.clamp(crop.top * frame.height, crop.bottom * frame.height),
+    );
+    setState(() {
+      _text = index;
+      _edits = _edits.copyWith(
+        texts: _textsWith(index, old.copyWith(at: _fromFrame(kept))),
+      );
+    });
+  }
+
+  double get _fontSize => _source.shortestSide * (0.03 + 0.12 * _textSize);
+
+  /// Changes the chosen words, if any are.
+  void _restyle(EditText Function(EditText) change) {
+    final index = _text;
+    if (index == null || index >= _edits.texts.length) return;
+    _edits = _edits.copyWith(
+      texts: _textsWith(index, change(_edits.texts[index])),
     );
   }
 
@@ -366,11 +505,16 @@ class _ImageEditorScreenState extends State<ImageEditorScreen> {
         EditStroke(
           points: [_inPicture(at, place)],
           color: _color,
-          marker: _marker,
+          marker: _brush == _Brush.marker,
+          blur: _brush == _Brush.blur,
           width:
               _source.shortestSide *
               (0.004 + 0.03 * _pen) *
-              (_marker ? 2.5 : 1),
+              switch (_brush) {
+                _Brush.pen => 1,
+                _Brush.marker => 2.5,
+                _Brush.blur => 4,
+              },
         ),
       ],
     ),
@@ -398,6 +542,7 @@ class _ImageEditorScreenState extends State<ImageEditorScreen> {
     required double min,
     required ValueChanged<double> onChanged,
     bool steps = true,
+    VoidCallback? onStart,
   }) => Row(
     children: [
       const SizedBox(width: 16),
@@ -407,7 +552,10 @@ class _ImageEditorScreenState extends State<ImageEditorScreen> {
           value: at,
           min: min,
           semanticFormatterCallback: (_) => '$label $value',
-          onChangeStart: steps ? (_) => _begin() : null,
+          onChangeStart: (_) {
+            if (steps) _begin();
+            onStart?.call();
+          },
           onChanged: (next) => setState(() => onChanged(next)),
         ),
       ),
@@ -542,48 +690,85 @@ class _ImageEditorScreenState extends State<ImageEditorScreen> {
           onChanged: (value) => _pen = value,
         ),
         _strip([
-          ChoiceChip(
-            label: const Text('Pen'),
-            selected: !_marker,
-            onSelected: (_) => setState(() => _marker = false),
-          ),
-          ChoiceChip(
-            label: const Text('Highlighter'),
-            selected: _marker,
-            onSelected: (_) => setState(() => _marker = true),
-          ),
-          for (final (index, color) in _colors.indexed)
-            IconButton(
-              tooltip: const [
-                'Red',
-                'Orange',
-                'Yellow',
-                'Green',
-                'Blue',
-                'White',
-                'Black',
-              ][index],
-              isSelected: _color == color,
-              icon: Container(
-                width: 28,
-                height: 28,
-                decoration: BoxDecoration(
-                  color: color,
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    width: _color == color ? 3 : 1,
-                    color: _color == color
-                        ? _dark.colorScheme.primary
-                        : Colors.white54,
-                  ),
-                ),
-              ),
-              onPressed: () => setState(() => _color = color),
+          for (final brush in _Brush.values)
+            ChoiceChip(
+              label: Text(brush.label),
+              selected: _brush == brush,
+              onSelected: (_) => setState(() => _brush = brush),
             ),
+          if (_brush != _Brush.blur)
+            ..._swatches(_color, (color) => setState(() => _color = color)),
         ]),
       ],
     ),
+    _Tool.text => Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          _edits.texts.isEmpty
+              ? 'Tap the picture to add words.'
+              : 'Drag words to move them. Tap them to change them.',
+          textAlign: TextAlign.center,
+          style: _dark.textTheme.bodySmall,
+        ),
+        _slider(
+          label: 'Size',
+          value: '${(_textSize * 100).round()}',
+          at: _textSize,
+          min: 0,
+          steps: false,
+          onChanged: (value) {
+            // One step back undoes the whole pull of the slider.
+            _textSize = value;
+            _restyle((text) => text.copyWith(size: _fontSize));
+          },
+          onStart: () {
+            if (_text != null) _begin();
+          },
+        ),
+        _strip(
+          _swatches(_textColor, (color) {
+            if (_text != null) _begin();
+            setState(() {
+              _textColor = color;
+              _restyle((text) => text.copyWith(color: color));
+            });
+          }),
+        ),
+      ],
+    ),
   };
+
+  List<Widget> _swatches(Color chosen, ValueChanged<Color> choose) => [
+    for (final (index, color) in _colors.indexed)
+      IconButton(
+        tooltip: const [
+          'Red',
+          'Orange',
+          'Yellow',
+          'Green',
+          'Blue',
+          'White',
+          'Black',
+        ][index],
+        isSelected: chosen == color,
+        icon: Container(
+          width: 28,
+          height: 28,
+          decoration: BoxDecoration(
+            color: color,
+            shape: BoxShape.circle,
+            border: Border.all(
+              width: chosen == color ? 3 : 1,
+              color: chosen == color
+                  ? _dark.colorScheme.primary
+                  : Colors.white54,
+            ),
+          ),
+        ),
+        onPressed: () => choose(color),
+      ),
+  ];
 
   Widget _tools() => Row(
     mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -681,6 +866,8 @@ class _ImageEditorScreenState extends State<ImageEditorScreen> {
           appBar: AppBar(
             backgroundColor: _dark.colorScheme.surfaceContainer,
             leading: const CloseButton(),
+            // Or the title does not fit beside the actions on a narrow phone.
+            titleSpacing: 0,
             title: const Text('Edit'),
             actions: [
               IconButton(
