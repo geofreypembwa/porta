@@ -45,6 +45,7 @@ class CleanUpHome extends StatefulWidget {
     required this.onOpen,
     this.onChanged,
     this.tools = const [],
+    this.shrink,
   });
 
   final CleanUpData data;
@@ -55,6 +56,9 @@ class CleanUpHome extends StatefulWidget {
   /// Called after files were deleted, so lists reload.
   final VoidCallback? onChanged;
   final List<CleanUpTool> tools;
+
+  /// Saves a smaller copy of a photo or PDF, and gives where it is.
+  final Future<Uri?> Function(BuildContext context, LibraryFile file)? shrink;
 
   @override
   State<CleanUpHome> createState() => _CleanUpHomeState();
@@ -106,6 +110,7 @@ class _CleanUpHomeState extends State<CleanUpHome> {
       library: widget.library,
       onOpen: widget.onOpen,
       onChanged: widget.onChanged,
+      shrink: widget.shrink,
     ),
   );
 

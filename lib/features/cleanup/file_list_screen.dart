@@ -1,13 +1,16 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
 import '../../shared/dock_insets.dart';
 import '../../shared/file_labels.dart';
+import '../../shared/messages.dart';
 import '../bin/bin.dart';
 import '../bin/delete_files.dart';
 import '../library/local_library.dart';
 import 'bin_note.dart';
+import 'smaller_copy.dart';
 
 /// One way of looking at a list: its chip and where the files come from.
 typedef FileChoice = (String label, Future<List<LibraryFile>> Function() load);
@@ -23,6 +26,7 @@ class FileListScreen extends StatefulWidget {
     required this.library,
     required this.onOpen,
     this.onChanged,
+    this.shrink,
   });
 
   final String title;
@@ -33,6 +37,10 @@ class FileListScreen extends StatefulWidget {
   final LocalLibrary library;
   final ValueChanged<LibraryFile> onOpen;
   final VoidCallback? onChanged;
+
+  /// Saves a smaller copy of a file where [canShrink] allows one, and gives
+  /// where it is.
+  final Future<Uri?> Function(BuildContext context, LibraryFile file)? shrink;
 
   @override
   State<FileListScreen> createState() => _FileListScreenState();
@@ -46,6 +54,7 @@ class _FileListScreenState extends State<FileListScreen> {
   /// Whether something was deleted here, so the bin is pointed out.
   var _deleted = false;
   var _asked = 0;
+  var _shrinking = false;
 
   @override
   void initState() {
@@ -86,6 +95,65 @@ class _FileListScreenState extends State<FileListScreen> {
       _deleted = true;
       _chosen.clear();
     });
+    await _load();
+  }
+
+  Future<void> _makeSmaller(LibraryFile file) async {
+    if (_shrinking) return;
+    _shrinking = true;
+    try {
+      await _offerSmaller(file);
+    } finally {
+      _shrinking = false;
+    }
+  }
+
+  Future<void> _offerSmaller(LibraryFile file) async {
+    final saved = await widget.shrink!(context, file);
+    if (saved == null || !mounted) return;
+    widget.onChanged?.call();
+    final before = file.details.byteLength ?? 0;
+    final after = File.fromUri(saved).lengthSync();
+    if (after >= before) {
+      showMessage(
+        context,
+        'The copy is not smaller (${sizeLabel(after)}). Both are kept.',
+      );
+    } else {
+      final replace = await showDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: const Text('Smaller copy saved'),
+          content: Text(
+            '“${file.details.name}” is ${sizeLabel(before)} and the copy is '
+            '${sizeLabel(after)}. Delete the original?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog, false),
+              child: const Text('Keep both'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialog, true),
+              child: const Text('Delete original…'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted) return;
+      if (replace == true) {
+        final deleted = await confirmAndDelete(
+          context,
+          bin: widget.bin,
+          library: widget.library,
+          files: [FileToDelete.of(file)],
+          onChanged: widget.onChanged,
+        );
+        if (!mounted) return;
+        if (deleted) setState(() => _deleted = true);
+      }
+    }
+    _chosen.clear();
     await _load();
   }
 
@@ -165,6 +233,13 @@ class _FileListScreenState extends State<FileListScreen> {
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),
+      trailing: widget.shrink != null && canShrink(file)
+          ? IconButton(
+              tooltip: 'Make a smaller copy',
+              icon: const Icon(Icons.compress),
+              onPressed: () => unawaited(_makeSmaller(file)),
+            )
+          : null,
       onTap: () => widget.onOpen(file),
     );
   }

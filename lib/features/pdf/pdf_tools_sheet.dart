@@ -100,9 +100,17 @@ String _names(List<Uri> files) {
       : '${names.first} and ${names.length - 1} more';
 }
 
+/// Asks how small, then saves a smaller copy of the PDF at [reference] and
+/// says what came of it. Where the copy is, or null when none was saved.
+Future<Uri?> makeSmallerPdf(
+  BuildContext context,
+  Uri reference, {
+  VoidCallback? onChanged,
+}) => _shrink(context, reference, onChanged);
+
 /// Runs [work], keeping the person told: a note while it runs, then what was
-/// saved or why nothing was.
-Future<void> _run(
+/// saved or why nothing was. Gives the saved file, if any.
+Future<Uri?> _run(
   BuildContext context,
   String working,
   Future<(String, Uri?)> Function() work,
@@ -115,8 +123,10 @@ Future<void> _run(
     final (message, saved) = await work();
     onChanged?.call();
     sayOpenable(messenger, navigator, message, saved);
+    return saved;
   } on PdfToolException catch (error) {
     if (context.mounted) showMessage(context, error.message);
+    return null;
   }
 }
 
@@ -154,7 +164,7 @@ Future<void> _split(
   }, onChanged);
 }
 
-Future<void> _shrink(
+Future<Uri?> _shrink(
   BuildContext context,
   Uri reference,
   VoidCallback? onChanged,
@@ -179,8 +189,8 @@ Future<void> _shrink(
       ],
     ),
   );
-  if (level == null || !context.mounted) return;
-  await _run(context, 'Making a smaller copy…', () async {
+  if (level == null || !context.mounted) return null;
+  return _run(context, 'Making a smaller copy…', () async {
     final result = await PdfFileTools.shrink(reference, level: level);
     return (
       'Saved ${result.saved.pathSegments.last}: '

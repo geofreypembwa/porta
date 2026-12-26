@@ -16,6 +16,7 @@ import '../bin/bin_item.dart';
 import '../bin/bin_screen.dart';
 import '../cleanup/clean_up_data.dart';
 import '../cleanup/clean_up_home.dart';
+import '../cleanup/smaller_copy.dart';
 import '../continue/continue_actions.dart';
 import '../continue/continue_screen.dart';
 import '../device_library/device_library.dart';
@@ -704,6 +705,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           library: widget.library,
           onOpen: _openSaved,
           onChanged: _reloadLibraries,
+          shrink: (context, file) =>
+              saveSmallerCopy(context, file, platform: _images.platform),
           tools: [
             CleanUpTool(
               title: 'Watched and copied videos',

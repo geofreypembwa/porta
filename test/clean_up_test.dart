@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,6 +9,8 @@ import 'package:porta/features/bin/bin.dart';
 import 'package:porta/features/cleanup/clean_up_data.dart';
 import 'package:porta/features/cleanup/clean_up_home.dart';
 import 'package:porta/features/cleanup/file_list_screen.dart';
+import 'package:porta/features/cleanup/smaller_copy.dart';
+import 'package:porta/features/images/data/image_platform.dart';
 import 'package:porta/features/device_library/device_library.dart';
 import 'package:porta/features/files/file_details.dart';
 import 'package:porta/features/library/local_library.dart';
@@ -475,6 +478,111 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('app.apk'), findsOneWidget);
     expect(find.text('photos.zip'), findsNothing);
+  });
+
+  testWidgets('a smaller copy offers to delete the original, and asks', (
+    tester,
+  ) async {
+    final bin = Bin();
+    final files = [
+      copy('Download/scan.pdf', List.filled(100, 1)),
+      copy('Download/song.mp3', [1, 2]),
+    ];
+    var size = 200;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CleanUpHome(
+          data: libraries(files),
+          bin: bin,
+          library: LocalLibrary(),
+          onOpen: (_) {},
+          shrink: (context, file) async {
+            final made = File('${root.path}/Download/made-$size.pdf')
+              ..writeAsBytesSync(List.filled(size, 1));
+            return made.uri;
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Downloads'));
+    await tester.pumpAndSettle();
+    final button = find.byTooltip('Make a smaller copy');
+    expect(button, findsOneWidget);
+
+    // A copy that is not smaller never leads to deleting.
+    await tester.tap(button);
+    await disk(tester);
+    expect(find.textContaining('not smaller'), findsOneWidget);
+    expect(find.text('Smaller copy saved'), findsNothing);
+
+    size = 10;
+    await tester.tap(button.first);
+    await disk(tester);
+    await tester.tap(find.text('Keep both'));
+    await disk(tester);
+    expect(bin.items, isEmpty);
+
+    size = 9;
+    await tester.tap(
+      find.descendant(
+        of: find.widgetWithText(ListTile, 'scan.pdf'),
+        matching: button,
+      ),
+    );
+    await disk(tester);
+    await tester.tap(find.text('Delete original…'));
+    await disk(tester);
+    expect(bin.items, isEmpty, reason: 'the usual question comes first');
+    await tester.tap(find.text('Move to bin'));
+    await disk(tester);
+    expect(bin.items.single.name, 'scan.pdf');
+    expect(find.text('scan.pdf'), findsNothing);
+    expect(find.textContaining('still take space'), findsOneWidget);
+  });
+
+  testWidgets('a photo is copied through Save a copy', (tester) async {
+    late LibraryFile photo;
+    await tester.runAsync(() async {
+      final recorder = ui.PictureRecorder();
+      Canvas(recorder).drawColor(Colors.red, BlendMode.src);
+      final image = await recorder.endRecording().toImage(40, 30);
+      final png = await image.toByteData(format: ui.ImageByteFormat.png);
+      photo = copy('photo.png', png!.buffer.asUint8List());
+    });
+    Uri? saved;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async => saved = await saveSmallerCopy(
+                context,
+                photo,
+                platform: ImagePlatform(android: false),
+              ),
+              child: const Text('go'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('go'));
+    await disk(tester);
+    await disk(tester);
+    await disk(tester);
+    await tester.tap(find.text('Save copy'));
+    await disk(tester);
+    expect(saved, isNotNull);
+    expect(File.fromUri(saved!).existsSync(), isTrue);
+    expect(saved, isNot(photo.reference));
+  });
+
+  test('only photos and PDFs can be made smaller', () {
+    bool can(String name) =>
+        canShrink(LibraryFile(Uri.file('/x/$name'), FileDetails(name: name)));
+    expect(['a.JPG', 'b.heic', 'c.pdf', 'd.webp'].map(can), everyElement(true));
+    expect(['e.gif', 'f.mp4', 'g.txt'].map(can), everyElement(false));
   });
 
   for (final (size, way) in const [
