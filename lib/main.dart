@@ -1,11 +1,10 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart'
-    show LicenseRegistry, LicenseEntryWithLineBreaks;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'app/licenses.dart';
 import 'app/porta_app.dart';
 import 'features/files/system_file_picker.dart';
 import 'features/library/browse_preferences.dart';
@@ -26,16 +25,7 @@ Future<void> main() async {
   // operating system keeps the app out of the system bar insets and draws its
   // own opaque band under them, which shows as a strip below every screen.
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-  for (final (name, file) in [
-    ('Inter', 'Inter-OFL.txt'),
-    ('Plus Jakarta Sans', 'PlusJakartaSans-OFL.txt'),
-  ]) {
-    LicenseRegistry.addLicense(() async* {
-      yield LicenseEntryWithLineBreaks([
-        name,
-      ], await rootBundle.loadString('assets/fonts/$file'));
-    });
-  }
+  registerBundledNotices();
   final library = LocalLibrary.persistent(
     retainGrant: retainFile,
     pruneGrants: pruneFileGrants,

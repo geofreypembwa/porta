@@ -2,7 +2,11 @@
 
 All notable user- and contributor-facing capabilities in PORTA are summarized here.
 
-## [Unreleased] — Audio overhaul and release tooling
+## [0.0.2] — not released yet
+
+### Release preparation
+- Version 0.0.2. The licences page now carries the notices for the office fonts, libmpv with FFmpeg, and PDFium.
+- The release and site workflows use the current GitHub actions.
 
 ### Quicker start
 - PORTA reads its stored data side by side and tidies old file access after the first screen, not before it.
