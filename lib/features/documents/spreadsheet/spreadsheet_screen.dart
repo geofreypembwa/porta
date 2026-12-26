@@ -7,6 +7,7 @@ import '../../../shared/keep_awake.dart';
 import '../document_services.dart';
 import '../../../shared/text_prompt_dialog.dart';
 import '../../files/file_access.dart';
+import '../../viewers/reader_shell.dart';
 import '../../viewers/viewer_chrome.dart';
 import '../domain/document_format.dart';
 import '../domain/document_item.dart';
@@ -56,6 +57,7 @@ class _SpreadsheetScreenState extends State<SpreadsheetScreen> {
 
   // Find.
   bool _finding = false;
+  final _findFocus = FocusNode();
   bool _formulas = false;
   String _query = '';
   List<int> _matches = const [];
@@ -79,6 +81,7 @@ class _SpreadsheetScreenState extends State<SpreadsheetScreen> {
 
   @override
   void dispose() {
+    _findFocus.dispose();
     _generation++;
     _tracker?.close();
     _focus.dispose();
@@ -398,28 +401,26 @@ class _SpreadsheetScreenState extends State<SpreadsheetScreen> {
       appBar: ViewerAppBar(
         file: widget.file.details,
         format: _format,
+        showInfo: false,
         actions: [
-          if (sheet != null) ...[
-            IconButton(
-              tooltip: _finding ? 'Close find' : 'Find in sheet',
-              onPressed: () => setState(() {
-                _finding = !_finding;
-                if (!_finding) _matches = const [];
-              }),
-              icon: Icon(_finding ? Icons.search_off : Icons.search),
-            ),
-            PopupMenuButton<String>(
-              tooltip: 'More options',
-              onSelected: (value) => switch (value) {
-                'goto' => unawaited(_goTo()),
-                'in' => _grid.zoomBy(1.25),
-                'out' => _grid.zoomBy(0.8),
-                'reset' => _grid.resetZoom(),
-                'raw' => _copy(formatted: false),
-                _ => _showDetails(),
-              },
-              itemBuilder: (context) => const [
-                PopupMenuItem(value: 'goto', child: Text('Go to cell')),
+          PopupMenuButton<String>(
+            tooltip: 'More options',
+            onSelected: (value) => switch (value) {
+              'in' => _grid.zoomBy(1.25),
+              'out' => _grid.zoomBy(0.8),
+              'reset' => _grid.resetZoom(),
+              'raw' => _copy(formatted: false),
+              'details' => _showDetails(),
+              _ => unawaited(
+                showFileInformation(
+                  context,
+                  widget.file.details,
+                  format: _format,
+                ),
+              ),
+            },
+            itemBuilder: (context) => [
+              if (sheet != null) ...const [
                 PopupMenuItem(value: 'in', child: Text('Zoom in')),
                 PopupMenuItem(value: 'out', child: Text('Zoom out')),
                 PopupMenuItem(value: 'reset', child: Text('Reset zoom')),
@@ -429,10 +430,15 @@ class _SpreadsheetScreenState extends State<SpreadsheetScreen> {
                   child: Text('About this preview'),
                 ),
               ],
-            ),
-          ],
+              const PopupMenuItem(
+                value: 'info',
+                child: Text('File information'),
+              ),
+            ],
+          ),
         ],
       ),
+      bottomNavigationBar: sheet == null ? null : _bottomBar(context),
       body: KeepAwake(
         enabled: DocumentScope.read(context)?.store.keepScreenOn ?? false,
         child: SafeArea(
@@ -472,7 +478,6 @@ class _SpreadsheetScreenState extends State<SpreadsheetScreen> {
                                 ),
                               ),
                       ),
-                      if (_sheets.length > 1) _sheetTabs(context),
                     ],
                   ),
                 ),
@@ -533,6 +538,7 @@ class _SpreadsheetScreenState extends State<SpreadsheetScreen> {
         Expanded(
           child: TextField(
             autofocus: true,
+            focusNode: _findFocus,
             maxLength: 120,
             decoration: const InputDecoration(
               isDense: true,
@@ -638,30 +644,71 @@ class _SpreadsheetScreenState extends State<SpreadsheetScreen> {
     );
   }
 
-  Widget _sheetTabs(BuildContext context) => Material(
+  /// The sheets to choose from, and the two things most often done on one.
+  Widget _bottomBar(BuildContext context) => Material(
+    elevation: 3,
     color: Theme.of(context).colorScheme.surfaceContainer,
-    child: SizedBox(
-      height: 48,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-        itemCount: _sheets.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 6),
-        itemBuilder: (context, index) {
-          final entry = _sheets[index];
-          return ChoiceChip(
-            avatar: entry.chart ? const Icon(Icons.bar_chart, size: 16) : null,
-            label: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 180),
-              child: Text(entry.name, overflow: TextOverflow.ellipsis),
-            ),
-            selected: index == _sheetIndex,
-            onSelected: (_) {
-              if (index != _sheetIndex) unawaited(_showSheet(index));
-            },
-          );
-        },
+    child: SafeArea(
+      top: false,
+      child: Row(
+        children: [
+          Expanded(
+            child: _sheets.length > 1
+                ? _sheetTabs(context)
+                : const SizedBox.shrink(),
+          ),
+          ReaderAction(
+            icon: _finding ? Icons.search_off : Icons.search,
+            label: 'Find',
+            tooltip: _finding ? 'Close find' : 'Find in sheet',
+            selected: _finding,
+            onPressed: _toggleFind,
+          ),
+          ReaderAction(
+            icon: Icons.my_location,
+            label: 'Go to',
+            tooltip: 'Go to cell',
+            onPressed: _goTo,
+          ),
+        ],
       ),
+    ),
+  );
+
+  void _toggleFind() {
+    setState(() {
+      _finding = !_finding;
+      if (!_finding) _matches = const [];
+    });
+    if (_finding) {
+      // Autofocus gives way to the grid, which holds the focus.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _finding) _findFocus.requestFocus();
+      });
+    }
+  }
+
+  Widget _sheetTabs(BuildContext context) => SizedBox(
+    height: 48,
+    child: ListView.separated(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      itemCount: _sheets.length,
+      separatorBuilder: (_, _) => const SizedBox(width: 6),
+      itemBuilder: (context, index) {
+        final entry = _sheets[index];
+        return ChoiceChip(
+          avatar: entry.chart ? const Icon(Icons.bar_chart, size: 16) : null,
+          label: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 180),
+            child: Text(entry.name, overflow: TextOverflow.ellipsis),
+          ),
+          selected: index == _sheetIndex,
+          onSelected: (_) {
+            if (index != _sheetIndex) unawaited(_showSheet(index));
+          },
+        );
+      },
     ),
   );
 }

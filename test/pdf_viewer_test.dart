@@ -121,6 +121,13 @@ void main() {
       MaterialApp(home: PdfScreen(file: _selected(access))),
     );
     await _waitFor(tester, find.text('Page 1 of 2'));
+    // The first page opens below the top bar, not under it.
+    final viewer = tester.widget<PdfViewer>(find.byType(PdfViewer)).controller!;
+    final page = viewer.layout.pageLayouts.first;
+    expect(
+      viewer.documentToGlobal(page.topLeft)!.dy,
+      greaterThanOrEqualTo(tester.getBottomLeft(find.byType(AppBar)).dy),
+    );
     await tester.tap(find.byTooltip('Next page'));
     await tester.pumpAndSettle();
     expect(find.text('Page 2 of 2'), findsOneWidget);

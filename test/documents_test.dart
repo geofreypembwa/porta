@@ -1489,6 +1489,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(SpreadsheetGrid), findsOneWidget);
     expect(find.text('name'), findsOneWidget, reason: 'A1 in the cell bar');
+    // Find sits at the bottom, within reach of a thumb.
+    expect(
+      tester.getCenter(find.byTooltip('Find in sheet')).dy,
+      greaterThan(tester.getCenter(find.byType(SpreadsheetGrid)).dy),
+    );
+    await tester.tap(find.byTooltip('Find in sheet'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<EditableText>(find.byType(EditableText)).focusNode.hasFocus,
+      isTrue,
+    );
     await tester.enterText(find.byType(TextField), '042');
     await tester.pumpAndSettle();
     expect(find.text('1 of 1'), findsOneWidget);
@@ -1524,7 +1535,9 @@ void main() {
     }
     await tester.pumpAndSettle();
     expect(find.byType(SpreadsheetGrid), findsOneWidget);
-    await tester.tap(find.byTooltip('File information'));
+    await tester.tap(find.byTooltip('More options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('File information'));
     await tester.pumpAndSettle();
     expect(find.text('Detected format: XLSM'), findsOneWidget);
   });

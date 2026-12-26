@@ -131,46 +131,53 @@ class _ReaderFindBarState extends State<ReaderFindBar> {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(left: 16, right: 4),
-      child: Row(
-        children: [
-          Expanded(
-            child: TextField(
-              focusNode: _focus,
-              textInputAction: TextInputAction.search,
-              decoration: const InputDecoration(
-                hintText: 'Find in text',
-                border: InputBorder.none,
+    // Back closes the search, not the document.
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) widget.onClose();
+      },
+      child: Padding(
+        padding: const EdgeInsets.only(left: 16, right: 4),
+        child: Row(
+          children: [
+            Expanded(
+              child: TextField(
+                focusNode: _focus,
+                textInputAction: TextInputAction.search,
+                decoration: const InputDecoration(
+                  hintText: 'Find in text',
+                  border: InputBorder.none,
+                ),
+                onChanged: widget.onChanged,
+                // Keeps the keyboard up so Enter steps through the matches.
+                onEditingComplete: () => widget.onNext?.call(),
               ),
-              onChanged: widget.onChanged,
-              // Keeps the keyboard up so Enter steps through the matches.
-              onEditingComplete: () => widget.onNext?.call(),
             ),
-          ),
-          Semantics(
-            liveRegion: true,
-            child: Text(
-              widget.status,
-              style: Theme.of(context).textTheme.labelMedium,
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                widget.status,
+                style: Theme.of(context).textTheme.labelMedium,
+              ),
             ),
-          ),
-          IconButton(
-            tooltip: 'Previous match',
-            onPressed: widget.onPrevious,
-            icon: const Icon(Icons.expand_less),
-          ),
-          IconButton(
-            tooltip: 'Next match',
-            onPressed: widget.onNext,
-            icon: const Icon(Icons.expand_more),
-          ),
-          IconButton(
-            tooltip: 'Close find',
-            onPressed: widget.onClose,
-            icon: const Icon(Icons.close),
-          ),
-        ],
+            IconButton(
+              tooltip: 'Previous match',
+              onPressed: widget.onPrevious,
+              icon: const Icon(Icons.expand_less),
+            ),
+            IconButton(
+              tooltip: 'Next match',
+              onPressed: widget.onNext,
+              icon: const Icon(Icons.expand_more),
+            ),
+            IconButton(
+              tooltip: 'Close find',
+              onPressed: widget.onClose,
+              icon: const Icon(Icons.close),
+            ),
+          ],
+        ),
       ),
     );
   }

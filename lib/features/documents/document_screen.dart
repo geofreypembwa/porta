@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../viewers/reader_shell.dart';
@@ -95,6 +97,7 @@ class _DocumentScreenState extends State<DocumentScreen> {
             top: ViewerAppBar(
               file: widget.file.details,
               format: widget.format.label,
+              showInfo: false,
               actions: [
                 if (content != null && textMode)
                   IconButton(
@@ -104,6 +107,7 @@ class _DocumentScreenState extends State<DocumentScreen> {
                     onPressed: () => setState(() => _search = !_search),
                     icon: Icon(_search ? Icons.close : Icons.search),
                   ),
+                _menu(content),
               ],
             ),
             under: content == null || content.encoding == 'UTF-8'
@@ -153,6 +157,25 @@ class _DocumentScreenState extends State<DocumentScreen> {
       ),
     );
   }
+
+  Widget _menu(DocumentContent? content) => PopupMenuButton<String>(
+    tooltip: 'More options',
+    onSelected: (_) => unawaited(
+      showFileInformation(
+        context,
+        widget.file.details,
+        format: widget.format.label,
+      ),
+    ),
+    itemBuilder: (_) => [
+      if (content != null)
+        PopupMenuItem(
+          enabled: false,
+          child: Text('Encoding: ${content.encoding}'),
+        ),
+      const PopupMenuItem(value: 'info', child: Text('File information')),
+    ],
+  );
 
   Widget _bottomBar(bool isHtml, bool textMode) => Padding(
     padding: const EdgeInsets.fromLTRB(8, 4, 8, 6),

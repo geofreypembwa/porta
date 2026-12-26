@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:material_ui/material_ui.dart';
@@ -18,6 +19,7 @@ import '../documents/reading_tracker.dart';
 import '../files/file_access.dart';
 import '../files/file_operations.dart';
 import '../files/file_printing.dart';
+import 'pdf_lead_layout.dart';
 import 'pdf_marks.dart';
 import 'pdf_page_tools.dart';
 import 'pdf_reader_screen.dart';
@@ -43,6 +45,10 @@ class _PdfScreenState extends State<PdfScreen> {
   int _page = 1;
   bool _ready = false;
   bool _searchOpen = false;
+
+  /// The tallest the top bar has been. The phone's status bar comes and goes,
+  /// and the pages must not move with it.
+  double _lead = 0;
 
   /// The viewer holds the focus, so the find field has to ask for it.
   final _searchFocus = FocusNode();
@@ -171,6 +177,10 @@ class _PdfScreenState extends State<PdfScreen> {
     setState(() => _ready = true);
     if (_resumeOffered) return;
     _resumeOffered = true;
+    // The viewer opens at the first page; show the room above it too.
+    if (!_horizontal && controller.pageNumber == 1) {
+      unawaited(controller.goToPosition(documentOffset: Offset.zero));
+    }
     _tracker?.offerResume(context, (position) {
       if (position.unit == PositionUnit.page) {
         unawaited(_goToPage(position.index + 1));
@@ -787,7 +797,7 @@ class _PdfScreenState extends State<PdfScreen> {
                         scrollDirection: Axis.horizontal,
                         fitMode: PdfFitMode.fit,
                       )
-                    : const SequentialPagesLayout(),
+                    : LeadPagesLayout(_lead = math.max(_lead, bars.top)),
                 paging: _horizontal ? const PdfPaging() : null,
                 annotationRenderingMode: PdfAnnotationRenderingMode.annotation,
                 textSelectionParams: PdfTextSelectionParams(

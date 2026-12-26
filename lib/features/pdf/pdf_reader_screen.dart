@@ -38,6 +38,8 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
     final store = DocumentScope.read(context)?.store;
     return Scaffold(
       appBar: AppBar(
+        // Room for the whole title beside the three buttons on a narrow phone.
+        titleSpacing: 0,
         title: const Text('Reader view'),
         actions: [
           IconButton(

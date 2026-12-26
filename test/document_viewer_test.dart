@@ -161,6 +161,24 @@ void main() {
       expect(find.text('2 of 2'), findsOneWidget);
     },
   );
+
+  testWidgets('the menu says the encoding and opens File information', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DocumentScreen(file: _fixture('txt'), format: TextFormat.plain),
+      ),
+    );
+    await _waitFor(tester, find.byType(SelectableText));
+    await tester.tap(find.byTooltip('More options'));
+    await tester.pumpAndSettle();
+    expect(find.text('Encoding: UTF-8'), findsOneWidget);
+    await tester.tap(find.text('File information'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('sample.txt'), findsWidgets);
+    expect(find.textContaining('Detected format'), findsOneWidget);
+  });
 }
 
 SelectedFile _fixture(String extension) => SelectedFile(

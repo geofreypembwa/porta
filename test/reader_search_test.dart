@@ -106,6 +106,49 @@ Future<void> _chooseHeading(WidgetTester tester, String heading) async {
 }
 
 void main() {
+  testWidgets('Back closes the find bar before the document', (tester) async {
+    var finding = true;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => Scaffold(
+                  body: StatefulBuilder(
+                    builder: (context, setState) => Column(
+                      children: [
+                        const Text('page'),
+                        if (finding)
+                          ReaderFindBar(
+                            status: '',
+                            onChanged: (_) {},
+                            onPrevious: null,
+                            onNext: null,
+                            onClose: () => setState(() => finding = false),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(ReaderFindBar), findsNothing);
+    expect(find.text('page'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('page'), findsNothing);
+  });
+
   testWidgets('the find field takes the focus from whatever holds it', (
     tester,
   ) async {

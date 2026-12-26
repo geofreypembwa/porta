@@ -47,9 +47,7 @@ void main() {
       expect(find.text('Porta Field Report Excel'), findsOneWidget);
 
       Future<void> goTo(String cell) async {
-        await tester.tap(find.byTooltip('More options'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Go to cell'));
+        await tester.tap(find.byTooltip('Go to cell'));
         await tester.pumpAndSettle();
         await tester.enterText(find.byType(TextField), cell);
         await tester.tap(find.text('Go'));
@@ -160,8 +158,10 @@ void main() {
       expect(saved.index, 1);
       expect(saved.total, 2);
 
-      await tester.tap(find.byTooltip('Back'));
+      // The bars have left by now, so the phone's Back is used.
+      await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
+      expect(find.byType(OfficeDocumentView), findsNothing);
       expect(
         documents.store.position(ref)!.index,
         1,
