@@ -179,7 +179,7 @@ class _PortaAppState extends State<PortaApp> with WidgetsBindingObserver {
   Widget _app() => ListenableBuilder(
     listenable: _library,
     builder: (context, _) => MaterialApp(
-      title: 'Porta',
+      title: 'PORTA',
       debugShowCheckedModeBanner: false,
       navigatorKey: _navigator,
       navigatorObservers: [_playbackTap],

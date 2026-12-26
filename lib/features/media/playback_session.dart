@@ -97,7 +97,7 @@ class PlaybackSession extends ChangeNotifier implements TrackPlayer {
           MediaKit.ensureInitialized();
           final player = _player = Player(
             configuration: const PlayerConfiguration(
-              title: 'Porta',
+              title: 'PORTA',
               protocolWhitelist: ['file', 'fd', 'pipe'],
             ),
           );
@@ -126,7 +126,7 @@ class PlaybackSession extends ChangeNotifier implements TrackPlayer {
           _observe(player);
           await _load();
         } on FileReadException {
-          await _fail('Porta could not read this file. Choose it again.');
+          await _fail('PORTA could not read this file. Choose it again.');
         } on Object {
           await _fail(
             Platform.isLinux
@@ -250,7 +250,7 @@ class PlaybackSession extends ChangeNotifier implements TrackPlayer {
   Future<void> _decodeFailed() async {
     if (status == PlaybackStatus.loading || _videoDecoderFailed) {
       await _fail(
-        'Porta could not decode this file. It may be damaged or use an unsupported codec.',
+        'PORTA could not decode this file. It may be damaged or use an unsupported codec.',
       );
     }
   }
@@ -424,11 +424,11 @@ class PlaybackSession extends ChangeNotifier implements TrackPlayer {
     } on FileReadException catch (failure) {
       error = failure.failure == FileReadFailure.tooLarge
           ? 'Subtitle files must be 1 MB or smaller.'
-          : 'Porta could not read the subtitle file.';
+          : 'PORTA could not read the subtitle file.';
     } on FormatException {
       error = 'Choose a valid SRT, WebVTT, ASS or SSA subtitle file.';
     } on Exception {
-      error = 'Porta could not load this subtitle file.';
+      error = 'PORTA could not load this subtitle file.';
     } finally {
       await _deleteSubtitleDirectory(pending);
       _refresh();
@@ -510,7 +510,7 @@ class PlaybackSession extends ChangeNotifier implements TrackPlayer {
         })
         .catchError((Object _) {
           if (_closed) return;
-          error ??= 'Porta could not complete this playback action.';
+          error ??= 'PORTA could not complete this playback action.';
           _refresh();
         });
   }

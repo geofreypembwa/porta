@@ -41,7 +41,7 @@ enum OfficeIssue {
   legacy(
     'Preview unavailable for this legacy Office file. Use a DOCX, XLSX or PPTX copy.',
   ),
-  tooLarge('This Office document exceeds Porta’s preview limits.'),
+  tooLarge('This Office document exceeds PORTA’s preview limits.'),
   worksheetBounds(
     'The worksheet spans too many rows or columns for PORTA. Try a copy containing a smaller range.',
   ),
@@ -49,9 +49,9 @@ enum OfficeIssue {
     'This document contains a part with too many elements or nested objects to preview safely.',
   ),
   unsafe(
-    'This Office document contains components Porta cannot safely preview.',
+    'This Office document contains components PORTA cannot safely preview.',
   ),
-  inaccessible('Porta could not read this Office file. Choose it again.');
+  inaccessible('PORTA could not read this Office file. Choose it again.');
 
   const OfficeIssue(this.message);
   final String message;

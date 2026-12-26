@@ -128,7 +128,7 @@ class _DocumentScreenState extends State<DocumentScreen> {
                         '${widget.format == TextFormat.html ? '512 KB' : '4 MB'} '
                         'text preview limit.',
                   FormatException() => 'This file contains binary data, so it cannot be shown as text.',
-                  _ => 'Porta could not read the selected document.',
+                  _ => 'PORTA could not read the selected document.',
                 };
                 return ViewerStatus.error(message);
               }

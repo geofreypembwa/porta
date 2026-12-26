@@ -111,13 +111,13 @@ class _PdfScreenState extends State<PdfScreen> {
       _showError(
         error.failure == FileReadFailure.tooLarge
             ? 'This PDF exceeds the 256 MB limit for Android documents.'
-            : 'Porta could not read the selected PDF.',
+            : 'PORTA could not read the selected PDF.',
       );
     } on PdfPasswordException {
       _showError('The PDF stayed locked. Open it again to enter the password.');
     } on PdfException {
       _showError(
-        'Porta could not read this PDF. It may be damaged or use an unsupported security method.',
+        'PORTA could not read this PDF. It may be damaged or use an unsupported security method.',
       );
     } on Object {
       _showError('The PDF reader could not open this document.');
@@ -838,7 +838,7 @@ class _PdfScreenState extends State<PdfScreen> {
                         ]
                       : null,
                   errorBannerBuilder: (_, _, _, _) => const Center(
-                    child: Text('Porta could not display this PDF.'),
+                    child: Text('PORTA could not display this PDF.'),
                   ),
                 ),
               ),
