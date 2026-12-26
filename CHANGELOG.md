@@ -52,6 +52,7 @@ The detail follows.
 - Home uses More's names and order, adds the bin under Storage, puts Continue higher, and its headings fit narrow screens with large text.
 
 ### Documents: reading fixes
+- In a dark theme, spreadsheets are dark too; cells the file filled keep their colours.
 - Text and code files up to 4 MB open (HTML stays at 512 KB), and large files or very long lines open without the long wait.
 - A UTF-16 text or table file is no longer taken for music.
 - A text file reopens at its saved line.

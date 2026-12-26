@@ -133,6 +133,21 @@ class _SpreadsheetGridState extends State<SpreadsheetGrid>
 
   late GridGeometry _geometry = GridGeometry(widget.sheet);
   final _painters = <int, TextPainter>{};
+
+  /// In a dark theme, cells the file did not fill are drawn dark, so their
+  /// text is made light. Filled cells keep the file's own colours.
+  bool _dark = false;
+
+  Color _textColour(CellStyle style) {
+    final own = style.color;
+    if (!_dark || style.fill != null) return Color(own ?? 0xFF000000);
+    if (own == null) return const Color(0xFFE8E3DD);
+    final colour = Color(own);
+    return colour.computeLuminance() < 0.25
+        ? Color.lerp(colour, const Color(0xFFFFFFFF), 0.6)!
+        : colour;
+  }
+
   Offset _offset = Offset.zero;
   double _scale = 1;
   Size _size = Size.zero;
@@ -394,7 +409,7 @@ class _SpreadsheetGridState extends State<SpreadsheetGrid>
           fontWeight: style.bold ? FontWeight.bold : FontWeight.normal,
           fontStyle: style.italic ? FontStyle.italic : FontStyle.normal,
           decoration: style.underline ? TextDecoration.underline : null,
-          color: Color(style.color ?? 0xFF000000),
+          color: _textColour(style),
           height: 1.15,
         ),
       ),
@@ -408,6 +423,11 @@ class _SpreadsheetGridState extends State<SpreadsheetGrid>
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final dark = colors.brightness == Brightness.dark;
+    if (dark != _dark) {
+      _dark = dark;
+      _disposePainters();
+    }
     return LayoutBuilder(
       builder: (context, constraints) {
         final size = constraints.biggest;
@@ -431,6 +451,7 @@ class _SpreadsheetGridState extends State<SpreadsheetGrid>
                   headerColor: colors.surfaceContainerHigh,
                   headerText: colors.onSurfaceVariant,
                   selection: colors.primary,
+                  dark: dark,
                 ),
               ),
             ),
@@ -447,6 +468,7 @@ class _GridPainter extends CustomPainter {
     required this.headerColor,
     required this.headerText,
     required this.selection,
+    required this.dark,
   }) : offset = state._offset,
        scale = state._scale,
        selected = state.widget.selected,
@@ -456,16 +478,17 @@ class _GridPainter extends CustomPainter {
   final Color headerColor;
   final Color headerText;
   final Color selection;
+  final bool dark;
   final Offset offset;
   final double scale;
   final (int, int)? selected;
   final Worksheet sheet;
 
-  static final _grid = Paint()
-    ..color = const Color(0xFFD9D9D9)
+  late final _grid = Paint()
+    ..color = Color(dark ? 0xFF3D3935 : 0xFFD9D9D9)
     ..style = PaintingStyle.stroke
     ..strokeWidth = 0;
-  static final _white = Paint()..color = const Color(0xFFFFFFFF);
+  late final _paper = Paint()..color = Color(dark ? 0xFF1B1917 : 0xFFFFFFFF);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -475,8 +498,7 @@ class _GridPainter extends CustomPainter {
     final frozenW = geometry.frozenWidth * scale;
     final frozenH = geometry.frozenHeight * scale;
 
-    // The sheet keeps its own colours whatever the app theme is.
-    canvas.drawRect(Offset.zero & size, _white);
+    canvas.drawRect(Offset.zero & size, _paper);
 
     final scrollColumns = _visible(
       geometry.columnEdges,
@@ -640,7 +662,7 @@ class _GridPainter extends CustomPainter {
       final fill = cell == null ? null : sheet.styleOf(cell).fill;
       canvas.drawRect(
         rect,
-        fill == null ? _white : (Paint()..color = Color(fill)),
+        fill == null ? _paper : (Paint()..color = Color(fill)),
       );
       canvas.drawRect(rect, _grid);
       if (cell != null && cell.text.isNotEmpty) {
@@ -725,7 +747,7 @@ class _GridPainter extends CustomPainter {
       final hashes = TextPainter(
         text: TextSpan(
           text: '#' * math.max(1, (available / 8).floor()),
-          style: const TextStyle(fontSize: 13.4, color: Color(0xFF000000)),
+          style: TextStyle(fontSize: 13.4, color: state._textColour(style)),
         ),
         textDirection: TextDirection.ltr,
       )..layout();
@@ -880,6 +902,7 @@ class _GridPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _GridPainter old) =>
+      old.dark != dark ||
       old.offset != offset ||
       old.scale != scale ||
       old.selected != selected ||
