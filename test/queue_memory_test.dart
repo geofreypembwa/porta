@@ -274,6 +274,19 @@ void main() {
     }
   });
 
+  test('an outside file slotted in does not cost the queue', () async {
+    await listen();
+    final (h, memory) = await session();
+    final outside = song('secret.mp3', scheme: 'porta-selection');
+    h.controller.queue.playNext([outside]);
+    await h.controller.jumpTo(h.controller.queue.index + 1);
+    await settle();
+    await memory.save();
+    await file.idle;
+    final written = await file.read();
+    expect(written['tracks'], hasLength(3));
+  });
+
   test('stopping or turning the setting off forgets the queue', () async {
     await listen();
     var (h, _) = await session();

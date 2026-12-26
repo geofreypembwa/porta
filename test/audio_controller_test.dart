@@ -211,6 +211,28 @@ void main() {
     expect(releasedByScreen, isFalse, reason: 'the opening screen owns it');
   });
 
+  test('opening one sound keeps the queue around it', () async {
+    final h = Harness();
+    await h.controller.playTracks(tracks, start: 1);
+    await settle();
+    final before = [for (final e in h.controller.queue.entries) e.track];
+    await h.controller.playSelection(
+      SelectedFile(
+        details: const FileDetails(name: 'beep.wav'),
+        access: TestFileAccess(Uint8ListEmpty.value),
+        reference: Uri.parse('content://provider/beep'),
+      ),
+    );
+    await settle();
+    expect(h.current, 'beep.wav');
+    expect(h.controller.playing, isTrue);
+    expect(h.controller.queue.length, before.length + 1);
+    expect(h.controller.queue.index, 2);
+    await h.controller.next();
+    await settle();
+    expect(h.current, before[2].filename);
+  });
+
   test('listening rules: history after 10 s, a play after half', () async {
     final h = Harness(duration: const Duration(seconds: 60));
     await h.controller.playTracks(tracks);

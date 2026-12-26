@@ -174,6 +174,15 @@ class QueueMemory {
       if (!controller.playing && controller.store.rememberQueue) return;
       _keep = false;
     }
+    // A file from outside, slotted into the queue and playing, is not written
+    // and must not cost the queue around it.
+    final current = controller.queue.current;
+    if (controller.store.rememberQueue &&
+        current != null &&
+        !_storable(current.track.reference) &&
+        controller.queue.entries.any((e) => _storable(e.track.reference))) {
+      return;
+    }
     _written = _shape;
     _writtenAt = _now();
     try {

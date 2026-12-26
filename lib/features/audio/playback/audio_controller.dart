@@ -266,6 +266,10 @@ class AudioController extends ChangeNotifier {
 
   /// Plays a file handed over by a viewer, the picker or Open with. The
   /// selection is used directly because it may not be reopenable later.
+  ///
+  /// It joins the queue after the current song and plays: opening one sound
+  /// never throws a queue away. A Haven file plays alone, so that nothing of
+  /// it is left in a queue once Haven locks.
   Future<void> playSelection(SelectedFile selection) async {
     final reference =
         selection.reference ??
@@ -281,9 +285,21 @@ class AudioController extends ChangeNotifier {
       return;
     }
     _handedOver[reference] = selection;
-    await playTracks([
-      AudioTrack(reference: reference, details: selection.details),
-    ]);
+    final opened = AudioTrack(reference: reference, details: selection.details);
+    if (queue.isEmpty || selection.private || private) {
+      await playTracks([opened]);
+      return;
+    }
+    var at = queue.entries.indexWhere(
+      (entry) => entry.track.reference == reference,
+    );
+    if (at < 0) {
+      queue.playNext([opened]);
+      at = queue.index + 1;
+    }
+    _unavailable.clear();
+    _consecutiveFailures = 0;
+    await jumpTo(at);
   }
 
   /// Inserts [tracks] after the current track. Starts playback when idle.
