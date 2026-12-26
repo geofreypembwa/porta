@@ -47,6 +47,12 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 - **Copy to… and Move to…** use one folder list with the full path below each name. On a computer, "Another folder…" opens the system's own chooser.
 - **Rename file** brings the extension back when it is left off. Songs, videos and pictures always keep theirs.
 
+### Video tools
+- **Trim** (Android): keep part of a video as a new MP4, without re-encoding.
+- **Clean up:** space used, likely duplicates, watched and not opened for 90 days, empty files; what you pick goes to the bin.
+- **Watch recap:** time watched in the last week, month and year, counted on the device.
+- **Kids view:** only the videos and folders you choose, to play and nothing else; leaving needs the Haven PIN.
+
 ### Finding and organising videos
 - **Folders:** covers, pin to the top, play all, add to a playlist, move its videos, hide from Videos.
 - **Watch later** in one tap; **smart lists** that fill themselves from rules; playlist covers and playlists shown in Collections.

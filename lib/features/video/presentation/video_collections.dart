@@ -19,6 +19,7 @@ import '../domain/video_item.dart';
 import '../video_services.dart';
 import 'smart_lists.dart';
 import 'video_common.dart';
+import 'video_tools.dart';
 import 'video_workspace.dart' show locateVideoFolder;
 import 'video_list_view.dart';
 import 'video_mini_player.dart';
@@ -317,6 +318,7 @@ class VideoCollectionsView extends StatelessWidget {
               MaterialPageRoute(builder: (_) => SmartListScreen(id: list.id)),
             ),
           ),
+        ...videoToolTiles(context),
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
           child: Align(

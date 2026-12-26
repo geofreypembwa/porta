@@ -101,6 +101,13 @@ Code: `lib/features/media/music_video.dart` (the rule, shared with Audio), `data
 - The person's correction (`VideoRecord.music`) wins. A music video is not listed as a movie or episode unless it was put in Movies by hand.
 - The **Music** tab is a video list (list or grid, sorting, Play all, Shuffle).
 
+## Tools
+
+- **Trim:** Android's `MediaExtractor` and `MediaMuxer` copy the samples into a new MP4 beside the original (`name (trim).mp4`, numbered when taken). The cut starts at the key frame at or before the chosen time. Formats the muxer cannot hold say so.
+- **Clean up:** "likely duplicate" means the same size in bytes and length in seconds; it is a guess, so nothing is preselected. Only "Move to bin" is offered.
+- **Recap:** time per title per day, up to 400 days, in the video catalog file. Nothing is counted while watch history is off; clearing history clears it.
+- **Kids view:** needs Haven set up. It has its own wall and a player with only play, pause and Back, records no history, and Back asks for the PIN. It cannot stop Android's Home button or notifications, and closing PORTA ends it.
+
 ## Finding and organising
 
 - **Explore folders:** cover from the first video; pinned ones head the start page; menu to play all, add to a playlist, move its videos (the shared Move, which never overwrites and keeps playlists and positions), pin and hide. Hidden folders are only left out of Videos and are shown again from Video settings. Renaming a folder itself is not offered: it would change the paths of other files in it that Audio and Documents refer to.

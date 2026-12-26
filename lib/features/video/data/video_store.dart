@@ -8,6 +8,7 @@ import '../../audio/data/json_file.dart';
 import '../../library/local_library.dart';
 import '../domain/details.dart';
 import '../domain/smart_list.dart';
+import '../domain/watch_stats.dart';
 import '../domain/video_item.dart';
 
 enum ResumeMode {
@@ -154,6 +155,8 @@ class VideoSettings {
     this.skipIntro = false,
     this.pinnedFolders = const [],
     this.hiddenFolders = const [],
+    this.kidsFolders = const [],
+    this.kidsVideos = const [],
     this.ownSubtitleStyles = const {},
     this.miniFloating = false,
     this.miniX = 1,
@@ -228,6 +231,10 @@ class VideoSettings {
   /// Folders left out of Videos. Their files are not touched.
   final List<String> hiddenFolders;
   static const maxFolderMarks = 50;
+
+  /// What Kids view shows: folder paths and video references.
+  final List<String> kidsFolders;
+  final List<String> kidsVideos;
 
   static List<String> _paths(Object? value) => [
     if (value is List)
@@ -324,6 +331,8 @@ class VideoSettings {
       skipIntro: value['skipIntro'] == true,
       pinnedFolders: _paths(value['pinnedFolders']),
       hiddenFolders: _paths(value['hiddenFolders']),
+      kidsFolders: _paths(value['kidsFolders']),
+      kidsVideos: _paths(value['kidsVideos']),
       ownSubtitleStyles: {
         if (value['ownSubtitleStyles'] case final Map<String, dynamic> saved)
           for (final MapEntry(:key, :value) in saved.entries.take(maxOwnStyles))
@@ -400,6 +409,8 @@ class VideoSettings {
     'skipIntro': skipIntro,
     'pinnedFolders': pinnedFolders,
     'hiddenFolders': hiddenFolders,
+    'kidsFolders': kidsFolders,
+    'kidsVideos': kidsVideos,
     'ownSubtitleStyles': {
       for (final MapEntry(:key, :value) in ownSubtitleStyles.entries)
         key: value.toJson(),
@@ -785,6 +796,7 @@ class VideoStore extends ChangeNotifier {
     try {
       _decodeData(await _data?.read() ?? const {});
       final catalog = await _catalog?.read() ?? const {};
+      watched.read(catalog['watched']);
       if (catalog['entries'] case final Map<String, dynamic> entries) {
         for (final MapEntry(:key, :value) in entries.entries.take(maxCatalog)) {
           final reference = Uri.tryParse(key);
@@ -1004,6 +1016,7 @@ class VideoStore extends ChangeNotifier {
   Future<void> _writeCatalog() async {
     try {
       await _catalog?.write({
+        'watched': watched.toJson(),
         'entries': {
           for (final MapEntry(:key, :value) in _records.entries)
             key.toString(): value.toJson(),
@@ -1096,6 +1109,31 @@ class VideoStore extends ChangeNotifier {
       if (hidden) path,
     ],
   });
+
+  Future<void> setKidsFolder(String path, bool shown) => updateSettings({
+    'kidsFolders': [
+      ..._settings.kidsFolders.where((other) => other != path),
+      if (shown) path,
+    ],
+  });
+
+  Future<void> setKidsVideo(String reference, bool shown) => updateSettings({
+    'kidsVideos': [
+      ..._settings.kidsVideos.where((other) => other != reference),
+      if (shown) reference,
+    ],
+  });
+
+  /// Time watched by day, for the recap.
+  final watched = WatchStats();
+
+  /// Adds playing time to today's total, unless watch history is off.
+  void addWatched(String title, Duration time) {
+    if (!_settings.recordHistory) return;
+    watched.add(title, time, DateTime.now());
+    // Playing reports many times a second; one write a while is enough.
+    if (!(_catalogTimer?.isActive ?? false)) _scheduleCatalog();
+  }
 
   /// Keeps [style] under [name], or (null) forgets that name. Past the limit,
   /// the oldest saved style makes room.
@@ -1321,7 +1359,11 @@ class VideoStore extends ChangeNotifier {
     () => _history.removeWhere((entry) => entry.file.reference == reference),
   );
 
-  Future<void> clearHistory() => _save(_history.clear);
+  Future<void> clearHistory() {
+    watched.days.clear();
+    _scheduleCatalog();
+    return _save(_history.clear);
+  }
 
   void clearViewCounts() {
     for (final record in _records.values) {

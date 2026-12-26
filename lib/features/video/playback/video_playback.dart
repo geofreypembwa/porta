@@ -1190,6 +1190,7 @@ class VideoPlayback extends ChangeNotifier {
     _watched += delta;
     final current = _sessionItem;
     if (current == null || _sessionCasual || !_isLibraryItem(current)) return;
+    store.addWatched(current.title, delta);
     final duration = state.duration;
     final half = duration > Duration.zero ? duration ~/ 2 : null;
     final needed = half != null && half < const Duration(seconds: 30)

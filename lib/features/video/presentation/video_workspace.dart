@@ -709,6 +709,16 @@ class _ExploreViewState extends State<_ExploreView> {
           value: () async {
             await runVideoAction(
               context,
+              () => store.setKidsFolder(folder.path, true),
+              success: 'Added to Kids view.',
+            );
+          },
+          child: const Text('Add to Kids view'),
+        ),
+        PopupMenuItem(
+          value: () async {
+            await runVideoAction(
+              context,
               () => store.setFolderHidden(folder.path, true),
               success: 'Hidden. Video settings can bring it back.',
             );

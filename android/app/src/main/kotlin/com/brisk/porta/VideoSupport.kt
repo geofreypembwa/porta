@@ -7,7 +7,11 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.media.AudioManager
+import android.media.MediaCodec
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
+import android.media.MediaMuxer
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -24,6 +28,7 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.nio.ByteBuffer
 import java.util.concurrent.Executors
 
 /**
@@ -70,6 +75,13 @@ internal class VideoSupport(
                     call.argument<String>("uri"),
                     call.argument<Number>("ms")?.toLong() ?: 0L,
                     call.argument<Int>("width") ?: 240,
+                )
+            }
+            "trim" -> background(result) {
+                trim(
+                    call.argument<String>("uri"),
+                    call.argument<Number>("startMs")?.toLong() ?: 0L,
+                    call.argument<Number>("endMs")?.toLong() ?: 0L,
                 )
             }
             "releasePreview" -> background(result) {
@@ -199,6 +211,86 @@ internal class VideoSupport(
                 retriever.release()
             }
         }
+    }
+
+    /**
+     * Copies the samples between [startMs] and [endMs] into a new MP4 in the
+     * cache, without re-encoding, and returns its path. The cut begins at the
+     * key frame at or before [startMs]. Returns null when Android's muxer
+     * cannot hold one of the tracks' formats.
+     */
+    private fun trim(raw: String?, startMs: Long, endMs: Long): String? {
+        val uri = Uri.parse(raw ?: throw SecurityException())
+        if (endMs <= startMs) return null
+        val folder = File(activity.cacheDir, "porta-video-trim")
+        // What an earlier cut left behind is not needed any more.
+        folder.listFiles()?.forEach { it.delete() }
+        folder.mkdirs()
+        val out = File(folder, "cut.mp4")
+        var done = false
+        openReadOnlyUri(uri).use { pfd ->
+            val extractor = MediaExtractor()
+            var muxer: MediaMuxer? = null
+            try {
+                extractor.setDataSource(pfd.fileDescriptor)
+                val writer = MediaMuxer(out.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+                muxer = writer
+                val tracks = mutableMapOf<Int, Int>()
+                var bufferSize = 1 shl 20
+                for (i in 0 until extractor.trackCount) {
+                    val format = extractor.getTrackFormat(i)
+                    val mime = format.getString(MediaFormat.KEY_MIME) ?: continue
+                    if (!mime.startsWith("video/") && !mime.startsWith("audio/")) continue
+                    tracks[i] = writer.addTrack(format)
+                    extractor.selectTrack(i)
+                    if (format.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) {
+                        bufferSize = maxOf(bufferSize, format.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE))
+                    }
+                }
+                if (tracks.isEmpty()) return null
+                withRetriever(raw) { retriever ->
+                    retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)
+                        ?.toIntOrNull()
+                }?.let { writer.setOrientationHint(it) }
+                writer.start()
+                extractor.seekTo(startMs * 1000, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+                val buffer = ByteBuffer.allocate(minOf(bufferSize, 16 shl 20))
+                val info = MediaCodec.BufferInfo()
+                var first = -1L
+                val finished = mutableSetOf<Int>()
+                while (finished.size < tracks.size) {
+                    val size = extractor.readSampleData(buffer, 0)
+                    if (size < 0) break
+                    val track = extractor.sampleTrackIndex
+                    val time = extractor.sampleTime
+                    if (time > endMs * 1000) {
+                        finished.add(track)
+                    } else {
+                        if (first < 0) first = time
+                        val key = extractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0
+                        info.set(
+                            0,
+                            size,
+                            maxOf(0L, time - first),
+                            if (key) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0,
+                        )
+                        writer.writeSampleData(tracks.getValue(track), buffer, info)
+                    }
+                    extractor.advance()
+                }
+                writer.stop()
+                done = first >= 0
+            } catch (error: IllegalArgumentException) {
+                return null
+            } catch (error: IllegalStateException) {
+                return null
+            } finally {
+                runCatching { muxer?.release() }
+                extractor.release()
+                if (!done) out.delete()
+            }
+        }
+        return if (done) out.path else null
     }
 
     /** Technical facts reported by the container. Missing keys stay absent. */

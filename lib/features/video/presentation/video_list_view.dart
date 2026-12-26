@@ -18,6 +18,7 @@ import '../domain/shows.dart';
 import '../domain/video_item.dart';
 import '../video_services.dart';
 import 'movies_view.dart';
+import 'trim_sheet.dart';
 import 'video_common.dart';
 import 'video_player_screen.dart';
 import 'video_sheets.dart' show showVideoInfo;
@@ -258,11 +259,16 @@ Future<void> playVideos(
 
 /// Asks how to delete [items]: to PORTA's bin, with an Undo, or for good.
 /// Returns whether they are gone.
-Future<bool> deleteVideos(BuildContext context, List<VideoItem> items) {
+Future<bool> deleteVideos(
+  BuildContext context,
+  List<VideoItem> items, {
+  bool binOnly = false,
+}) {
   final video = VideoScope.of(context);
   return confirmAndDelete(
     context,
     bin: video.bin,
+    binOnly: binOnly,
     library: video.localLibrary,
     files: [
       for (final item in items)
@@ -413,6 +419,33 @@ Future<void> showVideoActions(
                 () => store.setWatchLater(
                   item.libraryFile,
                   !store.isWatchLater(item.reference),
+                ),
+              ),
+            );
+          }),
+        ),
+        if (video.platform.android &&
+            item.reference.scheme == 'file' &&
+            item.duration != null)
+          ListTile(
+            leading: const Icon(Icons.content_cut),
+            title: const Text('Trim'),
+            onTap: () => act(() => unawaited(showTrimSheet(context, item))),
+          ),
+        ListTile(
+          leading: const Icon(Icons.child_care_outlined),
+          title: Text(
+            store.settings.kidsVideos.contains('${item.reference}')
+                ? 'Take out of Kids view'
+                : 'Add to Kids view',
+          ),
+          onTap: () => act(() {
+            unawaited(
+              runVideoAction(
+                context,
+                () => store.setKidsVideo(
+                  '${item.reference}',
+                  !store.settings.kidsVideos.contains('${item.reference}'),
                 ),
               ),
             );

@@ -56,6 +56,23 @@ class VideoPlatform {
     }
   }
 
+  /// Cuts [start] to [end] out of a video into a new file in PORTA's cache,
+  /// without re-encoding. Null when it cannot be done.
+  Future<String?> trim(Uri reference, Duration start, Duration end) async {
+    if (!android) return null;
+    try {
+      return await _channel.invokeMethod<String>('trim', {
+        'uri': reference.toString(),
+        'startMs': start.inMilliseconds,
+        'endMs': end.inMilliseconds,
+      });
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
   DesktopThumbnails get _thumbnails =>
       desktopThumbnails ?? (_ownedThumbnails ??= DesktopThumbnails());
 

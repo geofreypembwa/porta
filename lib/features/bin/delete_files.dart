@@ -135,6 +135,9 @@ Future<bool> confirmAndDelete(
   required List<FileToDelete> files,
   String noun = 'file',
   VoidCallback? onChanged,
+
+  /// Offers only the bin, for tools that pick files for the person.
+  bool binOnly = false,
 }) async {
   if (files.isEmpty) return false;
   final single = files.length == 1;
@@ -158,13 +161,14 @@ Future<bool> confirmAndDelete(
           onPressed: () => Navigator.pop(dialog),
           child: const Text('Cancel'),
         ),
-        TextButton(
-          style: TextButton.styleFrom(
-            foregroundColor: Theme.of(dialog).colorScheme.error,
+        if (!binOnly)
+          TextButton(
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(dialog).colorScheme.error,
+            ),
+            onPressed: () => Navigator.pop(dialog, _DeleteChoice.forever),
+            child: const Text('Delete for good'),
           ),
-          onPressed: () => Navigator.pop(dialog, _DeleteChoice.forever),
-          child: const Text('Delete for good'),
-        ),
         FilledButton(
           onPressed: () => Navigator.pop(dialog, _DeleteChoice.bin),
           child: const Text('Move to bin'),
