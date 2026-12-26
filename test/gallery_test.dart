@@ -885,6 +885,77 @@ void main() {
       expect(gallery.store.hidden, isEmpty);
     });
 
+    testWidgets('a story can be favorited and kept as an album, and offers '
+        'the next one', (tester) async {
+      put('DCIM/Camera/IMG_20241224_100000.png');
+      for (var i = 2; i < 8; i++) {
+        put('DCIM/Camera/IMG_2025120${i}_100000.png');
+      }
+      await open(tester);
+      await tester.tap(find.bySemanticsLabel('2 years ago, 2 items'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      // The photo moves closer while it is shown.
+      double scale() => tester
+          .widgetList<Transform>(
+            find.descendant(
+              of: find.byType(MemoryScreen),
+              matching: find.byType(Transform),
+            ),
+          )
+          .map((t) => t.transform.getMaxScaleOnAxis())
+          .reduce((a, b) => a > b ? a : b);
+      final early = scale();
+      expect(early, greaterThan(1));
+      await tester.pump(const Duration(seconds: 2));
+      expect(scale(), greaterThan(early));
+
+      await tester.tap(find.byTooltip('Add to Favorites'));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byTooltip('Remove from Favorites'), findsOneWidget);
+      expect(library.favorites, hasLength(1));
+
+      await tester.tap(find.byTooltip('Keep as album'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(library.collections, ['24 December 2024']);
+      expect(library.members('24 December 2024'), hasLength(2));
+      expect(find.byTooltip('Kept as an album'), findsOneWidget);
+
+      // To the end: the next memory is offered, and plays.
+      for (var i = 0; i < 2; i++) {
+        await tester.tapAt(const Offset(300, 450));
+        await tester.pump();
+      }
+      expect(find.text('Play next'), findsOneWidget);
+      await tester.tap(find.text('Play next'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(MemoryScreen), findsOneWidget);
+      expect(find.text('December last year'), findsOneWidget);
+    });
+
+    testWidgets('a story is still when less motion is asked for', (
+      tester,
+    ) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      await open(tester);
+      await tester.tap(find.bySemanticsLabel('2 years ago, 1 item'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(
+        find.descendant(
+          of: find.byType(MemoryScreen),
+          matching: find.byType(ClipRect),
+        ),
+        findsNothing,
+      );
+    });
+
     testWidgets('Collections lists memories and opens Clean up', (
       tester,
     ) async {

@@ -477,16 +477,51 @@ class _GalleryScreenState extends State<GalleryScreen>
     hidden: gallery.store.hidden,
   );
 
-  void _play(Memory memory) => unawaited(
-    Navigator.of(context).push<void>(
-      MaterialPageRoute(
-        builder: (_) => MemoryScreen(
-          memory: memory,
-          onHide: () => unawaited(gallery.store.hideMemory(memory.id)),
-        ),
+  void _play(Memory memory, {bool replace = false}) {
+    final all = _memories(known);
+    final at = all.indexWhere((one) => one.id == memory.id);
+    final next = at >= 0 && at + 1 < all.length ? all[at + 1] : null;
+    final route = MaterialPageRoute<void>(
+      builder: (_) => MemoryScreen(
+        memory: memory,
+        onHide: () => unawaited(gallery.store.hideMemory(memory.id)),
+        isFavorite: (item) => host.library.isFavorite(item.file),
+        onFavorite: (item) async {
+          await change(() => host.library.toggleFavorite(item.file));
+        },
+        onKeep: () => _keepMemory(memory),
+        next: next,
+        onNext: next == null ? null : () => _play(next, replace: true),
       ),
-    ),
-  );
+    );
+    final navigator = Navigator.of(context);
+    unawaited(
+      replace ? navigator.pushReplacement(route) : navigator.push(route),
+    );
+  }
+
+  /// An album of the memory's files, or those added to the one of that date.
+  Future<bool> _keepMemory(Memory memory) async {
+    final name = memoryName(memory);
+    final isNew = !host.library.collections.contains(name);
+    if (isNew && !await change(() => host.library.createCollection(name))) {
+      return false;
+    }
+    final filled = await change(
+      () => host.library.setMembership(
+        [for (final item in memory.items) item.file],
+        collection: name,
+        include: true,
+      ),
+    );
+    if (!filled) {
+      if (isNew) await change(() => host.library.deleteCollection(name));
+    } else if (isNew) {
+      // A forgotten album of this name may have left a cover or a pin.
+      await gallery.store.forgetAlbum(name);
+    }
+    return filled;
+  }
 
   void _cleanUp() => unawaited(
     Navigator.of(context).push<void>(

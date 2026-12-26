@@ -17,10 +17,30 @@ import 'clip_page.dart';
 /// Plays a memory: one picture after another, clips in place. A tap goes on,
 /// one near the left edge goes back, and holding stops the time.
 class MemoryScreen extends StatefulWidget {
-  const MemoryScreen({super.key, required this.memory, required this.onHide});
+  const MemoryScreen({
+    super.key,
+    required this.memory,
+    required this.onHide,
+    this.isFavorite,
+    this.onFavorite,
+    this.onKeep,
+    this.next,
+    this.onNext,
+  });
 
   final Memory memory;
   final VoidCallback onHide;
+  final bool Function(GalleryItem item)? isFavorite;
+
+  /// Adds to Favorites, or takes out.
+  final Future<void> Function(GalleryItem item)? onFavorite;
+
+  /// Makes an album of the memory. False when it could not.
+  final Future<bool> Function()? onKeep;
+
+  /// Offered when this one is over; without it the story closes.
+  final Memory? next;
+  final VoidCallback? onNext;
 
   static const photoTime = Duration(seconds: 5);
   static const longestClip = Duration(seconds: 15);
@@ -38,6 +58,9 @@ class _MemoryScreenState extends State<MemoryScreen>
   )..addStatusListener(_timeChanged);
   int _index = 0;
   bool _paused = false;
+  bool _over = false;
+  bool _kept = false;
+  bool _keeping = false;
 
   List<GalleryItem> get _items => widget.memory.items;
 
@@ -70,6 +93,7 @@ class _MemoryScreenState extends State<MemoryScreen>
         : length;
     _index = index;
     _paused = false;
+    _over = false;
     _time.forward(from: 0);
   }
 
@@ -81,7 +105,12 @@ class _MemoryScreenState extends State<MemoryScreen>
   void _step(int direction) {
     final next = _index + direction;
     if (next >= _items.length) {
-      unawaited(Navigator.of(context).maybePop());
+      if (widget.next == null) {
+        unawaited(Navigator.of(context).maybePop());
+      } else {
+        _time.stop();
+        setState(() => _over = true);
+      }
     } else {
       setState(() => _show(next < 0 ? 0 : next));
     }
@@ -98,6 +127,19 @@ class _MemoryScreenState extends State<MemoryScreen>
         playback.playing == paused) {
       unawaited(playback.togglePlay());
     }
+  }
+
+  Future<void> _favorite() async {
+    await widget.onFavorite?.call(_items[_index]);
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _keep() async {
+    if (_keeping || _kept) return;
+    _keeping = true;
+    final kept = await widget.onKeep?.call() ?? false;
+    _keeping = false;
+    if (mounted) setState(() => _kept = kept);
   }
 
   KeyEventResult _key(FocusNode node, KeyEvent event) {
@@ -136,23 +178,36 @@ class _MemoryScreenState extends State<MemoryScreen>
         autofocus: true,
         onKeyEvent: _key,
         child: KeepAwake(
-          enabled: !_paused,
+          enabled: !_paused && !_over,
           child: Stack(
             fit: StackFit.expand,
             children: [
-              KeyedSubtree(
-                key: ValueKey(item.reference),
-                child: switch (item.clip) {
-                  final clip? => ClipPage(
-                    clip: clip,
-                    current: true,
-                    controls: false,
-                    onTap: () {},
-                    autoplay: true,
-                  ),
-                  null => _StoryPicture(item: item),
-                },
+              // One photo crosses into the next; a clip comes at once, so
+              // that only one is ever playing.
+              AnimatedSwitcher(
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 600),
+                layoutBuilder: (current, previous) => Stack(
+                  fit: StackFit.expand,
+                  children: [...previous, ?current],
+                ),
+                child: item.clip == null
+                    ? KeyedSubtree(
+                        key: ValueKey(item.reference),
+                        child: _drifting(_index, item),
+                      )
+                    : const SizedBox.shrink(),
               ),
+              if (item.clip case final clip?)
+                ClipPage(
+                  key: ValueKey(item.reference),
+                  clip: clip,
+                  current: true,
+                  controls: false,
+                  onTap: () {},
+                  autoplay: true,
+                ),
               LayoutBuilder(
                 builder: (context, bounds) => Semantics(
                   container: true,
@@ -205,6 +260,15 @@ class _MemoryScreenState extends State<MemoryScreen>
                             () => unawaited(Navigator.of(context).maybePop()),
                           ),
                           const Spacer(),
+                          if (widget.onFavorite != null) _heart(item),
+                          if (widget.onKeep != null)
+                            _button(
+                              _kept ? 'Kept as an album' : 'Keep as album',
+                              _kept
+                                  ? Icons.library_add_check
+                                  : Icons.library_add_outlined,
+                              () => unawaited(_keep()),
+                            ),
                           _button(
                             _paused ? 'Play' : 'Pause',
                             _paused ? Icons.play_arrow : Icons.pause,
@@ -242,7 +306,95 @@ class _MemoryScreenState extends State<MemoryScreen>
                   ),
                 ),
               ),
+              if (_over) _end(context),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// A photo that moves slowly closer while it is shown, one towards one side
+  /// and the next towards the other.
+  Widget _drifting(int index, GalleryItem item) {
+    final picture = _StoryPicture(item: item);
+    if (MediaQuery.disableAnimationsOf(context)) return picture;
+    final towards = [
+      Alignment.topLeft,
+      Alignment.bottomRight,
+      Alignment.topRight,
+      Alignment.bottomLeft,
+    ][index % 4];
+    return ClipRect(
+      child: AnimatedBuilder(
+        animation: _time,
+        child: picture,
+        builder: (_, child) => Transform.scale(
+          // The one crossing out stays where it ended.
+          scale: 1 + .12 * (index == _index ? _time.value : 1),
+          alignment: towards,
+          child: child,
+        ),
+      ),
+    );
+  }
+
+  Widget _heart(GalleryItem item) {
+    final on = widget.isFavorite?.call(item) ?? false;
+    final still = MediaQuery.disableAnimationsOf(context);
+    return IconButton(
+      tooltip: on ? 'Remove from Favorites' : 'Add to Favorites',
+      color: Colors.white,
+      style: IconButton.styleFrom(backgroundColor: const Color(0x99000000)),
+      onPressed: () => unawaited(_favorite()),
+      icon: AnimatedSwitcher(
+        duration: still ? Duration.zero : const Duration(milliseconds: 250),
+        transitionBuilder: (child, animation) => ScaleTransition(
+          scale: CurvedAnimation(parent: animation, curve: Curves.easeOutBack),
+          child: child,
+        ),
+        child: Icon(
+          on ? Icons.favorite : Icons.favorite_border,
+          key: ValueKey(on),
+        ),
+      ),
+    );
+  }
+
+  Widget _end(BuildContext context) {
+    final next = widget.next!;
+    return ColoredBox(
+      color: const Color(0xD9000000),
+      child: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 12,
+              children: [
+                const Text('Next', style: TextStyle(color: Colors.white70)),
+                Text(
+                  '${next.title}\n${next.subtitle}',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.titleLarge
+                      ?.copyWith(color: Colors.white),
+                ),
+                FilledButton.icon(
+                  onPressed: widget.onNext,
+                  icon: const Icon(Icons.play_arrow),
+                  label: const Text('Play next'),
+                ),
+                TextButton(
+                  onPressed: () => setState(() => _show(0)),
+                  child: const Text('Watch again'),
+                ),
+                TextButton(
+                  onPressed: () => unawaited(Navigator.of(context).maybePop()),
+                  child: const Text('Close'),
+                ),
+              ],
+            ),
           ),
         ),
       ),

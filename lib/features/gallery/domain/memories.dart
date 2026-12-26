@@ -10,6 +10,16 @@ typedef Memory = ({
   List<GalleryItem> items,
 });
 
+/// What an album made of [memory] is called: its date or period, which stays
+/// true, unlike "2 years ago".
+String memoryName(Memory memory) {
+  final date = memory.items.first.date!;
+  final month = monthNames[date.month - 1];
+  if (memory.id.startsWith('month:')) return '$month ${date.year}';
+  if (memory.id.startsWith('year:')) return '${date.year}';
+  return '${date.day} $month ${date.year}';
+}
+
 /// The longest a memory gets.
 const memoryLength = 20;
 

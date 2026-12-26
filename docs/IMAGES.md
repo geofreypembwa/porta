@@ -85,13 +85,13 @@ Code: `lib/features/gallery/`. Gallery has no scanner, index or copy of its own:
 - **What it shows:** `DCIM` on every volume, without screenshots and screen recordings, plus folders the person chooses. The camera can be switched off. A chosen folder brings the folders below it. On a computer, adding a folder also adds it to Images and Videos, because they do the looking.
 - **Remembered:** the camera switch, the folders, the picture size, each album's cover and pin and the hidden memories (by date), in `porta-gallery-v1.json`, which is left out of Android backups. Favorites are the shared ones.
 - **Photos:** day headings (month headings at the smallest size), no names. Pinch or the Picture size menu changes the size and keeps the place; the handle at the right jumps by month, and touching, holding and dragging selects, as in Images. **On this day** (faded while selecting) shows the same date in earlier years; 29 February is shown on the 28th when a year has no 29th.
-- **Years, Months, All:** a switch floating over the Library tab, hidden while selecting. A year card opens its months, a month card opens All at its newest day. All keeps its place when you switch away and back. **Jump to date** shows the newest picture of that day or before it. Pictures without a date are only in All. The large title with the dates on screen is not built yet (G6).
+- **Years, Months, All:** a switch floating over the Library tab, hidden while selecting. A year card opens its months, a month card opens All at its newest day. All keeps its place when you switch away and back. **Jump to date** shows the newest picture of that day or before it. Pictures without a date are only in All. The dates on screen are under the title.
 - **Collections:** Pinned (Favorites, Camera, Clips and pinned albums), Albums, Folders (each added one; "Take out of Gallery" only forgets it) and Utilities (Bin, Haven, Clean up pictures, Show hidden memories, Choose folders), with Memories above them all.
 - **Albums** are PORTA's collections that hold a photo or clip, or nothing yet; they also show what lies outside Gallery's folders. **New album** picks pictures in All, then asks for a name. An album can be renamed, pinned, given a cover (tap a picture) and deleted, which asks first and touches no file. A collection holds 500 files. Clean up covers all pictures, as in Images.
 - **Memories** come from dates: On this day (also above All), the same month last year (5 pictures or more), a busy day older than a week (8 or more, another each day) and last year (12 or more). At most 20, oldest first. A story shows a photo for 5 seconds and a clip for up to 15; a tap goes on, one in the left third goes back, holding or Pause stops it, and Hide remembers only the date.
 - **Selecting:** long press, or Select; the circle beside a day selects that day. Actions are the ones Images and Browse use. Back ends the selection.
 - **Viewer:** the Images viewer (`ImageViewerScreen.browse`), with `ClipPage` for clips through `otherPage`. A tapped clip plays at once and one swiped to waits for a tap. It uses PORTA's one video player, so music pauses, and it stops when the page changes or the viewer closes. "Open in player" goes to the full player.
-- **Not in it:** pictures under `Android/media` (WhatsApp keeps its there), because PORTA's device index leaves that folder out (see G7 below). Face or object search and maps are not planned.
+- **Other apps' pictures** (`Android/media`, where WhatsApp keeps its) are in only while **Pictures from other apps** is on in Choose folders. Face or object search and maps are not planned.
 
 ### Redesign (approved 2026-12-26; built)
 
@@ -114,3 +114,23 @@ Takes the structure and behaviour of the iOS Photos app, in PORTA's own look. No
 | Pictures and videos under `Android/media` are shown only when the person adds it. While added, Images and Videos list them too. | Owner decision, 2026-12-26 | Chats would bury camera photos. It loosens a native safety boundary, so it is its own stage with its own approval. |
 
 Stages, one at a time: **G3** Years, Months and Jump to date (built); **G4** Collections and albums (built); **G5** Memories (built); **G6** viewer motion, filmstrip and date (Images gets them too; built); **G7** `Android/media` (built).
+
+### Why Gallery: relive, not manage
+
+Images and Videos are complete lists of files, for finding, sorting, editing and cleaning up. **Gallery is where the same pictures are lived again:** photos and clips together, by when they happened, coming back to you without being looked for. What only Gallery does:
+
+1. **Time:** one timeline for photos and clips, Years and Months, Jump to date.
+2. **Memories that move:** stories that play by themselves, with slow motion over each photo, and that you can act on.
+3. **Something to come back to:** a large featured memory when Gallery opens, different each day.
+4. **Your own albums**, made from any of it, including from a memory.
+
+Next stages, one at a time (decided on the recommended options while the owner was away, 2026-12-26):
+
+| Stage | What it adds |
+| --- | --- |
+| **G8 Living memories** (built) | Each photo slowly moves closer and crosses into the next. Favorite from the story with a heart button (a double tap would delay every tap). **Keep as album**, named by its date. At the end, the next memory is offered. |
+| **G9 Featured** | A wide card over All that shows today's best memory, slowly changing picture. |
+| **G10 More to remember** | A few days in a row (a trip or a visit), a weekend, and last month's clips. All from dates. |
+| **G11 Access** | Large text without overflow, and every control named for a screen reader. |
+
+All motion stops when the system asks for reduced motion. No file is changed, copied or sent; no new package or online feature.
