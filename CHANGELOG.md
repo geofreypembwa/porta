@@ -84,6 +84,7 @@ The detail follows.
 
 ### Easier to see and hear
 - Shuffle and repeat stand out over any artwork.
+- The bottom navigation is nearly solid, so its labels read over any card.
 - A screen reader now tells Gallery's pictures of one day apart, by time and, where needed, by name.
 - Gallery says when the camera is left out, so missing pictures are explained.
 - The phone's own storage is called **Phone storage**, not "0".

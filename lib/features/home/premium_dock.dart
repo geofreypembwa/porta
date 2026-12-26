@@ -142,8 +142,10 @@ class PremiumDock extends StatelessWidget {
                         filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
                         child: DecoratedBox(
                           decoration: BoxDecoration(
+                            // Cards of any colour pass behind, so the dock is
+                            // nearly solid: its labels keep 4.5:1.
                             color: palette.surface.withValues(
-                              alpha: dark ? .14 : .18,
+                              alpha: dark ? .90 : .92,
                             ),
                             borderRadius: radius,
                           ),

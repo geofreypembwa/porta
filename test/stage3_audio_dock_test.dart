@@ -158,7 +158,7 @@ void main() {
     expect(cleared.hasAddedLyrics(trackUri), isFalse);
   });
 
-  testWidgets('PremiumDock keeps a transparent backdrop blur without chrome', (
+  testWidgets('PremiumDock keeps its backdrop blur without chrome', (
     tester,
   ) async {
     Future<void> pumpDock(ThemeMode mode) => tester.pumpWidget(
@@ -210,12 +210,11 @@ void main() {
       expect(
         decorations.every(
           (decoration) =>
-              decoration.border == null &&
-              decoration.boxShadow == null &&
-              (decoration.color == null || decoration.color!.a <= 0.2),
+              decoration.border == null && decoration.boxShadow == null,
         ),
         isTrue,
-        reason: 'The dock floats over content without a solid fill, border or shadow.',
+        // How solid the fill is follows from contrast: see access_test.
+        reason: 'The dock floats over content without a border or shadow.',
       );
     }
   });
