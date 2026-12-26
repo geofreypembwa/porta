@@ -1,9 +1,24 @@
+import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'code_colours.dart';
 import 'document_content.dart';
+import '../../shared/messages.dart';
+
+/// Puts the whole of [text] on the clipboard, and says so.
+Future<void> copyWholeText(BuildContext context, String text) async {
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  try {
+    await Clipboard.setData(ClipboardData(text: text));
+    messenger?.say('Copied the whole text.');
+  } on PlatformException {
+    // Android refuses a clipboard of more than about a megabyte.
+    messenger?.say('This text is too long to copy at once.');
+  }
+}
 
 /// Lets the screen around a [TextDocumentView] jump to a line.
 class TextReaderController {
@@ -72,6 +87,16 @@ class _TextDocumentViewState extends State<TextDocumentView> {
   final _centerKey = GlobalKey();
   final _viewKey = GlobalKey();
   final _pieceKeys = <int, GlobalKey>{};
+  final _selection = GlobalKey<SelectionAreaState>();
+
+  /// In a file drawn in pieces only what is near the screen can be selected,
+  /// so "all" means copying the file's text, not selecting it.
+  void _copyAll() {
+    final region = _selection.currentState?.selectableRegion;
+    region?.clearSelection();
+    region?.hideToolbar();
+    unawaited(copyWholeText(context, widget.content.text));
+  }
 
   void _cut() {
     final text = widget.content.text;
@@ -523,22 +548,42 @@ class _TextDocumentViewState extends State<TextDocumentView> {
       },
       child: Scrollbar(
         controller: _vertical,
-        child: SelectionArea(
-          child: CustomScrollView(
-            key: _viewKey,
-            controller: _vertical,
-            center: _centerKey,
-            slivers: [
-              SliverList.builder(
-                itemCount: _center,
-                itemBuilder: (_, index) => piece(_center - 1 - index),
-              ),
-              SliverList.builder(
-                key: _centerKey,
-                itemCount: pieces.length - _center,
-                itemBuilder: (_, index) => piece(_center + index),
-              ),
-            ],
+        child: Actions(
+          actions: {
+            SelectAllTextIntent: CallbackAction<SelectAllTextIntent>(
+              onInvoke: (_) => _copyAll(),
+            ),
+          },
+          child: SelectionArea(
+            key: _selection,
+            contextMenuBuilder: (context, region) =>
+                AdaptiveTextSelectionToolbar.buttonItems(
+                  anchors: region.contextMenuAnchors,
+                  buttonItems: [
+                    for (final item in region.contextMenuButtonItems)
+                      if (item.type != ContextMenuButtonType.selectAll) item,
+                    ContextMenuButtonItem(
+                      label: 'Copy all',
+                      onPressed: _copyAll,
+                    ),
+                  ],
+                ),
+            child: CustomScrollView(
+              key: _viewKey,
+              controller: _vertical,
+              center: _centerKey,
+              slivers: [
+                SliverList.builder(
+                  itemCount: _center,
+                  itemBuilder: (_, index) => piece(_center - 1 - index),
+                ),
+                SliverList.builder(
+                  key: _centerKey,
+                  itemCount: pieces.length - _center,
+                  itemBuilder: (_, index) => piece(_center + index),
+                ),
+              ],
+            ),
           ),
         ),
       ),

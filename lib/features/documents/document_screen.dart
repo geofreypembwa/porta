@@ -162,12 +162,14 @@ class _DocumentScreenState extends State<DocumentScreen> {
 
   Widget _menu(DocumentContent? content) => PopupMenuButton<String>(
     tooltip: 'More options',
-    onSelected: (_) => unawaited(
-      showFileInformation(
-        context,
-        widget.file.details,
-        format: widget.format.label,
-      ),
+    onSelected: (value) => unawaited(
+      value == 'copy'
+          ? copyWholeText(context, content!.text)
+          : showFileInformation(
+              context,
+              widget.file.details,
+              format: widget.format.label,
+            ),
     ),
     itemBuilder: (_) => [
       if (content != null)
@@ -175,6 +177,8 @@ class _DocumentScreenState extends State<DocumentScreen> {
           enabled: false,
           child: Text('Encoding: ${content.encoding}'),
         ),
+      if (content != null)
+        const PopupMenuItem(value: 'copy', child: Text('Copy all text')),
       const PopupMenuItem(value: 'info', child: Text('File information')),
     ],
   );

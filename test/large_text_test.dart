@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:porta/features/documents/document_content.dart';
@@ -90,6 +91,49 @@ void main() {
     expect(find.text('1 of 1'), findsOneWidget);
     expect(line, 12345);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('all of a long file can be copied, not only what is drawn', (
+    tester,
+  ) async {
+    final content = await load(
+      tester,
+      [for (var i = 0; i < 8000; i++) 'row number $i'].join('\n'),
+    );
+    final copied = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied.add((call.arguments as Map)['text'] as String);
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    await tester.pumpWidget(view(content, TextReaderController(), (_) {}));
+    await tester.pumpAndSettle();
+
+    await tester.longPress(find.byType(Text).first);
+    await tester.pumpAndSettle();
+    expect(find.text('Select all'), findsNothing);
+    await tester.tap(find.text('Copy all'));
+    await tester.pumpAndSettle();
+    expect(copied, [content.text]);
+    expect(find.text('Copied the whole text.'), findsOneWidget);
+
+    await tester.longPress(find.byType(Text).first);
+    await tester.pumpAndSettle();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    expect(copied, [content.text, content.text]);
   });
 
   testWidgets('one enormous line is drawn a piece at a time', (tester) async {

@@ -206,6 +206,7 @@ void main() {
     await tester.tap(find.byTooltip('More options'));
     await tester.pumpAndSettle();
     expect(find.text('Encoding: UTF-8'), findsOneWidget);
+    expect(find.text('Copy all text'), findsOneWidget);
     await tester.tap(find.text('File information'));
     await tester.pumpAndSettle();
     expect(find.textContaining('sample.txt'), findsWidgets);
