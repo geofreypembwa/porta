@@ -24,7 +24,7 @@ All pushes, pull and commit and other related actions are done and signed by ssh
 
 ## Checks before saying "done"
 
-- Run `dart format --output=none --set-exit-if-changed lib test`, `flutter analyze` and the full suite with `NO_PROXY=127.0.0.1,localhost flutter test --no-pub` (about three minutes). Report a check as passed only after observing it pass after the final edit, and name what was skipped or not run.
+- Before each commit, run `dart format --output=none --set-exit-if-changed lib test`, `flutter analyze` and the test files for what changed (`NO_PROXY=127.0.0.1,localhost flutter test --no-pub <files>`). Run the full suite (about ten minutes) once for a batch of work, when the building is finished, and always before a push or release (the owner's decision of 2026-12-26). Report a check as passed only after observing it pass after the final edit, and name what was skipped or not run, including that the full suite has not run yet.
 - Prove a new test can fail: change the code it protects, see the test fail, restore the code (a "mutation check").
 - Check user-visible changes on a real phone when one is attached, in portrait and landscape, and say what was and was not seen. See [Development](docs/DEVELOPMENT.md) for the testing and phone-check tips.
 - If the phone is the owner's personal one: drive only PORTA, never read or report other apps' content (messages, calls, notifications), do not use the system file or image picker, never view the Android share or Open-with chooser, never delete the owner's files (use only test files you made and remove them), keep taps clear of heads-up notifications, stop if a call is active, pause playback afterwards, and restore rotation and screen-timeout settings.
