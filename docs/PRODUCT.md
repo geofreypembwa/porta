@@ -86,19 +86,19 @@ Each approved Phase 2 milestone receives its own focused report under [Milestone
 | Images tools | Clean up (identical copies, largest), save a smaller or converted copy, slideshow, set as wallpaper ([Images](IMAGES.md#tools)) | Built and tested. |
 | Video sections (V1 to V3) | Clips (swipe up, looping), Movies (poster wall, resume) and Music videos. Each needs its own approval | Clips built ([Video](VIDEO.md#clips)). Movies and Series built ([Video](VIDEO.md#movies-and-series)). Clips options and Music videos built; later stages planned ([Video roadmap](VIDEO.md#roadmap)). |
 | Clean up for the whole app | Space used, identical copies, large files, downloads, bin, for every kind of file ([design](#clean-up-for-the-whole-app)) | Built and seen on a phone. |
-| Continue where you left off | One way to carry on reading, listening and watching ([design](#continue-where-you-left-off-approved-not-built)) | Approved 2026-12-26, not built. |
-| Consistency, second round | Search, lists and screens, playlists and collections, player panels ([design](#consistency-second-round-approved-not-built)) | Approved 2026-12-26, not built. |
+| Continue where you left off | One way to carry on reading, listening and watching ([design](#continue-where-you-left-off-built)) | Built (R1 to R4); R1 to R4 seen on a phone, later changes to it not. |
+| Consistency, second round | Search, lists and screens, playlists and collections, player panels ([design](#consistency-second-round-s1-built)) | S1 (lists and screens) built. S2 to S4 not built. |
 | Haven (was Audio round 8, Safe folder) | A place behind its own PIN for private files of every type, left out of the gallery, search, Recent and every library, with Move to Haven and Move out ([ADR-008](ARCHITECTURE.md#adr-008--haven-a-locked-place-for-private-files)). Android first. | Built: the lock, files, and the option in every file menu but the image viewer's. Locked, not encrypted, and the app says so. Left: the image viewer's menu. Encryption would be its own approved stage. |
 | Release | Signed APK on GitHub Releases built from a version tag ([Releasing](DEVELOPMENT.md#releasing)) | Real signing key created and backed up, secrets added, workflow run once on a tag, and an over-install test on a phone with real data. |
 | Online foundation | Opt-in gateway, per-feature switches, a network activity list and the first-launch question, with the update check as the first user ([Architecture](ARCHITECTURE.md#online-access)) | Done in code and tests. Left: a phone check against a real release, and an "open the release page" button (needs a safe way to open a link). |
 | Online lyrics (built), covers and subtitles | Each is its own stage on the same gateway: lyrics from LRCLIB (done: Find lyrics online, see Progress), covers from MusicBrainz and the Cover Art Archive, subtitles later (needs an API key). Each saves its result in PORTA's own storage so it works offline afterwards | Per feature: approved hosts and data sent, a switch, fake-transport tests, a phone check, and the Product and changelog lines. |
 | Film and series details | TMDB, one film or series at a time, with the user’s own key; off until switched on by itself. Sends the title the user confirms and nothing else about their files. Kept for six months at most. | Done in code and fake-transport tests. Left: a check with a real key and on a phone. |
 | Audio track extras (remainder) | Launcher shortcut for a song or playlist and Set as ringtone | Each needs a check on a phone that can be changed (home screen, ringtone); Set as ringtone also needs the "Modify system settings" permission. |
-| Merge the parallel Audio redesign | `origin/main` holds five commits from another contributor (2026-12-03) redesigning Now Playing, the mini-player, the queue and the dock | Agree with that contributor which design stays, merge once, rerun the full suite. A trial merge conflicts in 13 files. |
+| The parallel Audio redesign | Another contributor's commits of 2026-12-03 | Closed: the owner rewrote the history and they are no longer on GitHub ([Progress](PROGRESS.md)). |
 | Phase 2 feature modules | New user-facing tools and workspace features (scoped per approved brief; see candidates under Future modules below) | Clean `flutter analyze`, automated test coverage, and verified device/desktop smoke checks per module. |
 | Additional desktop & Apple runners | Validate native builds, file-access adapters, and packaging on Windows, macOS, and iOS | Native build, file-open smoke check, and platform-specific compatibility matrix recorded per target. |
 
-### Continue where you left off (approved, not built)
+### Continue where you left off (built)
 
 Why: a Home card for a video or document asks again instead of resuming; music keeps a position only for recordings of 10 minutes or more and loses the queue on restart; cards cannot be removed; Home stops at 12; each section looks different.
 
@@ -111,7 +111,7 @@ Why: a Home card for a video or document asks again instead of resuming; music k
 
 Build order: **R1** card tap resumes; **R2** remember the music queue (setting "Remember the queue", cleared from Privacy too); **R3** one card with its menu, See all and Clear all in `lib/features/continue/`; **R4** the row in the sections.
 
-### Consistency, second round (approved, not built)
+### Consistency, second round (S1 built)
 
 Follows the first round (menus, sorting, selecting, dates and messages). Audio is the model: it already has the shared top bar and search screen. Gallery keeps its own design and has a separate, [more interactive plan](IMAGES.md#redesign-approved-2026-12-26-built).
 
@@ -189,15 +189,15 @@ The next release work belongs to the universal viewer. Fix or formally scope And
 
 ## Release readiness
 
-PORTA remains in release preparation following the [Phase 1 baseline](MILESTONES.md#phase-1-baseline). The reviewed APK (`com.brisk.porta`) is a debug build for local testing. Production identity signing, notices, and 16 KiB runtime checks require approval before public distribution.
+PORTA 0.0.1 is published on GitHub Releases, signed with the owner's key; 0.0.2 is being prepared. What waits for a phone, a Linux check or the owner is listed in [Where things stand](PROGRESS.md#where-things-stand).
 
 ### Release checklist
 
-- [ ] **Physical video.** Confirm the default renderer on physical ARM64 hardware, or select a replacement after comparing both paths. The API 35 emulator default failure is confirmed. MediaCodec is a verified emulator diagnostic for the test fixture. No physical Android device was connected for acceptance.
-- [ ] **Identity and signing.** Approve the permanent application ID and distribution channels. Release Gradle currently uses the debug signing configuration, and `apksigner` verified the debug certificate on the reviewed APK. For Play distribution, approve an upload key and Play App Signing plan. For direct distribution, approve the long-term app signing key and update strategy. Store credential references outside Git, require production credentials for the release task, and verify the final certificate on each distribution artifact. [Android app signing](https://developer.android.com/studio/publish/app-signing)
+- [ ] **Physical video.** MP4 picture and sound, background audio and Clips have been seen on one Android 14 phone. Wider codecs and containers, a second GPU family and the renderer choice are still open (procedure below). The API 35 emulator's default renderer fails; MediaCodec works there.
+- [ ] **Identity and signing.** `com.brisk.porta`, distributed as signed APKs through GitHub Releases. Release builds sign with the key named in `android/key.properties` (outside Git) and warn and use the debug key without it. Left: the owner's two backups of the key, and the over-install check. A store release would need its own plan. [Android app signing](https://developer.android.com/studio/publish/app-signing)
 - [ ] **Packaged notices.** Produce an inventory by release artifact and ABI. Include exact binary origins, versions, hashes and upstream notices as well as Dart package licenses. Confirm corresponding-source and redistribution obligations for the actual native build configurations. Select the project license before distribution. **2026-12-26 (0.0.2):** office fonts, libmpv/FFmpeg and PDFium notices are on the licences page; per-ABI versions and hashes are still to be listed.
 - [ ] **16 KiB compatibility.** The Milestone 13 debug APK passed ZIP alignment and all 12 included ELF entries’ load-segment alignment. It has a complete x86-64 emulator payload and partial ARM payloads. **2026-12-26:** the 0.0.2 arm64 release APK passed both alignment checks; no 16 KiB device yet. Verify the production AAB alignment request and resulting APK splits, then test the intended build on an ARM64 device reporting `adb shell getconf PAGE_SIZE` as `16384`. Use a true 16 KiB run without page-size compatibility mode masking issues. Exercise startup, PNG/BMP, PDF rasterization, audio, video and reopen. [Android 16 KiB guidance](https://developer.android.com/guide/practices/page-sizes)
-- [ ] **Permissions and offline behavior.** The main manifest requests no broad storage access. It requests `INTERNET` only for Online features, with cleartext traffic off, and nothing outside `lib/features/online/` uses the network. Inspect the merged production manifest. Repeat representative local file opens without an external route. Android picker, Recent grant cleanup and system Open with and Linux picker and Recent reopen have prior evidence.
+- [ ] **Permissions and offline behavior.** Release builds declare All files access (ADR-005), and `test/manifest_test.dart` lists every permission. It requests `INTERNET` only for Online features, with cleartext traffic off, and nothing outside `lib/features/online/` uses the network. Inspect the merged production manifest. Repeat representative local file opens without an external route. Android picker, Recent grant cleanup and system Open with and Linux picker and Recent reopen have prior evidence.
 - [ ] **Platform claims and reproducibility.** Keep Office labelled as a simplified preview and HTML as static content. Complete the Linux Back and manual accessibility checks before claiming complete desktop interaction coverage. Windows, macOS and iOS still need native builds and access checks. The verified Gradle Wrapper is present. Fresh-clone build reproducibility remains open.
 
 ### Physical Android video procedure

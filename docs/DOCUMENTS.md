@@ -257,6 +257,7 @@ The section now covers reading, finding, organising and making new files from PD
 - **Page tools:** a flattened copy that contains the marks; adding pictures to a PDF outside Android (it needs a JPEG writer).
 - **Marks:** marks for Word, slides and text; marks follow the file's path, not its content.
 - **Slides and sheets:** a slide overview with thumbnails, transitions, a bottom formula bar in the spreadsheet.
+- **Large text files:** a dragged selection keeps only what is near the screen ([ADR-015](ARCHITECTURE.md#decisions)).
 - **Reading:** better reflow for multi-column PDFs, document tabs.
 - **File actions, left:** editing a PDF's title and author as a saved copy (PORTA's PDF engine cannot write them; a hand-made writer risks corrupt files, so it waits for an engine that can); converting web pages (HTML) and the old `.doc`, `.xls` and `.ppt` formats to PDF; keeping pictures, tables and fonts when converting Word; printing from inside the PDF and picture viewers; more than one file at a time.
 

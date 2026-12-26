@@ -2,25 +2,40 @@
 
 ## Where things stand
 
-*Last updated 2026-12-23. New session? Read this section, then [AGENTS.md](../AGENTS.md), then the design document of the area you will touch. Section "Several sessions at once" in [Development](DEVELOPMENT.md#several-sessions-at-once) says how to share the work.*
+*Last updated 2026-12-27. New session? Read this section, then [AGENTS.md](../AGENTS.md), then the design document of the area you will touch. Section "Several sessions at once" in [Development](DEVELOPMENT.md#several-sessions-at-once) says how to share the work.*
 
-- **Released:** PORTA **0.0.1** is public on GitHub Releases (`https://github.com/geofreypembwa/porta/releases/latest`): signed APKs for arm64-v8a, armeabi-v7a and x86_64 plus SHA256SUMS, built by `.github/workflows/release.yml` when a `v*` tag is pushed. An earlier `1.0.0` was withdrawn on 2026-12-22 because the owner wants `1.0.0` to mean "the first complete app"; the version stays `0.x` until then (see Versions in [Releasing](DEVELOPMENT.md#releasing)).
-- **Website:** the landing page (`site/`, Flutter web) is live on GitHub Pages and rebuilt by `.github/workflows/site.yml` when `site/` changes on `main`.
-- **Repository:** `main` on GitHub holds all work; there are no long-lived branches. The owner pushes and tags; assistants commit finished work without asking, never ask about pushing, and push only when the owner says so.
-- **Checks (2026-12-24):** `dart format` and `flutter analyze` clean; `flutter test` 997 passed, 16 skipped (opt-in native tests); Documents rounds D1 to D5 are committed locally (`dbce0fa`, `9998761`, not pushed), as are the file actions (F1), the shared bin (F2), Images round G1 and Haven H1; `site/` has its own 12 tests (run inside `site/`). Most Audio work was seen working on the physical test phone (`A202SH`, Android 14); each row below says what was and was not seen.
-- **Phase 1** (universal viewer and BRISK workspace) is complete. **Phase 2** is mostly Audio: unified player, lyrics, equalizer, landscape Now Playing, file actions with a bin, and feature rounds 1 to 7. Round 8 (now called Haven) is approved and its first stage, the lock, is built.
-- **Online (opt-in, off by default):** the gateway, the update check and **lyrics from LRCLIB** are built. Cover art waits for an owner decision (see Open gates). Subtitles are later.
-- **Storage:** release builds now declare All files access (ADR-005). The prompt and Android's settings page have **not yet been seen on a phone** with the release build; this is the first thing to check when a phone is attached.
-- **Documentation:** 12 Markdown files of the project's own (see Housekeeping). Rows in this file are written when a stage finishes and say what was checked and what was not. A check counts as passed only if it was seen to pass on the final edit.
+- **Released:** PORTA **0.0.1** is public on GitHub Releases (`https://github.com/geofreypembwa/porta/releases/latest`): signed APKs for arm64-v8a, armeabi-v7a and x86_64 plus SHA256SUMS, built by `.github/workflows/release.yml` when a `v*` tag is pushed. An earlier `1.0.0` was withdrawn; the version stays `0.x` until the first complete app (see [Releasing](DEVELOPMENT.md#releasing)).
+- **Being prepared:** **0.0.2** (`pubspec.yaml`, [Changelog](../CHANGELOG.md)), not tagged. The later work is committed locally and not pushed.
+- **Built:** the four file sections, Gallery, Video's Clips, Movies and Series, Clean up, Continue (R1 to R4), Haven, previews on hold, and one map for More and Settings. Online features stay opt-in. Of the second consistency round only S1 is built.
+- **Website:** the landing page (`site/`) is on GitHub Pages, rebuilt by `.github/workflows/site.yml` when `site/` changes on `main`.
+- **Checks:** the last full suite recorded here ran on `d290acb` (1,411 passed, 16 skipped). Work after it was checked with the related test files, format and analyze; **run the full suite on the final commit before any push**. A row below says what was and was not seen; a check counts only if it passed on the final edit.
 
-### Next steps, in order
+### What still needs a phone
 
-1. **Publish 0.0.2** (the owner tags and pushes). Before that: the full suite on the final commit, and the [update test](DEVELOPMENT.md#every-release) on a phone: 0.0.2 installed over 0.0.1 keeps playlists, favorites and history. 0.0.1 cannot open Android's All files access page, so check that too.
-2. **Back up the signing key** (owner): two copies of `~/porta-release.jks` and its password. Losing it means no update can install over a release.
-3. **Check on a phone** what was built without one; each row below says what was not seen.
-4. **Not yet proven for release:** 16 KiB pages on a 16 KiB device (the files are aligned; it has not been run on one), and a project licence has not been chosen.
-5. **Cover art download:** blocked on the owner deciding what PORTA may put in the MusicBrainz User-Agent (see Open gates).
-6. **Small:** an "open release page" button for the update check, and storage access on Android 7 to 10 (the permission does not exist there; the picker is the way in).
+- The [update test](DEVELOPMENT.md#every-release): 0.0.2 over 0.0.1 keeps playlists, favorites and history, and All files access can be turned on.
+- Documents since the reading screen: large and single-line text files (timing, Copy all, Android's clipboard limit), dark spreadsheets, the reading screens' large text, and the multi-script text that makes a 2.3 MB PDF.
+- Settings and Home rearranged, previews, the Gallery memories, the new launcher icon, start-up time.
+- TalkBack, large text and reduced motion on a device; video codecs, equalizer, PiP and lock-screen buttons; a 16 KiB device.
+
+### What still needs a Linux check
+
+- Rebuild after the latest work; the sidebar fix, previews with Space and a real drag of a video onto the window were not tried.
+- Known there: no video covers or thumbnails; after a restart Home says "None found yet" for a section until it is opened once.
+
+### What needs the owner
+
+1. **Publish 0.0.2:** tag and push.
+2. **Back up the signing key:** two copies of `~/porta-release.jks` and its password. Without it no update installs over a release.
+3. **Choose a project licence.**
+4. **Cover art:** what PORTA may send MusicBrainz in its User-Agent (see Open Gates).
+5. **Film details:** add a TMDB key and try one film.
+6. **Review** choices taken while away: More and Settings order, the less see-through dock, [ADR-006](ARCHITECTURE.md#adr-006--document-page-tools-and-marks-never-change-the-original), and the Gallery's motion.
+
+### Known limits
+
+- In a large text file (over 64 KB or with a line over 4,000 characters) a dragged selection keeps only what is near the screen, and loses the break between pieces; **Copy all** takes the whole file.
+- A very small multi-script text can become a PDF of a few MB (not investigated).
+- Haven is locked, not encrypted. The image viewer and the other file menus offer it.
 
 ## Phase 1 summary
 
@@ -119,7 +134,7 @@
 | Consistency C3: one file menu | Implemented. One list of words, icons and order (`FileAction`) and one set of actions (`fileActions`) for Browse, Recent, songs, Now Playing, videos, clips, documents, pictures and selections; missing actions added. Full suite on a clean copy: 1,203 passed, 16 skipped, and one test that tapped a row now further down the song menu; it scrolls there now and passes on its own. Format and analyze clean; eleven breakages each failed a test. **Not seen on a phone: none was connected.** | Next: see C2 and C3 on the phone. |
 | Consistency C4: sorting and selecting | Implemented. One sort sheet and one selection bar in every section; Browse, Haven and Albums can be reversed, with saved choices kept. Full suite on a clean copy: 1,211 passed, 16 skipped. Format and analyze clean; nine breakages each failed a test. **Not seen on a phone: none was connected.** | Next: see C2 to C4 on the phone, in portrait and landscape. |
 | Consistency C2 to C4 on the phone (2026-12-25) | Checked on the A202SH with a release build of 558e503 and own test files, since removed. Seen: dates and sizes; the sort sheet (Browse, Albums reversed and back, Videos); selection bar and Actions; menus in Recent, Videos, Audio, Documents and the picture viewer; rename, copy, locate, file information, bin and delete for good. Landscape: the Videos sort sheet and selection only. **Not seen:** Share and Open with choosers, Move to, Haven, Gallery and Images lists, Now Playing. | Next: none for this work; push waits for the owner. |
-| Continue and consistency, second round: plan | Designed with the owner and written down: [Product](PRODUCT.md#continue-where-you-left-off-approved-not-built), ADR-011. Documents only; no code changed, so no tests run. | Next: R1 (a Continue card resumes at once), then R2 to R4 and S1 to S4. Images and Video files held by other sessions are not touched until they commit. |
+| Continue and consistency, second round: plan | Designed with the owner and written down: [Product](PRODUCT.md#continue-where-you-left-off-built), ADR-011. Documents only; no code changed, so no tests run. | Next: R1 (a Continue card resumes at once), then R2 to R4 and S1 to S4. Images and Video files held by other sessions are not touched until they commit. |
 | Continue R1: a Home card resumes at once | Implemented. A card for a video or document jumps to its saved spot whatever the Resume setting, and every kind offers Start over; lists behave as before. Full suite on a clean copy: 1,249 passed, 16 skipped. Format and analyze clean; six breakages each failed a test. **Not seen on a phone.** | Next: R2 (remember the music queue), then R3 and R4. See R1 on the phone. |
 | Continue R2: the music queue comes back | Implemented. Queue, song, second, shuffle and repeat are restored paused, with no notification before Play; a Home card shows the place; setting and Privacy clear. Targeted tests, format and analyze pass; nine breakages each failed a test. **Full suite not yet run with R2; not seen on a phone.** | Next: combined full suite; see R1 and R2 on the phone; R3 and R4. |
 | Continue R3 and R4: one card, See all, section rows | Implemented in `lib/features/continue/`, except the row in Videos, which still shows its older strip while another session holds that file. Remove and Clear all hide at once and forget only when Undo has passed. 286 tests in 20 related files pass; six breakages each failed a test. **Full suite not yet run; not seen on a phone.** | Next: the Videos row, combined full suite, phone check of R1 to R4. |

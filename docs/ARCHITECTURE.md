@@ -269,7 +269,7 @@ Audio, Videos, Images, Documents, Browse and Haven each grew their own menus, da
 
 ### ADR-011 · Continue where you left off
 
-Status: proposed, approved as a design on 2026-12-26; R1 to R4 are built ([Product](PRODUCT.md#continue-where-you-left-off-approved-not-built)).
+Status: proposed, approved as a design on 2026-12-26; R1 to R4 are built ([Product](PRODUCT.md#continue-where-you-left-off-built)).
 
 - **One source:** the saved positions in the Audio, Video and Documents stores. Home, the section rows and the full list read the same entries and draw the same card, from `lib/features/continue/`.
 - **Resume means resume:** a Continue card starts at the saved spot and offers Start over. The Resume setting governs files opened from lists.
@@ -341,6 +341,15 @@ Status: chosen by the owner on 2026-12-26. TMDB over Wikipedia for its covers an
 - **The viewer's own key**, an API Read Access Token typed in Settings, sent only in the `Authorization` header. This is the one feature that sends something tied to an account. It is kept in `porta-online-v1.json`, which is left out of backup and device transfer, and never in the repository or the activity list.
 - **TMDB's terms:** their logo and notice beside what came from them, non-commercial use only, and nothing kept beyond six months (`FoundDetails.keptFor`).
 - The viewer's own poster and details, and files beside a film, come first.
+
+### ADR-015 · Large text is drawn a piece at a time
+
+Status: chosen on 2026-12-26 while the owner was away, on an outside review.
+
+- One paragraph of a whole file took seconds for a single long line, so files over 512 KB were refused.
+- Files over 64 KB, or with a line over 4,000 characters, are cut into pieces (at most 2,000 characters or 40 lines) and only those near the line shown are laid out. Text and code open up to 4 MB; HTML stays at 512 KB. No new package.
+- **Cost:** selection reaches only the drawn pieces, so **Select all** is replaced by **Copy all**, which takes the file's text. A dragged selection across pieces stays partial.
+- **Revisit when:** selecting across a whole large file is needed.
 
 ### ADR-014 · Holding a file previews it
 
