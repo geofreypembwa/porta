@@ -273,7 +273,9 @@ class EqSheetBodyState extends State<EqSheetBody> {
     final rate = controller.rate;
     final rateText =
         '${rate == rate.roundToDouble() ? rate.toStringAsFixed(1) : '$rate'}×';
-    final level = outputLevelDb(draft);
+    // The volume boost raises the output too, whatever the equalizer does.
+    final boost = (_boostDraft ?? audio.store.volumeBoost) / 100;
+    final level = outputLevelDb(draft) + 20 * math.log(boost) / math.ln10;
 
     return SingleChildScrollView(
       controller: SheetScrollHandoff.controllerOf(context),
@@ -722,7 +724,7 @@ class _ToneSlider extends StatelessWidget {
                 Flexible(
                   child: Text(
                     label,
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       fontSize: 13,

@@ -18,6 +18,7 @@ Future<String?> showTextPrompt(
   int maxLength = 80,
   int maxLines = 1,
   bool fileName = false,
+  String? Function(String text)? check,
 }) => showDialog<String>(
   context: context,
   builder: (_) => TextPromptDialog(
@@ -28,6 +29,7 @@ Future<String?> showTextPrompt(
     maxLength: maxLength,
     maxLines: maxLines,
     fileName: fileName,
+    check: check,
   ),
 );
 
@@ -41,6 +43,7 @@ class TextPromptDialog extends StatefulWidget {
     this.maxLength = 80,
     this.maxLines = 1,
     this.fileName = false,
+    this.check,
   });
 
   final String title;
@@ -53,12 +56,18 @@ class TextPromptDialog extends StatefulWidget {
   /// Selects the name without its extension, so typing keeps the file's type.
   final bool fileName;
 
+  /// What is wrong with the text, or null. While something is, the dialog
+  /// stays open with what was typed.
+  final String? Function(String text)? check;
+
   @override
   State<TextPromptDialog> createState() => _TextPromptDialogState();
 }
 
 class _TextPromptDialogState extends State<TextPromptDialog> {
   late final _controller = TextEditingController(text: widget.initial);
+
+  String? _problem;
 
   @override
   void initState() {
@@ -77,7 +86,14 @@ class _TextPromptDialogState extends State<TextPromptDialog> {
     super.dispose();
   }
 
-  void _submit() => Navigator.pop(context, _controller.text);
+  void _submit() {
+    final problem = widget.check?.call(_controller.text);
+    if (problem != null) {
+      setState(() => _problem = problem);
+      return;
+    }
+    Navigator.pop(context, _controller.text);
+  }
 
   @override
   Widget build(BuildContext context) => AlertDialog(
@@ -88,7 +104,14 @@ class _TextPromptDialogState extends State<TextPromptDialog> {
       maxLength: widget.maxLength,
       maxLines: widget.maxLines,
       minLines: 1,
-      decoration: InputDecoration(labelText: widget.label),
+      decoration: InputDecoration(
+        labelText: widget.label,
+        errorText: _problem,
+        errorMaxLines: 3,
+      ),
+      onChanged: (_) {
+        if (_problem != null) setState(() => _problem = null);
+      },
       onSubmitted: widget.maxLines == 1 ? (_) => _submit() : null,
     ),
     actions: [

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:porta/features/audio/domain/audio_track.dart';
 import 'package:porta/features/continue/continue_actions.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -285,6 +286,26 @@ void main() {
     await file.idle;
     final written = await file.read();
     expect(written['tracks'], hasLength(3));
+  });
+
+  test('tags read since the queue was saved are shown after restart', () async {
+    await listen();
+    final h = Harness();
+    h.store.saveTags(
+      songs[1].reference,
+      signature: '1:1',
+      tags: const AudioTags(title: 'Blue Road', artist: 'Mira'),
+      duration: const Duration(minutes: 4),
+    );
+    final memory = QueueMemory(h.controller, file, exists: (_) async => true);
+    await memory.restore();
+    addTearDown(() {
+      memory.dispose();
+      h.controller.dispose();
+    });
+    final track = h.controller.track!;
+    expect((track.title, track.artist), ('Blue Road', 'Mira'));
+    expect(track.duration, const Duration(minutes: 4));
   });
 
   test('stopping or turning the setting off forgets the queue', () async {

@@ -452,6 +452,7 @@ Future<String?> promptForName(
   required String label,
   required String action,
   String initial = '',
+  String? Function(String text)? check,
 }) => showTextPrompt(
   context,
   title: title,
@@ -460,6 +461,7 @@ Future<String?> promptForName(
   initial: initial,
   maxLength: 255,
   fileName: true,
+  check: check,
 );
 
 /// Asks for a new name for [file], then gives it that name. [note] is added
@@ -477,6 +479,11 @@ Future<bool> renameFile(
     label: 'File name',
     action: 'Rename',
     initial: old,
+    check: (text) => text.trim() == old
+        ? null
+        : FileOperations.checkName(
+            nameToUse(old, text, keepsType: host.keepsType),
+          )?.message,
   );
   if (typed == null || typed.trim() == old || !context.mounted) return false;
   String message;

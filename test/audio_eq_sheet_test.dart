@@ -224,6 +224,7 @@ void main() {
     expect(players.last.properties['af'], contains('volume=6.0dB'));
     expect(players.last.properties['af'], contains('alimiter='));
     expect(find.text('200%'), findsOneWidget);
+    expect(find.text('Output level +6.0 dB'), findsOneWidget);
     expect(
       find.text('Off. Only the volume boost applies.'),
       findsOneWidget,

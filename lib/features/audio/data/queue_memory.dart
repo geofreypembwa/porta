@@ -68,7 +68,8 @@ class QueueMemory {
     var index = 0;
     var found = false;
     for (var i = 0; i < saved.length && i < maxTracks; i++) {
-      final track = _decode(saved[i]);
+      final read = _decode(saved[i]);
+      final track = read == null ? null : _known(read);
       if (track == null || _isAway(track.reference)) {
         continue;
       }
@@ -102,6 +103,18 @@ class QueueMemory {
       },
       repeat: QueueRepeat.values.asNameMap()[data['repeat']] ?? QueueRepeat.off,
       sourceLabel: data['source'] is String ? data['source'] as String : null,
+    );
+  }
+
+  /// The queue may have been saved before a song's tags were read, so what has
+  /// been learnt about it since, edits included, comes first.
+  AudioTrack _known(AudioTrack track) {
+    final cached = controller.store.entry(track.reference);
+    final tags = cached?.tags ?? track.tags;
+    final edited = controller.store.trackOverride(track.reference);
+    return track.withTags(
+      edited == null ? tags : tags.overriddenBy(edited),
+      duration: cached?.duration,
     );
   }
 
