@@ -96,14 +96,25 @@ Future<FileRoute> routeFile(SelectedFile selection) async {
     if (prefix.isEmpty) return const MetadataRoute(FileIssue.empty);
     final format = detectImageFormat(prefix);
     if (format != null) return ImageRoute(format);
-    final media = detectMediaFormat(prefix);
-    if (media != null) return MediaRoute(media);
-
     final mime = selection.details.mimeType
         ?.split(';')
         .first
         .trim()
         .toLowerCase();
+    final utf16 =
+        prefix.length >= 2 &&
+        (prefix[0] == 0xff && prefix[1] == 0xfe ||
+            prefix[0] == 0xfe && prefix[1] == 0xff);
+    final delimited =
+        _delimitedExtensions.contains(selection.details.extension) ||
+        _delimitedMimes.contains(mime);
+    final text = TextFormat.fromHints(selection.details.extension, mime);
+    // The mark FF FE also passes for the start of an MP3 frame, so a file
+    // that says it is text and opens with a text mark is read as text.
+    if (!(utf16 && (delimited || text != null))) {
+      final media = detectMediaFormat(prefix);
+      if (media != null) return MediaRoute(media);
+    }
     // PDF headers contain a version number. The PDF engine validates the rest.
     if (_pdfHeader.hasMatch(latin1.decode(prefix))) {
       return const PdfRoute();
@@ -210,16 +221,9 @@ Future<FileRoute> routeFile(SelectedFile selection) async {
         supportedMediaMimes.contains(mime)) {
       return const MetadataRoute(FileIssue.invalidMedia);
     }
-    final utf16 =
-        prefix.length >= 2 &&
-        (prefix[0] == 0xff && prefix[1] == 0xfe ||
-            prefix[0] == 0xfe && prefix[1] == 0xff);
-    if ((_delimitedExtensions.contains(selection.details.extension) ||
-            _delimitedMimes.contains(mime)) &&
-        (utf16 || !prefix.contains(0))) {
+    if (delimited && (utf16 || !prefix.contains(0))) {
       return const SpreadsheetRoute(delimited: true);
     }
-    final text = TextFormat.fromHints(selection.details.extension, mime);
     if (text != null && (utf16 || !prefix.contains(0))) return TextRoute(text);
     return const MetadataRoute(FileIssue.unsupported);
   } on FileReadException {
