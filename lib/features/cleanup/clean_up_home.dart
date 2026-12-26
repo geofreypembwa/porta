@@ -11,6 +11,7 @@ import '../bin/bin_screen.dart';
 import '../device_library/device_library.dart';
 import '../library/local_library.dart';
 import 'clean_up_data.dart';
+import 'identical_screen.dart';
 import 'large_files_screen.dart';
 
 int _binBytes(Bin bin) =>
@@ -74,17 +75,27 @@ class _CleanUpHomeState extends State<CleanUpHome> {
     if (mounted && asked == _asked) setState(() => _view = _Looked(summary));
   }
 
-  void _openLargest() => unawaited(
-    Navigator.of(context).push<void>(
-      PortaPageRoute(
-        builder: (_) => LargeFilesScreen(
-          data: widget.data,
-          bin: widget.bin,
-          library: widget.library,
-          onOpen: widget.onOpen,
-          onChanged: widget.onChanged,
-        ),
-      ),
+  void _open(Widget screen) => unawaited(
+    Navigator.of(context).push<void>(PortaPageRoute(builder: (_) => screen)),
+  );
+
+  void _openLargest() => _open(
+    LargeFilesScreen(
+      data: widget.data,
+      bin: widget.bin,
+      library: widget.library,
+      onOpen: widget.onOpen,
+      onChanged: widget.onChanged,
+    ),
+  );
+
+  void _openIdentical() => _open(
+    IdenticalScreen(
+      data: widget.data,
+      bin: widget.bin,
+      library: widget.library,
+      onOpen: widget.onOpen,
+      onChanged: widget.onChanged,
     ),
   );
 
@@ -154,6 +165,13 @@ class _CleanUpHomeState extends State<CleanUpHome> {
               ),
           ],
           const Divider(),
+          ListTile(
+            leading: const Icon(Icons.file_copy_outlined),
+            title: const Text('Identical copies'),
+            subtitle: const Text('The same file kept more than once'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: _openIdentical,
+          ),
           ListTile(
             leading: const Icon(Icons.sd_card_outlined),
             title: const Text('Large files'),

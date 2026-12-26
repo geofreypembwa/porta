@@ -130,6 +130,7 @@ internal class DeviceIndex private constructor(context: Context) {
                 when (call.method) {
                     "deviceIndexStatus" -> status()
                     "deviceIndexSummary" -> summary()
+                    "deviceIndexSameSize" -> sameSize()
                     else -> page(call)
                 }
             }
@@ -366,6 +367,44 @@ internal class DeviceIndex private constructor(context: Context) {
         )
     }
 
+    /**
+     * Files whose size at least one other file has, biggest first: the only
+     * ones that can hold the same bytes. Capped, so the answer stays small.
+     */
+    private fun sameSize(): Map<String, Any?> {
+        if (!storage.granted()) return emptyMap()
+        val volumes = storage.mountedVolumes().associateBy { it.root.toString() }
+        if (volumes.isEmpty()) return emptyMap()
+        val db = store.readableDatabase
+        val ids = volumes.keys.toList()
+        val generation = activeGeneration(db)
+        val where = "volume IN (${ids.joinToString(",") { "?" }}) AND bytes > 0" +
+            if (generation == null) "" else " AND generation = ?"
+        val args = if (generation == null) ids else ids + generation
+        val entries = ArrayList<Map<String, Any?>>()
+        db.rawQuery(
+            "SELECT path,volume,parent,name,extension,bytes,modified,kind FROM files WHERE $where " +
+                "AND bytes IN (SELECT bytes FROM files WHERE $where GROUP BY bytes HAVING count(*) > 1) " +
+                "ORDER BY bytes DESC,path LIMIT ${MAX_SAME_SIZE + 1}",
+            (args + args).toTypedArray(),
+        ).use { rows ->
+            while (rows.moveToNext()) entries.add(entry(rows, volumes))
+        }
+        return mapOf("items" to entries.take(MAX_SAME_SIZE), "hasMore" to (entries.size > MAX_SAME_SIZE))
+    }
+
+    /** One row of a "SELECT path,volume,parent,name,extension,bytes,modified,kind". */
+    private fun entry(rows: android.database.Cursor, volumes: Map<String, SharedStorage.Volume>): Map<String, Any?> = mapOf(
+        "uri" to Uri.fromFile(java.io.File(rows.getString(0))).toString(),
+        "volume" to volumes[rows.getString(1)]?.name,
+        "parent" to rows.getString(2),
+        "name" to rows.getString(3),
+        "extension" to rows.getString(4),
+        "bytes" to rows.getLong(5),
+        "modified" to rows.getLong(6),
+        "kind" to rows.getString(7),
+    )
+
     private fun page(call: MethodCall): Map<String, Any?> {
         val empty = mapOf("items" to emptyList<Any>(), "hasMore" to false)
         if (!storage.granted()) return empty
@@ -415,18 +454,7 @@ internal class DeviceIndex private constructor(context: Context) {
             "SELECT path,volume,parent,name,extension,bytes,modified,kind FROM files WHERE ${constraints.joinToString(" AND ")} ORDER BY $order LIMIT ? OFFSET ?",
             arguments.toTypedArray(),
         ).use { rows ->
-            while (rows.moveToNext()) {
-                entries.add(mapOf(
-                    "uri" to Uri.fromFile(java.io.File(rows.getString(0))).toString(),
-                    "volume" to volumes[rows.getString(1)]?.name,
-                    "parent" to rows.getString(2),
-                    "name" to rows.getString(3),
-                    "extension" to rows.getString(4),
-                    "bytes" to rows.getLong(5),
-                    "modified" to rows.getLong(6),
-                    "kind" to rows.getString(7),
-                ))
-            }
+            while (rows.moveToNext()) entries.add(entry(rows, volumes))
         }
         if (!storage.granted()) return empty
         return mapOf(
@@ -490,6 +518,7 @@ internal class DeviceIndex private constructor(context: Context) {
         private const val BATCH_SIZE = 256
         private const val PAGE_SIZE = 60
         private const val MAX_PAGE_SIZE = 500
+        private const val MAX_SAME_SIZE = 4000
         private val images = setOf("jpg", "jpeg", "png", "gif", "webp", "bmp", "svg", "heic", "heif", "avif", "tiff", "tif")
         private val video = setOf("mp4", "mov", "m4v", "mkv", "avi", "webm", "3gp", "mpeg", "mpg", "ts", "mts", "m2ts", "flv", "wmv", "asf", "ogv")
         private val audio = setOf("wav", "mp3", "aac", "ogg", "oga", "opus", "flac", "m4a", "m4b", "wma", "aiff", "aif", "aifc", "amr", "3ga", "mka", "wv", "ape")

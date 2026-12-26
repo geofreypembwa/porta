@@ -441,6 +441,28 @@ class DeviceLibrary extends ChangeNotifier {
     }
   }
 
+  /// Files whose size another file has too, biggest first. [DevicePage.hasMore]
+  /// says the phone held more than were returned.
+  Future<DevicePage> sameSize() async {
+    if (access != DeviceAccess.granted) return const DevicePage([]);
+    try {
+      final result = await channel.invokeMapMethod<Object?, Object?>(
+        'deviceIndexSameSize',
+      );
+      return DevicePage(
+        (result?['items'] as List? ?? [])
+            .cast<Map<Object?, Object?>>()
+            .map(DeviceFile.fromMap)
+            .toList(),
+        hasMore: result?['hasMore'] == true,
+      );
+    } on PlatformException {
+      return const DevicePage([]);
+    } on MissingPluginException {
+      return const DevicePage([]);
+    }
+  }
+
   @override
   void dispose() {
     _disposed = true;

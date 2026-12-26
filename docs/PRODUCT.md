@@ -85,7 +85,7 @@ Each approved Phase 2 milestone receives its own focused report under [Milestone
 | Images browsing | Folder covers, quick filters, pinch sizes, a side handle, drag selection and Locate in storage ([Images](IMAGES.md#interactions)). Next: more formats | Built, tested and seen on a phone. |
 | Images tools | Clean up (identical copies, largest), save a smaller or converted copy, slideshow, set as wallpaper ([Images](IMAGES.md#tools)) | Built and tested. |
 | Video sections (V1 to V3) | Clips (swipe up, looping), Movies (poster wall, resume) and Music videos. Each needs its own approval | Clips built ([Video](VIDEO.md#clips)). Movies and Series built ([Video](VIDEO.md#movies-and-series)). Clips options and Music videos built; later stages planned ([Video roadmap](VIDEO.md#roadmap)). |
-| Clean up for the whole app | Space used, identical copies, large files, downloads, bin, for every kind of file ([design](#clean-up-for-the-whole-app)) | C1 built; C2 to C4 to follow. |
+| Clean up for the whole app | Space used, identical copies, large files, downloads, bin, for every kind of file ([design](#clean-up-for-the-whole-app)) | C1 and C2 built; C3 and C4 to follow. |
 | Continue where you left off | One way to carry on reading, listening and watching ([design](#continue-where-you-left-off-approved-not-built)) | Approved 2026-12-26, not built. |
 | Consistency, second round | Search, lists and screens, playlists and collections, player panels ([design](#consistency-second-round-approved-not-built)) | Approved 2026-12-26, not built. |
 | Haven (was Audio round 8, Safe folder) | A place behind its own PIN for private files of every type, left out of the gallery, search, Recent and every library, with Move to Haven and Move out ([ADR-008](ARCHITECTURE.md#adr-008--haven-a-locked-place-for-private-files)). Android first. | Built: the lock, files, and the option in every file menu but the image viewer's. Locked, not encrypted, and the app says so. Left: the image viewer's menu. Encryption would be its own approved stage. |
@@ -151,7 +151,7 @@ One place that shows what takes up space, across every kind of file, and lets th
 **Stages**, each approved on its own:
 
 - **C1:** the screen and its entries, space per storage and per kind, Large files, Bin. Needs two small native queries (free space; totals by kind from the existing index) and no new package or permission.
-- **C2:** Identical copies for every kind. The Images and Gallery "Clean up" entries open it filtered to pictures.
+- **C2:** Identical copies for every kind. The comparison is shared with the Images and Gallery "Clean up", which keep their own screen for now.
 - **C3:** Downloads, screenshots, watched videos, look-alikes, empty files. The Videos tool and Audio's "Find duplicate tracks" open the matching card.
 - **C4 (optional):** make a smaller copy of a large photo or PDF with the existing tools, then offer to bin the original.
 

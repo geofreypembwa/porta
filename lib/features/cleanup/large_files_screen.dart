@@ -5,9 +5,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../shared/dock_insets.dart';
 import '../../shared/file_labels.dart';
 import '../bin/bin.dart';
-import '../bin/bin_screen.dart';
 import '../bin/delete_files.dart';
 import '../library/local_library.dart';
+import 'bin_note.dart';
 import 'clean_up_data.dart';
 
 /// The biggest files of any kind. Nothing is chosen until the person chooses
@@ -120,17 +120,7 @@ class _LargeFilesScreenState extends State<LargeFilesScreen> {
               ],
             ),
           ),
-          if (_deleted)
-            ListTile(
-              leading: const Icon(Icons.info_outline),
-              title: const Text(
-                'Files in the bin still take space until it is emptied.',
-              ),
-              trailing: TextButton(
-                onPressed: () => unawaited(openBin(context, widget.bin)),
-                child: const Text('Open bin'),
-              ),
-            ),
+          if (_deleted) BinNote(widget.bin),
           Expanded(
             child: files == null
                 ? const Center(child: CircularProgressIndicator())

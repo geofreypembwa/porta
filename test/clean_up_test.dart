@@ -191,6 +191,138 @@ void main() {
     expect(find.text('1 file · 20 bytes, still taking space'), findsOneWidget);
   });
 
+  Future<void> disk(WidgetTester tester) async {
+    // Comparing and moving files is real disk work.
+    for (var i = 0; i < 10; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 30)),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+  }
+
+  LibraryFile copy(String name, List<int> bytes, {int age = 0}) {
+    final file = File('${root.path}/$name')
+      ..createSync(recursive: true)
+      ..writeAsBytesSync(bytes)
+      ..setLastModifiedSync(DateTime(2020).add(Duration(days: 100 - age)));
+    return LibraryFile(
+      file.uri,
+      FileDetails(name: name.split('/').last, byteLength: bytes.length),
+    );
+  }
+
+  test('identical copies keep a favorite, then the camera, then age', () async {
+    final old = copy('old.jpg', [1, 2, 3], age: 50);
+    final camera = copy('DCIM/camera.jpg', [1, 2, 3]);
+    final fresh = copy('fresh.jpg', [1, 2, 3], age: 1);
+    final other = copy('same-size.jpg', [9, 9, 9]);
+    final library = LocalLibrary();
+    final data = libraries([fresh, other, camera, old, old]);
+
+    final found = await data.identical(library);
+    expect(found.truncated, isFalse);
+    expect(names(found.sets.single), ['camera.jpg', 'old.jpg', 'fresh.jpg']);
+
+    await library.toggleFavorite(fresh);
+    expect(names((await data.identical(library)).sets.single), [
+      'fresh.jpg',
+      'camera.jpg',
+      'old.jpg',
+    ]);
+  });
+
+  test('with all files access copies come from the index', () async {
+    const channel = MethodChannel('cleanup-same');
+    final a = copy('a.bin', [4, 4]);
+    final b = copy('b.bin', [4, 4]);
+    final messenger =
+        TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'deviceIndexStatus') return {'access': 'granted'};
+      if (call.method != 'deviceIndexSameSize') return null;
+      return {
+        'hasMore': true,
+        'items': [
+          for (final file in [a, b])
+            {
+              'uri': '${file.reference}',
+              'name': file.details.name,
+              'bytes': 2,
+              'parent': root.path,
+            },
+        ],
+      };
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final device = DeviceLibrary(android: true, channel: channel);
+    addTearDown(device.dispose);
+    await device.sync();
+    final data = CleanUpData(device: device, libraryFiles: () async => []);
+    final found = await data.identical(LocalLibrary());
+    expect(found.truncated, isTrue);
+    expect(found.sets.single, hasLength(2));
+  });
+
+  testWidgets('extra copies are chosen only on request, and one stays', (
+    tester,
+  ) async {
+    final files = [
+      copy('one.txt', [7, 7, 7], age: 9),
+      copy('two.txt', [7, 7, 7]),
+    ];
+    final bin = Bin();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CleanUpHome(
+          data: libraries(files),
+          bin: bin,
+          library: LocalLibrary(),
+          onOpen: (_) {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Identical copies'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await disk(tester);
+
+    Iterable<bool?> ticks() =>
+        tester.widgetList<Checkbox>(find.byType(Checkbox)).map((b) => b.value);
+    expect(ticks(), [false, false]);
+    expect(find.textContaining('Suggested to keep'), findsOneWidget);
+
+    // Choosing every copy is refused.
+    await tester.tap(find.byType(Checkbox).first);
+    await tester.tap(find.byType(Checkbox).last);
+    await tester.pump();
+    await tester.tap(find.text('Delete (2)'));
+    await disk(tester);
+    expect(find.text('Keep at least one copy of each file.'), findsOneWidget);
+    expect(find.text('Move to bin'), findsNothing);
+
+    // A copy that changed since it was compared is not deleted.
+    await tester.tap(find.text('Select extra copies'));
+    await tester.pump();
+    expect(ticks(), [false, true]);
+    File('${root.path}/two.txt').writeAsBytesSync([7, 7, 8]);
+    await tester.tap(find.text('Delete (1)'));
+    await disk(tester);
+    expect(find.text('Move to bin'), findsNothing);
+    expect(bin.items, isEmpty);
+
+    File('${root.path}/two.txt').writeAsBytesSync([7, 7, 7]);
+    await tester.tap(find.text('Delete (1)'));
+    await disk(tester);
+    await tester.tap(find.text('Move to bin'));
+    await disk(tester);
+    expect(File('${root.path}/one.txt').existsSync(), isTrue);
+    expect(File('${root.path}/two.txt').existsSync(), isFalse);
+    expect(find.text('No identical copies found.'), findsOneWidget);
+    expect(find.textContaining('still take space'), findsOneWidget);
+  });
+
   for (final (size, way) in const [
     (Size(390, 844), 'the More tab'),
     (Size(1280, 900), 'the sidebar'),
