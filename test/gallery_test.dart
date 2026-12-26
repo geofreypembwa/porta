@@ -11,6 +11,8 @@ import 'package:porta/features/files/file_details.dart';
 import 'package:porta/features/gallery/data/gallery_store.dart';
 import 'package:porta/features/gallery/domain/gallery_item.dart';
 import 'package:porta/features/gallery/domain/memories.dart';
+import 'package:porta/features/gallery/presentation/featured_memory.dart';
+import 'package:porta/features/gallery/presentation/gallery_cover.dart';
 import 'package:porta/features/gallery/presentation/memory_screen.dart';
 import 'package:porta/features/images/tools/clean_up_screen.dart';
 import 'package:porta/features/gallery/gallery_services.dart';
@@ -830,7 +832,9 @@ void main() {
     ) async {
       put('DCIM/Camera/IMG_20241224_100000.png');
       await open(tester);
-      await tester.tap(find.bySemanticsLabel('2 years ago, 2 items'));
+      await tester.tap(
+        find.bySemanticsLabel('Featured memory: On this day, 2 years ago'),
+      );
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
       expect(find.byType(MemoryScreen), findsOneWidget);
@@ -859,7 +863,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(MemoryScreen), findsNothing);
 
-      await tester.tap(find.bySemanticsLabel('2 years ago, 2 items'));
+      await tester.tap(
+        find.bySemanticsLabel('Featured memory: On this day, 2 years ago'),
+      );
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
       await tester.tap(find.byTooltip('Hide this memory'));
@@ -892,7 +898,9 @@ void main() {
         put('DCIM/Camera/IMG_2025120${i}_100000.png');
       }
       await open(tester);
-      await tester.tap(find.bySemanticsLabel('2 years ago, 2 items'));
+      await tester.tap(
+        find.bySemanticsLabel('Featured memory: On this day, 2 years ago'),
+      );
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
       // The photo moves closer while it is shown.
@@ -935,6 +943,57 @@ void main() {
       expect(find.text('December last year'), findsOneWidget);
     });
 
+    testWidgets('one memory is featured, changes its picture and is not '
+        'listed twice', (tester) async {
+      put('DCIM/Camera/IMG_20241224_100000.png');
+      put('DCIM/Camera/IMG_20231224_100000.png');
+      await open(tester);
+      final card = find.byType(FeaturedMemory);
+      Uri shown() => tester
+          .widgetList<GalleryCover>(
+            find.descendant(of: card, matching: find.byType(GalleryCover)),
+          )
+          .last
+          .item
+          .reference;
+      final first = shown();
+      await tester.pump(FeaturedMemory.every);
+      await tester.pumpAndSettle();
+      expect(shown(), isNot(first));
+      // The other year is below it, this one only once.
+      expect(find.text('2 years ago'), findsOneWidget);
+      expect(find.bySemanticsLabel('3 years ago, 1 item'), findsOneWidget);
+      await tester.tap(card);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(MemoryScreen), findsOneWidget);
+    });
+
+    testWidgets('the featured picture stays when less motion is asked for', (
+      tester,
+    ) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      put('DCIM/Camera/IMG_20241224_100000.png');
+      await open(tester);
+      Uri shown() => tester
+          .widget<GalleryCover>(
+            find.descendant(
+              of: find.byType(FeaturedMemory),
+              matching: find.byType(GalleryCover),
+            ),
+          )
+          .item
+          .reference;
+      final first = shown();
+      await tester.pump(FeaturedMemory.every);
+      await tester.pumpAndSettle();
+      expect(shown(), first);
+    });
+
     testWidgets('a story is still when less motion is asked for', (
       tester,
     ) async {
@@ -944,7 +1003,9 @@ void main() {
         tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
       );
       await open(tester);
-      await tester.tap(find.bySemanticsLabel('2 years ago, 1 item'));
+      await tester.tap(
+        find.bySemanticsLabel('Featured memory: On this day, 2 years ago'),
+      );
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
       expect(

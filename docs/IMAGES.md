@@ -129,7 +129,7 @@ Next stages, one at a time (decided on the recommended options while the owner w
 | Stage | What it adds |
 | --- | --- |
 | **G8 Living memories** (built) | Each photo slowly moves closer and crosses into the next. Favorite from the story with a heart button (a double tap would delay every tap). **Keep as album**, named by its date. At the end, the next memory is offered. |
-| **G9 Featured** | A wide card over All that shows today's best memory, slowly changing picture. |
+| **G9 Featured** (built) | A wide card over All that shows today's best memory, its picture changing every 5 seconds (still with reduced motion). Other years of the day are listed below it. |
 | **G10 More to remember** | A few days in a row (a trip or a visit), a weekend, and last month's clips. All from dates. |
 | **G11 Access** | Large text without overflow, and every control named for a screen reader. |
 

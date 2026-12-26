@@ -23,6 +23,7 @@ import '../domain/gallery_item.dart';
 import '../domain/memories.dart';
 import '../gallery_services.dart';
 import 'clip_page.dart';
+import 'featured_memory.dart';
 import 'gallery_collections.dart';
 import 'gallery_folders.dart';
 import 'gallery_periods.dart';
@@ -432,8 +433,11 @@ class _GalleryScreenState extends State<GalleryScreen>
   }
 
   Widget _all(List<GalleryItem> items) {
+    final all = _memories(items);
+    final featured = all.firstOrNull;
+    // The other years of this day; the featured one is not shown twice.
     final memories = [
-      for (final memory in _memories(items))
+      for (final memory in all.skip(1))
         if (memory.id.startsWith('day:')) memory,
     ];
     return GalleryTimeline(
@@ -447,9 +451,20 @@ class _GalleryScreenState extends State<GalleryScreen>
       onShown: (first, last) => _range.value = dateRange(last.date, first.date),
       onRefresh: refresh,
       onOpen: (item) => open(item, items),
-      header: memories.isEmpty
+      header: featured == null
           ? null
-          : _OnThisDay(memories: memories, onOpen: _play),
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                FeaturedMemory(
+                  key: ValueKey(featured.id),
+                  memory: featured,
+                  onTap: () => _play(featured),
+                ),
+                if (memories.isNotEmpty)
+                  _OnThisDay(memories: memories, onOpen: _play),
+              ],
+            ),
     );
   }
 
