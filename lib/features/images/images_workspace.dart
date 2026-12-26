@@ -546,6 +546,7 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
                 'gif',
                 'bmp',
                 'heic',
+                'avif',
               ])
                 FilterChip(
                   label: Text(format?.toUpperCase() ?? 'All formats'),

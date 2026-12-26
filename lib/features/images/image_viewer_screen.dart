@@ -1085,11 +1085,7 @@ class _ImagePageState extends State<_ImagePage> {
       placeholder: waiting,
       onTap: widget.onTap,
       onChanged: widget.onChanged,
-      errorBuilder: (_, _, _) => _error(
-        entry.format == ImageFormat.heic
-            ? ImageOpenProblem.unsupported
-            : ImageOpenProblem.corrupt,
-      ),
+      errorBuilder: (_, _, _) => _error(decodeProblem(entry.format!)),
     );
   }
 }
