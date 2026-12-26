@@ -2688,6 +2688,11 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
               label: 'Use picture as poster',
               onTap: () => unawaited(_usePoster(video)),
             ),
+          PanelAction(
+            icon: Icons.equalizer_rounded,
+            label: 'Equalizer',
+            onTap: () => _fromPanel(() => showVideoEqualizer(context)),
+          ),
           if (playback.chapters.isNotEmpty)
             PanelAction(
               icon: Icons.list_alt_rounded,

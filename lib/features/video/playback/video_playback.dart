@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:media_kit/media_kit.dart'
     show AudioTrack, PlayerState, SubtitleTrack;
 
+import '../../../shared/equalizer.dart';
 import '../../files/file_access.dart';
 import '../../files/file_details.dart';
 import '../../media/media_coordinator.dart';
@@ -541,6 +542,15 @@ class VideoPlayback extends ChangeNotifier {
     _notify();
   }
 
+  /// Saves the equalizer and applies it to the video now playing.
+  Future<void> setSound(Map<String, Object?> changes) async {
+    await store.updateSettings(changes);
+    await _session?.setProperty(
+      'af',
+      effectsChain(store.settings.soundEffects),
+    );
+  }
+
   /// The name of the second subtitle shown, or null.
   String? get secondSubtitle => _secondSource;
   String? _secondSource;
@@ -1021,6 +1031,8 @@ class VideoPlayback extends ChangeNotifier {
     if (_audioDelay != Duration.zero) {
       await session.setProperty('audio-delay', _seconds(_audioDelay));
     }
+    final sound = effectsChain(store.settings.soundEffects);
+    if (sound.isNotEmpty) await session.setProperty('af', sound);
     // The engine starts over without a gap; [_completed] is the fallback.
     if (_loop) await session.setProperty('loop-file', 'inf');
     await _readChapters(session);

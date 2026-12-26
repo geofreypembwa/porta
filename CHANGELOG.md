@@ -47,6 +47,10 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 - **Copy to… and Move to…** use one folder list with the full path below each name. On a computer, "Another folder…" opens the system's own chooser.
 - **Rename file** brings the extension back when it is left off. Songs, videos and pictures always keep theirs.
 
+### Videos on a computer, and sound
+- **Equalizer** for videos: Audio's presets and ten bands, and a switch to even out loud and quiet passages.
+- **Right-click** a video for its menu; in a wide computer window the Videos sections stand in a **sidebar**.
+
 ### Video tools
 - **Trim** (Android): keep part of a video as a new MP4, without re-encoding.
 - **Clean up:** space used, likely duplicates, watched and not opened for 90 days, empty files; what you pick goes to the bin.

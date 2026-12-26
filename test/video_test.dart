@@ -665,6 +665,23 @@ void main() {
     expect(h.session.properties['secondary-sid'], 'no');
   });
 
+  test(
+    'the equalizer reaches the engine, now and for the next video',
+    () async {
+      final h = Harness();
+      addTearDown(h.playback.dispose);
+      await h.playback.playItems([clip('a.mp4')]);
+      await settle();
+      expect(h.session.properties.containsKey('af'), isFalse);
+      await h.playback.setSound({'soundNight': true});
+      expect(h.session.properties['af'], contains('acompressor'));
+      await h.playback.playItems([clip('b.mp4')]);
+      await settle();
+      await Future<void>.delayed(const Duration(seconds: 4));
+      expect(h.session.properties['af'], contains('acompressor'));
+    },
+  );
+
   group('skip intro', () {
     Future<Harness> watching(String name, {bool on = true}) async {
       final h = Harness();

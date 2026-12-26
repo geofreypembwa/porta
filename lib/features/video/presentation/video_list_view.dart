@@ -813,63 +813,67 @@ class _VideoListViewState extends State<VideoListView> {
     // Each row takes its colour from its own thumbnail.
     return VideoTintedTile(
       item: item,
-      builder: (context, onTint) => ListTile(
-        selected: selected,
-        contentPadding: const EdgeInsetsDirectional.only(start: 8, end: 0),
-        leading: _selecting
-            ? Checkbox(
-                value: selected,
-                onChanged: (_) => _activate(context, visible, index),
-              )
-            : VideoThumbnail(
-                item: item,
-                width: 112,
-                progress: saved?.progress,
-                watched: watched,
-                onTint: onTint,
-              ),
-        title: Text.rich(
-          TextSpan(
-            children: highlightSpans(
-              widget.filenames ? item.filename : item.title,
-              widget.highlight,
-              TextStyle(
-                color: Theme.of(context).colorScheme.primary,
-                fontWeight: FontWeight.w700,
+      builder: (context, onTint) => GestureDetector(
+        // A right-click opens the same menu as the button.
+        onSecondaryTap: _selecting ? null : () => _menu(context, item, index),
+        child: ListTile(
+          selected: selected,
+          contentPadding: const EdgeInsetsDirectional.only(start: 8, end: 0),
+          leading: _selecting
+              ? Checkbox(
+                  value: selected,
+                  onChanged: (_) => _activate(context, visible, index),
+                )
+              : VideoThumbnail(
+                  item: item,
+                  width: 112,
+                  progress: saved?.progress,
+                  watched: watched,
+                  onTint: onTint,
+                ),
+          title: Text.rich(
+            TextSpan(
+              children: highlightSpans(
+                widget.filenames ? item.filename : item.title,
+                widget.highlight,
+                TextStyle(
+                  color: Theme.of(context).colorScheme.primary,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
           ),
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
+          subtitle: Text(
+            [
+              if (watched) 'Watched',
+              _subtitle(video, item),
+            ].where((part) => part.isNotEmpty).join(' · '),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (favorite)
+                Icon(
+                  Icons.star_rounded,
+                  size: 18,
+                  color: Theme.of(context).colorScheme.primary,
+                  semanticLabel: 'Favorite',
+                ),
+              if (!_selecting)
+                IconButton(
+                  tooltip: 'More options for ${item.title}',
+                  icon: const Icon(Icons.more_vert),
+                  onPressed: () => _menu(context, item, index),
+                ),
+            ],
+          ),
+          onTap: () => _activate(context, visible, index),
+          onLongPress: () => _select(item),
         ),
-        subtitle: Text(
-          [
-            if (watched) 'Watched',
-            _subtitle(video, item),
-          ].where((part) => part.isNotEmpty).join(' · '),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (favorite)
-              Icon(
-                Icons.star_rounded,
-                size: 18,
-                color: Theme.of(context).colorScheme.primary,
-                semanticLabel: 'Favorite',
-              ),
-            if (!_selecting)
-              IconButton(
-                tooltip: 'More options for ${item.title}',
-                icon: const Icon(Icons.more_vert),
-                onPressed: () => _menu(context, item, index),
-              ),
-          ],
-        ),
-        onTap: () => _activate(context, visible, index),
-        onLongPress: () => _select(item),
       ),
     );
   }
@@ -897,6 +901,7 @@ class _VideoListViewState extends State<VideoListView> {
           borderRadius: BorderRadius.circular(16),
           onTap: () => _activate(context, visible, index),
           onLongPress: () => _select(item),
+          onSecondaryTap: _selecting ? null : () => _menu(context, item, index),
           child: Padding(
             padding: const EdgeInsets.all(4),
             child: LayoutBuilder(

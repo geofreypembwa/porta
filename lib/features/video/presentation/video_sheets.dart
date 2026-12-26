@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart' show AudioTrack, SubtitleTrack;
 
 import '../../files/file_access.dart';
+import '../../../shared/equalizer.dart';
 import '../data/video_store.dart';
 import '../domain/video_item.dart';
 import '../playback/video_playback.dart';
@@ -410,6 +411,61 @@ Future<void> _saveStyle(BuildContext context, VideoStore store) async {
   await runVideoAction(
     context,
     () => store.saveSubtitleStyle(trimmed, store.settings.subtitleStyle),
+  );
+}
+
+/// Sound presets and bands for videos, the same filters Audio uses.
+Future<void> showVideoEqualizer(BuildContext context) {
+  final video = VideoScope.of(context);
+  final store = video.store;
+  return showVideoSheet<void>(
+    context,
+    title: 'Equalizer',
+    listenable: store,
+    children: (sheet) {
+      final settings = store.settings;
+      void set(Map<String, Object?> changes) => unawaited(
+        runVideoAction(sheet, () => video.playback.setSound(changes)),
+      );
+      return [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Wrap(
+            spacing: 8,
+            children: [
+              for (final MapEntry(:key, :value) in equalizerPresets.entries)
+                ChoiceChip(
+                  label: Text(key),
+                  selected: settings.soundPreset == key,
+                  onSelected: (_) =>
+                      set({'soundPreset': key, 'soundGains': value}),
+                ),
+            ],
+          ),
+        ),
+        for (final (i, hertz) in equalizerBands.indexed)
+          ListTile(
+            dense: true,
+            leading: SizedBox(width: 56, child: Text(bandLabel(hertz))),
+            title: Slider(
+              value: settings.soundGains[i],
+              min: -maxBandGain,
+              max: maxBandGain,
+              divisions: 24,
+              label: '${settings.soundGains[i].round()} dB',
+              onChanged: (gain) => set({
+                'soundPreset': 'Custom',
+                'soundGains': [...settings.soundGains]..[i] = gain,
+              }),
+            ),
+          ),
+        SwitchListTile(
+          title: const Text('Even out loud and quiet'),
+          value: settings.soundNight,
+          onChanged: (on) => set({'soundNight': on}),
+        ),
+      ];
+    },
   );
 }
 

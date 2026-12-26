@@ -174,6 +174,7 @@ class _Poster extends StatelessWidget {
             borderRadius: BorderRadius.circular(14),
             onTap: () => openFilmPage(context, movie),
             onLongPress: () => unawaited(showVideoActions(context, movie)),
+            onSecondaryTap: () => unawaited(showVideoActions(context, movie)),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [

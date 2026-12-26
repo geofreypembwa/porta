@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../../audio/data/json_file.dart';
 import '../../library/local_library.dart';
+import '../../../shared/equalizer.dart';
 import '../domain/details.dart';
 import '../domain/smart_list.dart';
 import '../domain/watch_stats.dart';
@@ -155,6 +156,9 @@ class VideoSettings {
     this.skipIntro = false,
     this.pinnedFolders = const [],
     this.hiddenFolders = const [],
+    this.soundPreset = 'Flat',
+    this.soundGains = const [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    this.soundNight = false,
     this.kidsFolders = const [],
     this.kidsVideos = const [],
     this.ownSubtitleStyles = const {},
@@ -231,6 +235,19 @@ class VideoSettings {
   /// Folders left out of Videos. Their files are not touched.
   final List<String> hiddenFolders;
   static const maxFolderMarks = 50;
+
+  /// The video equalizer: the preset's name ('Custom' after a change by
+  /// hand), one gain per band, and evening out loud and quiet passages.
+  final String soundPreset;
+  final List<double> soundGains;
+  final bool soundNight;
+
+  AudioEffects get soundEffects => AudioEffects(
+    enabled: true,
+    preset: soundPreset,
+    gains: soundGains,
+    night: soundNight,
+  );
 
   /// What Kids view shows: folder paths and video references.
   final List<String> kidsFolders;
@@ -331,6 +348,13 @@ class VideoSettings {
       skipIntro: value['skipIntro'] == true,
       pinnedFolders: _paths(value['pinnedFolders']),
       hiddenFolders: _paths(value['hiddenFolders']),
+      soundPreset:
+          value['soundPreset'] == 'Custom' ||
+              equalizerPresets.containsKey(value['soundPreset'])
+          ? value['soundPreset'] as String
+          : 'Flat',
+      soundGains: AudioEffects.cleanGains(value['soundGains']),
+      soundNight: value['soundNight'] == true,
       kidsFolders: _paths(value['kidsFolders']),
       kidsVideos: _paths(value['kidsVideos']),
       ownSubtitleStyles: {
@@ -409,6 +433,9 @@ class VideoSettings {
     'skipIntro': skipIntro,
     'pinnedFolders': pinnedFolders,
     'hiddenFolders': hiddenFolders,
+    'soundPreset': soundPreset,
+    'soundGains': soundGains,
+    'soundNight': soundNight,
     'kidsFolders': kidsFolders,
     'kidsVideos': kidsVideos,
     'ownSubtitleStyles': {
