@@ -9,6 +9,7 @@ import '../../device_library/device_library.dart';
 import '../../files/file_details.dart';
 import '../../library/local_library.dart';
 import '../../media/music_video.dart';
+import '../../video/data/mp4_frame.dart';
 import '../domain/audio_groups.dart';
 import '../domain/audio_track.dart';
 import '../domain/lyrics.dart';
@@ -39,6 +40,7 @@ class AudioLibrary extends ChangeNotifier {
     this.readTags = _readFileTags,
     this.listFolder = _listMusicFolder,
     this.folderExists = _folderExists,
+    this.canPlayAsSong = canBeSong,
   }) : source =
            source ??
            (device?.android == true
@@ -52,6 +54,12 @@ class AudioLibrary extends ChangeNotifier {
   final Future<ParsedAudio> Function(String path, {bool artwork}) readTags;
   final Stream<AudioTrack> Function(String folder) listFolder;
   final Future<bool> Function(String folder) folderExists;
+
+  /// Whether a video beside the songs has sound to play.
+  final Future<bool> Function(String path) canPlayAsSong;
+
+  /// The answers for videos already looked at, by place and size.
+  final _songs = <(Uri, int?), bool>{};
 
   static const maxTracks = 20000;
 
@@ -254,6 +262,12 @@ class AudioLibrary extends ChangeNotifier {
     }
   }
 
+  Future<bool> _isSong(AudioTrack track) async {
+    if (!track.isVideo || !track.reference.isScheme('file')) return true;
+    return _songs[(track.reference, track.details.byteLength)] ??=
+        await canPlayAsSong(track.reference.toFilePath());
+  }
+
   Future<void> _load(int generation) async {
     final found = <Uri, AudioTrack>{};
     final unavailableMusicFolders = <String>[];
@@ -287,7 +301,10 @@ class AudioLibrary extends ChangeNotifier {
               kind: 'videos',
               onPartial: () => partial = true,
             )) {
-              if (besideSongs(track.folder, audioFolders)) add(track);
+              if (besideSongs(track.folder, audioFolders) &&
+                  await _isSong(track)) {
+                add(track);
+              }
               if (truncated || generation != _generation) break;
             }
           }
@@ -300,7 +317,8 @@ class AudioLibrary extends ChangeNotifier {
             try {
               await for (final track in listFolder(folder)) {
                 if (!store.isMusicFolderExcluded(track.folder) &&
-                    (!track.isVideo || store.includeMusicVideos)) {
+                    (!track.isVideo || store.includeMusicVideos) &&
+                    await _isSong(track)) {
                   add(track);
                 }
                 if (truncated || generation != _generation) break;

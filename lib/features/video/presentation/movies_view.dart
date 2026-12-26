@@ -29,7 +29,10 @@ bool isMovieIn(VideoServices video, VideoItem item) =>
 /// The person's word first, then where the file is kept.
 bool isMusicVideoIn(VideoServices video, VideoItem item) =>
     video.store.record(item.reference)?.music ??
-    (video.loadedLibrary?.keptAsMusic(item) ?? false);
+    // Without sound it is no music, wherever it is kept.
+    (item.info.hasAudio != false &&
+        item.details.byteLength != 0 &&
+        (video.loadedLibrary?.keptAsMusic(item) ?? false));
 
 /// The orders a wall of posters can be in.
 const _movieSorts = [

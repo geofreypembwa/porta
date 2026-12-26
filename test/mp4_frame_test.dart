@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -30,7 +31,32 @@ Future<Object?> _read(List<int> tracks) => readMp4Frame(
   ),
 );
 
+List<int> _sound(String kind) => _box(
+  'trak',
+  _box('mdia', _box('hdlr', [...List.filled(8, 0), ...kind.codeUnits])),
+);
+
 void main() {
+  test('only a whole video with sound can be a song', () async {
+    final temp = Directory.systemTemp.createTempSync('porta-song-');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    Future<bool> song(String name, List<int> bytes) =>
+        canBeSong((File('${temp.path}/$name')..writeAsBytesSync(bytes)).path);
+    final head = _box('ftyp', 'isom'.codeUnits);
+    expect(
+      await song('a.mp4', [...head, ..._box('moov', _sound('soun'))]),
+      isTrue,
+    );
+    expect(
+      await song('b.mp4', [...head, ..._box('moov', _sound('vide'))]),
+      isFalse,
+    );
+    expect(await song('broken.mp4', [1, 2, 3, 4, 5, 6, 7, 8, 9]), isFalse);
+    expect(await song('empty.mkv', []), isFalse);
+    expect(await song('other.mkv', [26, 69, 223]), isTrue);
+    expect(await canBeSong('${temp.path}/gone.mp4'), isTrue);
+  });
+
   test('reads the picture track, not the sound track', () async {
     expect(await _read([..._track(0, 0), ..._track(540, 960)]), (
       width: 540,

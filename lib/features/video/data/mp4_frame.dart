@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import '../../audio/domain/tag_reader.dart';
@@ -41,6 +42,43 @@ Future<({int width, int height, int rotation})?> readMp4Frame(
     }
   }
   return best;
+}
+
+/// Whether a video can stand in as a song. No only for what is plainly not
+/// one: an empty file, or an MP4, MOV or M4V that is damaged or has no sound
+/// track. Other containers, and files that cannot be read now, are kept.
+Future<bool> canBeSong(String path) async {
+  try {
+    return await withFileTagSource(path, (source) async {
+      if (await source.length() == 0) return false;
+      final name = path.toLowerCase();
+      if (!const ['.mp4', '.m4v', '.mov'].any(name.endsWith)) return true;
+      return await mp4HasSound(source) ?? false;
+    });
+  } on FileSystemException {
+    return true;
+  }
+}
+
+/// Whether an MP4 has a sound track, or null when it is not a whole MP4.
+Future<bool?> mp4HasSound(TagSource source) async {
+  final length = await source.length();
+  final moovs = await _boxes(source, 0, length, 'moov');
+  if (moovs.isEmpty) return null;
+  for (final moov in moovs) {
+    for (final trak in await _boxes(source, moov.$1, moov.$2, 'trak')) {
+      for (final mdia in await _boxes(source, trak.$1, trak.$2, 'mdia')) {
+        for (final hdlr in await _boxes(source, mdia.$1, mdia.$2, 'hdlr')) {
+          final bytes = await source.read(hdlr.$1, 12);
+          if (bytes.length == 12 &&
+              String.fromCharCodes(bytes, 8, 12) == 'soun') {
+            return true;
+          }
+        }
+      }
+    }
+  }
+  return false;
 }
 
 /// Where the contents of each box of [type] between [from] and [to] lie.

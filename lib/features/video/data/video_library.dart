@@ -439,6 +439,7 @@ Future<VideoInfo?> _readContainerInfo(String path) async {
     return await withFileTagSource(path, (source) async {
       final duration = (await readAudioTags(source)).duration;
       final frame = await readMp4Frame(source);
+      final sound = frame == null ? null : await mp4HasSound(source);
       return duration == null && frame == null
           ? null
           : VideoInfo(
@@ -446,6 +447,7 @@ Future<VideoInfo?> _readContainerInfo(String path) async {
               width: frame?.width,
               height: frame?.height,
               rotation: frame?.rotation,
+              hasAudio: sound,
             );
     });
   } on FileSystemException {

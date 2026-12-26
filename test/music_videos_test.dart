@@ -17,8 +17,12 @@ void main() {
     () async {
       final root = await Directory.systemTemp.createTemp('porta_mv_');
       addTearDown(() => root.delete(recursive: true));
-      File('${root.path}/v/Band S01E01.mp4').createSync(recursive: true);
-      File('${root.path}/m/Band S01E02.mp4').createSync(recursive: true);
+      File('${root.path}/v/Band S01E01.mp4')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('video');
+      File('${root.path}/m/Band S01E02.mp4')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('video');
       final services = VideoServices.inMemory()
         ..musicRoots = () => ['${root.path}/m'];
       addTearDown(services.dispose);

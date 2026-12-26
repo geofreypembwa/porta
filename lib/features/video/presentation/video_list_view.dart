@@ -838,6 +838,8 @@ class _VideoListViewState extends State<VideoListView> {
     final views = video.store.record(item.reference)?.views ?? 0;
     return [
       if (saved != null) '${videoTime(saved.remaining)} left',
+      // Listed because the file is there, but there is nothing to play.
+      if (item.details.byteLength == 0) 'Empty file',
       if (widget.filenames) ...[
         ?item.format,
         item.details.sizeLabel,
