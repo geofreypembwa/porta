@@ -645,7 +645,6 @@ class _TrackListViewState extends State<TrackListView> {
         ),
         IconButton(
           tooltip: 'Shuffle all',
-          visualDensity: compact,
           onPressed: visible.isEmpty
               ? null
               : () => controller.playTracks(
@@ -660,7 +659,6 @@ class _TrackListViewState extends State<TrackListView> {
             options: {widget.initialSort, ...widget.sorts}.toList(),
             sort: sort,
             descending: descending,
-            visualDensity: compact,
             changed:
                 sort != widget.initialSort ||
                 descending != widget.initialDescending,
@@ -670,12 +668,10 @@ class _TrackListViewState extends State<TrackListView> {
         if (widget.filterable)
           FilterButton(
             count: _filter.count,
-            visualDensity: compact,
             onPressed: () => unawaited(_chooseFilter(context, audio)),
           ),
         IconButton(
           tooltip: 'Select tracks',
-          visualDensity: compact,
           icon: const Icon(Icons.checklist),
           onPressed: visible.isEmpty
               ? null

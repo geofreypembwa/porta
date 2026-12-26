@@ -339,7 +339,8 @@ class LibraryRow extends StatelessWidget {
         leading: onSelect == null
             ? Icon(LibraryCategory.of(file).icon, color: colors.primary)
             : IconButton(
-                tooltip: selected ? 'Deselect file' : 'Select file',
+                tooltip:
+                    '${selected ? 'Deselect' : 'Select'} ${file.details.name}',
                 onPressed: onSelect,
                 icon: Icon(
                   selected ? Icons.check_box : Icons.check_box_outline_blank,

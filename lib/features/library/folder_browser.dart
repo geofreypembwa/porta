@@ -775,7 +775,8 @@ class _BrowserFolderPageState extends State<BrowserFolderPage>
         trailing: entry.directory
             ? (_grid ? null : const Icon(Icons.chevron_right))
             : IconButton(
-                tooltip: selected ? 'Deselect file' : 'Select file',
+                tooltip:
+                    '${selected ? 'Deselect' : 'Select'} ${file.details.name}',
                 onPressed: _updating ? null : () => _toggle(entry),
                 icon: Icon(
                   selected ? Icons.check_box : Icons.check_box_outline_blank,
