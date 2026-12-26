@@ -519,7 +519,9 @@ void main() {
     await tester.pumpWidget(
       DocumentScope(
         services: DocumentServices.inMemory(),
-        child: MaterialApp(home: PdfScreen(file: _selectedWithReference(access))),
+        child: MaterialApp(
+          home: PdfScreen(file: _selectedWithReference(access)),
+        ),
       ),
     );
     await _waitFor(tester, find.text('Page 1 of 2'));
