@@ -10,6 +10,7 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 - The equalizer's output level counts the volume boost, and the limiter note is no longer cut off.
 - A new name that cannot be used keeps the rename dialog and what you typed.
 - The bottom navigation stays while a mini player shows, so the player no longer slides into its place.
+- The song menu is grouped: playing, finding, this song, the file.
 
 ### In short
 

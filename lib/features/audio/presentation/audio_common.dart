@@ -682,6 +682,8 @@ Future<void> showTrackActions(
                   showMessage(context, 'Added to queue.');
                 }),
               ),
+              // Grouped: playing, finding, this song, the file.
+              const Divider(height: 1),
               if (onOpenAlbum != null && track.tags.album != null)
                 ListTile(
                   leading: const Icon(Icons.album_outlined),
@@ -729,6 +731,7 @@ Future<void> showTrackActions(
                   ),
                 ),
               ),
+              const Divider(height: 1),
               if (audio.loadedLibrary != null)
                 ListTile(
                   leading: const Icon(Icons.edit_outlined),
@@ -747,6 +750,7 @@ Future<void> showTrackActions(
                   ),
                   onTap: () => act(() => hideFromLibrary(context, track)),
                 ),
+              const Divider(height: 1),
               ...fileActionTiles(
                 sheet,
                 trackFileActions(context, [track]),
