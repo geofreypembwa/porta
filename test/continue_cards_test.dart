@@ -1,3 +1,4 @@
+import 'package:porta/features/files/file_details.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:porta/features/audio/audio_services.dart';
@@ -258,6 +259,38 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(ContinueScreen), findsOneWidget);
     expect(find.text('Trip'), findsNothing);
+  });
+
+  testWidgets('a row card fits twice the text size on a small phone', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(320, 700)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(2)),
+          child: Scaffold(
+            body: ContinueRow(
+              actions: actions,
+              entries: [
+                ContinueEntry(
+                  kind: ContinueKind.reading,
+                  file: LibraryFile(_report, const FileDetails(name: 'a.pdf')),
+                  title: 'A very long name of a report that needs two lines',
+                  detail: 'Page 7 of 12, a long way through the whole report',
+                  progress: 0.5,
+                  updated: DateTime(2026),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('cards fit large text on a narrow phone', (tester) async {
