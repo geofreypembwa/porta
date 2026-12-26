@@ -203,6 +203,7 @@
 | Gallery G10, more memories | Implemented: a few days in a row, a weekend, last month's clips. Format, analyze and `gallery_test` pass; 4 mutations each failed a test. Full suite not run. | Next: G11, large text and labels. |
 | Gallery G11, access | Tests for text at twice the size (320x640 and 740x360) and for names and tap sizes of every control; memory cards widen with large text. Format, analyze and `gallery_test` pass; 3 mutations each failed a test. Not checked with TalkBack on a device; full suite not run. | Owner to look at G8 to G11 on a phone. |
 | Batch check of the parallel stages (2026-12-26) | Continue, Video, Documents, Gallery and Images work from several sessions, checked together on a clean copy of `d290acb`: format and analyze clean, 1,411 tests passed, 16 skipped. **Not every stage was seen on a phone** (see each row). Video reports the Linux app does not build on the development machine. | Nothing pushed |
+| Accessibility pass and outside review (2026-12-26) | Contrast of navigation and shuffle/repeat, distinct Gallery labels, camera-left-out note, storage names, large text on Recent, Audio, the image viewer and PDF pages; commits `e8f84b7`, `7e19bfb`, `6cb6cdc`, `8bc56b9`, each with tests. Settings, About, Privacy, Online, Welcome and the PIN pad showed no overflow at 2x text in a temporary probe. **Not seen on a device**; Haven's own screens not probed; full suite not run. |
 
 ## Housekeeping and repository state
 
