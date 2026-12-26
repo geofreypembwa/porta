@@ -17,11 +17,15 @@ bool looksLikeClip(VideoItem item) {
       length <= maxClipLength;
 }
 
-/// Files known only from Recent have no folder recorded; their path has it.
-bool wasFilmed(VideoItem item) => isCameraFolder(
-  item.folder ??
-      (item.reference.isScheme('file') ? item.reference.resolve('.').path : ''),
-);
+/// Where [item] is kept, or empty when that is not known. Files known only from
+/// Recent have no folder recorded; their path has it.
+String folderPathOf(VideoItem item) =>
+    item.folder ??
+    (item.reference.isScheme('file')
+        ? item.reference.resolve('.').toFilePath()
+        : '');
+
+bool wasFilmed(VideoItem item) => isCameraFolder(folderPathOf(item));
 
 /// The clips among [items], newest first. [chosen] is what the person decided
 /// about a video, which always wins. What they filmed themselves is Gallery's,

@@ -146,6 +146,10 @@ class VideoSettings {
     this.pictureAspect,
     this.screenshotButton = true,
     this.cameraClips = false,
+    this.clipsUp = false,
+    this.clipAutoNext = false,
+    this.clipMuted = false,
+    this.clipSpeed = 1,
   });
 
   final ResumeMode resume;
@@ -207,6 +211,14 @@ class VideoSettings {
   /// Shows what the camera filmed in Clips too. Gallery always has it.
   final bool cameraClips;
 
+  /// Clips are swiped up and down instead of sideways.
+  final bool clipsUp;
+
+  /// A clip that ends goes on to the next one instead of repeating.
+  final bool clipAutoNext;
+  final bool clipMuted;
+  final double clipSpeed;
+
   static VideoSettings decode(Object? value) {
     if (value is! Map<String, dynamic>) return const VideoSettings();
     int seconds(String key, int fallback, int min, int max) =>
@@ -266,6 +278,13 @@ class VideoSettings {
       },
       screenshotButton: value['screenshotButton'] != false,
       cameraClips: value['cameraClips'] == true,
+      clipsUp: value['clipsUp'] == true,
+      clipAutoNext: value['clipAutoNext'] == true,
+      clipMuted: value['clipMuted'] == true,
+      clipSpeed: switch (value['clipSpeed']) {
+        final num speed when speed >= 0.25 && speed <= 4 => speed.toDouble(),
+        _ => 1,
+      },
     );
   }
 
@@ -304,6 +323,10 @@ class VideoSettings {
     'pictureAspect': pictureAspect,
     'screenshotButton': screenshotButton,
     'cameraClips': cameraClips,
+    'clipsUp': clipsUp,
+    'clipAutoNext': clipAutoNext,
+    'clipMuted': clipMuted,
+    'clipSpeed': clipSpeed,
   };
 
   /// Returns a copy with [changes] applied through the JSON form, which keeps
@@ -415,6 +438,7 @@ class VideoRecord {
     this.clip,
     this.movie,
     this.series,
+    this.music,
   });
 
   final DateTime seen;
@@ -439,6 +463,9 @@ class VideoRecord {
   /// False when the person took it out of the series its name suggests.
   bool? series;
 
+  /// The person's word on whether this is a music video.
+  bool? music;
+
   static VideoRecord? decode(Object? value) {
     if (value is! Map<String, dynamic> || value['seen'] is! int) return null;
     Duration delay(String key) => value[key] is int
@@ -459,6 +486,7 @@ class VideoRecord {
       clip: value['clip'] is bool ? value['clip'] as bool : null,
       movie: value['movie'] is bool ? value['movie'] as bool : null,
       series: value['series'] is bool ? value['series'] as bool : null,
+      music: value['music'] is bool ? value['music'] as bool : null,
     );
   }
 
@@ -476,6 +504,7 @@ class VideoRecord {
     'clip': ?clip,
     'movie': ?movie,
     'series': ?series,
+    'music': ?music,
   };
 }
 
@@ -1069,6 +1098,13 @@ class VideoStore extends ChangeNotifier {
   /// Puts a video in Movies or takes it out, whatever its name and length.
   void setMovie(Uri reference, bool movie) {
     _recordFor(reference).movie = movie;
+    _scheduleCatalog();
+    _notify();
+  }
+
+  /// Lists a video among the music videos, or takes it off that list.
+  void setMusic(Uri reference, bool music) {
+    _recordFor(reference).music = music;
     _scheduleCatalog();
     _notify();
   }

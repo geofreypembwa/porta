@@ -13,6 +13,7 @@ import '../domain/video_item.dart';
 import '../video_services.dart';
 import 'clips_view.dart';
 import 'movies_view.dart';
+import 'music_view.dart';
 import 'series_view.dart';
 import 'video_collections.dart';
 import 'video_common.dart';
@@ -384,6 +385,7 @@ class _PlayerViewState extends State<_PlayerView>
     'Clips',
     'Movies',
     'Series',
+    'Music',
     'Playlists',
     'Collections',
     'Folders',
@@ -456,6 +458,7 @@ class _PlayerViewState extends State<_PlayerView>
                   const ClipsView(),
                   const MoviesView(),
                   const SeriesView(),
+                  const MusicVideosView(),
                   const VideoPlaylistsView(),
                   const VideoCollectionsView(),
                   BriskLibraryFolders(

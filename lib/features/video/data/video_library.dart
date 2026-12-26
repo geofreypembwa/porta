@@ -8,6 +8,7 @@ import '../../device_library/device_library.dart';
 import '../../files/file_details.dart';
 import '../../library/local_library.dart';
 import '../../media/folder_tree.dart';
+import '../../media/music_video.dart';
 import '../domain/video_item.dart';
 import 'video_platform.dart';
 import 'video_store.dart';
@@ -51,6 +52,25 @@ class VideoLibrary extends ChangeNotifier {
   final Future<VideoInfo?> Function(String path) readDesktopInfo;
 
   static const maxVideos = 20000;
+
+  /// On a computer, the folders Audio takes music from: their videos are
+  /// music videos.
+  List<String> Function()? musicRoots;
+
+  /// Folders that hold songs (phone), and the videos of the music folders
+  /// (computer), some of which are in no video folder.
+  Set<String> _songFolders = const {};
+  Map<Uri, VideoItem> _fromMusic = const {};
+
+  /// Whether where [item] is kept makes it a music video.
+  bool keptAsMusic(VideoItem item) =>
+      _fromMusic.containsKey(item.reference) ||
+      besideSongs(item.folder, _songFolders);
+
+  /// Videos found in music folders only.
+  Iterable<VideoItem> get musicOnly => _fromMusic.values.where(
+    (item) => !_byReference.containsKey(item.reference),
+  );
 
   List<VideoItem> _items = const [];
   final _byReference = <Uri, VideoItem>{};
@@ -176,6 +196,28 @@ class VideoLibrary extends ChangeNotifier {
     }
     if (generation != _generation || _disposed) return;
     store.markSeen(found.keys);
+    final songFolders = <String>{};
+    final fromMusic = <Uri, VideoItem>{};
+    try {
+      if (source == VideoLibrarySource.deviceIndex) {
+        await _readSongFolders(songFolders);
+      } else {
+        for (final root in musicRoots?.call() ?? const <String>[]) {
+          await for (final item in listFolder(root)) {
+            if (fromMusic.length >= maxVideos) break;
+            fromMusic[item.reference] = item;
+          }
+        }
+      }
+    } on Exception {
+      // Without them nothing is taken for a music video until the next look.
+    }
+    if (generation != _generation || _disposed) return;
+    _songFolders = songFolders;
+    _fromMusic = {
+      for (final entry in fromMusic.entries)
+        entry.key: _withRecord(entry.value),
+    };
     final items = [for (final item in found.values) _withRecord(item)];
     _items = List.unmodifiable(items);
     _byReference
@@ -223,6 +265,26 @@ class VideoLibrary extends ChangeNotifier {
           volume: file.volume,
           modified: file.modified,
         );
+      }
+      if (!page.hasMore || page.files.isEmpty) return;
+      offset += page.files.length;
+    }
+  }
+
+  Future<void> _readSongFolders(Set<String> folders) async {
+    final device = this.device;
+    if (device == null || device.access != DeviceAccess.granted) return;
+    var offset = 0;
+    for (var pages = 0; pages < maxVideos ~/ 50; pages++) {
+      final page = await device.page(
+        query: '',
+        kind: 'audio',
+        volume: null,
+        order: 'name',
+        offset: offset,
+      );
+      for (final file in page.files) {
+        folders.add(file.parent);
       }
       if (!page.hasMore || page.files.isEmpty) return;
       offset += page.files.length;

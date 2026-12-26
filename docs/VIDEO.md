@@ -87,9 +87,19 @@ Example: tapping the third video in Explore calls `playVideos(context, folderVid
 Code: `domain/clips.dart` (the rule), `presentation/clips_view.dart` (the tab) and `presentation/clip_feed.dart` (the feed).
 
 - **Tab:** a grid of covers, newest first, with the count, Shuffle and a **Camera videos** switch. Long press opens the usual video menu.
-- **Feed:** starts at the clip tapped. Swipe up or down for the next or previous one; each repeats until you move on. Tap to pause, touch and hold for the hold speed, drag the thin line at the bottom to seek. At the side: Favorite, Share, Delete and More (Open in player, Mute, Add to playlist, Not a clip, Information, Move to Haven). ↑/↓, Space and Esc work on a computer.
+- **Feed:** starts at the clip tapped. Swipe sideways (or up and down, a setting) for the next or previous one; each repeats until you move on, or with auto-advance the next one follows when it ends. Tap to pause, touch and hold for the hold speed, drag the thin line at the bottom to seek. At the side: Favorite, Share, Delete and More (Open in player, Mute, Add to playlist, Not a clip, Information, Move to Haven). Arrow keys, Space and Esc work on a computer.
 - **One player:** the next clip is opened when the swipe comes to rest (opening it earlier made the swipe stutter), with its cover shown until the picture starts. Leaving the feed stops it. "Open in player" turns the repeat off and counts the video as watched from then on (`VideoPlayback.watchFully`). Clips in Gallery play the same way.
-- **Remembered:** the correction in `VideoRecord.clip`, the switch in `VideoSettings.cameraClips`.
+- **Remembered:** the correction in `VideoRecord.clip`; `VideoSettings` keeps `cameraClips`, `clipsUp`, `clipAutoNext`, `clipMuted` and `clipSpeed`. Mute and speed chosen in the feed apply to clips only (`VideoPlayback.useClipSound` and `leaveClips`).
+- **Still screens:** the video plugin creates its surface after the next frame, so `EngineVideoSession` asks for one; without it the feed's still cover timed out after 10 seconds.
+- **Folders:** with clips in more than one folder, an **All folders** button lists them with their counts, and one can be shown alone; the choice lasts while the tab does.
+
+## Music videos
+
+Code: `lib/features/media/music_video.dart` (the rule, shared with Audio), `data/video_library.dart` and `presentation/music_view.dart`.
+
+- On a phone, a video in the same folder as songs. On a computer, a video in one of Audio's music folders, even when it is in no video folder.
+- The person's correction (`VideoRecord.music`) wins. A music video is not listed as a movie or episode unless it was put in Movies by hand.
+- The **Music** tab is a video list (list or grid, sorting, Play all, Shuffle).
 
 ## Movies and Series
 

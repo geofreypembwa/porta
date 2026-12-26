@@ -47,6 +47,13 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 - **Copy to… and Move to…** use one folder list with the full path below each name. On a computer, "Another folder…" opens the system's own chooser.
 - **Rename file** brings the extension back when it is left off. Songs, videos and pictures always keep theirs.
 
+### Clips options and Music videos
+- Fixed: a clip could fail with “The playback engine could not start” when the screen was still.
+- Clips are now swiped **sideways**; up and down is a setting.
+- A clip can **move on to the next one** when it ends instead of repeating, and Clips remember their own **mute and speed**.
+- With clips in several folders, **All folders** can be narrowed to one of them.
+- A **Music** tab in Videos lists music videos: videos kept beside songs (on a computer, in your music folders), with **Show in Music videos** and **Not a music video** to correct it.
+
 ### Movies and Series in Videos
 - A **Movies** tab: videos of 40 minutes or more that you did not film, as a wall of posters made from the film itself, with the ones you are part-way through on top. A tap carries on where you stopped.
 - A **Series** tab: episodes named like `Show S01E02` or `1x02`, or kept in `Show/Season 1`, grouped by show and season, with a button for the next one.

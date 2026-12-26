@@ -101,6 +101,7 @@ class _PortaAppState extends State<PortaApp> with WidgetsBindingObserver {
         }),
       );
     });
+    _video.musicRoots ??= () => _audio.store.musicFolders;
     _audio.videoThumbnail ??= (track) => _video.store.settings.thumbnails
         ? _video.platform.thumbnail(track.reference, width: 320)
         : Future.value(null);

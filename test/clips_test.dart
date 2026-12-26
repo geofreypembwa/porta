@@ -138,6 +138,7 @@ void main() {
       WidgetTester tester, {
       int index = 0,
       Size size = const Size(412, 892),
+      Map<String, Object?> settings = const {},
     }) async {
       tester.view
         ..physicalSize = size
@@ -146,6 +147,7 @@ void main() {
       sessions = [];
       library = LocalLibrary();
       final store = VideoStore();
+      if (settings.isNotEmpty) await store.updateSettings(settings);
       final platform = VideoPlatform(android: false);
       video = VideoServices(
         store: store,
@@ -193,14 +195,14 @@ void main() {
     String? playing() =>
         video.playback.playing ? video.playback.item?.filename : null;
 
-    testWidgets('swiping up plays the next clip and repeats it', (
+    testWidgets('swiping sideways plays the next clip and repeats it', (
       tester,
     ) async {
       await open(tester);
       expect(playing(), 'a.mp4');
       expect(sessions.last.properties['loop-file'], 'inf');
 
-      await tester.fling(find.byType(PageView), const Offset(0, -400), 2000);
+      await tester.fling(find.byType(PageView), const Offset(-400, 0), 2000);
       await _settle(tester);
       expect(playing(), 'b.mp4');
       expect(sessions.first.disposed, isTrue);
@@ -257,9 +259,9 @@ void main() {
       tester,
     ) async {
       await open(tester);
-      final finger = await tester.startGesture(const Offset(200, 700));
+      final finger = await tester.startGesture(const Offset(390, 400));
       for (var i = 0; i < 6; i++) {
-        await finger.moveBy(const Offset(0, -100));
+        await finger.moveBy(const Offset(-60, 0));
         await tester.pump(const Duration(milliseconds: 16));
       }
       expect(playing(), 'a.mp4');
@@ -400,6 +402,52 @@ void main() {
       await tester.pumpAndSettle();
       expect(video.store.settings.cameraClips, isTrue);
       expect(find.text('4 clips'), findsOneWidget);
+      // One folder at a time, and all of them again.
+      await tester.tap(find.widgetWithText(ActionChip, 'All folders'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ListTile, 'Camera'));
+      await tester.pumpAndSettle();
+      expect(find.text('1 clip'), findsOneWidget);
+      await tester.tap(find.widgetWithText(ActionChip, 'Camera'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ListTile, 'All folders'));
+      await tester.pumpAndSettle();
+      expect(find.text('4 clips'), findsOneWidget);
+    });
+
+    testWidgets('can be swiped up and down instead', (tester) async {
+      await open(tester, settings: {'clipsUp': true});
+      await tester.fling(find.byType(PageView), const Offset(0, -400), 2000);
+      await _settle(tester);
+      expect(playing(), 'b.mp4');
+    });
+
+    testWidgets('can move on by itself when a clip ends', (tester) async {
+      await open(tester, settings: {'clipAutoNext': true});
+      expect(sessions.last.properties['loop-file'], isNot('inf'));
+      sessions.last.finish();
+      await _settle(tester);
+      expect(playing(), 'b.mp4');
+      sessions.last.finish();
+      await _settle(tester);
+      expect(playing(), 'c.mp4');
+      // The last clip has nowhere to go and stays where it ended.
+      sessions.last.finish();
+      await _settle(tester);
+      expect(playing(), isNull);
+      expect(video.playback.item?.filename, 'c.mp4');
+    });
+
+    testWidgets('keeps its own sound and speed, and gives the player back', (
+      tester,
+    ) async {
+      await open(tester, settings: {'clipMuted': true, 'clipSpeed': 1.5});
+      expect(video.playback.muted, isTrue);
+      expect(video.playback.rate, 1.5);
+      await tester.tap(find.byType(BackButton));
+      await _settle(tester);
+      expect(video.playback.muted, isFalse);
+      expect(video.playback.rate, 1);
     });
 
     testWidgets('fits a phone on its side', (tester) async {

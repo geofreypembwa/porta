@@ -12,11 +12,19 @@ import 'video_common.dart';
 import 'video_list_view.dart';
 
 /// Whether Videos counts [item] as a film.
-bool isMovieIn(VideoServices video, VideoItem item) => isMovie(
-  item,
-  chosen: (reference) => video.store.record(reference)?.movie,
-  inSeries: (reference) => video.store.record(reference)?.series,
-);
+bool isMovieIn(VideoServices video, VideoItem item) =>
+    video.store.record(item.reference)?.movie ??
+    (!isMusicVideoIn(video, item) &&
+        isMovie(
+          item,
+          chosen: (_) => null,
+          inSeries: (reference) => video.store.record(reference)?.series,
+        ));
+
+/// The person's word first, then where the file is kept.
+bool isMusicVideoIn(VideoServices video, VideoItem item) =>
+    video.store.record(item.reference)?.music ??
+    (video.loadedLibrary?.keptAsMusic(item) ?? false);
 
 /// Videos' Movies tab: films as a wall of posters, newest first, under the
 /// ones that are part-way through.

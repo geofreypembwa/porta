@@ -7,6 +7,7 @@ import '../../bin/bin_files.dart';
 import '../../device_library/device_library.dart';
 import '../../files/file_details.dart';
 import '../../library/local_library.dart';
+import '../../media/music_video.dart';
 import '../domain/audio_groups.dart';
 import '../domain/audio_track.dart';
 import '../domain/lyrics.dart';
@@ -279,10 +280,7 @@ class AudioLibrary extends ChangeNotifier {
           }
           if (store.includeMusicVideos && audioFolders.isNotEmpty) {
             await for (final track in _deviceTracks(kind: 'videos')) {
-              if (track.folder case final folder?
-                  when audioFolders.contains(folder)) {
-                add(track);
-              }
+              if (besideSongs(track.folder, audioFolders)) add(track);
               if (truncated || generation != _generation) break;
             }
           }

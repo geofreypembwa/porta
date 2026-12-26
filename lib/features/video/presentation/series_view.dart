@@ -8,6 +8,7 @@ import '../data/video_library.dart';
 import '../domain/shows.dart';
 import '../domain/video_item.dart';
 import '../video_services.dart';
+import 'movies_view.dart' show isMusicVideoIn;
 import 'clip_cover.dart';
 import 'details_editor.dart';
 import 'video_collections.dart';
@@ -15,7 +16,7 @@ import 'video_common.dart';
 import 'video_list_view.dart';
 
 List<Show> showsIn(VideoServices video, VideoLibrary library) => showsAmong(
-  library.items,
+  library.items.where((item) => !isMusicVideoIn(video, item)),
   isMovie: (reference) => video.store.record(reference)?.movie,
   inSeries: (reference) => video.store.record(reference)?.series,
 );

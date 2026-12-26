@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show WidgetsBinding;
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
@@ -75,6 +76,9 @@ class EngineVideoSession implements VideoSession {
             : null,
       ),
     );
+    // The plugin waits for the next frame before it creates the surface. A
+    // still screen, such as a clip's cover, draws none unless asked.
+    WidgetsBinding.instance.scheduleFrame();
     await controller.platform.future.timeout(const Duration(seconds: 10));
   }
 

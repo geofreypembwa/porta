@@ -110,8 +110,11 @@ class VideoServices {
       library: library,
       platform: platform,
       device: device,
-    );
+    )..musicRoots = musicRoots;
   }
+
+  /// Set when Audio is there: its music folders on a computer.
+  List<String> Function()? musicRoots;
 
   VideoLibrary? get loadedLibrary => _library;
   LocalLibrary? get localLibrary => _library?.library;

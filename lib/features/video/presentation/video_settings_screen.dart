@@ -70,6 +70,18 @@ class VideoSettingsScreen extends StatelessWidget {
                 (mode) => set('resume', mode.name),
               ),
               toggle(
+                'clipsUp',
+                'Swipe clips up and down',
+                settings.clipsUp,
+                subtitle: 'Off: swipe clips sideways.',
+              ),
+              toggle(
+                'clipAutoNext',
+                'Play the next clip automatically',
+                settings.clipAutoNext,
+                subtitle: 'Off: each clip repeats until you swipe.',
+              ),
+              toggle(
                 'countdown',
                 'Countdown before the next video',
                 settings.countdown,

@@ -392,7 +392,7 @@ void main() {
           ),
         );
         final toggleFinder = find.text('Continue video audio in background');
-        await tester.ensureVisible(toggleFinder);
+        await tester.scrollUntilVisible(toggleFinder, 200);
         expect(toggleFinder, findsOneWidget);
         await tester.tap(toggleFinder);
         await tester.pumpAndSettle();

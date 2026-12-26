@@ -9,6 +9,7 @@ import '../../files/file_actions.dart' show shareOrSay;
 import '../../files/file_operations.dart';
 import '../../files/file_sharing.dart';
 import '../../media/playback_session.dart' show PlaybackStatus;
+import '../data/video_store.dart';
 import '../domain/video_item.dart';
 import '../playback/video_playback.dart';
 import '../video_services.dart';
@@ -16,6 +17,7 @@ import 'clip_cover.dart';
 import 'video_common.dart';
 import 'video_list_view.dart';
 import 'video_player_screen.dart';
+import 'video_sheets.dart' show speedShort;
 import '../../../shared/messages.dart';
 
 /// Opens [clips] full screen at [index].
@@ -60,24 +62,52 @@ class _ClipFeedScreenState extends State<ClipFeedScreen> {
   /// old one plays on until the new page has come to rest.
   bool get _here => _mine && _started == _clip.reference;
 
+  /// Set once the clip in view has ended and the feed has moved on.
+  bool _passed = false;
+  VideoStore? _store;
+
+  VideoSettings get _settings => _store!.settings;
+
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      await _playback.useClipSound(
+        muted: _settings.clipMuted,
+        speed: _settings.clipSpeed,
+      );
       if (mounted) _start();
     });
+  }
+
+  /// With auto-advance, a clip that ends goes on to the next one.
+  void _followEnd() {
+    if (!_here || !_playback.ended) {
+      _passed = false;
+    } else if (!_passed && _settings.clipAutoNext) {
+      _passed = true;
+      _step(1);
+    }
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _playback = VideoScope.of(context).playback;
+    final video = VideoScope.of(context);
+    if (_store == null) video.playback.addListener(_followEnd);
+    _playback = video.playback;
+    _store = video.store;
   }
 
   @override
   void dispose() {
     _endFast();
+    _playback.removeListener(_followEnd);
     _stop();
+    final playback = _playback;
+    // After this frame, like the stop: restoring tells listeners.
+    scheduleMicrotask(() => unawaited(playback.leaveClips()));
     _pages.dispose();
     super.dispose();
   }
@@ -90,7 +120,7 @@ class _ClipFeedScreenState extends State<ClipFeedScreen> {
         [_clip],
         startAt: Duration.zero,
         casual: true,
-        loop: true,
+        loop: !_settings.clipAutoNext,
       ),
     );
   }
@@ -239,7 +269,30 @@ class _ClipFeedScreenState extends State<ClipFeedScreen> {
             row(
               _playback.muted ? Icons.volume_up : Icons.volume_off,
               _playback.muted ? 'Sound on' : 'Mute',
-              () => unawaited(_playback.toggleMute()),
+              () {
+                final muted = !_playback.muted;
+                unawaited(_playback.toggleMute());
+                _remember({'clipMuted': muted});
+              },
+            ),
+            row(Icons.speed, 'Speed ${speedShort(_settings.clipSpeed)}', () {
+              const speeds = [1.0, 1.25, 1.5, 2.0];
+              final next =
+                  speeds[(speeds.indexOf(_settings.clipSpeed) + 1) %
+                      speeds.length];
+              unawaited(_playback.setRate(next, remember: false));
+              _remember({'clipSpeed': next});
+            }),
+            row(
+              _settings.clipAutoNext ? Icons.repeat_one : Icons.skip_next,
+              _settings.clipAutoNext
+                  ? 'Repeat each clip'
+                  : 'Play the next clip automatically',
+              () {
+                final auto = !_settings.clipAutoNext;
+                unawaited(_playback.setLooping(!auto));
+                _remember({'clipAutoNext': auto});
+              },
             ),
             row(Icons.swipe_vertical_outlined, 'Not a clip', () {
               video.store.setClip(clip.reference, false);
@@ -260,6 +313,9 @@ class _ClipFeedScreenState extends State<ClipFeedScreen> {
 
   // Building --------------------------------------------------------------------
 
+  void _remember(Map<String, Object?> changes) =>
+      unawaited(runVideoAction(context, () => _store!.updateSettings(changes)));
+
   Widget _picture(VideoItem clip) {
     final surface = _playback.session?.surface;
     final playing = _mine && _started == clip.reference && surface != null;
@@ -268,6 +324,8 @@ class _ClipFeedScreenState extends State<ClipFeedScreen> {
     final drawn =
         playing &&
         _playback.status != PlaybackStatus.loading &&
+        // An ended video has no picture left, so its cover returns.
+        _playback.status != PlaybackStatus.ended &&
         _playback.state.position > Duration.zero;
     return Stack(
       fit: StackFit.expand,
@@ -453,6 +511,10 @@ class _ClipFeedScreenState extends State<ClipFeedScreen> {
           bindings: {
             const SingleActivator(LogicalKeyboardKey.arrowDown): () => _step(1),
             const SingleActivator(LogicalKeyboardKey.arrowUp): () => _step(-1),
+            const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
+                _step(1),
+            const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
+                _step(-1),
             const SingleActivator(LogicalKeyboardKey.space): _toggle,
             const SingleActivator(LogicalKeyboardKey.escape): () =>
                 Navigator.of(context).maybePop(),
@@ -468,7 +530,9 @@ class _ClipFeedScreenState extends State<ClipFeedScreen> {
                     onNotification: _settled,
                     child: PageView.builder(
                       controller: _pages,
-                      scrollDirection: Axis.vertical,
+                      scrollDirection: _settings.clipsUp
+                          ? Axis.vertical
+                          : Axis.horizontal,
                       itemCount: _clips.length,
                       onPageChanged: _show,
                       itemBuilder: (_, index) => KeyedSubtree(

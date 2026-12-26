@@ -219,14 +219,43 @@ class VideoPlayback extends ChangeNotifier {
     await _load(autoplay: true, startAt: startAt);
   }
 
+  /// The sound and speed in use before the Clips feed set its own.
+  (double, bool, bool)? _beforeClips;
+
+  /// Gives Clips their own remembered sound and speed. [leaveClips] puts the
+  /// player back as it was.
+  Future<void> useClipSound({
+    required bool muted,
+    required double speed,
+  }) async {
+    _beforeClips ??= (_rate, _rateChosen, this.muted);
+    if (muted != this.muted) await toggleMute();
+    await setRate(speed, remember: false);
+  }
+
+  Future<void> leaveClips() async {
+    final before = _beforeClips;
+    if (before == null) return;
+    _beforeClips = null;
+    final (rate, chosen, wasMuted) = before;
+    await setRate(rate, remember: false);
+    _rateChosen = chosen;
+    if (wasMuted != muted) await toggleMute();
+  }
+
+  /// Whether the video in view starts again by itself when it ends.
+  Future<void> setLooping(bool value) async {
+    if (_loop == value) return;
+    _loop = value;
+    await _session?.setProperty('loop-file', value ? 'inf' : 'no');
+  }
+
   /// Treats the clip that is playing like any other video from here on, for
   /// when it is opened in the player.
   Future<void> watchFully() async {
     _casual = false;
     _sessionCasual = false;
-    if (!_loop) return;
-    _loop = false;
-    await _session?.setProperty('loop-file', 'no');
+    await setLooping(false);
   }
 
   /// Plays a file handed over from Browse, Recent or Open with, on its own.

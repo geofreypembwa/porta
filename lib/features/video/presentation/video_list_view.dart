@@ -302,8 +302,9 @@ Future<void> showVideoActions(
     camera: store.settings.cameraClips,
   ).isNotEmpty;
   final movie = isMovieIn(video, item);
+  final music = isMusicVideoIn(video, item);
   final removed = store.record(item.reference)?.series == false;
-  final episode = !movie && !removed && episodeOf(item) != null;
+  final episode = !movie && !music && !removed && episodeOf(item) != null;
   return showVideoSheet<void>(
     context,
     title: item.title,
@@ -372,6 +373,11 @@ Future<void> showVideoActions(
             leading: const Icon(Icons.swipe_vertical_outlined),
             title: Text(clip ? 'Not a clip' : 'Show in Clips'),
             onTap: () => act(() => store.setClip(item.reference, !clip)),
+          ),
+          ListTile(
+            leading: const Icon(Icons.music_video_outlined),
+            title: Text(music ? 'Not a music video' : 'Show in Music videos'),
+            onTap: () => act(() => store.setMusic(item.reference, !music)),
           ),
           ListTile(
             leading: const Icon(Icons.local_movies_outlined),
