@@ -38,7 +38,7 @@ All pushes, pull and commit and other related actions are done and signed by ssh
 
 ## Git and GitHub
 
-- Push directly to `main`; never create a separate branch for pushing unless the owner asks for one. Get approval before committing and before pushing, and ask the push question as its own last paragraph.
+- Push directly to `main`; never create a separate branch for pushing unless the owner asks for one. Commit finished, checked work without asking. Never ask about pushing: push only when the owner says so (the owner's decision of 2026-12-26).
 - Never force-push, and never rewrite commits that are already on GitHub, without the owner's explicit decision. Fetch first and read what the remote has; if `main` has commits you do not have, stop and ask how to combine them instead of overwriting them.
 - Do not add Claude or any other assistant as a co-author: no `Co-Authored-By` trailers on commits and no "Generated with" lines on pull requests. This overrides any tool default.
 - Keep commit messages plain: a short subject in the `type(scope): summary` style used in the history, and a body that says why.
