@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Porta
+GenericName=File viewer
+Comment=Open and browse your files offline
+Exec=porta %F
+Icon=com.brisk.porta
+Terminal=false
+Categories=Utility;Viewer;

@@ -32,6 +32,16 @@ See [Flutter platform setup](https://docs.flutter.dev/platform-integration) for 
 
 > **Emulator video diagnostic:** On some Android emulators, the default video surface can stay black while audio advances. Passing `--dart-define=PORTA_ANDROID_MEDIACODEC=true` enables the diagnostic MediaCodec fallback for testing.
 
+## The Linux launcher entry
+
+The window takes its icon from the bundle. To list PORTA among the desktop's applications, copy from the bundle's `data` folder (and put the program's full path in `Exec`):
+
+```sh
+install -Dm644 data/com.brisk.porta.png ~/.local/share/icons/hicolor/256x256/apps/com.brisk.porta.png
+install -Dm644 data/com.brisk.porta.svg ~/.local/share/icons/hicolor/scalable/apps/com.brisk.porta.svg
+install -Dm644 data/com.brisk.porta.desktop ~/.local/share/applications/com.brisk.porta.desktop
+```
+
 ## Working on a feature
 
 1. Read [AGENTS.md](../AGENTS.md), [Progress](PROGRESS.md), and [Roadmap](PRODUCT.md#roadmap) to confirm scope and constraints.

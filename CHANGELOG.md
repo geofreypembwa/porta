@@ -4,6 +4,9 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 
 ## [Unreleased] — Audio overhaul and release tooling
 
+### A new icon
+- A gate with a lit file in its doorway: on the Android launcher (with a themed version) and start screen, in the app, and on Linux, which now has a window icon and launcher files.
+
 ### Preview: hold a file to look inside
 - **Holding a document** shows it in a card without opening it: PDF and Word pages, slides, a workbook's sheets, or the start of a text file. **Open**, **Select** and the file's menu are on the card. Looking changes no history or reading place.
 
