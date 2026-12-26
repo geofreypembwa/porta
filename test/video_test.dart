@@ -640,6 +640,71 @@ void main() {
     });
   });
 
+  group('countdown to the next video', () {
+    Future<Harness> ended({
+      bool viewer = true,
+      bool setting = true,
+      void Function(Harness h)? before,
+    }) async {
+      final h = Harness();
+      addTearDown(h.playback.dispose);
+      if (!setting) await h.store.updateSettings({'countdown': false});
+      if (viewer) h.playback.countdownViewers = 1;
+      await h.playback.playItems([
+        clip('one.mp4'),
+        clip('two.mp4'),
+      ], continuous: true);
+      await settle();
+      before?.call(h);
+      h.session.finish();
+      await settle();
+      return h;
+    }
+
+    test('waits in the full player, then plays', () async {
+      final h = await ended();
+      expect((h.current, h.playback.upNext?.filename), ('one.mp4', 'two.mp4'));
+      expect(h.playback.countdown, VideoPlayback.countdownSeconds);
+      await h.playback.playUpNext();
+      await settle();
+      expect((h.current, h.playback.countdown), ('two.mp4', null));
+    });
+
+    test('plays by itself when the time is up', () async {
+      final h = await ended();
+      await Future<void>.delayed(
+        const Duration(
+          seconds: VideoPlayback.countdownSeconds,
+          milliseconds: 300,
+        ),
+      );
+      await settle();
+      expect(h.current, 'two.mp4');
+    });
+
+    test('is called off by cancel, seeking and leaving', () async {
+      for (final stop in <Future<void> Function(Harness)>[
+        (h) async => h.playback.cancelCountdown(),
+        (h) => h.playback.seek(Duration.zero),
+        (h) => h.playback.pause(),
+        (h) async => h.playback.handleLifecycle(AppLifecycleState.paused),
+      ]) {
+        final h = await ended();
+        await stop(h);
+        expect((h.playback.upNext, h.current), (null, 'one.mp4'));
+      }
+    });
+
+    test('is skipped when off or nobody is looking', () async {
+      expect((await ended(setting: false)).current, 'two.mp4');
+      expect((await ended(viewer: false)).current, 'two.mp4');
+      final hidden = await ended(
+        before: (h) => h.playback.handleLifecycle(AppLifecycleState.hidden),
+      );
+      expect(hidden.current, 'two.mp4');
+    });
+  });
+
   group('Media coordination', () {
     test('video pauses audio and resumes it only when asked', () async {
       final coordinator = MediaCoordinator();

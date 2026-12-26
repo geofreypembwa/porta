@@ -18,7 +18,7 @@ bool looksLikeClip(VideoItem item) {
 }
 
 /// Files known only from Recent have no folder recorded; their path has it.
-bool _filmed(VideoItem item) => isCameraFolder(
+bool wasFilmed(VideoItem item) => isCameraFolder(
   item.folder ??
       (item.reference.isScheme('file') ? item.reference.resolve('.').path : ''),
 );
@@ -34,7 +34,7 @@ List<VideoItem> clipsAmong(
     [
       for (final item in items)
         if (chosen(item.reference) ??
-            (looksLikeClip(item) && (camera || !_filmed(item))))
+            (looksLikeClip(item) && (camera || !wasFilmed(item))))
           item,
     ]..sort((a, b) {
       final order = (b.modified ?? DateTime(0)).compareTo(

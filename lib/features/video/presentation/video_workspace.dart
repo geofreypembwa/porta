@@ -12,6 +12,8 @@ import '../data/video_library.dart';
 import '../domain/video_item.dart';
 import '../video_services.dart';
 import 'clips_view.dart';
+import 'movies_view.dart';
+import 'series_view.dart';
 import 'video_collections.dart';
 import 'video_common.dart';
 import 'video_list_view.dart';
@@ -380,6 +382,8 @@ class _PlayerViewState extends State<_PlayerView>
   static const _tabs = [
     'Videos',
     'Clips',
+    'Movies',
+    'Series',
     'Playlists',
     'Collections',
     'Folders',
@@ -450,6 +454,8 @@ class _PlayerViewState extends State<_PlayerView>
                         : 'Loading your videos…',
                   ),
                   const ClipsView(),
+                  const MoviesView(),
+                  const SeriesView(),
                   const VideoPlaylistsView(),
                   const VideoCollectionsView(),
                   BriskLibraryFolders(

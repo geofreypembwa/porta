@@ -240,7 +240,10 @@ class VideoCollectionScreen extends StatelessWidget {
 
 /// The compact Continue watching strip. Hidden when nothing is in progress.
 class ContinueWatchingStrip extends StatelessWidget {
-  const ContinueWatchingStrip({super.key});
+  const ContinueWatchingStrip({super.key, this.only});
+
+  /// Shows only these, such as films on the Movies tab.
+  final bool Function(VideoItem item)? only;
 
   @override
   Widget build(BuildContext context) {
@@ -253,13 +256,15 @@ class ContinueWatchingStrip extends StatelessWidget {
       VideoCollection.continueWatching,
       video,
       library,
-    ).take(12).toList();
+    ).where(only ?? (_) => true).take(12).toList();
+    if (items.isEmpty) return const SizedBox.shrink();
     final theme = Theme.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 8, 0),
+          // Without the See all button the title needs its own room below.
+          padding: EdgeInsets.fromLTRB(16, 12, 8, only == null ? 0 : 8),
           child: Row(
             children: [
               Expanded(
@@ -268,13 +273,15 @@ class ContinueWatchingStrip extends StatelessWidget {
                   style: theme.textTheme.titleMedium,
                 ),
               ),
-              TextButton(
-                onPressed: () => openVideoCollection(
-                  context,
-                  VideoCollection.continueWatching,
+              // The full list holds every kind of video.
+              if (only == null)
+                TextButton(
+                  onPressed: () => openVideoCollection(
+                    context,
+                    VideoCollection.continueWatching,
+                  ),
+                  child: const Text('See all'),
                 ),
-                child: const Text('See all'),
-              ),
             ],
           ),
         ),

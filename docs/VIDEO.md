@@ -91,6 +91,19 @@ Code: `domain/clips.dart` (the rule), `presentation/clips_view.dart` (the tab) a
 - **One player:** the next clip is opened when the swipe comes to rest (opening it earlier made the swipe stutter), with its cover shown until the picture starts. Leaving the feed stops it. "Open in player" turns the repeat off and counts the video as watched from then on (`VideoPlayback.watchFully`). Clips in Gallery play the same way.
 - **Remembered:** the correction in `VideoRecord.clip`, the switch in `VideoSettings.cameraClips`.
 
+## Movies and Series
+
+Code: `domain/shows.dart` (the rules), `domain/details.dart`, `data/film_files.dart`, `presentation/movies_view.dart`, `film_page.dart`, `details_editor.dart` and `series_view.dart`. Both read the one library and have no index of their own ([ADR-007](ARCHITECTURE.md#adr-007--libraries-and-experiences)).
+
+- **A movie** is 40 minutes or longer, outside the camera's folders and not an episode. An unknown length means no. On a computer, lengths are read at once for MP4, MOV and M4V; other files learn theirs when first played.
+- **An episode** has `S01E02` or `1x02` in its name, or sits in a `Season 1` folder. The show's name is the text before the marker, else the folder above. Camera videos are never episodes.
+- **Corrections** (`VideoRecord.movie`, `VideoRecord.series`) win over the rules.
+- **Screens:** Movies is a 2:3 poster wall (a film frame over a blurred copy) with Continue watching for films only; a tap opens the film page. Series shows a card for each show; a show opens on the season being watched, with **Next** and season chips, and lists episodes with the usual video menu and selection.
+- **Film page:** poster, title, year, length, resolution, format and size; Play or Resume, Start over, Favorite and Add to playlist; the subtitle files found. Watch later comes with Stage 5.
+- **Own details** (title, year, up to 10 tags, stars, a note) are kept in PORTA's Video data, follow a renamed or moved file and go when it is deleted for good. They win over what is found beside the film.
+- **Countdown:** when playback would move on by itself and the full player is showing, a card gives 5 seconds, with Cancel and Play now. Seeking, pausing, Play or leaving calls it off. With the mini player, pop-up or background playback, and in Clips and repeat one, the next video starts at once. The setting is `VideoSettings.countdown`, on by default.
+- **Files beside a film** are untrusted: `<name>.jpg` or `<name>-poster.jpg` (8 MiB at most) and `<name>.nfo` (64 KiB; title, year, plot and genre only, no XML parser). `poster.jpg`, `folder.jpg` and `movie.nfo` count only when the folder holds one video. Links are not followed.
+
 ## Capabilities
 
 **Key:** **Implemented** means wired to real engine or platform behavior with automated tests where noted. **Not verified on device** means it has not yet been observed on a phone or desktop build. **Not implemented** means no control is shown. **Blocked** means it waits on an agreed shared change.
@@ -165,6 +178,8 @@ This is still open. Milestone 12 traced it to the default mpv GPU/EGL output on 
 Approved by the owner on 2026-12-26. Each stage is built, tested, documented and committed on its own, with approval before the next. Videos opens as it does now, each new section is one more tab, and the landscape player layout stays.
 
 ### Stage 1: Movies and Series (first to be built)
+
+**Built so far:** the rules, both tabs and the corrections ([Movies and Series](#movies-and-series)). The film page and your own details are built too. So is the end-of-video countdown. Checked on a phone in portrait; landscape not seen.
 Views over `VideoLibrary` with no index of their own (ADR-007), as pure rules like `domain/clips.dart`. Order: the person's correction, music video, series, movie.
 - **Series:** `S01E02` or `1x02` in the name, or a `Season N` folder. Show name from the text before the marker, else the folder above. Show, season, episode; next unwatched on top.
 - **Movies:** 40+ minutes, outside `isCameraFolder`. Unknown length is not a movie.

@@ -70,6 +70,12 @@ class VideoSettingsScreen extends StatelessWidget {
                 (mode) => set('resume', mode.name),
               ),
               toggle(
+                'countdown',
+                'Countdown before the next video',
+                settings.countdown,
+                subtitle: 'In the full player, 5 seconds you can cancel.',
+              ),
+              toggle(
                 'autoplay',
                 'Play the next video automatically',
                 settings.autoplay,

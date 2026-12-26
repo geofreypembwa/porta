@@ -171,6 +171,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (_video == null) VideoScope.of(context).playback.countdownViewers++;
     _video = VideoScope.of(context);
     if (_pipSupported == null) {
       _pipSupported = _video!.platform.pipSupported();
@@ -199,6 +200,15 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   @override
   void dispose() {
     VideoPlayerScreen._open.remove(this);
+    if (_video != null) {
+      _video!.playback.countdownViewers--;
+      if (_video!.playback.countdownViewers == 0) {
+        // Leaving the player calls the next video off. After this frame: the
+        // tree cannot rebuild while it is being taken apart.
+        final playback = _video!.playback;
+        scheduleMicrotask(playback.cancelCountdown);
+      }
+    }
     _hide?.cancel();
     _unlockTimer?.cancel();
     _feedbackTimer?.cancel();
@@ -995,6 +1005,23 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                   ),
                 ),
               ),
+              if (!pip && playback.upNext != null)
+                Positioned(
+                  right: insets.right + 16,
+                  bottom: insets.bottom + 150,
+                  left: insets.left + 16,
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: _UpNextCard(
+                      playback: playback,
+                      // Replay and the rest, not a black screen.
+                      onCancel: () {
+                        playback.cancelCountdown();
+                        if (!_locked) _showControls();
+                      },
+                    ),
+                  ),
+                ),
               if (_locked && _showUnlock)
                 Center(
                   child: FilledButton.icon(
@@ -2838,3 +2865,51 @@ IconData seekForwardIcon(int seconds) => switch (seconds) {
   30 => Icons.forward_30,
   _ => Icons.fast_forward_rounded,
 };
+
+/// Says what plays next and when, with a way to stop it.
+class _UpNextCard extends StatelessWidget {
+  const _UpNextCard({required this.playback, required this.onCancel});
+
+  final VideoPlayback playback;
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: const BoxConstraints(maxWidth: 320),
+    child: Card(
+      color: const Color(0xE6202020),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Next in ${playback.countdown} s',
+              style: const TextStyle(color: Colors.white70, fontSize: 12),
+            ),
+            Text(
+              playback.upNext!.title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            Wrap(
+              alignment: WrapAlignment.end,
+              children: [
+                TextButton(onPressed: onCancel, child: const Text('Cancel')),
+                TextButton(
+                  onPressed: () => unawaited(playback.playUpNext()),
+                  child: const Text('Play now'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}

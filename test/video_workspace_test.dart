@@ -18,6 +18,9 @@ import 'package:porta/features/video/presentation/video_mini_player.dart';
 import 'package:porta/features/video/presentation/video_player_chrome.dart';
 import 'package:porta/features/video/presentation/video_player_screen.dart';
 import 'package:porta/features/video/video_services.dart';
+import 'package:porta/features/video/data/video_store.dart';
+import 'package:porta/features/video/domain/video_item.dart';
+import 'package:porta/features/video/playback/video_playback.dart';
 
 import 'support/fake_audio.dart';
 import 'support/fake_video.dart';
@@ -127,6 +130,70 @@ void main() {
     expect(video.playback.active, isFalse);
     expect(sessions.single.disposed, isTrue);
     expect(find.text('Lecture'), findsNothing);
+  });
+
+  testWidgets('the full player counts down to the next video', (tester) async {
+    final sessions = <FakeVideoSession>[];
+    final store = VideoStore();
+    final platform = VideoPlatform(android: false);
+    // Two videos that open from memory.
+    final video = VideoServices(
+      store: store,
+      platform: platform,
+      playback: VideoPlayback(
+        store: store,
+        platform: platform,
+        open: (item) async => SelectedFile(
+          details: item.details,
+          access: TestFileAccess(Uint8List(0)),
+          reference: item.reference,
+        ),
+        listSiblings: (_) async => const [],
+        createSession: (file, decoder) {
+          final session = FakeVideoSession(file, decoder);
+          sessions.add(session);
+          return session;
+        },
+      ),
+    );
+    await tester.pumpWidget(PortaApp(pickFile: () async => null, video: video));
+    unawaited(
+      video.playback.playItems([
+        for (final name in ['One.mp4', 'Two.mp4'])
+          VideoItem(
+            reference: Uri.file('/videos/$name'),
+            details: FileDetails(name: name),
+          ),
+      ], continuous: true),
+    );
+    await pumpPlayback(tester);
+    expect(video.playback.countdownViewers, 0);
+    await tester.tap(find.text('One'));
+    await tester.pumpAndSettle();
+    expect(find.byType(VideoPlayerScreen), findsOneWidget);
+    expect(video.playback.countdownViewers, 1);
+
+    // Let the controls hide, as they do while watching.
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pumpAndSettle();
+    final replay = find.byWidgetPredicate(
+      (widget) => widget is Icon && widget.semanticLabel == 'Replay',
+    );
+    sessions.last.finish();
+    await tester.pump(const Duration(milliseconds: 10));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(replay.hitTestable(), findsNothing);
+    expect(find.text('Next in 5 s'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Next in 4 s'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Next in'), findsNothing);
+    expect(replay.hitTestable(), findsOneWidget);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(video.playback.countdownViewers, 0);
   });
 
   testWidgets('screen lock hides controls and Back shows how to unlock', (

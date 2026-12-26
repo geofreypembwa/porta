@@ -13,8 +13,10 @@ import '../../files/file_operations.dart';
 import '../../library/local_library.dart';
 import '../data/video_store.dart';
 import '../domain/clips.dart';
+import '../domain/shows.dart';
 import '../domain/video_item.dart';
 import '../video_services.dart';
+import 'movies_view.dart';
 import 'video_common.dart';
 import 'video_player_screen.dart';
 import 'video_sheets.dart' show showVideoInfo;
@@ -299,6 +301,9 @@ Future<void> showVideoActions(
     chosen: (reference) => store.record(reference)?.clip,
     camera: store.settings.cameraClips,
   ).isNotEmpty;
+  final movie = isMovieIn(video, item);
+  final removed = store.record(item.reference)?.series == false;
+  final episode = !movie && !removed && episodeOf(item) != null;
   return showVideoSheet<void>(
     context,
     title: item.title,
@@ -368,6 +373,21 @@ Future<void> showVideoActions(
             title: Text(clip ? 'Not a clip' : 'Show in Clips'),
             onTap: () => act(() => store.setClip(item.reference, !clip)),
           ),
+          ListTile(
+            leading: const Icon(Icons.local_movies_outlined),
+            title: Text(movie ? 'Not a movie' : 'Show in Movies'),
+            onTap: () => act(() => store.setMovie(item.reference, !movie)),
+          ),
+          if (episode || removed)
+            ListTile(
+              leading: const Icon(Icons.tv_outlined),
+              title: Text(
+                removed ? 'Put back in its series' : 'Not part of a series',
+              ),
+              onTap: () => act(
+                () => store.setSeries(item.reference, removed ? null : false),
+              ),
+            ),
           ListTile(
             leading: const Icon(Icons.drive_file_rename_outline),
             title: const Text('Edit display title'),

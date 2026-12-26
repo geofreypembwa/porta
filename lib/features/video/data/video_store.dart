@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../../audio/data/json_file.dart';
 import '../../library/local_library.dart';
+import '../domain/details.dart';
 import '../domain/video_item.dart';
 
 enum ResumeMode {
@@ -113,6 +114,7 @@ class VideoSettings {
   const VideoSettings({
     this.resume = ResumeMode.ask,
     this.autoplay = false,
+    this.countdown = true,
     this.seekBack = 10,
     this.seekForward = 10,
     this.defaultSpeed = 1,
@@ -149,6 +151,9 @@ class VideoSettings {
 
   /// Continue to the next video when one ends, outside playlists.
   final bool autoplay;
+
+  /// Waits a few seconds, cancellable, before the next video.
+  final bool countdown;
   final int seekBack;
   final int seekForward;
   final double defaultSpeed;
@@ -210,6 +215,7 @@ class VideoSettings {
     return VideoSettings(
       resume: named(ResumeMode.values, 'resume', ResumeMode.ask),
       autoplay: value['autoplay'] == true,
+      countdown: value['countdown'] != false,
       seekBack: seconds('seekBack', 10, 1, 120),
       seekForward: seconds('seekForward', 10, 1, 120),
       defaultSpeed: switch (value['speed']) {
@@ -261,6 +267,7 @@ class VideoSettings {
   Map<String, Object?> toJson() => {
     'resume': resume.name,
     'autoplay': autoplay,
+    'countdown': countdown,
     'seekBack': seekBack,
     'seekForward': seekForward,
     'speed': defaultSpeed,
@@ -400,6 +407,8 @@ class VideoRecord {
     this.subtitleDelay = Duration.zero,
     this.audioDelay = Duration.zero,
     this.clip,
+    this.movie,
+    this.series,
   });
 
   final DateTime seen;
@@ -417,6 +426,12 @@ class VideoRecord {
   /// Whether the person put it in Clips or took it out. Null leaves it to its
   /// length and shape.
   bool? clip;
+
+  /// Whether the person put it in Movies or took it out.
+  bool? movie;
+
+  /// False when the person took it out of the series its name suggests.
+  bool? series;
 
   static VideoRecord? decode(Object? value) {
     if (value is! Map<String, dynamic> || value['seen'] is! int) return null;
@@ -436,6 +451,8 @@ class VideoRecord {
       subtitleDelay: delay('subDelay'),
       audioDelay: delay('audioDelay'),
       clip: value['clip'] is bool ? value['clip'] as bool : null,
+      movie: value['movie'] is bool ? value['movie'] as bool : null,
+      series: value['series'] is bool ? value['series'] as bool : null,
     );
   }
 
@@ -451,6 +468,8 @@ class VideoRecord {
       'subDelay': subtitleDelay.inMilliseconds,
     if (audioDelay != Duration.zero) 'audioDelay': audioDelay.inMilliseconds,
     'clip': ?clip,
+    'movie': ?movie,
+    'series': ?series,
   };
 }
 
@@ -480,6 +499,10 @@ class VideoStore extends ChangeNotifier {
   static const maxPositions = 1000;
   static const maxBookmarks = 200;
   static const maxCatalog = 50000;
+  static const maxDetails = 2000;
+
+  final _details = <Uri, VideoDetails>{};
+  final _showDetails = <String, VideoDetails>{};
 
   final JsonFile? _data;
   final JsonFile? _catalog;
@@ -610,6 +633,22 @@ class VideoStore extends ChangeNotifier {
         if (marks.isNotEmpty) _bookmarks[reference] = marks;
       }
     }
+    _details.clear();
+    if (data['details'] case final Map<String, dynamic> details) {
+      for (final MapEntry(:key, :value) in details.entries.take(maxDetails)) {
+        final reference = Uri.tryParse(key);
+        final decoded = VideoDetails.decode(value);
+        if (reference != null && decoded != null) _details[reference] = decoded;
+      }
+    }
+    _showDetails.clear();
+    if (data['shows'] case final Map<String, dynamic> shows) {
+      for (final MapEntry(:key, :value) in shows.entries.take(maxDetails)) {
+        if (VideoDetails.decode(value) case final decoded?) {
+          _showDetails[key] = decoded;
+        }
+      }
+    }
     _folders
       ..clear()
       ..addAll(
@@ -651,6 +690,14 @@ class VideoStore extends ChangeNotifier {
     'bookmarks': {
       for (final MapEntry(:key, :value) in _bookmarks.entries)
         key.toString(): [for (final mark in value) mark.toJson()],
+    },
+    'details': {
+      for (final MapEntry(:key, :value) in _details.entries)
+        key.toString(): value.toJson(),
+    },
+    'shows': {
+      for (final MapEntry(:key, :value) in _showDetails.entries)
+        key: value.toJson(),
     },
     'folders': _folders,
     'sorts': {
@@ -732,6 +779,8 @@ class VideoStore extends ChangeNotifier {
       final value = map.remove(from);
       if (value != null && to != null) map[to] = value;
     }
+
+    move(_details);
 
     LibraryFile renamed(LibraryFile file) =>
         LibraryFile(to!, file.details.copyWithName(to.pathSegments.last));
@@ -1010,6 +1059,46 @@ class VideoStore extends ChangeNotifier {
     _scheduleCatalog();
     _notify();
   }
+
+  /// Puts a video in Movies or takes it out, whatever its name and length.
+  void setMovie(Uri reference, bool movie) {
+    _recordFor(reference).movie = movie;
+    _scheduleCatalog();
+    _notify();
+  }
+
+  /// Takes a video out of its series, or (null) lets its name decide again.
+  void setSeries(Uri reference, bool? series) {
+    _recordFor(reference).series = series;
+    _scheduleCatalog();
+    _notify();
+  }
+
+  VideoDetails details(Uri reference) =>
+      _details[reference] ?? VideoDetails.empty;
+
+  /// Empty details are forgotten.
+  Future<void> setDetails(Uri reference, VideoDetails details) => _save(() {
+    if (details.isEmpty) {
+      _details.remove(reference);
+    } else if (_details.length < maxDetails ||
+        _details.containsKey(reference)) {
+      _details[reference] = details;
+    }
+  });
+
+  /// Details of a series, by its name in lower case.
+  VideoDetails showDetails(String key) =>
+      _showDetails[key] ?? VideoDetails.empty;
+
+  Future<void> setShowDetails(String key, VideoDetails details) => _save(() {
+    if (details.isEmpty) {
+      _showDetails.remove(key);
+    } else if (_showDetails.length < maxDetails ||
+        _showDetails.containsKey(key)) {
+      _showDetails[key] = details;
+    }
+  });
 
   void markSeen(Iterable<Uri> references) {
     var changed = false;

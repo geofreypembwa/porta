@@ -132,6 +132,15 @@ class VideoPlayback extends ChangeNotifier {
   bool _pausedForBackground = false;
   bool _pipPlaying = false;
   Timer? _sleepTimer;
+
+  /// Full players on screen, which can show the countdown to the next video.
+  /// With none, playback moves on at once.
+  int countdownViewers = 0;
+  static const countdownSeconds = 5;
+  Timer? _countdownTimer;
+  int? _countdown;
+  VideoItem? _upNext;
+  bool _hidden = false;
   DateTime? _sleepAt;
   bool _sleepAfterVideo = false;
 
@@ -169,6 +178,11 @@ class VideoPlayback extends ChangeNotifier {
   bool get inPip => platform.inPip;
   DateTime? get sleepAt => _sleepAt;
   bool get sleepAfterVideo => _sleepAfterVideo;
+
+  /// Seconds left before [upNext] starts, or null.
+  int? get countdown => _countdown;
+  VideoItem? get upNext => _upNext;
+
   bool get sleepTimerActive => _sleepAt != null || _sleepAfterVideo;
   bool unavailable(int id) => _unavailable.contains(id);
 
@@ -267,6 +281,7 @@ class VideoPlayback extends ChangeNotifier {
   // Transport ----------------------------------------------------------------
 
   Future<void> play() async {
+    cancelCountdown();
     final session = _session;
     if (session == null) {
       if (active) await _load(autoplay: true);
@@ -288,6 +303,7 @@ class VideoPlayback extends ChangeNotifier {
   }
 
   Future<void> pause() async {
+    cancelCountdown();
     _playWhenReady = false;
     await _session?.pause();
     _savePosition(force: true);
@@ -296,6 +312,7 @@ class VideoPlayback extends ChangeNotifier {
   Future<void> togglePlay() => playing ? pause() : play();
 
   Future<void> seek(Duration position) async {
+    cancelCountdown();
     final duration = state.duration;
     var target = position < Duration.zero ? Duration.zero : position;
     if (duration > Duration.zero && target > duration) target = duration;
@@ -733,9 +750,13 @@ class VideoPlayback extends ChangeNotifier {
   void handleLifecycle(AppLifecycleState lifecycle) {
     switch (lifecycle) {
       case AppLifecycleState.resumed:
+        _hidden = false;
         _pausedForBackground = false;
         _backgroundPause?.cancel();
       case AppLifecycleState.paused || AppLifecycleState.hidden:
+        _hidden = true;
+        // Nothing new starts after the person has left.
+        if (!platform.inPip) cancelCountdown();
         _savePosition(force: true);
         if (private) {
           unawaited(pause());
@@ -1153,13 +1174,60 @@ class VideoPlayback extends ChangeNotifier {
       _notify();
       return;
     }
+    // Repeating the same video needs no warning, and nor does a player that
+    // nobody is looking at.
+    if (store.settings.countdown &&
+        countdownViewers > 0 &&
+        !_sessionCasual &&
+        !_hidden &&
+        !platform.inPip &&
+        queue.entries[next].id != queue.current?.id) {
+      _startCountdown(queue.entries[next].track);
+      return;
+    }
     queue.jump(next);
     await _load(autoplay: true);
+  }
+
+  void _startCountdown(VideoItem next) {
+    cancelCountdown();
+    _upNext = next;
+    _countdown = countdownSeconds;
+    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (_countdown! > 1) {
+        _countdown = _countdown! - 1;
+        _notify();
+      } else {
+        unawaited(playUpNext());
+      }
+    });
+    _notify();
+  }
+
+  /// Skips what is left of the countdown.
+  Future<void> playUpNext() async {
+    if (_countdown == null) return;
+    cancelCountdown();
+    // Read again: the queue may have been reordered meanwhile.
+    final next = queue.automaticNext;
+    if (next == null) return;
+    queue.jump(next);
+    await _load(autoplay: true);
+  }
+
+  void cancelCountdown() {
+    if (_countdown == null) return;
+    _countdownTimer?.cancel();
+    _countdownTimer = null;
+    _countdown = null;
+    _upNext = null;
+    _notify();
   }
 
   // Releasing ------------------------------------------------------------------
 
   Future<void> _release({bool keepAccounting = false}) async {
+    cancelCountdown();
     if (!keepAccounting) _savePosition(force: true);
     final session = _session;
     final selection = _ownsSelection ? _selection : null;
@@ -1192,6 +1260,7 @@ class VideoPlayback extends ChangeNotifier {
     _disposed = true;
     _token++;
     _sleepTimer?.cancel();
+    _countdownTimer?.cancel();
     _backgroundPause?.cancel();
     unawaited(_pipChanges?.cancel());
     unawaited(_release());

@@ -496,7 +496,11 @@ void main() {
     );
     await tester.tap(find.text('menu'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Delete…'));
+    await tester.scrollUntilVisible(
+      find.text('Delete…'),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Delete…'));
     await tester.pumpAndSettle();
