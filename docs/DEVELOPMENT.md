@@ -7,7 +7,7 @@ Setting up the tools, running and checking PORTA, and keeping the documents up t
 Open the PORTA checkout in VS Code with the Dart and Flutter extensions. Flutter supplies the Dart SDK; Android Studio supports Android SDK and AVD management and provides the JDK.
 
 - **Android:** Requires the Android SDK, accepted licenses, JDK 17+, and a physical device or emulator. The project pins Gradle 9.5.0 with Android Gradle Plugin 9.3.1 (`android/gradlew` is executable and wrapper verification hashes are tracked).
-- **Linux desktop:** Requires Clang, CMake, Ninja, pkg-config, GTK development headers, and `libmpv` runtime/development libraries (`mpv-libs-devel` on Fedora) for `media_kit` media playback.
+- **Linux desktop:** Requires Clang, CMake, Ninja, pkg-config, GTK development headers, and `libmpv` runtime/development libraries (`mpv-devel` on Fedora, which brings `mpv-libs`) for `media_kit` media playback.
 - **Windows / macOS / iOS:** Native runners (`com.brisk.porta`) are retained and require their respective host toolchains (Visual Studio C++ tools on Windows, Xcode on macOS).
 
 See [Flutter platform setup](https://docs.flutter.dev/platform-integration) for OS package prerequisites.
