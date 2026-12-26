@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../preview/preview_key.dart';
 import '../preview/file_preview.dart';
+import '../../shared/name_search.dart';
 import '../../shared/back_steps.dart';
 import '../../shared/grid_toggle.dart';
 import '../../shared/list_notice.dart';
@@ -141,7 +142,7 @@ class _LibraryViewState extends State<LibraryView> {
     final filtered = widget.files
         .where(
           (file) =>
-              file.details.name.toLowerCase().contains(query) &&
+              matchesWords(query, [file.details.name]) &&
               (_category == null || LibraryCategory.of(file) == _category),
         )
         .toList();

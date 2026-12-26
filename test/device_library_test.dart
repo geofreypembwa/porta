@@ -110,7 +110,12 @@ void main() {
       var access = 'granted';
       var cardMounted = true;
       final requests = <Map<Object?, Object?>>[];
+      var scans = 0;
       messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'deviceIndexStart') {
+          scans++;
+          return null;
+        }
         if (call.method == 'deviceIndexStatus') {
           return {
             'access': access,
@@ -158,6 +163,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      // The last look was long ago, so opening the search looks again.
+      expect(scans, 1);
       await tester.enterText(find.byType(TextField).first, 'aSSignment');
       await tester.pump(const Duration(milliseconds: 300));
       await tester.pumpAndSettle();

@@ -421,9 +421,10 @@ internal class DeviceIndex private constructor(context: Context) {
             arguments.add(it)
         }
         val query = fold(call.argument<String>("query").orEmpty().trim().take(250))
-        if (query.isNotEmpty()) {
+        // Every word, wherever it is: "clip 20s" finds clip20s.mp4.
+        for (word in query.split(Regex("\\s+")).filter { it.isNotEmpty() }.take(8)) {
             constraints.add("instr(folded, ?) > 0")
-            arguments.add(query)
+            arguments.add(word)
         }
         val kind = call.argument<String>("kind")
         if (!kind.isNullOrEmpty()) {
@@ -446,7 +447,12 @@ internal class DeviceIndex private constructor(context: Context) {
             "oldest" -> "modified ASC,folded,path"
             "smallest" -> "bytes ASC,folded,path"
             "type" -> "extension,folded,path"
-            else -> "folded,path"
+            else -> if (query.isEmpty()) "folded,path" else {
+                // The name asked for comes first, then names that begin with it.
+                repeat(5) { arguments.add(query) }
+                "CASE WHEN folded = ? OR (instr(folded, ? || '.') = 1 AND instr(substr(folded, length(?) + 2), '.') = 0) THEN 0 " +
+                    "WHEN instr(folded, ?) = 1 THEN 1 WHEN instr(folded, ?) > 0 THEN 2 ELSE 3 END,folded,path"
+            }
         }
         val limit = (call.argument<Int>("limit") ?: PAGE_SIZE).coerceIn(1, MAX_PAGE_SIZE)
         arguments.add((limit + 1).toString())

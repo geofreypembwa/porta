@@ -444,11 +444,24 @@ class _DeviceLibraryScreenState extends State<DeviceLibraryScreen> {
     super.initState();
     widget.library.addListener(_onStatus);
     _onStatus();
+    // The index looks only when asked, so a search has to ask, and again when
+    // PORTA comes back: files may have arrived meanwhile.
+    _resumed = AppLifecycleListener(onResume: _look);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _look());
+  }
+
+  late final AppLifecycleListener _resumed;
+
+  void _look() {
+    if (mounted) {
+      unawaited(widget.library.refreshIfOlder(const Duration(minutes: 1)));
+    }
   }
 
   @override
   void dispose() {
     _debounce?.cancel();
+    _resumed.dispose();
     _field.dispose();
     widget.library.removeListener(_onStatus);
     super.dispose();

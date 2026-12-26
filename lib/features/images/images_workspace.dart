@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../shared/name_search.dart';
 import '../../shared/busy_line.dart';
 import '../../shared/back_steps.dart';
 import '../../shared/brisk_artwork.dart';
@@ -324,9 +325,7 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
             (_format == null ||
                 (item.extension == 'jpg' ? 'jpeg' : item.extension) ==
                     _format) &&
-            (query.isEmpty ||
-                item.name.toLowerCase().contains(query) ||
-                (item.folder?.toLowerCase().contains(query) ?? false)),
+            (query.isEmpty || matchesWords(query, [item.name, item.folder])),
       ),
       sort,
       descending: descending,
