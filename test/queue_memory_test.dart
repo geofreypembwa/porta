@@ -1,5 +1,8 @@
+import 'dart:async';
 import 'dart:io';
 
+import 'package:porta/features/continue/continue_actions.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porta/features/audio/data/json_file.dart';
 import 'package:porta/features/audio/audio_services.dart';
@@ -108,6 +111,40 @@ void main() {
     expect(notification.mediaItem.value, isNotNull);
   });
 
+  test('swiping PORTA away keeps the queue', () async {
+    final (h, memory) = await session();
+    await h.controller.playTracks(songs, start: 1);
+    await settle();
+    await h.controller.pause();
+    final notification = PortaMediaSession(h.controller)
+      ..keepQueue = memory.keepThrough;
+    addTearDown(notification.detach);
+    await notification.onTaskRemoved();
+    await settle();
+    // The app saves once more as it leaves.
+    await memory.save();
+    await file.idle;
+    expect(h.controller.active, isFalse);
+    expect((await file.read())['tracks'], hasLength(3));
+  });
+
+  test('a song not there for now is not forgotten', () async {
+    await listen();
+    final (h, memory) = await session(gone: {'one.mp3', 'two.mp3'});
+    expect(h.controller.queue.length, 1);
+    h.controller.store.setRememberQueue(true);
+    await settle();
+    await memory.save();
+    await file.idle;
+    expect((await file.read())['tracks'], hasLength(3));
+    // Once something plays, the queue is what is remembered.
+    await h.controller.play();
+    await settle();
+    await memory.save();
+    await file.idle;
+    expect((await file.read())['tracks'], hasLength(1));
+  });
+
   test('Home offers the paused queue with its place in it', () async {
     await listen();
     final (h, _) = await session();
@@ -138,6 +175,54 @@ void main() {
       home().continueEntries().map((e) => e.detail),
       isNot(contains('2 of 3')),
     );
+  });
+
+  testWidgets('removing the queue card spares music started since', (
+    tester,
+  ) async {
+    final h = Harness();
+    addTearDown(h.controller.dispose);
+    final audio = AudioServices(store: h.store, controller: h.controller);
+    final library = LocalLibrary();
+    final video = VideoServices.inMemory();
+    final documents = DocumentServices.inMemory();
+    addTearDown(() {
+      library.dispose();
+      video.dispose();
+      documents.dispose();
+    });
+    h.controller.restore(songs, index: 1, position: Duration.zero);
+    final entry = HomeData(
+      library: library,
+      audio: audio,
+      video: video,
+      documents: documents,
+      images: ImageServices.inMemory(),
+    ).continueEntries().single;
+    late BuildContext context;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (c) {
+              context = c;
+              return const SizedBox();
+            },
+          ),
+        ),
+      ),
+    );
+    ContinueActions(
+      source: ContinueSource(audio: audio),
+      open: (_) async {},
+    ).remove(context, [entry], 'Removed.');
+    await tester.pumpAndSettle();
+    unawaited(h.controller.playTracks(songs, start: 2));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 9));
+    await tester.pumpAndSettle();
+    expect(h.controller.queue.length, 3);
+    expect(h.controller.playing, isTrue);
   });
 
   test('seeking before Play moves where it will start', () async {

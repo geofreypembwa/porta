@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import '../../shared/porta_motion.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'preview_card.dart';
@@ -63,6 +65,9 @@ abstract class PreviewSource {
   void nudge(int by) {}
 
   void dispose() {}
+
+  /// Called once the whole card has closed, for each source it showed.
+  void closed() {}
 }
 
 /// A file with details only.
@@ -90,7 +95,7 @@ Future<void> showFilePreview(
   barrierDismissible: true,
   barrierLabel: 'Close preview',
   barrierColor: Colors.black54,
-  transitionDuration: const Duration(milliseconds: 160),
+  transitionDuration: PortaMotion.of(context, PortaMotion.quick),
   pageBuilder: (_, _, _) =>
       PreviewCard(count: count, index: index, entry: entry),
   transitionBuilder: (_, animation, _, child) => FadeTransition(
@@ -99,7 +104,7 @@ Future<void> showFilePreview(
       scale: Tween(
         begin: 0.94,
         end: 1.0,
-      ).animate(CurvedAnimation(parent: animation, curve: Curves.easeOut)),
+      ).animate(CurvedAnimation(parent: animation, curve: PortaMotion.enter)),
       child: child,
     ),
   ),

@@ -34,6 +34,10 @@ class QueueMemory {
   DateTime _writtenAt = DateTime.fromMillisecondsSinceEpoch(0);
   bool _listening = false;
 
+  /// Set while the file holds more than the queue does, so it is left as it is
+  /// until something plays.
+  bool _keep = false;
+
   static Future<bool> _onDisk(Uri reference) async =>
       reference.scheme != 'file' || await File.fromUri(reference).exists();
 
@@ -65,9 +69,12 @@ class QueueMemory {
     var found = false;
     for (var i = 0; i < saved.length && i < maxTracks; i++) {
       final track = _decode(saved[i]);
-      if (track == null ||
-          _isAway(track.reference) ||
-          !await _exists(track.reference)) {
+      if (track == null || _isAway(track.reference)) {
+        continue;
+      }
+      if (!await _exists(track.reference)) {
+        // Perhaps only for now, on a card not yet read: do not forget it.
+        _keep = true;
         continue;
       }
       // The saved song, or the first one after it that is still there.
@@ -152,9 +159,21 @@ class QueueMemory {
     if (shape != _written || due) unawaited(save());
   }
 
+  /// Runs [stop], which empties the queue, and keeps what was remembered: for
+  /// when Android ends PORTA rather than the listener ending the music.
+  Future<void> keepThrough(Future<void> Function() stop) async {
+    await save();
+    _keep = true;
+    await stop();
+  }
+
   /// Writes the queue as it is now, or forgets it.
   Future<void> save() async {
     if (!_listening) return;
+    if (_keep) {
+      if (!controller.playing && controller.store.rememberQueue) return;
+      _keep = false;
+    }
     _written = _shape;
     _writtenAt = _now();
     try {

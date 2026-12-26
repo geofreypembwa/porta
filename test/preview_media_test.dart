@@ -70,6 +70,9 @@ void main() {
     source.dispose();
     await Future<void>.delayed(Duration.zero);
     expect(own.disposed, isTrue);
+    expect(playing, isFalse, reason: 'the card moved on, not closed');
+    source.closed();
+    await Future<void>.delayed(Duration.zero);
     expect(playing, isTrue);
   });
 
@@ -106,6 +109,20 @@ void main() {
     );
     await source.toggle();
     expect(source.failed.value, isTrue);
+    source.dispose();
+  });
+
+  test('a song still opening stays silent once PORTA is left', () async {
+    late FakePlayer own;
+    final source = AudioPreview(
+      _track('Other'),
+      null,
+      (track) async => own = FakePlayer(_file(track)),
+    );
+    final asked = source.toggle();
+    source.hide();
+    await asked;
+    expect(own.state.playing, isFalse);
     source.dispose();
   });
 

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../preview/preview_key.dart';
 import '../../preview/preview.dart';
 import '../../preview/video_preview.dart';
 import '../../../shared/dock_insets.dart';
@@ -245,53 +246,56 @@ class _Poster extends StatelessWidget {
             video.store.poster(movie.reference) ??
             files.poster ??
             video.store.found('${movie.reference}')?.poster;
-        return Semantics(
-          button: true,
-          label: '$title${watched ? ', watched' : ''}',
-          excludeSemantics: true,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(14),
-            onTap: () => openFilmPage(context, movie),
-            onLongPress: onHold,
-            onSecondaryTap: () => unawaited(showVideoActions(context, movie)),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(14),
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        FilmPoster(movie: movie, picture: picture),
-                        if (watched)
-                          const Positioned(
-                            top: 6,
-                            right: 6,
-                            child: Icon(
-                              Icons.check_circle,
-                              color: Colors.white,
+        return PreviewKey(
+          onPreview: onHold,
+          child: Semantics(
+            button: true,
+            label: '$title${watched ? ', watched' : ''}',
+            excludeSemantics: true,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: () => openFilmPage(context, movie),
+              onLongPress: onHold,
+              onSecondaryTap: () => unawaited(showVideoActions(context, movie)),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(14),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          FilmPoster(movie: movie, picture: picture),
+                          if (watched)
+                            const Positioned(
+                              top: 6,
+                              right: 6,
+                              child: Icon(
+                                Icons.check_circle,
+                                color: Colors.white,
+                              ),
                             ),
-                          ),
-                        if (saved != null)
-                          Align(
-                            alignment: Alignment.bottomCenter,
-                            child: LinearProgressIndicator(
-                              value: saved.progress,
+                          if (saved != null)
+                            Align(
+                              alignment: Alignment.bottomCenter,
+                              child: LinearProgressIndicator(
+                                value: saved.progress,
+                              ),
                             ),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleSmall,
-                ),
-              ],
+                  const SizedBox(height: 6),
+                  Text(
+                    title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                ],
+              ),
             ),
           ),
         );

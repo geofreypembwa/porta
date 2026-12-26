@@ -1,6 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../shared/porta_motion.dart';
+
 /// The ember accent used for the dark theme.
 const portaEmber = Color(0xFFFFAC63);
 const portaTagline = 'Everything you keep, within reach.';
@@ -401,7 +403,7 @@ class _PortaDesktopTransition extends PageTransitionsBuilder {
   const _PortaDesktopTransition();
 
   @override
-  Duration get transitionDuration => const Duration(milliseconds: 220);
+  Duration get transitionDuration => PortaMotion.standard;
 
   @override
   Duration get reverseTransitionDuration => const Duration(milliseconds: 180);

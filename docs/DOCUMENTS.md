@@ -263,3 +263,5 @@ The section now covers reading, finding, organising and making new files from PD
 ## Preview
 
 Holding a document opens the preview card ([ADR-014](ARCHITECTURE.md#decisions)). PDF, Word and PowerPoint show real pages or slides and the line turns them; a workbook's line moves between sheets (the first 200 rows and 20 columns of each); CSV, text and web pages show their start. PDF over 32 MB and Office files over 8 MB show their details only, as do files that are not on this device.
+
+Video and music previews are described in [ADR-014](ARCHITECTURE.md#decisions).

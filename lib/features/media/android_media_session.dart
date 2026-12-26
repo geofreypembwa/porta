@@ -105,6 +105,9 @@ class PortaMediaSession extends BaseAudioHandler with SeekHandler {
   }
 
   final AudioController _audio;
+
+  /// Stops the music without forgetting the remembered queue.
+  Future<void> Function(Future<void> Function() stop)? keepQueue;
   final Future<Uint8List?> Function(AudioTrack track)? _audioArtwork;
   final Future<Lyrics?> Function(AudioTrack track)? _loadLyrics;
   LocalLibrary? _library;
@@ -630,7 +633,9 @@ class PortaMediaSession extends BaseAudioHandler with SeekHandler {
   Future<void> onTaskRemoved() async {
     if (_audio.playing || (_video?.playing == true)) return;
     if (_video?.active == true) await _video!.stop();
-    if (_audio.active) await _audio.stop();
+    if (_audio.active) {
+      await (keepQueue?.call(_audio.stop) ?? _audio.stop());
+    }
     await super.stop();
   }
 }

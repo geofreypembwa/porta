@@ -167,8 +167,9 @@ class ContinueSource {
       }
     }
 
-    if (video != null) {
-      // Watching.
+    // Watching. With places no longer kept, the older ones are not offered;
+    // they come back if the setting does.
+    if (video != null && video.store.settings.savePositions) {
       final videoLibrary = video.loadedLibrary;
       for (final MapEntry(key: reference, value: saved)
           in video.store.positions.entries) {

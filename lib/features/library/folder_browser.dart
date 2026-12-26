@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../preview/preview_key.dart';
 import '../preview/file_preview.dart';
 import '../../shared/file_labels.dart';
 import '../../shared/grid_toggle.dart';
@@ -751,38 +752,41 @@ class _BrowserFolderPageState extends State<BrowserFolderPage>
             FileCategory.web => Icons.language,
             null => Icons.insert_drive_file_outlined,
           };
-    return ListTile(
-      selected: selected,
-      selectedTileColor: Theme.of(context).colorScheme.secondaryContainer,
-      leading: Icon(selected ? Icons.check_circle : icon),
-      title: Text(
-        file.details.name,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-      ),
-      subtitle: entry.directory
-          ? null
-          : Text(
-              [
-                file.details.sizeLabel,
-                if (!_grid && entry.modified != null)
-                  dateLabel(entry.modified!),
-              ].join(' · '),
-            ),
-      trailing: entry.directory
-          ? (_grid ? null : const Icon(Icons.chevron_right))
-          : IconButton(
-              tooltip: selected ? 'Deselect file' : 'Select file',
-              onPressed: _updating ? null : () => _toggle(entry),
-              icon: Icon(
-                selected ? Icons.check_box : Icons.check_box_outline_blank,
+    return PreviewKey(
+      onPreview: entry.directory ? null : () => _preview(entry),
+      child: ListTile(
+        selected: selected,
+        selectedTileColor: Theme.of(context).colorScheme.secondaryContainer,
+        leading: Icon(selected ? Icons.check_circle : icon),
+        title: Text(
+          file.details.name,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
+        subtitle: entry.directory
+            ? null
+            : Text(
+                [
+                  file.details.sizeLabel,
+                  if (!_grid && entry.modified != null)
+                    dateLabel(entry.modified!),
+                ].join(' · '),
               ),
-            ),
-      onTap: () => _activate(entry),
-      // Holding looks inside; while selecting it picks, as before.
-      onLongPress: entry.directory
-          ? null
-          : () => _selecting ? _toggle(entry) : _preview(entry),
+        trailing: entry.directory
+            ? (_grid ? null : const Icon(Icons.chevron_right))
+            : IconButton(
+                tooltip: selected ? 'Deselect file' : 'Select file',
+                onPressed: _updating ? null : () => _toggle(entry),
+                icon: Icon(
+                  selected ? Icons.check_box : Icons.check_box_outline_blank,
+                ),
+              ),
+        onTap: () => _activate(entry),
+        // Holding looks inside; while selecting it picks, as before.
+        onLongPress: entry.directory
+            ? null
+            : () => _selecting ? _toggle(entry) : _preview(entry),
+      ),
     );
   }
 

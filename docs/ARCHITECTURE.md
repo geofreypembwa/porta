@@ -349,6 +349,7 @@ Status: chosen by the owner on 2026-12-26.
 - **Hold looks, a button selects.** In file lists, holding opens the preview card (`lib/features/preview/`); **Select** on the card starts selecting. Pictures and Gallery keep hold and drag to select.
 - **Looking is not opening.** A preview reads only: no Recent, Continue, reading position, watched state, play count or queue change, nothing written to disk, no network, and work stops when the card closes.
 - **One card, one source per kind.** `PreviewSource` gives the steps of the line, their names and a picture; lists only say which files the card moves through.
+- **Video** on a phone reads still frames (`VideoPlatform.previewFrame`, at most 1280 px wide); on a computer a muted, paused player is sought. **Music** plays on a player of its own, borrowing the speaker through `MediaKind.preview`, and pauses when PORTA leaves the screen.
 
 ### ADR-006 · Document page tools and marks never change the original
 

@@ -38,9 +38,12 @@ class _PreviewCardState extends State<PreviewCard> {
     _show();
   }
 
+  final _shown = <PreviewSource>[];
+
   void _show() {
     final entry = _entry = widget.entry(_index);
     final source = _source = entry.source();
+    _shown.add(source);
     _step = 0;
     _ready = false;
     _reason = null;
@@ -67,6 +70,9 @@ class _PreviewCardState extends State<PreviewCard> {
   @override
   void dispose() {
     _source.dispose();
+    for (final source in _shown) {
+      source.closed();
+    }
     super.dispose();
   }
 

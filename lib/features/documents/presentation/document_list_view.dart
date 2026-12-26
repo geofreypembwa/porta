@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../preview/preview_key.dart';
 import '../../preview/document_preview.dart';
 import '../../preview/preview.dart';
 import '../../../shared/back_steps.dart';
@@ -333,24 +334,27 @@ class _DocumentListViewState extends State<DocumentListView> {
       );
     }
 
-    return grid
-        ? DocumentGridTile(
-            item: item,
-            selecting: _selecting,
-            selected: _selected.contains(item.reference),
-            onTap: open,
-            onLongPress: hold,
-            onMore: () => unawaited(more(item)),
-          )
-        : DocumentTile(
-            item: item,
-            detail: widget.detailOf?.call(item),
-            selecting: _selecting,
-            selected: _selected.contains(item.reference),
-            onTap: open,
-            onLongPress: hold,
-            onMore: () => unawaited(more(item)),
-          );
+    return PreviewKey(
+      onPreview: hold,
+      child: grid
+          ? DocumentGridTile(
+              item: item,
+              selecting: _selecting,
+              selected: _selected.contains(item.reference),
+              onTap: open,
+              onLongPress: hold,
+              onMore: () => unawaited(more(item)),
+            )
+          : DocumentTile(
+              item: item,
+              detail: widget.detailOf?.call(item),
+              selecting: _selecting,
+              selected: _selected.contains(item.reference),
+              onTap: open,
+              onLongPress: hold,
+              onMore: () => unawaited(more(item)),
+            ),
+    );
   }
 
   Widget _actions(

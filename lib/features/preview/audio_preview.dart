@@ -115,17 +115,24 @@ class AudioPreview extends PreviewSource {
   }
 
   /// Silence when PORTA leaves the screen.
-  void hide() => unawaited(_player?.pause());
+  void hide() {
+    _hides++;
+    unawaited(_player?.pause());
+  }
+
+  /// How often PORTA has left the screen: a play asked for before is dropped.
+  int _hides = 0;
 
   Future<void> toggle() async {
+    final hides = _hides;
     final player = await (_opening ??= _open());
-    if (player == null || _disposed) return;
+    if (player == null || _disposed || hides != _hides) return;
     if (player.state.playing) {
       await player.pause();
       return;
     }
     await coordinator?.claim(MediaKind.preview);
-    if (!_disposed) await player.play();
+    if (!_disposed && hides == _hides) await player.play();
   }
 
   Future<void> seek(Duration place) async {
@@ -148,6 +155,11 @@ class AudioPreview extends PreviewSource {
     final player = _player;
     _player = null;
     player?.dispose();
+  }
+
+  /// What was paused carries on when the card closes, not between its songs.
+  @override
+  void closed() {
     // Releasing first gives back what was paused; then it is forgotten.
     unawaited(coordinator?.release(MediaKind.preview));
     coordinator?.unregister(MediaKind.preview);

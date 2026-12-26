@@ -28,7 +28,8 @@ class _ContinueScreenState extends State<ContinueScreen> {
       builder: (dialog) => AlertDialog(
         title: Text('Clear all$what?'),
         content: Text(
-          '${entries.length} saved ${entries.length == 1 ? 'place is' : 'places are'} forgotten. Your files are not changed.',
+          '${entries.length} saved ${entries.length == 1 ? 'place is' : 'places are'} forgotten. Your files are not changed.'
+          '${entries.any((entry) => entry.queue) ? ' The music queue is cleared too.' : ''}',
         ),
         actions: [
           TextButton(

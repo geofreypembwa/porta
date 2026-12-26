@@ -120,9 +120,9 @@ Follows the first round (menus, sorting, selecting, dates and messages). Audio i
 - **S3 Search and Images:** one search screen with recent searches in every section; Images gets the shared top bar.
 - **S4 Player panels:** sleep timer, speed, A–B repeat and bookmarks become one design (Audio's), used by Video too. Video keeps "End of this video" and speeds up to 8×.
 
-### Preview without opening (being built)
+### Preview without opening
 
-Holding a file shows it in a card over the list: documents, then long video and music, then Space on a computer. Selecting moves to a button on the card. Pictures and Gallery keep hold to select. Looking never changes history, places, counts or the queue.
+Holding a file shows it in a card over the list: documents, video, music and other files; Space does the same on a computer. Selecting moves to a button on the card. Pictures and Gallery keep hold to select. Looking never changes history, places, counts or the queue.
 
 ### Clean up for the whole app
 

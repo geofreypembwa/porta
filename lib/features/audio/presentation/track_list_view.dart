@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../preview/preview_key.dart';
 import '../../preview/audio_preview.dart';
 import '../../preview/preview.dart';
 import '../../../shared/list_filter.dart';
@@ -569,7 +570,11 @@ class _TrackListViewState extends State<TrackListView> {
                   ),
                 ),
               );
-              if (section == null || section == previous) return tile;
+              final row = PreviewKey(
+                onPreview: () => _hold(context, audio, visible, index),
+                child: tile,
+              );
+              if (section == null || section == previous) return row;
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -580,7 +585,7 @@ class _TrackListViewState extends State<TrackListView> {
                       style: Theme.of(context).textTheme.titleSmall,
                     ),
                   ),
-                  tile,
+                  row,
                 ],
               );
             },
@@ -591,7 +596,10 @@ class _TrackListViewState extends State<TrackListView> {
         ),
       ],
     );
-    if (_backHost != null) return scrollView;
+    // Held either way, so one Back does not also scroll the list to its top.
+    if (_backHost != null) {
+      return BackHold(active: _selecting, child: scrollView);
+    }
     return BackHold(
       active: _selecting,
       child: PopScope(

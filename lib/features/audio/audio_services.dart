@@ -113,6 +113,7 @@ class AudioServices {
       isAway: (reference) => bin?.isAway(reference) ?? false,
     );
     await memory.restore();
+    session?.keepQueue = memory.keepThrough;
     services = AudioServices(
       store: store,
       controller: controller,

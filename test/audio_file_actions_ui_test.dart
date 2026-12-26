@@ -17,6 +17,7 @@ import 'package:porta/features/audio/presentation/more_options_sheet.dart';
 import 'package:porta/features/files/file_access.dart';
 import 'package:porta/features/files/file_details.dart';
 import 'package:porta/features/library/local_library.dart';
+import 'package:porta/shared/back_steps.dart';
 
 import 'support/fake_audio.dart';
 import 'support/test_file_access.dart';
@@ -372,6 +373,11 @@ void main() {
     await tester.tap(find.text('Bravo'));
     await tester.pumpAndSettle();
     expect(find.text('2 selected'), findsOneWidget);
+    // Back is held for the selection, so it does not also scroll the list.
+    expect(
+      find.byWidgetPredicate((w) => w is BackHold && w.active),
+      findsOneWidget,
+    );
     await tester.tap(find.text('Actions'));
     await tester.pumpAndSettle();
     await reveal(tester, 'Delete…');

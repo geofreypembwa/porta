@@ -116,6 +116,36 @@ void main() {
     expect(documents.store.position(_report), isNotNull);
   });
 
+  testWidgets('a video watched again during Undo keeps its place', (
+    tester,
+  ) async {
+    await show(tester, ContinueScreen(actions: actions));
+    await menu(tester, 'Trip');
+    await tester.tap(find.text('Remove from Continue'));
+    await tester.pumpAndSettle();
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 5)),
+    );
+    await video.store.savePosition(
+      _trip,
+      const Duration(minutes: 7),
+      const Duration(minutes: 80),
+    );
+    await undoRunsOut(tester);
+    expect(video.store.position(_trip), isNotNull);
+  });
+
+  testWidgets('no watching cards while places are not remembered', (
+    tester,
+  ) async {
+    await show(tester, ContinueScreen(actions: actions));
+    expect(cross('Trip'), findsOneWidget);
+    await video.store.updateSettings({'savePositions': false});
+    await tester.pumpAndSettle();
+    expect(cross('Trip'), findsNothing);
+    expect(cross('Report.pdf'), findsOneWidget);
+  });
+
   testWidgets('the cross removes a card at once, with Undo', (tester) async {
     await show(tester, ContinueScreen(actions: actions));
     await tester.tap(cross('Report.pdf'));

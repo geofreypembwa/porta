@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../preview/preview_key.dart';
 import '../preview/file_preview.dart';
 import '../../shared/back_steps.dart';
 import '../../shared/grid_toggle.dart';
@@ -330,37 +331,40 @@ class LibraryRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return ListTile(
-      contentPadding: const EdgeInsets.only(left: 10, right: 2),
-      selected: selected,
-      leading: onSelect == null
-          ? Icon(LibraryCategory.of(file).icon, color: colors.primary)
-          : IconButton(
-              tooltip: selected ? 'Deselect file' : 'Select file',
-              onPressed: onSelect,
-              icon: Icon(
-                selected ? Icons.check_box : Icons.check_box_outline_blank,
+    return PreviewKey(
+      onPreview: onHold,
+      child: ListTile(
+        contentPadding: const EdgeInsets.only(left: 10, right: 2),
+        selected: selected,
+        leading: onSelect == null
+            ? Icon(LibraryCategory.of(file).icon, color: colors.primary)
+            : IconButton(
+                tooltip: selected ? 'Deselect file' : 'Select file',
+                onPressed: onSelect,
+                icon: Icon(
+                  selected ? Icons.check_box : Icons.check_box_outline_blank,
+                ),
               ),
-            ),
-      title: Text(
-        file.details.name,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
+        title: Text(
+          file.details.name,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
+        subtitle: Text(
+          [
+            file.details.extension?.toUpperCase(),
+            if (file.details.byteLength != null) file.details.sizeLabel,
+            if (location?.isNotEmpty == true) location,
+          ].nonNulls.join(' · '),
+        ),
+        trailing: IconButton(
+          tooltip: 'More options for ${file.details.name}',
+          onPressed: onMenu,
+          icon: const Icon(Icons.more_vert),
+        ),
+        onTap: onOpen,
+        onLongPress: onHold ?? onSelect,
       ),
-      subtitle: Text(
-        [
-          file.details.extension?.toUpperCase(),
-          if (file.details.byteLength != null) file.details.sizeLabel,
-          if (location?.isNotEmpty == true) location,
-        ].nonNulls.join(' · '),
-      ),
-      trailing: IconButton(
-        tooltip: 'More options for ${file.details.name}',
-        onPressed: onMenu,
-        icon: const Icon(Icons.more_vert),
-      ),
-      onTap: onOpen,
-      onLongPress: onHold ?? onSelect,
     );
   }
 }

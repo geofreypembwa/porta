@@ -99,11 +99,38 @@ class ContinueActions {
     await open(entry.file);
   }
 
+  /// Says, later, whether a file resting now has been taken up since.
+  bool Function() _resumedSince(ContinueEntry entry) {
+    final reference = entry.file.reference;
+    final video = entry.kind == ContinueKind.watching ? source.video : null;
+    Object? saved() => switch (entry.kind) {
+      ContinueKind.watching => video?.store.position(reference)?.savedAt,
+      ContinueKind.reading =>
+        source.documents?.store.position(reference)?.updated,
+      ContinueKind.listening => null,
+    };
+    bool playing() =>
+        video != null &&
+        video.playback.playing &&
+        video.playback.item?.reference == reference;
+    if (playing()) return () => false;
+    final before = saved();
+    return () => playing() || saved() != before;
+  }
+
   Future<void> _forget(ContinueEntry entry, {required bool watched}) async {
     final reference = entry.file.reference;
     switch (entry.kind) {
       case ContinueKind.listening:
-        if (entry.queue) await source.audio!.controller.stop();
+        if (entry.queue) {
+          final controller = source.audio!.controller;
+          // Only the queue that was on the card: not music started since,
+          // while Undo was still offered.
+          if (controller.playing || controller.track?.reference != reference) {
+            return;
+          }
+          await controller.stop();
+        }
         await source.audio!.store.savePosition(reference, null);
       case ContinueKind.watching:
         await source.video!.playback.letGo(reference);
@@ -127,6 +154,7 @@ class ContinueActions {
     final messenger = ScaffoldMessenger.maybeOf(context);
     if (entries.isEmpty || messenger == null) return;
     final removals = ContinueRemovals.instance..hide(entries);
+    final resumed = {for (final entry in entries) entry: _resumedSince(entry)};
     messenger.hideCurrentSnackBar();
     final shown = messenger.showSnackBar(
       SnackBar(
@@ -141,6 +169,8 @@ class ContinueActions {
         if (reason != SnackBarClosedReason.action) {
           try {
             for (final entry in entries) {
+              // Watched again while Undo was offered: it stays.
+              if (resumed[entry]!()) continue;
               await _forget(entry, watched: watched);
             }
           } on Exception {
