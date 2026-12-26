@@ -142,7 +142,7 @@ Buttons, in order (Android 13 and newer draws the card itself and shows at most 
 - When nothing is left to play, `PlaybackNotification.kt` takes the service out of the foreground. The plugin alone cannot remove the notification while PORTA is open, because its Activity stays bound to the service. The file sits in the plugin's package to reach the running service, so check it when `audio_service` is updated.
 - Tapping the notification opens Now Playing (or the video player) over the current screen: `PlaybackTapOpener` (`lib/app/playback_tap.dart`) listens to `PortaMediaSession.notificationTaps` and does nothing when the player already shows. A Haven file is not brought up this way.
 - Each cover gets a new file name, because the plugin caches pictures by name.
-- Launcher icons come from `tool/app_icon.svg` through `tool/make_app_icons.sh`; the Android 8+ icon is a vector (`porta_launcher_*.xml`).
+- Launcher icons come from `tool/app_icon.svg` through `tool/make_app_icons.sh`; the Android 8+ icon is a vector (`porta_launcher_*.xml`) and the Linux `.svg` in `linux/icons/` is kept by hand.
 
 ### Background behavior
 
