@@ -4,6 +4,12 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 
 ## [Unreleased] — Audio overhaul and release tooling
 
+### Videos: the owner's notes
+- **One show stays one** when its files spell it differently, and videos are named by their file names, not by a title tag inside the file.
+- **Watched percentage** on every started video.
+- **Player:** the extra tools slide out and stay until you tap beside them; the progress line is thinner; pull the video bar up to open the player.
+- **Clips:** the next one is ready before you swipe to it.
+
 ### Videos: drag and drop
 - On a computer, **drop video files** onto the Videos window to play them.
 
