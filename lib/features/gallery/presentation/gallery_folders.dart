@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../device_library/device_library.dart';
 import '../../images/image_services.dart';
 import '../../video/video_services.dart';
 import '../data/gallery_store.dart';
@@ -65,7 +66,7 @@ Future<void> showGalleryFolders(
           maxHeight: MediaQuery.sizeOf(sheet).height * .85,
         ),
         child: ListenableBuilder(
-          listenable: store,
+          listenable: Listenable.merge([store, host.device]),
           builder: (context, _) => ListView(
             shrinkWrap: true,
             padding: const EdgeInsets.only(bottom: 16),
@@ -109,6 +110,18 @@ Future<void> showGalleryFolders(
                               ? store.addFolder(folder)
                               : store.removeFolder(folder),
                         ),
+                ),
+              if (host.device.access == DeviceAccess.granted)
+                SwitchListTile(
+                  title: const Text('Pictures from other apps'),
+                  subtitle: const Text(
+                    'WhatsApp and others keep theirs in Android/media. Images '
+                    'and Videos list them too. Their folders appear here once '
+                    'they are found.',
+                  ),
+                  value: host.device.appMedia,
+                  onChanged: (value) =>
+                      unawaited(host.device.setAppMedia(value)),
                 ),
               if (host.pickFolder != null)
                 ListTile(

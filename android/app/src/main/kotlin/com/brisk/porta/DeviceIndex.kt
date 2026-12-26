@@ -64,7 +64,7 @@ internal class DeviceIndex private constructor(context: Context) {
                     null
                 }
             }
-            "deviceIndexClear", "deviceIndexHidden" -> {
+            "deviceIndexClear", "deviceIndexHidden", "deviceIndexAppMedia" -> {
                 stopping.set(true)
                 respond(worker, result) {
                     val db = store.writableDatabase
@@ -75,10 +75,13 @@ internal class DeviceIndex private constructor(context: Context) {
                         if (call.method == "deviceIndexHidden") {
                             put(db, "hidden", (call.argument<Boolean>("include") == true).toString())
                         }
+                        if (call.method == "deviceIndexAppMedia") {
+                            storage.appMedia = call.argument<Boolean>("include") == true
+                        }
                         put(db, "paused", (call.method == "deviceIndexClear").toString())
                     }
                     scanFailed = false
-                    if (call.method == "deviceIndexHidden") start(true)
+                    if (call.method != "deviceIndexClear") start(true)
                     null
                 }
             }
@@ -183,7 +186,14 @@ internal class DeviceIndex private constructor(context: Context) {
                 put(db, "unfinished", "true")
                 put(db, "skipped", "0")
                 db.delete("pending", null, null)
-                for (volume in volumes) enqueue(db, volume.root, volume.root.toString())
+                for (volume in volumes) {
+                    enqueue(db, volume.root, volume.root.toString())
+                    // The walk from the root never enters Android, so this is queued by itself.
+                    val others = storage.appMediaFolder(volume.root)
+                    if (storage.appMedia && Files.isDirectory(others, NOFOLLOW_LINKS)) {
+                        enqueue(db, others, volume.root.toString())
+                    }
+                }
             }
         }
         val scanGeneration = checkNotNull(generation)
@@ -204,7 +214,7 @@ internal class DeviceIndex private constructor(context: Context) {
             }
             try {
                 val uri = Uri.fromFile(java.io.File(path))
-                val (folder, root) = storage.resolve(uri.toString(), volumes)
+                val (folder, root) = storage.resolve(uri.toString(), volumes, appMediaToo = true)
                 scanFolder(db, folder, root, scanGeneration, hidden)
             } catch (_: IOException) {
                 skipped++
@@ -240,7 +250,9 @@ internal class DeviceIndex private constructor(context: Context) {
                     val child = iterator.next()
                     val name = child.fileName.toString()
                     // Files waiting in PORTA's bin are deleted as far as lists go.
-                    if (name == BIN_FOLDER || (!hidden && name.startsWith('.')) || !storage.inScope(child, volume.root)) continue
+                    if (name == BIN_FOLDER || (!hidden && name.startsWith('.'))) continue
+                    val appMedia = storage.inAppMedia(child, volume.root)
+                    if (!appMedia && !storage.inScope(child, volume.root)) continue
                     val attributes = try {
                         Files.readAttributes(child, BasicFileAttributes::class.java, NOFOLLOW_LINKS)
                     } catch (_: IOException) {
@@ -250,7 +262,7 @@ internal class DeviceIndex private constructor(context: Context) {
                     }
                     if (attributes.isDirectory) {
                         if (!isExcluded(child.toString())) folders.add(child)
-                    } else if (attributes.isRegularFile && Files.isReadable(child)) {
+                    } else if (attributes.isRegularFile && Files.isReadable(child) && (!appMedia || isMedia(name))) {
                         val extension = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
                         files.add(ContentValues().apply {
                             put("path", child.toString())
@@ -320,6 +332,7 @@ internal class DeviceIndex private constructor(context: Context) {
             },
             "mountedVolumes" to storage.describedVolumes(),
             "hidden" to (get(db, "hidden") == "true"),
+            "appMedia" to storage.appMedia,
             "excluded" to excludedFolders(db).sorted(),
         )
     }
@@ -460,6 +473,12 @@ internal class DeviceIndex private constructor(context: Context) {
 
         fun get(context: Context): DeviceIndex =
             instance ?: synchronized(this) { instance ?: DeviceIndex(context).also { instance = it } }
+
+        /** A picture or a video, by its extension. */
+        fun isMedia(name: String): Boolean {
+            val extension = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+            return extension in images || extension in video
+        }
 
         private fun fold(value: String) = value.lowercase(Locale.ROOT)
         private fun category(extension: String) = when (extension) {

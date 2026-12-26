@@ -86,6 +86,24 @@ void main() {
     },
   );
 
+  test('pictures from other apps are off until asked for', () async {
+    var on = false;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'deviceIndexAppMedia') {
+        on = (call.arguments as Map)['include'] as bool;
+        return null;
+      }
+      return {'access': 'granted', 'appMedia': on};
+    });
+    final library = DeviceLibrary(android: true, channel: channel);
+    addTearDown(library.dispose);
+    await library.sync();
+    expect(library.appMedia, isFalse);
+    await library.setAppMedia(true);
+    expect(on, isTrue);
+    expect(library.appMedia, isTrue);
+  });
+
   testWidgets(
     'global search pages nested results and drops them after revocation',
     (tester) async {

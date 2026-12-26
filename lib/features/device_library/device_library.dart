@@ -144,6 +144,9 @@ class DeviceLibrary extends ChangeNotifier {
   bool paused = false;
   bool incomplete = true;
   bool includeHidden = false;
+
+  /// Whether pictures and videos under Android/media are listed too.
+  bool appMedia = false;
   bool failed = false;
   int skipped = 0;
 
@@ -231,6 +234,7 @@ class DeviceLibrary extends ChangeNotifier {
         paused = data?['paused'] == true;
         incomplete = data?['incomplete'] == true;
         includeHidden = data?['hidden'] == true;
+        appMedia = data?['appMedia'] == true;
         skipped = (data?['skipped'] as int?) ?? 0;
         counts = (data?['counts'] as Map?)?.cast<String, int>() ?? {};
         excluded = [
@@ -335,6 +339,9 @@ class DeviceLibrary extends ChangeNotifier {
     forgotten++;
     return _command('deviceIndexForget', {'paths': list});
   }
+
+  Future<void> setAppMedia(bool include) =>
+      _command('deviceIndexAppMedia', {'include': include});
 
   Future<void> setHidden(bool include) =>
       _command('deviceIndexHidden', {'include': include});

@@ -18,6 +18,7 @@ import android.os.storage.StorageManager
 import android.provider.Settings
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
@@ -129,16 +130,41 @@ internal class SharedStorage(private val activity: Context) {
         path.startsWith(root) &&
             (path == root || !root.relativize(path).getName(0).toString().equals("Android", ignoreCase = true))
 
-    fun resolve(raw: String?, volumes: List<Volume>): Pair<Path, Volume> {
+    // The one exception to the rule above, off until asked for in Gallery's
+    // Choose folders: pictures and videos that apps such as WhatsApp keep under
+    // Android/media. They are indexed and opened; folders there are not browsed.
+    private val appMediaFlag get() = File(activity.noBackupFilesDir, "app-media")
+
+    var appMedia: Boolean
+        get() = appMediaFlag.exists()
+        set(value) {
+            if (value) appMediaFlag.createNewFile() else appMediaFlag.delete()
+        }
+
+    fun appMediaFolder(root: Path): Path = root.resolve("Android").resolve("media")
+
+    fun inAppMedia(path: Path, root: Path) = appMedia && path.startsWith(appMediaFolder(root))
+
+    fun resolve(raw: String?, volumes: List<Volume>, appMediaToo: Boolean = false): Pair<Path, Volume> {
         val uri = Uri.parse(raw ?: throw SecurityException())
         if (uri.scheme != "file" || !uri.authority.isNullOrEmpty() || uri.query != null || uri.fragment != null) {
             throw SecurityException()
         }
         val path = Paths.get(uri.path ?: throw SecurityException())
         if (!path.isAbsolute || path.normalize() != path) throw SecurityException()
-        val volume = volumes.firstOrNull { inScope(path, it.root) } ?: throw SecurityException()
+        val volume = volumes.firstOrNull { inScope(path, it.root) || (appMediaToo && inAppMedia(path, it.root)) }
+            ?: throw SecurityException()
         if (path.toRealPath() != path) throw SecurityException()
         return path to volume
+    }
+
+    /** A file that may be read: outside Android/media any, inside it a picture or video. */
+    private fun resolveFile(raw: String, volumes: List<Volume>): Path {
+        val (path, volume) = resolve(raw, volumes, appMediaToo = true)
+        if (!inScope(path, volume.root) && !DeviceIndex.isMedia(path.fileName.toString())) {
+            throw SecurityException()
+        }
+        return path
     }
 
     private fun entry(path: Path, attributes: BasicFileAttributes, name: String = path.fileName.toString()): Map<String, Any?> =
@@ -178,7 +204,7 @@ internal class SharedStorage(private val activity: Context) {
 
     fun describe(uri: Uri): Map<String, Any?> {
         if (!granted()) throw SecurityException()
-        val (path, _) = resolve(uri.toString(), mountedVolumes())
+        val path = resolveFile(uri.toString(), mountedVolumes())
         val attributes = Files.readAttributes(path, BasicFileAttributes::class.java, NOFOLLOW_LINKS)
         if (!attributes.isRegularFile || !Files.isReadable(path)) throw IOException()
         return entry(path, attributes)
@@ -186,7 +212,7 @@ internal class SharedStorage(private val activity: Context) {
 
     fun openReadOnly(uri: Uri): ParcelFileDescriptor {
         if (!granted()) throw SecurityException()
-        val (path, _) = resolve(uri.toString(), mountedVolumes())
+        val path = resolveFile(uri.toString(), mountedVolumes())
         // NONBLOCK avoids waiting on a named pipe replaced between listing and open.
         val closeOnExec = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             OsConstants.O_CLOEXEC

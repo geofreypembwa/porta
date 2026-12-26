@@ -93,7 +93,7 @@ Code: `lib/features/gallery/`. Gallery has no scanner, index or copy of its own:
 - **Viewer:** the Images viewer (`ImageViewerScreen.browse`), with `ClipPage` for clips through `otherPage`. A tapped clip plays at once and one swiped to waits for a tap. It uses PORTA's one video player, so music pauses, and it stops when the page changes or the viewer closes. "Open in player" goes to the full player.
 - **Not in it:** pictures under `Android/media` (WhatsApp keeps its there), because PORTA's device index leaves that folder out (see G7 below). Face or object search and maps are not planned.
 
-### Redesign (approved 2026-12-26; G3 to G6 built)
+### Redesign (approved 2026-12-26; built)
 
 Takes the structure and behaviour of the iOS Photos app, in PORTA's own look. No people, places, search, AI or online feature. The [mockup](https://claude.ai/artifact/94HVcciJpqK5ZqWnZ8XZdQ) (owner's private page) shows the screens with drawn placeholder pictures.
 
@@ -113,4 +113,4 @@ Takes the structure and behaviour of the iOS Photos app, in PORTA's own look. No
 | An album is one of PORTA's collections; no file is moved or copied. | Engineering recommendation | Rename, move and delete tracking already work. The limit of 100 files each rises to 500, and the store from 1 MB to 4 MB. |
 | Pictures and videos under `Android/media` are shown only when the person adds it. While added, Images and Videos list them too. | Owner decision, 2026-12-26 | Chats would bury camera photos. It loosens a native safety boundary, so it is its own stage with its own approval. |
 
-Stages, one at a time: **G3** Years, Months and Jump to date (built); **G4** Collections and albums (built); **G5** Memories (built); **G6** viewer motion, filmstrip and date (Images gets them too; built); **G7** `Android/media`.
+Stages, one at a time: **G3** Years, Months and Jump to date (built); **G4** Collections and albums (built); **G5** Memories (built); **G6** viewer motion, filmstrip and date (Images gets them too; built); **G7** `Android/media` (built).

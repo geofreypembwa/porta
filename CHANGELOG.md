@@ -4,6 +4,9 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 
 ## [Unreleased] — Audio overhaul and release tooling
 
+### Gallery: pictures from other apps
+- Choose folders can include pictures and videos that apps such as **WhatsApp** keep in `Android/media`. Off until you switch it on; Images and Videos list them too.
+
 ### Gallery: viewer strip and dates
 - The picture viewer shows **when a picture was taken** and a **strip of small pictures** to jump along; Images has both too.
 - In Gallery a picture grows out of the grid, and the title names the days on screen.

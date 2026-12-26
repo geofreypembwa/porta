@@ -344,6 +344,7 @@ void main() {
       Size size = const Size(412, 892),
       VoidCallback? onBin,
       VoidCallback? onHaven,
+      DeviceLibrary? withDevice,
     }) async {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
@@ -366,8 +367,13 @@ void main() {
         },
       );
       gallery = GalleryServices();
-      device = DeviceLibrary(android: false);
-      addTearDown(device.dispose);
+      if (withDevice == null) {
+        final own = DeviceLibrary(android: false);
+        addTearDown(own.dispose);
+        device = own;
+      } else {
+        device = withDevice;
+      }
       await images.store.addFolder(root.path);
       await video.store.addVideoFolder(root.path);
       images.library(library: library);
@@ -790,6 +796,33 @@ void main() {
       await tester.tap(find.bySemanticsLabel('Show ${at + 2} of 94'));
       await tester.pumpAndSettle();
       expect(find.textContaining('${at + 2} of 94'), findsOneWidget);
+    });
+
+    testWidgets('pictures from other apps are a switch in Choose folders, '
+        'there only with All files access', (tester) async {
+      const channel = MethodChannel('porta/test_gallery_device');
+      final sent = <Object?>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+        call,
+      ) async {
+        if (call.method == 'deviceIndexAppMedia') sent.add(call.arguments);
+        return {'access': 'granted'};
+      });
+      final other = DeviceLibrary(android: false, channel: channel);
+      addTearDown(other.dispose);
+      await open(tester, withDevice: other);
+      await tester.tap(find.byTooltip('Choose folders'));
+      await tester.pumpAndSettle();
+      expect(find.text('Pictures from other apps'), findsNothing);
+
+      other.access = DeviceAccess.granted;
+      other.notifyListeners();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Pictures from other apps'));
+      await tester.pumpAndSettle();
+      expect(sent, [
+        {'include': true},
+      ]);
     });
 
     testWidgets('a memory plays through, stops while held and can be hidden', (
