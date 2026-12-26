@@ -404,6 +404,7 @@ void main() {
     }
     expect(made.existsSync(), isTrue);
     await _waitFor(tester, find.text('Saved as test (page 2).pdf'));
+    expect(find.widgetWithText(SnackBarAction, 'Open'), findsOneWidget);
     expect(await tester.runAsync(() => File(path).readAsBytes()), before);
     final result = await tester.runAsync(() => PdfDocument.openFile(made.path));
     expect(result!.pages, hasLength(1));
@@ -507,6 +508,40 @@ void main() {
       await _waitForRelease(tester, access);
     },
   );
+
+  testWidgets('the bar is small, and a progress line stays without it', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final access = _LeaseAccess('$_fixtures/sample.pdf');
+    await tester.pumpWidget(
+      DocumentScope(
+        services: DocumentServices.inMemory(),
+        child: MaterialApp(home: PdfScreen(file: _selectedWithReference(access))),
+      ),
+    );
+    await _waitFor(tester, find.text('Page 1 of 2'));
+    // One row of actions under the line, not two.
+    expect(
+      tester.getCenter(find.byTooltip('Bookmark this page')).dy,
+      tester.getCenter(find.byTooltip('Page thumbnails')).dy,
+    );
+    final top = tester.getTopLeft(find.byType(Slider)).dy;
+    expect(800 - top, lessThanOrEqualTo(96));
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator))
+          .value,
+      0.5,
+    );
+    await tester.pumpWidget(const SizedBox());
+    await _waitForRelease(tester, access);
+  });
 
   testWidgets('corrupt PDF shows a useful failure and releases its lease', (
     tester,

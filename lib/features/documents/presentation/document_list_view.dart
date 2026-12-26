@@ -15,6 +15,7 @@ import '../../../shared/sort_sheet.dart';
 import '../../files/file_action_list.dart';
 import '../../files/file_actions.dart';
 import '../../files/file_operations.dart';
+import '../../files/saved_message.dart';
 import '../../pdf/pdf_page_tools.dart';
 import '../data/document_store.dart';
 import '../document_services.dart';
@@ -406,7 +407,10 @@ class _DocumentListViewState extends State<DocumentListView> {
       ),
     );
     if (confirmed != true || !context.mounted) return false;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final navigator = Navigator.maybeOf(context);
     String message;
+    Uri? merged;
     try {
       final bytes = await PdfPageTools.merge([
         for (final item in selected) item.reference.toFilePath(),
@@ -417,6 +421,7 @@ class _DocumentListViewState extends State<DocumentListView> {
         bytes,
       );
       message = 'Saved as ${saved.pathSegments.last}';
+      merged = saved;
     } on PdfToolException catch (error) {
       message = error.message;
     } on FileOperationException catch (error) {
@@ -424,7 +429,7 @@ class _DocumentListViewState extends State<DocumentListView> {
     } on Object {
       message = 'PORTA could not merge these PDFs.';
     }
-    if (context.mounted) showMessage(context, message);
+    sayOpenable(messenger, navigator, message, merged);
     return true;
   }
 

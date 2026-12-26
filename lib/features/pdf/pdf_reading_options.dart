@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pdfrx/pdfrx.dart';
 
 import '../documents/data/document_store.dart';
-import '../../shared/messages.dart';
+import '../files/saved_message.dart';
 
 /// How a [PageTone] looks on screen. The tint is a colour filter over the
 /// drawn pages, so the PDF, its text and search are exactly as before.
@@ -150,8 +150,8 @@ enum PdfPageAction {
 }
 
 /// Makes a new PDF from [pages] (first is 1) and returns what to tell the
-/// person, such as the name it was saved under.
-typedef PdfPageEditor = Future<String> Function(
+/// person, such as the name it was saved under, and the new file if one was.
+typedef PdfPageEditor = Future<(String, Uri?)> Function(
   PdfPageAction action,
   List<int> pages,
 );
@@ -167,6 +167,7 @@ Future<void> showPdfPagesGrid(
   PdfPageEditor? onEdit,
 }) {
   final messenger = ScaffoldMessenger.maybeOf(context);
+  final navigator = Navigator.maybeOf(context);
   return showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
@@ -183,6 +184,7 @@ Future<void> showPdfPagesGrid(
         onPage: onPage,
         onEdit: onEdit,
         messenger: messenger,
+        navigator: navigator,
       ),
     ),
   );
@@ -197,6 +199,7 @@ class _PagesSheet extends StatefulWidget {
     required this.onPage,
     required this.onEdit,
     required this.messenger,
+    required this.navigator,
   });
 
   final ScrollController scroll;
@@ -205,6 +208,7 @@ class _PagesSheet extends StatefulWidget {
   final ValueChanged<int> onPage;
   final PdfPageEditor? onEdit;
   final ScaffoldMessengerState? messenger;
+  final NavigatorState? navigator;
 
   @override
   State<_PagesSheet> createState() => _PagesSheetState();
@@ -220,13 +224,14 @@ class _PagesSheetState extends State<_PagesSheet> {
   Future<void> _run(PdfPageAction action) async {
     setState(() => _busy = true);
     String message;
+    Uri? saved;
     try {
-      message = await widget.onEdit!(action, _chosen.toList()..sort());
+      (message, saved) = await widget.onEdit!(action, _chosen.toList()..sort());
     } on Object {
       message = 'PORTA could not make the new PDF.';
     }
     if (mounted) Navigator.pop(context);
-    widget.messenger?.say(message);
+    sayOpenable(widget.messenger, widget.navigator, message, saved);
   }
 
   void _tap(int number) {

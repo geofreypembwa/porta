@@ -6,6 +6,7 @@ import 'pdf_arrange_screen.dart';
 import 'pdf_file_tools.dart';
 import 'pdf_page_tools.dart';
 import '../../shared/messages.dart';
+import '../files/saved_message.dart';
 import '../../shared/file_labels.dart';
 
 /// The tools that save new files made from one PDF. Reached from a PDF's menu in
@@ -104,14 +105,16 @@ String _names(List<Uri> files) {
 Future<void> _run(
   BuildContext context,
   String working,
-  Future<String> Function() work,
+  Future<(String, Uri?)> Function() work,
   VoidCallback? onChanged,
 ) async {
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  final navigator = Navigator.maybeOf(context);
   showMessage(context, working);
   try {
-    final message = await work();
+    final (message, saved) = await work();
     onChanged?.call();
-    if (context.mounted) showMessage(context, message);
+    sayOpenable(messenger, navigator, message, saved);
   } on PdfToolException catch (error) {
     if (context.mounted) showMessage(context, error.message);
   }
@@ -145,12 +148,10 @@ Future<void> _split(
     builder: (_) => _SplitDialog(total: total),
   );
   if (groups == null || !context.mounted) return;
-  await _run(
-    context,
-    'Splitting…',
-    () async => 'Saved ${_names(await PdfFileTools.split(reference, groups))}',
-    onChanged,
-  );
+  await _run(context, 'Splitting…', () async {
+    final files = await PdfFileTools.split(reference, groups);
+    return ('Saved ${_names(files)}', files.firstOrNull);
+  }, onChanged);
 }
 
 Future<void> _shrink(
@@ -181,8 +182,11 @@ Future<void> _shrink(
   if (level == null || !context.mounted) return;
   await _run(context, 'Making a smaller copy…', () async {
     final result = await PdfFileTools.shrink(reference, level: level);
-    return 'Saved ${result.saved.pathSegments.last}: '
-        '${sizeLabel(result.before)} became ${sizeLabel(result.after)}.';
+    return (
+      'Saved ${result.saved.pathSegments.last}: '
+          '${sizeLabel(result.before)} became ${sizeLabel(result.after)}.',
+      result.saved,
+    );
   }, onChanged);
 }
 
@@ -198,26 +202,20 @@ Future<void> _pictures(
     builder: (_) => _PicturesDialog(total: total),
   );
   if (pages == null || !context.mounted) return;
-  await _run(
-    context,
-    'Saving pictures…',
-    () async =>
-        'Saved ${_names(await PdfFileTools.pagesToPictures(reference, pages))}',
-    onChanged,
-  );
+  await _run(context, 'Saving pictures…', () async {
+    final files = await PdfFileTools.pagesToPictures(reference, pages);
+    return ('Saved ${_names(files)}', files.firstOrNull);
+  }, onChanged);
 }
 
 Future<void> _text(
   BuildContext context,
   Uri reference,
   VoidCallback? onChanged,
-) => _run(
-  context,
-  'Reading the text…',
-  () async =>
-      'Saved ${(await PdfFileTools.extractText(reference)).pathSegments.last}',
-  onChanged,
-);
+) => _run(context, 'Reading the text…', () async {
+  final file = await PdfFileTools.extractText(reference);
+  return ('Saved ${file.pathSegments.last}', file);
+}, onChanged);
 
 class _SplitDialog extends StatefulWidget {
   const _SplitDialog({required this.total});

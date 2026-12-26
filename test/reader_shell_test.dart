@@ -22,11 +22,13 @@ void main() {
     bool screenReader = false,
     DocumentServices? services,
     Widget? page,
+    Widget? rest,
   }) async {
     Widget home = Scaffold(
       body: ReaderShell(
         pinned: pinned,
         badge: '3 / 12',
+        rest: rest,
         top: AppBar(title: const Text('Report')),
         bottom: TextButton(onPressed: () {}, child: const Text('Pages')),
         body: (context, bars) =>
@@ -78,6 +80,17 @@ void main() {
     expect(find.text('3 / 12'), findsNothing);
     await tester.pumpAndSettle();
     expect(shown(tester), isTrue);
+  });
+
+  testWidgets('what rests at the bottom shows only without the bars', (
+    tester,
+  ) async {
+    await show(tester, rest: const Text('line'));
+    expect(find.text('line'), findsNothing);
+    await tap(tester);
+    expect(find.text('line'), findsOneWidget);
+    await tap(tester);
+    expect(find.text('line'), findsNothing);
   });
 
   testWidgets('a tap beside a small page counts too', (tester) async {

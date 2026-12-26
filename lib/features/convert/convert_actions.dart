@@ -7,6 +7,7 @@ import '../files/file_printing.dart';
 import 'document_plans.dart';
 import 'pdf_plan.dart';
 import '../../shared/messages.dart';
+import '../files/saved_message.dart';
 
 const _notChangeable =
     'Not available for files opened through the system picker.';
@@ -75,13 +76,18 @@ Future<void> runConvertToPdf(
   required String name,
   void Function(Uri saved)? onSaved,
 }) async {
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  final navigator = Navigator.maybeOf(context);
   showMessage(context, 'Making a PDF…');
   try {
     final saved = await convertToPdf(reference, name: name);
     onSaved?.call(saved);
-    if (context.mounted) {
-      showMessage(context, 'Saved as ${saved.pathSegments.last}');
-    }
+    sayOpenable(
+      messenger,
+      navigator,
+      'Saved as ${saved.pathSegments.last}',
+      saved,
+    );
   } on PdfConversionException catch (error) {
     if (context.mounted) showMessage(context, error.message);
   }

@@ -265,6 +265,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, 'Save'));
       await settle(tester, find.text('Saved as $expected'));
+      expect(find.widgetWithText(SnackBarAction, 'Open'), findsWidgets);
     }
 
     bool saveEnabled(WidgetTester tester) =>

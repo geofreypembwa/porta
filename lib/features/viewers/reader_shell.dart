@@ -20,6 +20,7 @@ class ReaderShell extends StatefulWidget {
     this.bottom,
     this.under,
     this.badge,
+    this.rest,
     this.pinned = false,
   });
 
@@ -37,6 +38,9 @@ class ReaderShell extends StatefulWidget {
 
   /// Such as "3 / 12", shown while the bars are hidden.
   final String? badge;
+
+  /// Stays at the bottom while the bars are hidden, such as a progress line.
+  final Widget? rest;
 
   /// Keeps the bars up: while loading, searching or selecting.
   final bool pinned;
@@ -245,6 +249,13 @@ class _ReaderShellState extends State<ReaderShell> {
                 1,
               ),
             ),
+          if (!_visible && widget.rest != null)
+            Positioned(
+              left: padding.left,
+              right: padding.right,
+              bottom: padding.bottom,
+              child: IgnorePointer(child: widget.rest),
+            ),
           if (!_visible && widget.badge != null)
             Positioned(
               right: 12 + padding.right,
@@ -338,7 +349,7 @@ class ReaderAction extends StatelessWidget {
           borderRadius: BorderRadius.circular(12),
           onTap: onPressed,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minWidth: 64, minHeight: 52),
+            constraints: const BoxConstraints(minWidth: 56, minHeight: 44),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.center,

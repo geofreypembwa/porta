@@ -12,6 +12,7 @@ import '../images/domain/image_item.dart';
 import '../images/image_services.dart';
 import '../images/image_thumbnail.dart';
 import 'pdf_arrange_pickers.dart';
+import '../files/saved_message.dart';
 import 'pdf_page_tools.dart';
 import 'pdf_pictures.dart';
 
@@ -32,14 +33,20 @@ Future<void> openPdfArrange(
     return;
   }
   final messenger = ScaffoldMessenger.maybeOf(context);
-  final saved = await Navigator.of(context).push<Uri>(
+  final navigator = Navigator.of(context);
+  final saved = await navigator.push<Uri>(
     MaterialPageRoute(
       builder: (_) => PdfArrangeScreen(reference: reference, name: name),
     ),
   );
   if (saved == null) return;
   onChanged?.call();
-  messenger?.say('Saved as ${saved.pathSegments.last}');
+  sayOpenable(
+    messenger,
+    navigator,
+    'Saved as ${saved.pathSegments.last}',
+    saved,
+  );
 }
 
 /// One row: a page of a PDF, or a picture.

@@ -660,10 +660,13 @@ class _PdfScreenState extends State<PdfScreen> {
 
   /// Saves the chosen pages as a new PDF beside this one and says what was
   /// done. The original is never changed.
-  Future<String> _editPages(PdfPageAction action, List<int> pages) async {
+  Future<(String, Uri?)> _editPages(
+    PdfPageAction action,
+    List<int> pages,
+  ) async {
     final path = _editablePath;
     final total = _documentRef?.document.pages.length ?? 0;
-    if (path == null || pages.isEmpty) return 'Nothing was saved.';
+    if (path == null || pages.isEmpty) return ('Nothing was saved.', null);
     final stem = widget.file.details.name.replaceFirst(
       RegExp(r'\.pdf$', caseSensitive: false),
       '',
@@ -700,11 +703,11 @@ class _PdfScreenState extends State<PdfScreen> {
         name,
         bytes,
       );
-      return 'Saved as ${saved.pathSegments.last}';
+      return ('Saved as ${saved.pathSegments.last}', saved);
     } on PdfToolException catch (error) {
-      return error.message;
+      return (error.message, null);
     } on FileOperationException catch (error) {
-      return error.message;
+      return (error.message, null);
     }
   }
 
@@ -788,6 +791,13 @@ class _PdfScreenState extends State<PdfScreen> {
               : _searchOpen
               ? null
               : _bottomBar(total),
+          rest: _ready
+              ? LinearProgressIndicator(
+                  minHeight: 3,
+                  value: total > 0 ? _page / total : 0,
+                  semanticsLabel: 'Reading progress',
+                )
+              : null,
           body: (context, bars) => switch ((ref, _failure)) {
             (_, final error?) => ViewerStatus.error(error),
             (final ref?, _) => ExcludeSemantics(
@@ -854,91 +864,124 @@ class _PdfScreenState extends State<PdfScreen> {
     ],
   );
 
+  /// A thin line to move through the pages, and one row of actions, so the
+  /// bar takes as little of the page as it can.
   Widget _bottomBar(int total) => LayoutBuilder(
     builder: (context, constraints) {
-      final slider = Row(
-        children: [
-          IconButton(
-            tooltip: 'Previous page',
-            onPressed: _page > 1 ? () => _goToPage(_page - 1) : null,
-            icon: const Icon(Icons.chevron_left),
-          ),
-          Expanded(
-            child: total > 1
-                ? Slider(
-                    value: (_dragPage ?? _page.toDouble()).clamp(
-                      1,
-                      total.toDouble(),
-                    ),
-                    min: 1,
-                    max: total.toDouble(),
-                    divisions: total - 1,
-                    label: '${(_dragPage ?? _page).round()}',
-                    semanticFormatterCallback: (value) =>
-                        'Page ${value.round()} of $total',
-                    onChanged: (value) => setState(() => _dragPage = value),
-                    onChangeEnd: (value) {
-                      setState(() => _dragPage = null);
-                      unawaited(_goToPage(value.round()));
-                    },
-                  )
-                : const SizedBox.shrink(),
-          ),
-          IconButton(
-            tooltip: 'Next page',
-            onPressed: _page < total ? () => _goToPage(_page + 1) : null,
-            icon: const Icon(Icons.chevron_right),
-          ),
-        ],
+      Widget arrow(String tooltip, IconData icon, int? page) => IconButton(
+        tooltip: tooltip,
+        padding: EdgeInsets.zero,
+        visualDensity: VisualDensity.compact,
+        constraints: const BoxConstraints(minWidth: 40, minHeight: 32),
+        onPressed: page == null ? null : () => _goToPage(page),
+        icon: Icon(icon, size: 22),
       );
-      final actions = Wrap(
-        alignment: WrapAlignment.spaceEvenly,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 4,
-        children: [
-          TextButton(
-            onPressed: total > 1 ? _jumpToPage : null,
+      final slider = SizedBox(
+        height: 32,
+        child: Row(
+          children: [
+            arrow(
+              'Previous page',
+              Icons.chevron_left,
+              _page > 1 ? _page - 1 : null,
+            ),
+            Expanded(
+              child: total > 1
+                  ? SliderTheme(
+                      data: SliderTheme.of(context).copyWith(
+                        trackHeight: 2,
+                        thumbShape: const RoundSliderThumbShape(
+                          enabledThumbRadius: 6,
+                        ),
+                        overlayShape: const RoundSliderOverlayShape(
+                          overlayRadius: 14,
+                        ),
+                        tickMarkShape: SliderTickMarkShape.noTickMark,
+                      ),
+                      child: Slider(
+                        value: (_dragPage ?? _page.toDouble()).clamp(
+                          1,
+                          total.toDouble(),
+                        ),
+                        min: 1,
+                        max: total.toDouble(),
+                        divisions: total - 1,
+                        label: '${(_dragPage ?? _page).round()}',
+                        semanticFormatterCallback: (value) =>
+                            'Page ${value.round()} of $total',
+                        onChanged: (value) => setState(() => _dragPage = value),
+                        onChangeEnd: (value) {
+                          setState(() => _dragPage = null);
+                          unawaited(_goToPage(value.round()));
+                        },
+                      ),
+                    )
+                  : const SizedBox.shrink(),
+            ),
+            arrow(
+              'Next page',
+              Icons.chevron_right,
+              _page < total ? _page + 1 : null,
+            ),
+          ],
+        ),
+      );
+      final actions = [
+        TextButton(
+          style: TextButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+          ),
+          onPressed: total > 1 ? _jumpToPage : null,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
             child: Text('Page $_page of $total'),
           ),
+        ),
+        ReaderAction(
+          icon: Icons.grid_view,
+          label: 'Pages',
+          tooltip: 'Page thumbnails',
+          onPressed: _showPages,
+        ),
+        ReaderAction(
+          icon: Icons.toc,
+          label: 'Contents',
+          tooltip: 'Contents and bookmarks',
+          onPressed: _showContents,
+        ),
+        ReaderAction(
+          icon: Icons.tune,
+          label: 'View',
+          tooltip: 'Reading options',
+          onPressed: _showReadingOptions,
+        ),
+        if (_tracker != null)
           ReaderAction(
-            icon: Icons.grid_view,
-            label: 'Pages',
-            tooltip: 'Page thumbnails',
-            onPressed: _showPages,
+            icon: _bookmarked ? Icons.bookmark : Icons.bookmark_add_outlined,
+            label: 'Bookmark',
+            tooltip: _bookmarked ? 'Remove bookmark' : 'Bookmark this page',
+            selected: _bookmarked,
+            onPressed: _toggleBookmark,
           ),
-          ReaderAction(
-            icon: Icons.toc,
-            label: 'Contents',
-            tooltip: 'Contents and bookmarks',
-            onPressed: _showContents,
-          ),
-          ReaderAction(
-            icon: Icons.tune,
-            label: 'View',
-            tooltip: 'Reading options',
-            onPressed: _showReadingOptions,
-          ),
-          if (_tracker != null)
-            ReaderAction(
-              icon: _bookmarked ? Icons.bookmark : Icons.bookmark_add_outlined,
-              label: 'Bookmark',
-              tooltip: _bookmarked ? 'Remove bookmark' : 'Bookmark this page',
-              selected: _bookmarked,
-              onPressed: _toggleBookmark,
-            ),
-        ],
-      );
+      ];
       return Padding(
-        padding: const EdgeInsets.fromLTRB(8, 4, 8, 6),
+        padding: const EdgeInsets.fromLTRB(4, 0, 4, 2),
         child: constraints.maxWidth < 640
             ? Column(
                 mainAxisSize: MainAxisSize.min,
-                children: [slider, actions],
+                children: [
+                  slider,
+                  Row(
+                    children: [
+                      for (final action in actions) Expanded(child: action),
+                    ],
+                  ),
+                ],
               )
             : Row(
                 children: [
                   Expanded(child: slider),
-                  actions,
+                  ...actions,
                 ],
               ),
       );
