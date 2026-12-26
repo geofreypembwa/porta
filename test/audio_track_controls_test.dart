@@ -293,6 +293,9 @@ void main() {
           tester.widget<IconButton>(_filterButton()).tooltip,
           'Filter: 3 on',
         );
+        final semantics = tester.ensureSemantics();
+        expect(find.bySemanticsLabel('3'), findsNothing);
+        semantics.dispose();
 
         await tester.tap(_filterButton());
         await tester.pumpAndSettle();

@@ -21,11 +21,15 @@ class FilterButton extends StatelessWidget {
     visualDensity: visualDensity,
     isSelected: count > 0,
     icon: const Icon(Icons.filter_list),
-    selectedIcon: Badge.count(
-      count: count,
-      child: Icon(
-        Icons.filter_list_alt,
-        color: Theme.of(context).colorScheme.primary,
+    // The tooltip says the count; a screen reader would otherwise call the
+    // button by the number on the badge.
+    selectedIcon: ExcludeSemantics(
+      child: Badge.count(
+        count: count,
+        child: Icon(
+          Icons.filter_list_alt,
+          color: Theme.of(context).colorScheme.primary,
+        ),
       ),
     ),
     onPressed: onPressed,
