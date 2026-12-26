@@ -1345,7 +1345,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     onSettings: _openSettings,
     onOpenFile: _openFile,
     onPickBatch: _pickBatch,
-    onPlanned: _future,
   );
 
   Future<void> _confirmClearRecent() async {
@@ -1517,22 +1516,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         ),
       );
     }
-  }
-
-  void _future(String title, String description) {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (context) => Scaffold(
-          appBar: AppBar(title: Text(title)),
-          body: Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Text(description, textAlign: TextAlign.center),
-            ),
-          ),
-        ),
-      ),
-    );
   }
 }
 

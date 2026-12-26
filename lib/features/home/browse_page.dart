@@ -53,7 +53,7 @@ class HomeTabHeader extends StatelessWidget {
   }
 }
 
-/// The Browse tab: file search, pickers, storage locations, and planned hooks.
+/// The Browse tab: file search, pickers and storage locations.
 class BrowsePage extends StatelessWidget {
   const BrowsePage({
     super.key,
@@ -64,7 +64,6 @@ class BrowsePage extends StatelessWidget {
     required this.onSettings,
     required this.onOpenFile,
     required this.onPickBatch,
-    required this.onPlanned,
   });
 
   final bool desktop;
@@ -74,7 +73,6 @@ class BrowsePage extends StatelessWidget {
   final VoidCallback onSettings;
   final VoidCallback onOpenFile;
   final VoidCallback onPickBatch;
-  final void Function(String title, String description) onPlanned;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -123,23 +121,6 @@ class BrowsePage extends StatelessWidget {
       ),
       _sectionHeading(context, 'Locations'),
       ...locations,
-      _sectionHeading(context, 'Connected'),
-      ListTile(
-        leading: const Icon(Icons.wifi),
-        title: const Text('Connected locations'),
-        subtitle: const Text('Planned'),
-        onTap: () => onPlanned(
-          'Connected locations',
-          'Network locations and cloud drives are planned.',
-        ),
-      ),
-      ListTile(
-        leading: const Icon(Icons.language),
-        title: const Text('Online services'),
-        subtitle: const Text('Planned'),
-        onTap: () =>
-            onPlanned('Online services', 'Online services are planned.'),
-      ),
     ],
   );
 
