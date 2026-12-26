@@ -17,6 +17,7 @@ import '../data/video_library.dart';
 import '../data/video_store.dart';
 import '../domain/video_item.dart';
 import '../video_services.dart';
+import 'smart_lists.dart';
 import 'video_common.dart';
 import 'video_workspace.dart' show locateVideoFolder;
 import 'video_list_view.dart';
@@ -299,6 +300,42 @@ class VideoCollectionsView extends StatelessWidget {
             trailing: const Icon(Icons.chevron_right),
             onTap: () => openVideoCollection(context, collection),
           ),
+        for (final playlist in video.store.playlists)
+          if (playlist.pinned) _PlaylistTile(playlist: playlist),
+        for (final list in video.store.smartLists)
+          ListTile(
+            leading: const Icon(Icons.auto_awesome_outlined),
+            title: Text(list.name),
+            subtitle: Text(
+              plural(
+                smartListItems(list, video.store, library).length,
+                'video',
+              ),
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(builder: (_) => SmartListScreen(id: list.id)),
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: FilledButton.tonalIcon(
+              icon: const Icon(Icons.add),
+              label: const Text('New smart list'),
+              onPressed: () async {
+                final list = await editSmartList(context);
+                if (list != null && context.mounted) {
+                  await runVideoAction(
+                    context,
+                    () => video.store.saveSmartList(list),
+                  );
+                }
+              },
+            ),
+          ),
+        ),
       ],
     );
   }
@@ -357,25 +394,45 @@ class VideoPlaylistsView extends StatelessWidget {
             ),
           ),
         for (final playlist in store.playlists)
-          ListTile(
-            leading: const Icon(Icons.video_library_outlined),
-            title: Text(playlist.name),
-            subtitle: Text(
-              [
-                plural(playlist.entries.length, 'video'),
-                if (playlist.description.isNotEmpty) playlist.description,
-              ].join(' · '),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.of(context).push<void>(
-              MaterialPageRoute(
-                builder: (_) => VideoPlaylistScreen(playlistId: playlist.id),
-              ),
-            ),
-          ),
+          _PlaylistTile(playlist: playlist),
       ],
+    );
+  }
+}
+
+/// A playlist in a list, with its first video's picture for a cover.
+class _PlaylistTile extends StatelessWidget {
+  const _PlaylistTile({required this.playlist});
+
+  final VideoPlaylist playlist;
+
+  @override
+  Widget build(BuildContext context) {
+    final library = VideoScope.of(context).loadedLibrary;
+    final first = playlist.entries.firstOrNull;
+    return ListTile(
+      leading: first == null || library == null
+          ? const Icon(Icons.video_library_outlined)
+          : VideoThumbnail(
+              item: videoFor(library, first.reference),
+              width: 72,
+              showDuration: false,
+            ),
+      title: Text(playlist.name),
+      subtitle: Text(
+        [
+          plural(playlist.entries.length, 'video'),
+          if (playlist.description.isNotEmpty) playlist.description,
+        ].join(' · '),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () => Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => VideoPlaylistScreen(playlistId: playlist.id),
+        ),
+      ),
     );
   }
 }
@@ -728,6 +785,11 @@ class _VideoPlaylistScreenState extends State<VideoPlaylistScreen> {
                 () => store.describePlaylist(playlist.id, text),
               );
             }
+          case 'pin':
+            await runVideoAction(
+              context,
+              () => store.pinPlaylist(playlist.id, !playlist.pinned),
+            );
           case 'export':
             await _export(context, playlist, items);
           case 'delete':
@@ -749,6 +811,12 @@ class _VideoPlaylistScreenState extends State<VideoPlaylistScreen> {
       itemBuilder: (_) => [
         const PopupMenuItem(value: 'rename', child: Text('Rename')),
         const PopupMenuItem(value: 'describe', child: Text('Edit description')),
+        PopupMenuItem(
+          value: 'pin',
+          child: Text(
+            playlist.pinned ? 'Remove from Collections' : 'Show in Collections',
+          ),
+        ),
         if (!Platform.isIOS)
           const PopupMenuItem(value: 'export', child: Text('Export as M3U8')),
         const PopupMenuItem(value: 'delete', child: Text('Delete playlist')),

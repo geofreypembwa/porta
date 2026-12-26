@@ -107,6 +107,22 @@ class VideoSettingsScreen extends StatelessWidget {
                 settings.skipIntro,
                 subtitle: 'In series. Mark where a season’s intro starts and ends in the player’s More panel; a chapter named Intro works by itself.',
               ),
+              for (final folder in settings.hiddenFolders)
+                ListTile(
+                  title: Text('Hidden folder: ${folder.split('/').last}'),
+                  subtitle: Text(
+                    folder,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  trailing: TextButton(
+                    onPressed: () => unawaited(() async {
+                      await video.store.setFolderHidden(folder, false);
+                      await video.loadedLibrary?.reload();
+                    }()),
+                    child: const Text('Show'),
+                  ),
+                ),
               choice<int>('Skip back', settings.seekBack, [
                 for (final s in const [5, 10, 15, 30]) (s, '$s s'),
               ], (value) => set('seekBack', value)),

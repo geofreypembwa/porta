@@ -8,6 +8,7 @@ import '../../../shared/brisk_artwork.dart';
 import '../../../shared/brisk_library.dart';
 import '../../device_library/device_library.dart';
 import '../../media/folder_tree.dart';
+import '../../files/file_action_list.dart';
 import '../data/video_library.dart';
 import '../domain/video_item.dart';
 import '../video_services.dart';
@@ -563,6 +564,9 @@ class _ExploreViewState extends State<_ExploreView> {
       padding: const EdgeInsets.only(bottom: 24),
       children: [
         const BriskExploreHeading(title: 'videos'),
+        for (final pinned in video.store.settings.pinnedFolders)
+          if (_findFolder(roots, pinned) case final folder?)
+            _folderTile(context, video, library, folder, pinned: true),
         ListTile(
           leading: const Icon(Icons.video_library_outlined),
           title: const Text('All video files'),
@@ -623,6 +627,95 @@ class _ExploreViewState extends State<_ExploreView> {
               ),
             ),
           ),
+      ],
+    );
+  }
+
+  static MediaFolder<VideoItem>? _findFolder(
+    List<MediaFolder<VideoItem>> roots,
+    String path,
+  ) {
+    for (final root in roots) {
+      if (root.find(path) case final chain?) return chain.last;
+    }
+    return null;
+  }
+
+  /// A folder's cover is the picture of its first video.
+  Widget _cover(MediaFolder<VideoItem> folder, double width) {
+    final first = folder.descendants.firstOrNull;
+    return first == null
+        ? Icon(Icons.folder, size: width / 2)
+        : VideoThumbnail(item: first, width: width, showDuration: false);
+  }
+
+  Widget _folderTile(
+    BuildContext context,
+    VideoServices video,
+    VideoLibrary library,
+    MediaFolder<VideoItem> folder, {
+    bool pinned = false,
+  }) => ListTile(
+    leading: _cover(folder, 72),
+    title: Text(folder.name),
+    subtitle: Text(
+      [if (pinned) 'Pinned', plural(folder.totalItems, 'video')].join(' · '),
+    ),
+    trailing: _folderMenu(context, video, library, folder),
+    onTap: () => _open(video, folder.path),
+  );
+
+  Widget _folderMenu(
+    BuildContext context,
+    VideoServices video,
+    VideoLibrary library,
+    MediaFolder<VideoItem> folder,
+  ) {
+    final store = video.store;
+    final pinned = store.settings.pinnedFolders.contains(folder.path);
+    List<VideoItem> all() => folder.descendants.toList();
+    return PopupMenuButton<Future<void> Function()>(
+      tooltip: 'Options for ${folder.name}',
+      onSelected: (action) => unawaited(action()),
+      itemBuilder: (_) => [
+        PopupMenuItem(
+          value: () async {
+            await playVideos(context, all(), continuous: true);
+          },
+          child: const Text('Play all'),
+        ),
+        PopupMenuItem(
+          value: () => addVideosToPlaylist(context, all()),
+          child: const Text('Add to playlist'),
+        ),
+        if (videoFileActions(context, all(), selection: true)[FileAction.move]
+            case final move?)
+          PopupMenuItem(
+            value: () async {
+              await move();
+            },
+            child: const Text('Move its videos…'),
+          ),
+        PopupMenuItem(
+          value: () async {
+            await runVideoAction(
+              context,
+              () => store.setFolderPinned(folder.path, !pinned),
+            );
+          },
+          child: Text(pinned ? 'Unpin' : 'Pin to the top'),
+        ),
+        PopupMenuItem(
+          value: () async {
+            await runVideoAction(
+              context,
+              () => store.setFolderHidden(folder.path, true),
+              success: 'Hidden. Video settings can bring it back.',
+            );
+            await library.reload();
+          },
+          child: const Text('Hide from Videos'),
+        ),
       ],
     );
   }
@@ -751,7 +844,7 @@ class _ExploreViewState extends State<_ExploreView> {
                   children: [
                     for (final child in folder.folders)
                       SizedBox(
-                        width: 150,
+                        width: 160,
                         child: Card(
                           margin: EdgeInsets.zero,
                           child: InkWell(
@@ -762,10 +855,19 @@ class _ExploreViewState extends State<_ExploreView> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Icon(
-                                    Icons.folder,
-                                    color: colors.primary,
-                                    size: 36,
+                                  Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      _cover(child, 84),
+                                      const Spacer(),
+                                      _folderMenu(
+                                        context,
+                                        video,
+                                        library,
+                                        child,
+                                      ),
+                                    ],
                                   ),
                                   const SizedBox(height: 8),
                                   Text(
@@ -790,13 +892,7 @@ class _ExploreViewState extends State<_ExploreView> {
               )
             else
               for (final child in folder.folders)
-                ListTile(
-                  leading: Icon(Icons.folder, color: colors.primary),
-                  title: Text(child.name),
-                  subtitle: Text(plural(child.totalItems, 'video')),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => _open(video, child.path),
-                ),
+                _folderTile(context, video, library, child),
           ],
         ],
       ),

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../shared/highlighted_text.dart';
 import '../../../shared/selection_bar.dart';
 import '../../../shared/sort_sheet.dart';
 import '../../../shared/brisk_library.dart';
@@ -130,7 +131,50 @@ class VideoFilter {
     this.watch,
     this.orientation,
     this.length,
+    this.minStars = 0,
+    this.tag,
+    this.hd = false,
   });
+
+  /// Reads a remembered filter; anything unknown counts as not chosen.
+  factory VideoFilter.decode(Map<String, Object?>? value) {
+    if (value == null) return const VideoFilter();
+    return VideoFilter(
+      formats: {
+        if (value['formats'] case final List<dynamic> saved)
+          ...saved.whereType<String>(),
+      },
+      favorites: value['favorites'] == true,
+      watch: WatchState.values.asNameMap()[value['watch']],
+      orientation: value['portrait'] is bool ? value['portrait'] as bool : null,
+      length: const {'short', 'long'}.contains(value['length'])
+          ? value['length'] as String
+          : null,
+      minStars: switch (value['stars']) {
+        final int stars when stars >= 1 && stars <= 5 => stars,
+        _ => 0,
+      },
+      tag: value['tag'] is String ? value['tag'] as String : null,
+      hd: value['hd'] == true,
+    );
+  }
+
+  final int minStars;
+  final String? tag;
+
+  /// At least 720 lines on the shorter side.
+  final bool hd;
+
+  Map<String, Object?> toJson() => {
+    if (formats.isNotEmpty) 'formats': [...formats],
+    if (favorites) 'favorites': true,
+    'watch': ?watch?.name,
+    'portrait': ?orientation,
+    'length': ?length,
+    if (minStars > 0) 'stars': minStars,
+    'tag': ?tag,
+    if (hd) 'hd': true,
+  };
 
   final Set<String> formats;
   final bool favorites;
@@ -147,7 +191,10 @@ class VideoFilter {
       favorites ||
       watch != null ||
       orientation != null ||
-      length != null;
+      length != null ||
+      minStars > 0 ||
+      tag != null ||
+      hd;
 
   bool accepts(VideoItem item, VideoServices video) {
     if (formats.isNotEmpty && !formats.contains(item.format)) return false;
@@ -156,6 +203,16 @@ class VideoFilter {
       return false;
     }
     if (orientation != null && item.portrait != orientation) return false;
+    if (minStars > 0 || tag != null) {
+      final details = video.store.details(item.reference);
+      if (details.stars < minStars) return false;
+      if (tag != null && !details.tags.contains(tag)) return false;
+    }
+    if (hd) {
+      final width = item.info.width, height = item.info.height;
+      if (width == null || height == null) return false;
+      if ((width < height ? width : height) < 720) return false;
+    }
     final duration = item.duration;
     if (length == 'short' &&
         (duration == null || duration >= const Duration(minutes: 5))) {
@@ -339,6 +396,29 @@ Future<void> showVideoActions(
           }),
         ),
         ListTile(
+          leading: Icon(
+            store.isWatchLater(item.reference)
+                ? Icons.watch_later
+                : Icons.watch_later_outlined,
+          ),
+          title: Text(
+            store.isWatchLater(item.reference)
+                ? 'Remove from Watch later'
+                : 'Watch later',
+          ),
+          onTap: () => act(() {
+            unawaited(
+              runVideoAction(
+                context,
+                () => store.setWatchLater(
+                  item.libraryFile,
+                  !store.isWatchLater(item.reference),
+                ),
+              ),
+            );
+          }),
+        ),
+        ListTile(
           leading: const Icon(Icons.add_to_queue),
           title: const Text('Add to queue'),
           onTap: () => act(() {
@@ -460,6 +540,7 @@ class VideoListView extends StatefulWidget {
     this.continuous = false,
     this.resumeOnTap = false,
     this.menuActions,
+    this.highlight = const [],
     this.trailing,
   });
 
@@ -484,12 +565,27 @@ class VideoListView extends StatefulWidget {
   final List<VideoMenuAction> Function(VideoItem item, int index)? menuActions;
   final Widget? trailing;
 
+  /// Search words to mark in titles, in lower case.
+  final List<String> highlight;
+
   @override
   State<VideoListView> createState() => _VideoListViewState();
 }
 
 class _VideoListViewState extends State<VideoListView> {
-  VideoFilter _filter = const VideoFilter();
+  /// Remembered for each list, so it is still there next time.
+  VideoFilter get _filter => VideoFilter.decode(
+    VideoScope.of(context).store.filterFor(widget.listKey),
+  );
+  set _filter(VideoFilter filter) => unawaited(
+    runVideoAction(
+      context,
+      () =>
+          VideoScope.of(context).store
+              .setFilter(widget.listKey, filter.toJson()),
+    ),
+  );
+
   final _selected = <Uri>{};
   bool _selecting = false;
   ScrollController? _scroll;
@@ -699,8 +795,17 @@ class _VideoListViewState extends State<VideoListView> {
                 watched: watched,
                 onTint: onTint,
               ),
-        title: Text(
-          widget.filenames ? item.filename : item.title,
+        title: Text.rich(
+          TextSpan(
+            children: highlightSpans(
+              widget.filenames ? item.filename : item.title,
+              widget.highlight,
+              TextStyle(
+                color: Theme.of(context).colorScheme.primary,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
         ),
@@ -1000,6 +1105,9 @@ class _VideoListViewState extends State<VideoListView> {
       Object? watch = _keep,
       Object? orientation = _keep,
       Object? length = _keep,
+      int? minStars,
+      Object? tag = _keep,
+      bool? hd,
     }) => VideoFilter(
       formats: formats ?? draft.formats,
       favorites: favorites ?? draft.favorites,
@@ -1008,7 +1116,15 @@ class _VideoListViewState extends State<VideoListView> {
           ? draft.orientation
           : orientation as bool?,
       length: identical(length, _keep) ? draft.length : length as String?,
+      minStars: minStars ?? draft.minStars,
+      tag: identical(tag, _keep) ? draft.tag : tag as String?,
+      hd: hd ?? draft.hd,
     );
+    final store = VideoScope.of(context).store;
+    final tags = <String>{
+      for (final item in widget.items) ...store.details(item.reference).tags,
+      ?draft.tag,
+    }.toList()..sort();
     final result = await showModalBottomSheet<VideoFilter>(
       context: context,
       showDragHandle: true,
@@ -1031,6 +1147,48 @@ class _VideoListViewState extends State<VideoListView> {
                   onChanged: (value) =>
                       setSheet(() => draft = copy(favorites: value)),
                 ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('HD only (720p and up)'),
+                  value: draft.hd,
+                  onChanged: (value) => setSheet(() => draft = copy(hd: value)),
+                ),
+                const SizedBox(height: 8),
+                const Text('Your stars'),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final (label, value) in const [
+                      ('Any', 0),
+                      ('3 or more', 3),
+                      ('4 or more', 4),
+                      ('5', 5),
+                    ])
+                      ChoiceChip(
+                        label: Text(label),
+                        selected: draft.minStars == value,
+                        onSelected: (_) =>
+                            setSheet(() => draft = copy(minStars: value)),
+                      ),
+                  ],
+                ),
+                if (tags.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  const Text('Tag'),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      for (final tag in tags.take(30))
+                        FilterChip(
+                          label: Text(tag),
+                          selected: draft.tag == tag,
+                          onSelected: (on) => setSheet(
+                            () => draft = copy(tag: on ? tag : null),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
                 const SizedBox(height: 8),
                 const Text('Watched'),
                 Wrap(

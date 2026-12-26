@@ -496,6 +496,26 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     }
   }
 
+  Future<void> _usePoster(VideoServices video) async {
+    final item = video.playback.item;
+    final bytes = await video.playback.captureFrame();
+    var kept = false;
+    if (item != null && bytes != null) {
+      try {
+        kept = await video.store.setPoster(item.reference, bytes);
+      } on Exception {
+        kept = false;
+      }
+    }
+    if (mounted) {
+      _notice(
+        kept
+            ? 'This picture is now its poster'
+            : 'PORTA couldn’t capture this picture.',
+      );
+    }
+  }
+
   // Gestures --------------------------------------------------------------------
 
   void _onTap() {
@@ -2661,6 +2681,13 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
               },
             ),
           ],
+          if (video.platform.android &&
+              playback.item?.reference.scheme == 'file')
+            PanelAction(
+              icon: Icons.photo_outlined,
+              label: 'Use picture as poster',
+              onTap: () => unawaited(_usePoster(video)),
+            ),
           if (playback.chapters.isNotEmpty)
             PanelAction(
               icon: Icons.list_alt_rounded,

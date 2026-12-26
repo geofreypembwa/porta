@@ -5,7 +5,11 @@ import 'dart:ui';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../shared/dock_insets.dart';
+import '../../../shared/messages.dart';
 import '../data/film_files.dart';
+import '../data/video_store.dart';
+import '../../files/system_file_picker.dart';
+import '../../files/file_access.dart';
 import '../domain/video_item.dart';
 import '../video_services.dart';
 import 'clip_cover.dart';
@@ -90,9 +94,14 @@ void openFilmPage(BuildContext context, VideoItem movie) => unawaited(
 
 /// One film: its poster, what is known about it, and how to watch it.
 class FilmPage extends StatelessWidget {
-  const FilmPage({super.key, required this.reference});
+  const FilmPage({
+    super.key,
+    required this.reference,
+    this.pickPicture = pickSystemFile,
+  });
 
   final Uri reference;
+  final Future<SelectedFile?> Function() pickPicture;
 
   @override
   Widget build(BuildContext context) =>
@@ -109,6 +118,26 @@ class FilmPage extends StatelessWidget {
           builder: (context, files) => _page(context, movie, files),
         );
       });
+
+  /// Copies a picture the person picks; the original is not touched.
+  Future<void> _choosePoster(BuildContext context, VideoStore store) async {
+    final file = await pickPicture();
+    if (file == null) return;
+    var kept = false;
+    try {
+      final bytes = await file.access.readAll(
+        maxBytes: VideoStore.maxPosterBytes,
+      );
+      kept = await store.setPoster(reference, bytes);
+    } on Exception {
+      kept = false;
+    } finally {
+      await file.releaseSelection?.call();
+    }
+    if (!kept && context.mounted) {
+      showMessage(context, 'Choose a JPEG, PNG or WebP picture up to 8 MB.');
+    }
+  }
 
   Widget _page(BuildContext context, VideoItem movie, FilmFiles files) {
     final video = VideoScope.of(context);
@@ -181,6 +210,39 @@ class FilmPage extends StatelessWidget {
               ),
             ),
             IconButton(
+              tooltip: store.isWatchLater(movie.reference)
+                  ? 'Remove from Watch later'
+                  : 'Watch later',
+              isSelected: store.isWatchLater(movie.reference),
+              icon: const Icon(Icons.watch_later_outlined),
+              selectedIcon: const Icon(Icons.watch_later),
+              onPressed: () => unawaited(
+                runVideoAction(
+                  context,
+                  () => store.setWatchLater(
+                    movie.libraryFile,
+                    !store.isWatchLater(movie.reference),
+                  ),
+                ),
+              ),
+            ),
+            IconButton(
+              tooltip: 'Choose a poster picture',
+              icon: const Icon(Icons.image_outlined),
+              onPressed: () => unawaited(_choosePoster(context, store)),
+            ),
+            if (store.poster(movie.reference) != null)
+              IconButton(
+                tooltip: 'Remove my poster',
+                icon: const Icon(Icons.hide_image_outlined),
+                onPressed: () => unawaited(
+                  runVideoAction(
+                    context,
+                    () => store.setPoster(movie.reference, null),
+                  ),
+                ),
+              ),
+            IconButton(
               tooltip: 'Add to playlist',
               icon: const Icon(Icons.playlist_add),
               onPressed: () => unawaited(addVideosToPlaylist(context, [movie])),
@@ -204,7 +266,10 @@ class FilmPage extends StatelessWidget {
       borderRadius: BorderRadius.circular(16),
       child: AspectRatio(
         aspectRatio: 2 / 3,
-        child: FilmPoster(movie: movie, picture: files.poster),
+        child: FilmPoster(
+          movie: movie,
+          picture: store.poster(movie.reference) ?? files.poster,
+        ),
       ),
     );
     return VideoPage(

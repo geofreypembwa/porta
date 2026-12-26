@@ -47,6 +47,13 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 - **Copy to… and Move to…** use one folder list with the full path below each name. On a computer, "Another folder…" opens the system's own chooser.
 - **Rename file** brings the extension back when it is left off. Songs, videos and pictures always keep theirs.
 
+### Finding and organising videos
+- **Folders:** covers, pin to the top, play all, add to a playlist, move its videos, hide from Videos.
+- **Watch later** in one tap; **smart lists** that fill themselves from rules; playlist covers and playlists shown in Collections.
+- **Posters:** choose your own picture, or the one on screen.
+- **Search:** best matches first with the words marked, and lines **inside subtitle files** that play from there.
+- **Filters** are remembered and gain HD, your stars and tags.
+
 ### Subtitles
 - **ASS and SSA** files now open, shown as plain text; subtitle files in **UTF-16 or Latin-1** are read too.
 - **Font, bold and background strength**, and styles you can **save by name**.

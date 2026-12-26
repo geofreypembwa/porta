@@ -195,6 +195,15 @@ class VideoLibrary extends ChangeNotifier {
       }
     }
     if (generation != _generation || _disposed) return;
+    // What is in a folder the person hid is left out of Videos altogether.
+    final hidden = store.settings.hiddenFolders;
+    if (hidden.isNotEmpty) {
+      found.removeWhere((reference, _) {
+        if (!reference.isScheme('file')) return false;
+        final path = reference.toFilePath();
+        return hidden.any((folder) => path.startsWith('$folder/'));
+      });
+    }
     store.markSeen(found.keys);
     final songFolders = <String>{};
     final fromMusic = <Uri, VideoItem>{};
@@ -388,7 +397,18 @@ class VideoLibrary extends ChangeNotifier {
       ..removeWhere((term) => term.isEmpty);
     final source = within ?? _items;
     if (terms.isEmpty) return source.toList();
-    return [
+    // Best first: a title starting with the first word, then every word in the
+    // title, then in the file name, then only through the folder.
+    int score(VideoItem item) {
+      final title = item.title.toLowerCase();
+      if (title.startsWith(terms.first)) return 0;
+      if (terms.every(title.contains)) return 1;
+      return terms.every('$title | ${item.filename.toLowerCase()}'.contains)
+          ? 2
+          : 3;
+    }
+
+    final found = [
       for (final item in source)
         if (terms.every(
           [
@@ -399,6 +419,10 @@ class VideoLibrary extends ChangeNotifier {
         ))
           item,
     ];
+    final ranked = [
+      for (var i = 0; i < found.length; i++) (found[i], score(found[i]), i),
+    ]..sort((a, b) => a.$2 != b.$2 ? a.$2 - b.$2 : a.$3 - b.$3);
+    return [for (final entry in ranked) entry.$1];
   }
 
   void _notify() {

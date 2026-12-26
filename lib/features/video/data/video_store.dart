@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import '../../audio/data/json_file.dart';
 import '../../library/local_library.dart';
 import '../domain/details.dart';
+import '../domain/smart_list.dart';
 import '../domain/video_item.dart';
 
 enum ResumeMode {
@@ -151,6 +152,8 @@ class VideoSettings {
     this.defaultSpeed = 1,
     this.controlsTimeout = 3,
     this.skipIntro = false,
+    this.pinnedFolders = const [],
+    this.hiddenFolders = const [],
     this.ownSubtitleStyles = const {},
     this.miniFloating = false,
     this.miniX = 1,
@@ -218,6 +221,19 @@ class VideoSettings {
   /// Styles saved by name, oldest first.
   final Map<String, SubtitleStyle> ownSubtitleStyles;
   static const maxOwnStyles = 10;
+
+  /// Folders kept at the top of Explore.
+  final List<String> pinnedFolders;
+
+  /// Folders left out of Videos. Their files are not touched.
+  final List<String> hiddenFolders;
+  static const maxFolderMarks = 50;
+
+  static List<String> _paths(Object? value) => [
+    if (value is List)
+      for (final path in value.take(maxFolderMarks))
+        if (path is String && path.isNotEmpty && path.length <= 1024) path,
+  ];
 
   /// Offers to skip a series' intro, where one is marked or named.
   final bool skipIntro;
@@ -306,6 +322,8 @@ class VideoSettings {
       },
       controlsTimeout: seconds('controlsTimeout', 3, 0, 30),
       skipIntro: value['skipIntro'] == true,
+      pinnedFolders: _paths(value['pinnedFolders']),
+      hiddenFolders: _paths(value['hiddenFolders']),
       ownSubtitleStyles: {
         if (value['ownSubtitleStyles'] case final Map<String, dynamic> saved)
           for (final MapEntry(:key, :value) in saved.entries.take(maxOwnStyles))
@@ -380,6 +398,8 @@ class VideoSettings {
     'speed': defaultSpeed,
     'controlsTimeout': controlsTimeout,
     'skipIntro': skipIntro,
+    'pinnedFolders': pinnedFolders,
+    'hiddenFolders': hiddenFolders,
     'ownSubtitleStyles': {
       for (final MapEntry(:key, :value) in ownSubtitleStyles.entries)
         key: value.toJson(),
@@ -435,12 +455,16 @@ class VideoPlaylist {
     required this.id,
     required this.name,
     this.description = '',
+    this.pinned = false,
     List<LibraryFile>? entries,
   }) : entries = entries ?? [];
 
   final String id;
   String name;
   String description;
+
+  /// Shown among the Collections.
+  bool pinned;
   final List<LibraryFile> entries;
 
   static VideoPlaylist? decode(Object? value) {
@@ -455,6 +479,7 @@ class VideoPlaylist {
       description: value['description'] is String
           ? value['description'] as String
           : '',
+      pinned: value['pinned'] == true,
       entries: entries is List
           ? entries
                 .take(VideoStore.maxPlaylistEntries)
@@ -469,6 +494,7 @@ class VideoPlaylist {
     'id': id,
     'name': name,
     if (description.isNotEmpty) 'description': description,
+    if (pinned) 'pinned': true,
     'entries': entries.map((entry) => entry.toJson()).toList(),
   };
 }
@@ -606,7 +632,56 @@ class VideoRecord {
 /// Local Video data. Nothing here ever deletes or changes original files, and
 /// it is kept apart from Audio's listening data and PORTA's Recent files.
 class VideoStore extends ChangeNotifier {
-  VideoStore({this._data, this._catalog, this.catalogDelay});
+  VideoStore({this._data, this._catalog, this.catalogDelay, this.posterFolder});
+
+  /// Where pictures chosen as posters are copied; null keeps none.
+  final Future<Directory> Function()? posterFolder;
+  final _posters = <Uri, String>{};
+  static const maxPosterBytes = 8 << 20;
+
+  /// The path of the poster the person chose for [reference], or null.
+  String? poster(Uri reference) => _posters[reference];
+
+  /// Keeps a copy of the picture [bytes] as the poster of [reference], or
+  /// (null) goes back to the usual one. Returns false for something that is
+  /// not a JPEG, PNG or WebP picture within the size limit.
+  Future<bool> setPoster(Uri reference, Uint8List? bytes) async {
+    final old = _posters[reference];
+    String? path;
+    if (bytes != null) {
+      final folder = await posterFolder?.call();
+      if (folder == null || !isPicture(bytes)) return false;
+      await folder.create(recursive: true);
+      path = '${folder.path}/${_newId()}.img';
+      await File(path).writeAsBytes(bytes, flush: true);
+    }
+    await _save(() {
+      if (path == null) {
+        _posters.remove(reference);
+      } else {
+        _posters[reference] = path;
+      }
+    });
+    // Only PORTA's own copy is removed.
+    if (old != null && old != path) {
+      try {
+        await File(old).delete();
+      } on FileSystemException {
+        // Already gone.
+      }
+    }
+    return true;
+  }
+
+  static bool isPicture(Uint8List bytes) {
+    if (bytes.length < 12 || bytes.length > maxPosterBytes) return false;
+    bool at(int from, List<int> mark) =>
+        [for (var i = 0; i < mark.length; i++) bytes[from + i] == mark[i]]
+            .every((same) => same);
+    return at(0, const [0xFF, 0xD8, 0xFF]) ||
+        at(0, const [0x89, 0x50, 0x4E, 0x47]) ||
+        (at(0, 'RIFF'.codeUnits) && at(8, 'WEBP'.codeUnits));
+  }
 
   factory VideoStore.persistent() {
     Future<File> Function() locate(String name) => () async {
@@ -620,6 +695,10 @@ class VideoStore extends ChangeNotifier {
         maxBytes: 24 << 20,
       ),
       catalogDelay: const Duration(seconds: 3),
+      posterFolder: () async {
+        final support = await getApplicationSupportDirectory();
+        return Directory.fromUri(support.uri.resolve('video-posters/'));
+      },
     );
   }
 
@@ -645,6 +724,9 @@ class VideoStore extends ChangeNotifier {
 
   VideoSettings _settings = const VideoSettings();
   final _playlists = <VideoPlaylist>[];
+  final _smartLists = <SmartList>[];
+  static const maxSmartLists = 30;
+  static const watchLaterId = 'watch-later';
   final _history = <HistoryEntry>[];
   final _positions = <Uri, SavedPosition>{};
   final _bookmarks = <Uri, List<VideoBookmark>>{};
@@ -652,6 +734,7 @@ class VideoStore extends ChangeNotifier {
   final _folders = <String>[];
   final _sorts = <String, (String, bool)>{};
   final _grid = <String, bool>{};
+  final _filters = <String, Map<String, Object?>>{};
 
   bool storageFailed = false;
 
@@ -681,6 +764,15 @@ class VideoStore extends ChangeNotifier {
   /// The saved sort for a list, as (sort name, descending).
   (String, bool)? sortFor(String list) => _sorts[list];
   bool? gridFor(String list) => _grid[list];
+  Map<String, Object?>? filterFor(String list) => _filters[list];
+
+  Future<void> setFilter(String list, Map<String, Object?> filter) => _save(() {
+    if (filter.isEmpty) {
+      _filters.remove(list);
+    } else {
+      _filters[list] = filter;
+    }
+  });
 
   WatchState watchState(Uri reference) {
     if (_records[reference]?.watched ?? false) return WatchState.watched;
@@ -709,6 +801,14 @@ class VideoStore extends ChangeNotifier {
 
   void _decodeData(Map<String, dynamic> data) {
     _settings = VideoSettings.decode(data['settings']);
+    _smartLists
+      ..clear()
+      ..addAll(
+        (data['smartLists'] is List ? data['smartLists'] as List : const [])
+            .take(maxSmartLists)
+            .map(SmartList.decode)
+            .whereType<SmartList>(),
+      );
     _playlists
       ..clear()
       ..addAll(
@@ -800,6 +900,19 @@ class VideoStore extends ChangeNotifier {
             .whereType<String>()
             .take(50),
       );
+    _filters.clear();
+    if (data['filters'] case final Map<String, dynamic> filters) {
+      for (final MapEntry(:key, :value) in filters.entries.take(100)) {
+        if (value is Map<String, dynamic>) _filters[key] = value;
+      }
+    }
+    _posters.clear();
+    if (data['posters'] case final Map<String, dynamic> posters) {
+      for (final MapEntry(:key, :value) in posters.entries.take(5000)) {
+        final uri = Uri.tryParse(key);
+        if (uri != null && value is String) _posters[uri] = value;
+      }
+    }
     _sorts.clear();
     if (data['sorts'] case final Map<String, dynamic> sorts) {
       for (final MapEntry(:key, :value) in sorts.entries.take(100)) {
@@ -819,6 +932,7 @@ class VideoStore extends ChangeNotifier {
   Map<String, Object?> _encodeData() => {
     'settings': _settings.toJson(),
     'playlists': _playlists.map((playlist) => playlist.toJson()).toList(),
+    'smartLists': [for (final list in _smartLists) list.toJson()],
     'history': [
       for (final entry in _history)
         {...entry.file.toJson(), 'at': entry.watchedAt.millisecondsSinceEpoch},
@@ -853,6 +967,10 @@ class VideoStore extends ChangeNotifier {
         key: [value.$1, value.$2],
     },
     'grid': _grid,
+    'posters': {
+      for (final MapEntry(:key, :value) in _posters.entries) '$key': value,
+    },
+    'filters': _filters,
   };
 
   /// Applies [change] and saves. A failed save restores the previous state,
@@ -929,6 +1047,7 @@ class VideoStore extends ChangeNotifier {
     }
 
     move(_details);
+    move(_posters);
 
     LibraryFile renamed(LibraryFile file) =>
         LibraryFile(to!, file.details.copyWithName(to.pathSegments.last));
@@ -963,6 +1082,20 @@ class VideoStore extends ChangeNotifier {
 
   Future<void> setSubtitleStyle(SubtitleStyle style) =>
       updateSettings({'subtitleStyle': style.toJson()});
+
+  Future<void> setFolderPinned(String path, bool pinned) => updateSettings({
+    'pinnedFolders': [
+      ..._settings.pinnedFolders.where((other) => other != path),
+      if (pinned) path,
+    ],
+  });
+
+  Future<void> setFolderHidden(String path, bool hidden) => updateSettings({
+    'hiddenFolders': [
+      ..._settings.hiddenFolders.where((other) => other != path),
+      if (hidden) path,
+    ],
+  });
 
   /// Keeps [style] under [name], or (null) forgets that name. Past the limit,
   /// the oldest saved style makes room.
@@ -1035,6 +1168,47 @@ class VideoStore extends ChangeNotifier {
     );
     return id;
   }
+
+  bool isWatchLater(Uri reference) =>
+      playlist(watchLaterId)?.entries
+          .any((entry) => entry.reference == reference) ??
+      false;
+
+  /// Puts a video on the Watch later list, making the list on first use, or
+  /// takes it off.
+  Future<void> setWatchLater(LibraryFile file, bool later) => _save(() {
+    var list = playlist(watchLaterId);
+    if (list == null) {
+      if (!later || _playlists.length >= maxPlaylists) return;
+      list = VideoPlaylist(id: watchLaterId, name: 'Watch later');
+      _playlists.add(list);
+    }
+    list.entries.removeWhere((entry) => entry.reference == file.reference);
+    if (later && list.entries.length < maxPlaylistEntries) {
+      list.entries.add(file);
+    }
+  });
+
+  /// Shows a playlist among the Collections, or takes it from there.
+  Future<void> pinPlaylist(String id, bool pinned) =>
+      _save(() => playlist(id)?.pinned = pinned);
+
+  List<SmartList> get smartLists => List.unmodifiable(_smartLists);
+
+  /// Adds a smart list (empty id) or replaces the one with the same id.
+  Future<void> saveSmartList(SmartList list) => _save(() {
+    final at = _smartLists.indexWhere((old) => old.id == list.id);
+    if (at >= 0) {
+      _smartLists[at] = list;
+    } else if (_smartLists.length < maxSmartLists) {
+      _smartLists.add(
+        SmartList.decode({...list.toJson(), 'id': _newId()}) ?? list,
+      );
+    }
+  });
+
+  Future<void> deleteSmartList(String id) =>
+      _save(() => _smartLists.removeWhere((list) => list.id == id));
 
   Future<void> renamePlaylist(String id, String name) async {
     final valid = _validName(name, except: id);

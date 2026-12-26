@@ -183,7 +183,13 @@ class _Poster extends StatelessWidget {
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
-                        FilmPoster(movie: movie, picture: files.poster),
+                        FilmPoster(
+                          movie: movie,
+                          picture:
+                              VideoScope.of(context).store
+                                  .poster(movie.reference) ??
+                              files.poster,
+                        ),
                         if (watched)
                           const Positioned(
                             top: 6,

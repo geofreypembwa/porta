@@ -101,6 +101,13 @@ Code: `lib/features/media/music_video.dart` (the rule, shared with Audio), `data
 - The person's correction (`VideoRecord.music`) wins. A music video is not listed as a movie or episode unless it was put in Movies by hand.
 - The **Music** tab is a video list (list or grid, sorting, Play all, Shuffle).
 
+## Finding and organising
+
+- **Explore folders:** cover from the first video; pinned ones head the start page; menu to play all, add to a playlist, move its videos (the shared Move, which never overwrites and keeps playlists and positions), pin and hide. Hidden folders are only left out of Videos and are shown again from Video settings. Renaming a folder itself is not offered: it would change the paths of other files in it that Audio and Documents refer to.
+- **Lists:** Watch later is an ordinary playlist made on first use. Smart lists (title words, tag, stars, length, unwatched; up to 30) are rules worked out when shown. Own collections are playlists marked "Show in Collections".
+- **Posters:** a JPEG, PNG or WebP up to 8 MB is copied into PORTA's own storage; the original is not touched. "Use picture as poster" in the player is Android only.
+- **Search:** title matches come first. "Search inside subtitle files" reads only subtitle files beside videos (not tracks inside them), five lines a video, 100 in all.
+
 ## Subtitles
 
 - **Files:** SRT, WebVTT, ASS and SSA up to 1 MB, in UTF-8, UTF-16 with a byte-order mark or Latin-1 (`lib/shared/decode_text.dart`, shared with Documents). ASS/SSA lose their styling; drawings are dropped.
