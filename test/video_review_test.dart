@@ -13,6 +13,7 @@ import 'package:porta/features/online/online_services.dart';
 import 'package:porta/features/video/data/trim.dart';
 import 'package:porta/features/video/data/video_platform.dart';
 import 'package:porta/features/video/data/video_store.dart';
+import 'package:porta/features/video/domain/cleanup.dart';
 import 'package:porta/features/video/domain/found_details.dart';
 import 'package:porta/features/video/domain/video_item.dart';
 import 'package:porta/features/video/presentation/find_details.dart';
@@ -32,9 +33,10 @@ final _jpeg = Uint8List.fromList([
   ...List.filled(9, 0),
 ]);
 
-VideoItem _video(String path) => VideoItem(
+VideoItem _video(String path, {int? bytes}) => VideoItem(
   reference: Uri.file(path),
-  details: FileDetails(name: path.split('/').last),
+  details: FileDetails(name: path.split('/').last, byteLength: bytes),
+  info: const VideoInfo(duration: Duration(seconds: 60)),
 );
 
 /// Every cut goes to the same place, as on Android.
@@ -192,6 +194,15 @@ void main() {
       [for (final uri in saved) File.fromUri(uri!).readAsStringSync()],
       ['1', '2'],
     );
+  });
+
+  test('clean-up never takes every copy', () {
+    final a = _video('/v/a.mp4', bytes: 10);
+    final b = _video('/w/b.mp4', bytes: 10);
+    expect(likelyDuplicates([a, b]), hasLength(1));
+    final groups = likelyDuplicates([a, b]);
+    expect(takesEveryCopy(groups, {a.reference}), isFalse);
+    expect(takesEveryCopy(groups, {a.reference, b.reference}), isTrue);
   });
 
   testWidgets('a very long name is shortened before it is offered', (

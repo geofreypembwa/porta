@@ -124,6 +124,41 @@ class VideoCleanupScreen extends StatefulWidget {
 class _VideoCleanupScreenState extends State<VideoCleanupScreen> {
   final _chosen = <Uri>{};
 
+  Future<void> _bin(
+    List<VideoItem> chosen,
+    List<List<VideoItem>> copies,
+    List<VideoItem> broken,
+  ) async {
+    if (takesEveryCopy(copies, _chosen)) {
+      showMessage(context, 'Keep at least one of each set of copies.');
+      return;
+    }
+    // A length of nothing may only be what was read before the file was
+    // whole, so it is read again.
+    final platform = VideoScope.of(context).platform;
+    final playable = <Uri>{};
+    for (final item in chosen) {
+      if (item.details.byteLength == 0 || !broken.contains(item)) continue;
+      final length = (await platform.details(item.reference))?.duration;
+      if (length != null && length > Duration.zero) {
+        playable.add(item.reference);
+      }
+    }
+    if (!mounted) return;
+    if (playable.isNotEmpty) {
+      setState(() => _chosen.removeAll(playable));
+      showMessage(
+        context,
+        '${plural(playable.length, 'video')} can be read after all and '
+        '${playable.length == 1 ? 'was' : 'were'} left alone.',
+      );
+      return;
+    }
+    if (await deleteVideos(context, chosen, binOnly: true) && mounted) {
+      setState(_chosen.clear);
+    }
+  }
+
   @override
   Widget build(BuildContext context) => videoLibraryBuilder(context, (
     context,
@@ -135,11 +170,11 @@ class _VideoCleanupScreenState extends State<VideoCleanupScreen> {
       0,
       (sum, item) => sum + (item.details.byteLength ?? 0),
     );
+    final copies = likelyDuplicates(items);
+    final broken = brokenVideos(items);
     final sections = <(String, List<VideoItem>)>[
-      (
-        'Likely duplicates',
-        [for (final group in likelyDuplicates(items)) ...group],
-      ),
+      for (final (index, group) in copies.indexed)
+        ('Likely copies, set ${index + 1}: keep at least one', group),
       (
         'Watched, not opened for 90 days',
         watchedAndOld(
@@ -150,7 +185,7 @@ class _VideoCleanupScreenState extends State<VideoCleanupScreen> {
           now: DateTime.now(),
         ),
       ),
-      ('Empty or without a length', brokenVideos(items)),
+      ('Empty or without a length', broken),
     ];
     final chosen = [
       for (final item in items)
@@ -162,12 +197,7 @@ class _VideoCleanupScreenState extends State<VideoCleanupScreen> {
         TextButton(
           onPressed: chosen.isEmpty
               ? null
-              : () async {
-                  if (await deleteVideos(context, chosen, binOnly: true) &&
-                      mounted) {
-                    setState(_chosen.clear);
-                  }
-                },
+              : () => unawaited(_bin(chosen, copies, broken)),
           child: Text(
             chosen.isEmpty ? 'Move to bin' : 'Move to bin (${chosen.length})',
           ),

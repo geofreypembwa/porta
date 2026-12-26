@@ -16,6 +16,10 @@ List<List<VideoItem>> likelyDuplicates(Iterable<VideoItem> items) {
   ];
 }
 
+/// Whether [chosen] takes every copy in any of the [groups], leaving none.
+bool takesEveryCopy(List<List<VideoItem>> groups, Set<Uri> chosen) => groups
+    .any((group) => group.every((item) => chosen.contains(item.reference)));
+
 /// Empty files and files that report no length at all.
 List<VideoItem> brokenVideos(Iterable<VideoItem> items) => [
   for (final item in items)
