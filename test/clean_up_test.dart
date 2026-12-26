@@ -10,6 +10,7 @@ import 'package:porta/features/bin/delete_files.dart';
 import 'package:porta/features/cleanup/clean_up_data.dart';
 import 'package:porta/features/cleanup/clean_up_home.dart';
 import 'package:porta/features/cleanup/file_list_screen.dart';
+import 'package:porta/features/cleanup/same_files.dart';
 import 'package:porta/features/cleanup/smaller_copy.dart';
 import 'package:porta/features/images/data/image_platform.dart';
 import 'package:porta/features/device_library/device_library.dart';
@@ -693,6 +694,31 @@ void main() {
     );
     expect(words, contains('fewer pixels'));
     expect(words, contains('where it was taken'));
+  });
+
+  test('the copy to keep is the original, and a ringtone where it rings', () {
+    Uri best(List<String> paths) {
+      final files = [for (final path in paths) Uri.file('/s/$path')];
+      // The copy is the older of the two, as a copy that keeps dates can be.
+      DateTime age(Uri uri) => DateTime(2020 + files.indexOf(uri));
+      files.sort((a, b) => compareWorthKeeping(a, b, age(a), age(b)));
+      return files.first;
+    }
+
+    for (final (copy, original) in [
+      ('DCIM/name (1).JPG', 'DCIM/name.JPG'),
+      ('a/report - Copy.pdf', 'a/report.pdf'),
+      ('a/song_copy2.mp3', 'b/song.mp3'),
+      ('Music/bell.mp3', 'Ringtones/bell.mp3'),
+      ('DCIM/tone.mp3', 'Alarms/tone.mp3'),
+    ]) {
+      expect(best([copy, original]), Uri.file('/s/$original'), reason: copy);
+    }
+    // A year in brackets is part of a name.
+    expect(
+      best(['a/Film (2019).mp4', 'longer/Film.mp4']),
+      Uri.file('/s/a/Film (2019).mp4'),
+    );
   });
 
   test('only photos and PDFs can be made smaller', () {

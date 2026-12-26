@@ -92,3 +92,41 @@ Future<List<List<T>>> findSameFiles<T>(
   int wasted(List<T> set) => size(set.first)! * (set.length - 1);
   return found..sort((a, b) => wasted(b).compareTo(wasted(a)));
 }
+
+/// Folders whose files the system plays by their place.
+final _systemSounds = RegExp(r'/(ringtones|alarms|notifications)/');
+
+/// What copying programs add to a name: `a (1)`, `a - Copy`, `a_copy2`.
+final _copyMark = RegExp(
+  r'( ?\(\d{1,3}\)| ?\(copy( \d+)?\)| - copy|[ _]copy\d*)$',
+);
+
+int _placeRank(String path) => _systemSounds.hasMatch(path)
+    ? 0
+    : path.contains('/dcim/')
+    ? 1
+    : 2;
+
+bool _looksLikeCopy(String path) {
+  final name = path.substring(path.lastIndexOf('/') + 1);
+  final dot = name.lastIndexOf('.');
+  return _copyMark.hasMatch(dot > 0 ? name.substring(0, dot) : name);
+}
+
+/// Of two identical files, which is more worth keeping (negative for [a]): a
+/// system sound where the system looks for it, then the camera's, then a name
+/// that does not say it is a copy, then the older, then the shorter path.
+int compareWorthKeeping(Uri a, Uri b, DateTime? aDate, DateTime? bDate) {
+  String decoded(Uri uri) => Uri.decodeFull(uri.path).toLowerCase();
+  final x = decoded(a), y = decoded(b);
+  if (_placeRank(x) != _placeRank(y)) return _placeRank(x) - _placeRank(y);
+  if (_looksLikeCopy(x) != _looksLikeCopy(y)) return _looksLikeCopy(x) ? 1 : -1;
+  final dates = switch ((aDate, bDate)) {
+    (final m?, final n?) => m.compareTo(n),
+    (null, null) => 0,
+    (null, _) => 1,
+    _ => -1,
+  };
+  if (dates != 0) return dates;
+  return x.length != y.length ? x.length - y.length : x.compareTo(y);
+}

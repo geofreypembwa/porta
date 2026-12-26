@@ -44,8 +44,8 @@ class CleanUpData {
   bool get wholeStorage => device?.access == DeviceAccess.granted;
 
   /// Sets of files that are byte for byte the same, each with the one worth
-  /// keeping first: one in [library]'s favorites or collections, then the
-  /// camera's, then the oldest. [truncated] says the phone held more files of
+  /// keeping first: one in [library]'s favorites or collections, then as
+  /// [compareWorthKeeping] says. [truncated] says the phone held more files of
   /// equal size than were compared.
   Future<({List<List<LibraryFile>> sets, bool truncated})> identical(
     LocalLibrary library, {
@@ -84,19 +84,14 @@ class CleanUpData {
     }
 
     int first(LibraryFile a, LibraryFile b) {
-      int rank(LibraryFile file) => kept.contains(file.reference)
-          ? 0
-          : file.reference.path.toLowerCase().contains('/dcim/')
-          ? 1
-          : 2;
-      final byRank = rank(a).compareTo(rank(b));
-      if (byRank != 0) return byRank;
-      final byAge = modified(a).compareTo(modified(b));
-      if (byAge != 0) return byAge;
-      final a0 = a.reference.path, b0 = b.reference.path;
-      return a0.length != b0.length
-          ? a0.length.compareTo(b0.length)
-          : a0.compareTo(b0);
+      final mine = kept.contains(a.reference);
+      if (mine != kept.contains(b.reference)) return mine ? -1 : 1;
+      return compareWorthKeeping(
+        a.reference,
+        b.reference,
+        modified(a),
+        modified(b),
+      );
     }
 
     for (final set in sets) {
