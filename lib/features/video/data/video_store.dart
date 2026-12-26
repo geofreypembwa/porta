@@ -35,7 +35,22 @@ class SubtitleStyle {
     this.background = 0x99000000,
     this.outline = true,
     this.bottom = 24,
+    this.font = '',
+    this.bold = false,
   });
+
+  /// The faces offered: PORTA's own, and the device's serif and monospace.
+  /// An empty name is the usual one.
+  static const fonts = {
+    '': 'Default',
+    'Inter': 'Inter',
+    'Plus Jakarta Sans': 'Jakarta',
+    'serif': 'Serif',
+    'monospace': 'Mono',
+  };
+
+  final String font;
+  final bool bold;
 
   static const presets = {
     'Default': SubtitleStyle(),
@@ -66,7 +81,9 @@ class SubtitleStyle {
           ? value['background'] as int
           : 0x99000000,
       outline: value['outline'] != false,
-      bottom: number('bottom', 24, 0, 240),
+      bottom: number('bottom', 24, 0, 600),
+      font: fonts.containsKey(value['font']) ? value['font'] as String : '',
+      bold: value['bold'] == true,
     );
   }
 
@@ -76,6 +93,8 @@ class SubtitleStyle {
     'background': background,
     'outline': outline,
     'bottom': bottom,
+    'font': font,
+    'bold': bold,
   };
 
   SubtitleStyle copyWith({
@@ -84,12 +103,16 @@ class SubtitleStyle {
     int? background,
     bool? outline,
     double? bottom,
+    String? font,
+    bool? bold,
   }) => SubtitleStyle(
     size: size ?? this.size,
     color: color ?? this.color,
     background: background ?? this.background,
     outline: outline ?? this.outline,
     bottom: bottom ?? this.bottom,
+    font: font ?? this.font,
+    bold: bold ?? this.bold,
   );
 
   @override
@@ -99,10 +122,13 @@ class SubtitleStyle {
       other.color == color &&
       other.background == background &&
       other.outline == outline &&
-      other.bottom == bottom;
+      other.bottom == bottom &&
+      other.font == font &&
+      other.bold == bold;
 
   @override
-  int get hashCode => Object.hash(size, color, background, outline, bottom);
+  int get hashCode =>
+      Object.hash(size, color, background, outline, bottom, font, bold);
 }
 
 /// Video preferences. Every option here changes real behavior.
@@ -125,6 +151,7 @@ class VideoSettings {
     this.defaultSpeed = 1,
     this.controlsTimeout = 3,
     this.skipIntro = false,
+    this.ownSubtitleStyles = const {},
     this.miniFloating = false,
     this.miniX = 1,
     this.miniY = 1,
@@ -187,6 +214,10 @@ class VideoSettings {
   final double miniX;
   final double miniY;
   final double miniWidth;
+
+  /// Styles saved by name, oldest first.
+  final Map<String, SubtitleStyle> ownSubtitleStyles;
+  static const maxOwnStyles = 10;
 
   /// Offers to skip a series' intro, where one is marked or named.
   final bool skipIntro;
@@ -275,6 +306,12 @@ class VideoSettings {
       },
       controlsTimeout: seconds('controlsTimeout', 3, 0, 30),
       skipIntro: value['skipIntro'] == true,
+      ownSubtitleStyles: {
+        if (value['ownSubtitleStyles'] case final Map<String, dynamic> saved)
+          for (final MapEntry(:key, :value) in saved.entries.take(maxOwnStyles))
+            if (key.isNotEmpty && key.length <= 30)
+              key: SubtitleStyle.decode(value),
+      },
       miniFloating: value['miniFloating'] == true,
       miniX: _share(value['miniX'], 1, 0, 1),
       miniY: _share(value['miniY'], 1, 0, 1),
@@ -343,6 +380,10 @@ class VideoSettings {
     'speed': defaultSpeed,
     'controlsTimeout': controlsTimeout,
     'skipIntro': skipIntro,
+    'ownSubtitleStyles': {
+      for (final MapEntry(:key, :value) in ownSubtitleStyles.entries)
+        key: value.toJson(),
+    },
     'miniFloating': miniFloating,
     'miniX': miniX,
     'miniY': miniY,
@@ -922,6 +963,21 @@ class VideoStore extends ChangeNotifier {
 
   Future<void> setSubtitleStyle(SubtitleStyle style) =>
       updateSettings({'subtitleStyle': style.toJson()});
+
+  /// Keeps [style] under [name], or (null) forgets that name. Past the limit,
+  /// the oldest saved style makes room.
+  Future<void> saveSubtitleStyle(String name, SubtitleStyle? style) {
+    final saved = {..._settings.ownSubtitleStyles}..remove(name);
+    if (style != null) saved[name] = style;
+    while (saved.length > VideoSettings.maxOwnStyles) {
+      saved.remove(saved.keys.first);
+    }
+    return updateSettings({
+      'ownSubtitleStyles': {
+        for (final MapEntry(:key, :value) in saved.entries) key: value.toJson(),
+      },
+    });
+  }
 
   Future<void> setSort(String list, String sort, bool descending) =>
       _save(() => _sorts[list] = (sort, descending));

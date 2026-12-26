@@ -206,7 +206,7 @@ class VideoSettingsScreen extends StatelessWidget {
                 'autoSubtitles',
                 'Load matching subtitle files',
                 settings.autoSubtitles,
-                subtitle: 'Uses an .srt or .vtt file named like the video in the same folder.',
+                subtitle: 'Uses an .srt, .vtt, .ass or .ssa file named like the video in the same folder.',
               ),
               ListTile(
                 title: const Text('Preferred subtitle language'),

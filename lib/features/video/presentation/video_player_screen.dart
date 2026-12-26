@@ -110,6 +110,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   Timer? _hide;
   int _menus = 0;
   bool _locked = false;
+
+  /// The subtitle style being dragged into place, or null.
+  SubtitleStyle? _placing;
+  double _placeStartSize = 32;
   bool _showUnlock = false;
   Timer? _unlockTimer;
   bool _fullscreen = false;
@@ -840,6 +844,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       SubtitleViewConfiguration(
         style: TextStyle(
           fontSize: style.size,
+          fontFamily: style.font.isEmpty ? null : style.font,
+          fontWeight: style.bold ? FontWeight.w700 : null,
           color: Color(style.color),
           backgroundColor: Color(style.background),
           height: 1.3,
@@ -863,6 +869,68 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
           style.bottom + (controls ? 128 : 0),
         ),
       );
+
+  /// A sample line to drag up and down and pinch, over the picture.
+  Widget _placer(VideoServices video, SubtitleStyle style) {
+    final view = _subtitleView(style, false);
+    void finish({required bool keep}) {
+      setState(() => _placing = null);
+      if (keep) {
+        unawaited(
+          runVideoAction(context, () => video.store.setSubtitleStyle(style)),
+        );
+      }
+      _showControls();
+    }
+
+    return Positioned.fill(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onScaleStart: (_) => _placeStartSize = _placing!.size,
+        onScaleUpdate: (details) => setState(() {
+          final now = _placing!;
+          _placing = now.copyWith(
+            bottom: (now.bottom - details.focalPointDelta.dy).clamp(0, 600),
+            size: (_placeStartSize * details.scale).clamp(16, 72),
+          );
+        }),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Padding(
+              padding: view.padding,
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: Text(
+                  'Drag up or down. Pinch to resize.',
+                  textAlign: TextAlign.center,
+                  style: view.style,
+                ),
+              ),
+            ),
+            SafeArea(
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: Wrap(
+                  spacing: 12,
+                  children: [
+                    FilledButton.tonal(
+                      onPressed: () => finish(keep: false),
+                      child: const Text('Cancel'),
+                    ),
+                    FilledButton(
+                      onPressed: () => finish(keep: true),
+                      child: const Text('Done'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   Widget _surface(BuildContext context, VideoServices video, VideoItem item) {
     final playback = video.playback;
@@ -903,10 +971,13 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                           wakelock: settings.keepScreenOn,
                           pauseUponEnteringBackgroundMode: false,
                           resumeUponEnteringForegroundMode: false,
-                          subtitleViewConfiguration: _subtitleView(
-                            settings.subtitleStyle,
-                            controlsShown,
-                          ),
+                          // While placing, the sample stands for them.
+                          subtitleViewConfiguration: _placing != null
+                              ? const SubtitleViewConfiguration(visible: false)
+                              : _subtitleView(
+                                  settings.subtitleStyle,
+                                  controlsShown,
+                                ),
                         ),
                       ),
                     ),
@@ -1014,7 +1085,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                   ),
                 ),
               ),
-              if (!pip && !_locked && _panel == null)
+              if (!pip)
+                if (_placing case final style?) _placer(video, style),
+              if (!pip && !_locked && _panel == null && _placing == null)
                 if (playback.introEnd case final end?)
                   Positioned(
                     right: insets.right + 16,
@@ -2082,13 +2155,33 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
             ListTile(
               contentPadding: const EdgeInsets.symmetric(horizontal: 20),
               title: const Text('Open file'),
-              subtitle: const Text('SRT or WebVTT, UTF-8, up to 1 MB'),
+              subtitle: const Text('SRT, WebVTT, ASS or SSA, up to 1 MB'),
               onTap: () {
                 _closePanel();
                 unawaited(_loadSubtitle(playback));
               },
             ),
             const Divider(indent: 20, endIndent: 20),
+            ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+              title: const Text('Second subtitle'),
+              subtitle: Text(playback.secondSubtitle ?? 'Off'),
+              onTap: () => _fromPanel(
+                () => showSecondSubtitle(
+                  context,
+                  pickSubtitle: widget.pickSubtitle,
+                ),
+              ),
+            ),
+            ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+              title: const Text('Move and resize by touch'),
+              onTap: () {
+                _closePanel();
+                _hideControls();
+                setState(() => _placing = video.store.settings.subtitleStyle);
+              },
+            ),
             ListTile(
               contentPadding: const EdgeInsets.symmetric(horizontal: 20),
               title: const Text('Subtitle style'),

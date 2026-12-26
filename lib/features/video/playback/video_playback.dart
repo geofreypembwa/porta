@@ -541,7 +541,27 @@ class VideoPlayback extends ChangeNotifier {
     _notify();
   }
 
-  /// Loads a local SRT or WebVTT file the viewer chose.
+  /// The name of the second subtitle shown, or null.
+  String? get secondSubtitle => _secondSource;
+  String? _secondSource;
+
+  /// Shows [file] as well as the main subtitles.
+  Future<void> loadSecondSubtitle(SelectedFile file) async {
+    final session = _session;
+    if (session == null) return;
+    await session.loadExternalSubtitle(file, second: true);
+    if (session.error == null) _secondSource = file.details.name;
+    _notify();
+  }
+
+  /// Shows one of the video's own subtitle tracks as well, or (null) none.
+  Future<void> selectSecondSubtitle(SubtitleTrack? track) async {
+    await _session?.setProperty('secondary-sid', track?.id ?? 'no');
+    _secondSource = track == null ? null : track.title ?? track.language;
+    _notify();
+  }
+
+  /// Loads a local subtitle file the viewer chose.
   Future<void> loadSubtitle(SelectedFile file) async {
     final session = _session;
     if (session == null) return;
@@ -877,6 +897,7 @@ class VideoPlayback extends ChangeNotifier {
     _loopB = null;
     _chapters = const [];
     _subtitleSource = null;
+    _secondSource = null;
     final record = store.record(entry.track.reference);
     _subtitleDelay = record?.subtitleDelay ?? Duration.zero;
     _audioDelay = record?.audioDelay ?? Duration.zero;
@@ -1347,7 +1368,7 @@ class VideoPlayback extends ChangeNotifier {
   }
 }
 
-/// Lists `.srt` and `.vtt` files in [folder], without following links.
+/// Lists subtitle files in [folder], without following links.
 Future<List<(String, String)>> _listSubtitleSiblings(String folder) async {
   final results = <(String, String)>[];
   await for (final entity in Directory(folder).list(followLinks: false)) {

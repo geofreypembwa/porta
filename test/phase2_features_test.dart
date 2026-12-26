@@ -55,7 +55,10 @@ class _FakeVideoSession extends FakePlayer implements VideoSession {
   @override
   Future<void> selectSubtitleTrack(dynamic track) async {}
   @override
-  Future<void> loadExternalSubtitle(SelectedFile selection) async {}
+  Future<void> loadExternalSubtitle(
+    SelectedFile selection, {
+    bool second = false,
+  }) async {}
 }
 
 AudioTrack _track(String name) => AudioTrack(

@@ -24,6 +24,7 @@ class FakeVideoSession extends ChangeNotifier implements VideoSession {
   final Map<String, String> properties;
   final commands = <List<String>>[];
   final seeks = <Duration>[];
+  final secondSubtitles = <String>[];
   final subtitles = <String>[];
   bool disposed = false;
 
@@ -123,8 +124,11 @@ class FakeVideoSession extends ChangeNotifier implements VideoSession {
       state = state.copyWith(track: state.track.copyWith(subtitle: track));
 
   @override
-  Future<void> loadExternalSubtitle(SelectedFile selection) async =>
-      subtitles.add(selection.details.name);
+  Future<void> loadExternalSubtitle(
+    SelectedFile selection, {
+    bool second = false,
+  }) async =>
+      (second ? secondSubtitles : subtitles).add(selection.details.name);
 
   @override
   Future<void> get closed async {}

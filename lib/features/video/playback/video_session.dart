@@ -23,7 +23,10 @@ abstract interface class VideoSession implements TrackPlayer {
   Future<Uint8List?> captureFrame();
   Future<void> selectAudioTrack(AudioTrack track);
   Future<void> selectSubtitleTrack(SubtitleTrack track);
-  Future<void> loadExternalSubtitle(SelectedFile selection);
+  Future<void> loadExternalSubtitle(
+    SelectedFile selection, {
+    bool second = false,
+  });
 }
 
 typedef VideoSessionFactory = VideoSession Function(
@@ -122,8 +125,10 @@ class EngineVideoSession implements VideoSession {
   Future<void> selectSubtitleTrack(SubtitleTrack track) =>
       _session.selectSubtitleTrack(track);
   @override
-  Future<void> loadExternalSubtitle(SelectedFile selection) =>
-      _session.loadExternalSubtitle(selection);
+  Future<void> loadExternalSubtitle(
+    SelectedFile selection, {
+    bool second = false,
+  }) => _session.loadExternalSubtitle(selection, second: second);
   @override
   void addListener(VoidCallback listener) => _session.addListener(listener);
   @override

@@ -48,7 +48,7 @@ List<SubtitleMatch> matchSubtitles(
 
 /// Text formats PORTA validates and loads. Bitmap formats are not supported
 /// by the current renderer.
-const subtitleExtensions = {'srt', 'vtt'};
+const subtitleExtensions = {'srt', 'vtt', 'ass', 'ssa'};
 
 bool _looksLikeLanguage(String part) =>
     RegExp(r'^[a-z]{2,3}(-[a-z0-9]{2,4})?$').hasMatch(part) &&

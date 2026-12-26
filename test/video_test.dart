@@ -651,6 +651,20 @@ void main() {
     expect(changed.gestureSensitivity, 1, reason: 'out of range');
   });
 
+  test('a second subtitle is loaded beside the first', () async {
+    final h = Harness();
+    addTearDown(h.playback.dispose);
+    await h.playback.playItems([clip('a.mp4')]);
+    await settle();
+    await h.playback.loadSecondSubtitle(memorySelection('a.sw.srt', const []));
+    expect(h.session.secondSubtitles, ['a.sw.srt']);
+    expect(h.session.subtitles, isEmpty);
+    expect(h.playback.secondSubtitle, 'a.sw.srt');
+    await h.playback.selectSecondSubtitle(null);
+    expect(h.playback.secondSubtitle, isNull);
+    expect(h.session.properties['secondary-sid'], 'no');
+  });
+
   group('skip intro', () {
     Future<Harness> watching(String name, {bool on = true}) async {
       final h = Harness();

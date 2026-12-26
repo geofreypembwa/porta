@@ -101,6 +101,13 @@ Code: `lib/features/media/music_video.dart` (the rule, shared with Audio), `data
 - The person's correction (`VideoRecord.music`) wins. A music video is not listed as a movie or episode unless it was put in Movies by hand.
 - The **Music** tab is a video list (list or grid, sorting, Play all, Shuffle).
 
+## Subtitles
+
+- **Files:** SRT, WebVTT, ASS and SSA up to 1 MB, in UTF-8, UTF-16 with a byte-order mark or Latin-1 (`lib/shared/decode_text.dart`, shared with Documents). ASS/SSA lose their styling; drawings are dropped.
+- **Look:** font (the usual one, PORTA's two, the device's serif and mono), bold, size, colour, background and its strength, outline, height; up to 10 own styles by name.
+- **Placing:** a sample line is dragged and pinched, then Done or Cancel. Left and right placement is not offered.
+- **Second subtitle:** a track of the video or another file, through the engine's `secondary-sid`. It is chosen again for each video.
+
 ## Player comforts
 
 - **Gestures:** `gestureSensitivity`, `swapGestureSides` and `doubleTapNext` in `VideoSettings`.

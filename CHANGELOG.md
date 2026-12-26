@@ -47,6 +47,12 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 - **Copy to… and Move to…** use one folder list with the full path below each name. On a computer, "Another folder…" opens the system's own chooser.
 - **Rename file** brings the extension back when it is left off. Songs, videos and pictures always keep theirs.
 
+### Subtitles
+- **ASS and SSA** files now open, shown as plain text; subtitle files in **UTF-16 or Latin-1** are read too.
+- **Font, bold and background strength**, and styles you can **save by name**.
+- **Move and resize by touch:** drag a sample up or down and pinch it.
+- **A second subtitle** beside the first, for two languages at once.
+
 ### Player comforts
 - An upright phone shows **fewer buttons** at first; the arrow has the rest.
 - **Gestures:** swipe sensitivity, swapped volume and brightness sides, and a double-tap that can change video instead of skipping seconds.

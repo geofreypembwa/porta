@@ -468,6 +468,51 @@ void main() {
     await closePlayer(tester);
   });
 
+  testWidgets('subtitles can be dragged into place, or left alone', (
+    tester,
+  ) async {
+    final video = await openPlayer(tester);
+    await video.playback.pause();
+    await tester.pumpAndSettle();
+    Future<void> place(String end) async {
+      // The controls may have hidden.
+      if (find.byTooltip('Subtitles').hitTestable().evaluate().isEmpty) {
+        await tester.tapAt(tester.getCenter(find.byType(VideoPlayerScreen)));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.byTooltip('Subtitles'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Move and resize by touch'),
+        100,
+        scrollable: panelScroll(),
+      );
+      await tester.tap(find.text('Move and resize by touch'));
+      await tester.pumpAndSettle();
+      final sample = find.text('Drag up or down. Pinch to resize.');
+      final finger = await tester.startGesture(tester.getCenter(sample));
+      for (var i = 0; i < 8; i++) {
+        await finger.moveBy(const Offset(0, -20));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await finger.up();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(end));
+      await tester.pumpAndSettle();
+      expect(sample, findsNothing);
+    }
+
+    final before = video.store.settings.subtitleStyle;
+    await place('Cancel');
+    expect(video.store.settings.subtitleStyle, before);
+    await place('Done');
+    expect(
+      video.store.settings.subtitleStyle.bottom,
+      greaterThan(before.bottom + 80),
+    );
+    await closePlayer(tester);
+  });
+
   testWidgets('holding the picture plays faster until the finger lifts', (
     tester,
   ) async {

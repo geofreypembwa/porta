@@ -64,6 +64,7 @@ class PlaybackSession extends ChangeNotifier implements TrackPlayer {
   Timer? _loadTimer;
   Duration _finishedDuration = Duration.zero;
   Directory? _subtitleDirectory;
+  Directory? _secondDirectory;
   Future<void> _operations = Future.value();
   bool _closed = false;
   bool _foreground = true;
@@ -388,22 +389,35 @@ class PlaybackSession extends ChangeNotifier implements TrackPlayer {
     if (status == PlaybackStatus.ready) await _player?.setSubtitleTrack(track);
   });
 
-  Future<void> loadExternalSubtitle(SelectedFile selection) => _queue(() async {
+  /// With [second], the file is shown as well as the main subtitles.
+  Future<void> loadExternalSubtitle(
+    SelectedFile selection, {
+    bool second = false,
+  }) => _queue(() async {
     if (status != PlaybackStatus.ready) return;
     Directory? pending;
     try {
       final text = await readLocalSubtitle(selection);
+      // ASS and SSA come back as SRT.
+      final extension = selection.details.extension == 'vtt' ? 'vtt' : 'srt';
       if (_closed) return;
       pending = await Directory.systemTemp.createTemp('porta-subtitle-');
-      final file = await File(
-        '${pending.path}/subtitle.${selection.details.extension}',
-      ).writeAsString(text);
+      final file = await File('${pending.path}/subtitle.$extension')
+          .writeAsString(text);
       final title = selection.details.name;
-      await _player?.setSubtitleTrack(
-        SubtitleTrack.uri(file.uri.toString(), title: title),
-      );
-      final previous = _subtitleDirectory;
-      _subtitleDirectory = pending;
+      if (second) {
+        await _addSecondSubtitle(file.path, title);
+      } else {
+        await _player?.setSubtitleTrack(
+          SubtitleTrack.uri(file.uri.toString(), title: title),
+        );
+      }
+      final previous = second ? _secondDirectory : _subtitleDirectory;
+      if (second) {
+        _secondDirectory = pending;
+      } else {
+        _subtitleDirectory = pending;
+      }
       pending = null;
       await _deleteSubtitleDirectory(previous);
       error = null;
@@ -412,7 +426,7 @@ class PlaybackSession extends ChangeNotifier implements TrackPlayer {
           ? 'Subtitle files must be 1 MB or smaller.'
           : 'Porta could not read the subtitle file.';
     } on FormatException {
-      error = 'Choose a valid UTF-8 SRT or WebVTT subtitle file.';
+      error = 'Choose a valid SRT, WebVTT, ASS or SSA subtitle file.';
     } on Exception {
       error = 'Porta could not load this subtitle file.';
     } finally {
@@ -420,6 +434,24 @@ class PlaybackSession extends ChangeNotifier implements TrackPlayer {
       _refresh();
     }
   });
+
+  /// Adds [path] beside the main subtitles without taking their place.
+  Future<void> _addSecondSubtitle(String path, String title) async {
+    final native = _player?.platform;
+    if (native is! NativePlayer) return;
+    await native.command(['sub-add', path, 'auto', title]);
+    final count = int.tryParse(await native.getProperty('track-list/count'));
+    for (var i = (count ?? 0) - 1; i >= 0; i--) {
+      if (await native.getProperty('track-list/$i/external-filename') == path) {
+        await native.setProperty(
+          'secondary-sid',
+          await native.getProperty('track-list/$i/id'),
+        );
+        return;
+      }
+    }
+    throw const FormatException('The engine did not take the file');
+  }
 
   Future<void> _deleteSubtitleDirectory(Directory? directory) async {
     try {
@@ -445,8 +477,11 @@ class PlaybackSession extends ChangeNotifier implements TrackPlayer {
       await _player?.stop();
     } finally {
       final subtitles = _subtitleDirectory;
+      final second = _secondDirectory;
       _subtitleDirectory = null;
+      _secondDirectory = null;
       await _deleteSubtitleDirectory(subtitles);
+      await _deleteSubtitleDirectory(second);
       try {
         final lease = _lease;
         _lease = null;

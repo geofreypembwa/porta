@@ -196,7 +196,7 @@ Future<void> showSubtitleTracks(
         ListTile(
           leading: const Icon(Icons.file_open_outlined),
           title: const Text('Load subtitle file'),
-          subtitle: const Text('SRT or WebVTT, UTF-8, up to 1 MB'),
+          subtitle: const Text('SRT, WebVTT, ASS or SSA, up to 1 MB'),
           onTap: () async {
             Navigator.pop(sheet);
             final file = await pickSubtitle();
@@ -210,6 +210,15 @@ Future<void> showSubtitleTracks(
             } finally {
               await file.releaseSelection?.call();
             }
+          },
+        ),
+        ListTile(
+          leading: const Icon(Icons.library_add_outlined),
+          title: const Text('Second subtitle'),
+          subtitle: Text(playback.secondSubtitle ?? 'Off'),
+          onTap: () {
+            Navigator.pop(sheet);
+            showSecondSubtitle(context, pickSubtitle: pickSubtitle);
           },
         ),
         ListTile(
@@ -304,6 +313,106 @@ Future<void> showDelaySheet(BuildContext context, {required bool audio}) {
   );
 }
 
+/// A second subtitle shown with the main one, for two languages at once.
+Future<void> showSecondSubtitle(
+  BuildContext context, {
+  required Future<SelectedFile?> Function() pickSubtitle,
+}) {
+  final playback = VideoScope.of(context).playback;
+  return showVideoSheet<void>(
+    context,
+    title: 'Second subtitle',
+    listenable: playback,
+    children: (sheet) {
+      final state = playback.state;
+      final shown = playback.secondSubtitle;
+      return [
+        ListTile(
+          leading: const Icon(Icons.subtitles_off_outlined),
+          title: const Text('Off'),
+          selected: shown == null,
+          onTap: () {
+            Navigator.pop(sheet);
+            unawaited(playback.selectSecondSubtitle(null));
+          },
+        ),
+        for (final track in state.tracks.subtitle)
+          if (track.id != 'auto' &&
+              track.id != 'no' &&
+              track.id != state.track.subtitle.id)
+            ListTile(
+              leading: const Icon(Icons.subtitles_outlined),
+              title: Text(
+                trackLabel(
+                  track.id,
+                  track.title,
+                  track.language,
+                  codec: track.codec,
+                ),
+              ),
+              onTap: () {
+                Navigator.pop(sheet);
+                unawaited(playback.selectSecondSubtitle(track));
+              },
+            ),
+        ListTile(
+          leading: const Icon(Icons.file_open_outlined),
+          title: const Text('Open file'),
+          subtitle: Text(shown ?? 'SRT, WebVTT, ASS or SSA, up to 1 MB'),
+          onTap: () async {
+            Navigator.pop(sheet);
+            final file = await pickSubtitle();
+            if (file == null) return;
+            try {
+              await playback.loadSecondSubtitle(file);
+              final error = playback.session?.error;
+              if (error != null && context.mounted) {
+                showMessage(context, error);
+              }
+            } finally {
+              await file.releaseSelection?.call();
+            }
+          },
+        ),
+      ];
+    },
+  );
+}
+
+/// Asks what to call the style in use and keeps it under that name.
+Future<void> _saveStyle(BuildContext context, VideoStore store) async {
+  var name = '';
+  final chosen = await showDialog<String>(
+    context: context,
+    builder: (dialog) => AlertDialog(
+      title: const Text('Save this style'),
+      content: TextField(
+        autofocus: true,
+        maxLength: 30,
+        decoration: const InputDecoration(labelText: 'Name'),
+        onChanged: (value) => name = value,
+        onSubmitted: (value) => Navigator.pop(dialog, value),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialog),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(dialog, name),
+          child: const Text('Save'),
+        ),
+      ],
+    ),
+  );
+  final trimmed = chosen?.trim() ?? '';
+  if (trimmed.isEmpty || !context.mounted) return;
+  await runVideoAction(
+    context,
+    () => store.saveSubtitleStyle(trimmed, store.settings.subtitleStyle),
+  );
+}
+
 Future<void> showSubtitleStyleSheet(BuildContext context) {
   final store = VideoScope.of(context).store;
   return showVideoSheet<void>(
@@ -330,6 +439,57 @@ Future<void> showSubtitleStyleSheet(BuildContext context) {
             ],
           ),
         ),
+        if (store.settings.ownSubtitleStyles.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+            child: Wrap(
+              spacing: 8,
+              children: [
+                for (final MapEntry(:key, :value)
+                    in store.settings.ownSubtitleStyles.entries)
+                  InputChip(
+                    label: Text(key),
+                    selected: style == value,
+                    onSelected: (_) => set(value),
+                    deleteButtonTooltipMessage: 'Forget $key',
+                    onDeleted: () => runVideoAction(
+                      sheet,
+                      () => store.saveSubtitleStyle(key, null),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            icon: const Icon(Icons.bookmark_add_outlined),
+            label: const Text('Save this style'),
+            onPressed: () => unawaited(_saveStyle(sheet, store)),
+          ),
+        ),
+        ListTile(
+          title: const Text('Font'),
+          subtitle: Wrap(
+            spacing: 8,
+            children: [
+              for (final MapEntry(:key, :value) in SubtitleStyle.fonts.entries)
+                ChoiceChip(
+                  label: Text(
+                    value,
+                    style: TextStyle(fontFamily: key.isEmpty ? null : key),
+                  ),
+                  selected: style.font == key,
+                  onSelected: (_) => set(style.copyWith(font: key)),
+                ),
+            ],
+          ),
+        ),
+        SwitchListTile(
+          title: const Text('Bold'),
+          value: style.bold,
+          onChanged: (value) => set(style.copyWith(bold: value)),
+        ),
         ListTile(
           title: const Text('Text size'),
           subtitle: Slider(
@@ -345,8 +505,8 @@ Future<void> showSubtitleStyleSheet(BuildContext context) {
           title: const Text('Distance from bottom'),
           subtitle: Slider(
             value: style.bottom,
-            max: 240,
-            divisions: 24,
+            max: 600,
+            divisions: 60,
             label: style.bottom.round().toString(),
             onChanged: (value) => set(style.copyWith(bottom: value)),
           ),
@@ -386,6 +546,21 @@ Future<void> showSubtitleStyleSheet(BuildContext context) {
                   onSelected: (_) => set(style.copyWith(background: color)),
                 ),
             ],
+          ),
+        ),
+        ListTile(
+          title: const Text('Background strength'),
+          subtitle: Slider(
+            value: (style.background >>> 24) / 255,
+            divisions: 10,
+            label: '${((style.background >>> 24) / 2.55).round()}%',
+            onChanged: (value) => set(
+              style.copyWith(
+                background:
+                    (style.background & 0x00FFFFFF) |
+                    ((value * 255).round() << 24),
+              ),
+            ),
           ),
         ),
         SwitchListTile(
