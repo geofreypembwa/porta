@@ -461,7 +461,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Clear'));
       await tester.pumpAndSettle();
-      expect(find.text('Nothing here yet.'), findsOneWidget);
+      expect(
+        find.text('Nothing here yet. Files you open will appear here.'),
+        findsOneWidget,
+      );
       expect(library.favorites.single.reference, first.reference);
     },
   );

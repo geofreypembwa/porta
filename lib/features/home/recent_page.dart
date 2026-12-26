@@ -74,7 +74,7 @@ class RecentPage extends StatelessWidget {
         onOpen: onOpen,
         onMenu: onMenu,
         emptyMessage: rememberRecent
-            ? 'Nothing here yet.'
+            ? 'Nothing here yet. Files you open will appear here.'
             : 'Recent history is off.',
         openPicker: onPick,
         onBatch: onBatch,

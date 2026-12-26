@@ -3,7 +3,6 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../preview/preview_key.dart';
 import '../preview/file_preview.dart';
 import '../../shared/dock_insets.dart';
 import '../../shared/file_labels.dart';
@@ -211,7 +210,7 @@ class _FileListScreenState extends State<FileListScreen> {
             child: files == null
                 ? const Center(child: CircularProgressIndicator())
                 : files.isEmpty
-                ? const Center(child: Text('Nothing here.'))
+                ? const Center(child: Text('Nothing to clear here.'))
                 : ListView.builder(
                     padding: EdgeInsets.only(
                       bottom: 24 + bottomOverlayClearance(context),
@@ -230,45 +229,40 @@ class _FileListScreenState extends State<FileListScreen> {
     final folder = uri.pathSegments.length > 1
         ? uri.pathSegments[uri.pathSegments.length - 2]
         : '';
-    void look() => previewFiles(
-      context,
-      files: [file],
-      index: 0,
-      open: widget.onOpen,
-      select: (file) => setState(() => _chosen.add(file.reference)),
-    );
-    return PreviewKey(
-      onPreview: look,
-      child: ListTile(
-        leading: Checkbox(
-          value: _chosen.contains(uri),
-          semanticLabel: 'Choose ${file.details.name}',
-          onChanged: (on) => setState(
-            () => on == true ? _chosen.add(uri) : _chosen.remove(uri),
-          ),
-        ),
-        title: Text(
-          file.details.name,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-        subtitle: Text(
-          folder.isEmpty
-              ? sizeLabel(file.details.byteLength)
-              : '${sizeLabel(file.details.byteLength)} · $folder',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-        trailing: widget.shrink != null && canShrink(file)
-            ? IconButton(
-                tooltip: 'Make a smaller copy',
-                icon: const Icon(Icons.compress),
-                onPressed: () => unawaited(_makeSmaller(file)),
-              )
-            : null,
-        onTap: () => widget.onOpen(file),
-        // Holding looks inside before anything is chosen.
-        onLongPress: look,
+    return ListTile(
+      leading: Checkbox(
+        value: _chosen.contains(uri),
+        semanticLabel: 'Choose ${file.details.name}',
+        onChanged: (on) =>
+            setState(() => on == true ? _chosen.add(uri) : _chosen.remove(uri)),
+      ),
+      title: Text(
+        file.details.name,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      subtitle: Text(
+        folder.isEmpty
+            ? sizeLabel(file.details.byteLength)
+            : '${sizeLabel(file.details.byteLength)} · $folder',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      trailing: widget.shrink != null && canShrink(file)
+          ? IconButton(
+              tooltip: 'Make a smaller copy',
+              icon: const Icon(Icons.compress),
+              onPressed: () => unawaited(_makeSmaller(file)),
+            )
+          : null,
+      onTap: () => widget.onOpen(file),
+      // Holding looks inside before anything is chosen.
+      onLongPress: () => previewFiles(
+        context,
+        files: [file],
+        index: 0,
+        open: widget.onOpen,
+        select: (file) => setState(() => _chosen.add(file.reference)),
       ),
     );
   }

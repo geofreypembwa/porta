@@ -446,7 +446,7 @@ void main() {
         await tester.tap(find.widgetWithText(ChoiceChip, chip));
         await tester.pumpAndSettle();
       }
-      expect(find.text('Nothing here.'), findsOneWidget);
+      expect(find.text('Nothing to clear here.'), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();
     }
