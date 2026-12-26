@@ -117,6 +117,25 @@ class DevicePage {
   final bool partial;
 }
 
+/// Room on one storage, in bytes.
+class VolumeSpace {
+  const VolumeSpace(this.name, {required this.total, required this.free});
+
+  final String name;
+  final int total;
+  final int free;
+}
+
+/// What takes up the storages PORTA may read.
+class DeviceSummary {
+  const DeviceSummary({this.volumes = const [], this.bytes = const {}});
+
+  final List<VolumeSpace> volumes;
+
+  /// Indexed bytes by kind: images, videos, audio, documents and other.
+  final Map<String, int> bytes;
+}
+
 class DeviceLibrary extends ChangeNotifier {
   DeviceLibrary({
     required this.android,
@@ -393,6 +412,33 @@ class DeviceLibrary extends ChangeNotifier {
       pageSize: result?['pageSize'] as int? ?? 60,
       partial: result?['partial'] == true,
     );
+  }
+
+  /// Null when PORTA may not read the storage or the phone cannot say.
+  Future<DeviceSummary?> summary() async {
+    if (access != DeviceAccess.granted) return null;
+    try {
+      final result = await channel.invokeMapMethod<String, Object?>(
+        'deviceIndexSummary',
+      );
+      if (result == null) return null;
+      return DeviceSummary(
+        volumes: [
+          for (final volume in result['volumes'] as List? ?? const [])
+            if (volume case final Map<Object?, Object?> map)
+              VolumeSpace(
+                map['name'] as String? ?? 'Storage',
+                total: map['total'] as int? ?? 0,
+                free: map['free'] as int? ?? 0,
+              ),
+        ],
+        bytes: (result['bytes'] as Map? ?? const {}).cast<String, int>(),
+      );
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
+    }
   }
 
   @override

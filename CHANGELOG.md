@@ -4,6 +4,9 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 
 ## [Unreleased] — Audio overhaul and release tooling
 
+### Clean up, first part
+- **Clean up** (More, under Storage on Home, and the sidebar) shows the room left on each storage, what each kind of file takes, the **largest files** of any kind, and the bin. Nothing is chosen for you.
+
 ### Videos: the owner's notes
 - **One show stays one** when its files spell it differently, and videos are named by their file names, not by a title tag inside the file.
 - **Watched percentage** on every started video.

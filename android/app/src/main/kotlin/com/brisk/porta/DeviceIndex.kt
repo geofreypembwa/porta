@@ -127,7 +127,11 @@ internal class DeviceIndex private constructor(context: Context) {
                 }
             }
             else -> respond(reader, result) {
-                if (call.method == "deviceIndexStatus") status() else page(call)
+                when (call.method) {
+                    "deviceIndexStatus" -> status()
+                    "deviceIndexSummary" -> summary()
+                    else -> page(call)
+                }
             }
         }
     }
@@ -334,6 +338,31 @@ internal class DeviceIndex private constructor(context: Context) {
             "hidden" to (get(db, "hidden") == "true"),
             "appMedia" to storage.appMedia,
             "excluded" to excludedFolders(db).sorted(),
+        )
+    }
+
+    /** Room on each mounted volume, and what the indexed files of each kind take. */
+    private fun summary(): Map<String, Any?> {
+        if (!storage.granted()) return emptyMap()
+        val volumes = storage.mountedVolumes()
+        val bytes = mutableMapOf<String, Long>()
+        if (volumes.isNotEmpty()) {
+            val db = store.readableDatabase
+            val ids = volumes.map { it.root.toString() }
+            val generation = activeGeneration(db)
+            val where = if (generation == null) "" else " AND generation = ?"
+            val args = if (generation == null) ids else ids + generation
+            db.rawQuery(
+                "SELECT kind,sum(bytes) FROM files WHERE volume IN (${ids.joinToString(",") { "?" }})$where GROUP BY kind",
+                args.toTypedArray(),
+            ).use { while (it.moveToNext()) bytes[it.getString(0)] = it.getLong(1) }
+        }
+        return mapOf(
+            "bytes" to bytes,
+            "volumes" to volumes.map {
+                val root = it.root.toFile()
+                mapOf("name" to it.name, "total" to root.totalSpace, "free" to root.usableSpace)
+            },
         )
     }
 

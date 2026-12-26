@@ -7,11 +7,14 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../shared/back_steps.dart';
 import '../../shared/list_notice.dart';
+import '../../shared/porta_page_route.dart';
 import '../audio/audio_services.dart';
 import '../audio/presentation/audio_workspace.dart';
 import '../audio/presentation/mini_player.dart';
 import '../bin/bin_item.dart';
 import '../bin/bin_screen.dart';
+import '../cleanup/clean_up_data.dart';
+import '../cleanup/clean_up_home.dart';
 import '../continue/continue_actions.dart';
 import '../continue/continue_screen.dart';
 import '../device_library/device_library.dart';
@@ -687,6 +690,42 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   void _showBin() => unawaited(openBin(context, _audio.bin));
 
+  void _showCleanUp() => unawaited(
+    Navigator.of(context).push<void>(
+      PortaPageRoute(
+        builder: (_) => CleanUpHome(
+          data: CleanUpData(
+            device: Platform.isAndroid ? _deviceLibrary : null,
+            libraryFiles: _libraryFiles,
+          ),
+          bin: _audio.bin,
+          library: widget.library,
+          onOpen: _openSaved,
+          onChanged: _reloadLibraries,
+        ),
+      ),
+    ),
+  );
+
+  /// Every file the four libraries hold, for Clean up where PORTA cannot read
+  /// all of the storage.
+  Future<List<LibraryFile>> _libraryFiles() async {
+    await Future.wait([
+      ?_images.loadedLibrary?.ensureLoaded(),
+      ?_video.loadedLibrary?.ensureLoaded(),
+      ?_audio.loadedLibrary?.ensureLoaded(),
+      ?_documents.loadedLibrary?.ensureLoaded(),
+    ]);
+    return [
+      for (final item in _images.loadedLibrary?.items ?? const []) item.file,
+      for (final item in _video.loadedLibrary?.items ?? const [])
+        item.libraryFile,
+      for (final track in _audio.loadedLibrary?.tracks ?? const [])
+        track.libraryFile,
+      for (final item in _documents.loadedLibrary?.items ?? const []) item.file,
+    ];
+  }
+
   void _fileMenu(LibraryFile file) =>
       showFileActions(context, file, _actionHost);
 
@@ -838,6 +877,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     openDownloads: _downloads,
     manageStorage: _manageStorage,
     openVolume: _openVolume,
+    cleanUp: _showCleanUp,
     deviceSettings: Platform.isAndroid ? _deviceSettings : null,
   );
 
@@ -1081,6 +1121,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       ),
       if (HavenScope.of(context) != null)
         SidebarItem('Haven', Icons.lock_outline, Icons.lock, _showHaven),
+      SidebarItem(
+        'Clean up',
+        Icons.cleaning_services_outlined,
+        Icons.cleaning_services,
+        _showCleanUp,
+      ),
       SidebarItem('Bin', Icons.delete_outline, Icons.delete, _showBin),
     ],
     [
@@ -1180,6 +1226,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               Icons.lock_outline,
               _showHaven,
             ),
+          MoreEntry(
+            'Clean up',
+            'See what takes up space',
+            Icons.cleaning_services_outlined,
+            _showCleanUp,
+          ),
           MoreEntry(
             'Bin',
             'Files you deleted, for ${BinItem.keepDays} days',

@@ -33,6 +33,7 @@ class HomeActions {
     required this.openDownloads,
     required this.manageStorage,
     this.openVolume,
+    this.cleanUp,
     this.deviceSettings,
   });
 
@@ -55,6 +56,7 @@ class HomeActions {
   final VoidCallback openDownloads;
   final VoidCallback manageStorage;
   final ValueChanged<DeviceVolume>? openVolume;
+  final VoidCallback? cleanUp;
 
   /// Opens Library & storage, where storage access is granted.
   final VoidCallback? deviceSettings;
@@ -118,7 +120,18 @@ class HomePage extends StatelessWidget {
             'Storage',
             action: ('Manage storage', actions.manageStorage),
           ),
-          _DirectoryCard(rows: _storageRows()),
+          _DirectoryCard(
+            rows: [
+              ..._storageRows(),
+              if (actions.cleanUp case final open?)
+                _DirectoryRow(
+                  icon: Icons.cleaning_services_outlined,
+                  title: 'Clean up',
+                  subtitle: 'See what takes up space',
+                  onTap: open,
+                ),
+            ],
+          ),
         ],
       );
     },
