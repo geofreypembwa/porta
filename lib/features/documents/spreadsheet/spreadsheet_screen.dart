@@ -397,90 +397,97 @@ class _SpreadsheetScreenState extends State<SpreadsheetScreen> {
   @override
   Widget build(BuildContext context) {
     final sheet = _sheet;
-    return Scaffold(
-      appBar: ViewerAppBar(
-        file: widget.file.details,
-        format: _format,
-        showInfo: false,
-        actions: [
-          PopupMenuButton<String>(
-            tooltip: 'More options',
-            onSelected: (value) => switch (value) {
-              'in' => _grid.zoomBy(1.25),
-              'out' => _grid.zoomBy(0.8),
-              'reset' => _grid.resetZoom(),
-              'raw' => _copy(formatted: false),
-              'details' => _showDetails(),
-              _ => unawaited(
-                showFileInformation(
-                  context,
-                  widget.file.details,
-                  format: _format,
-                ),
-              ),
-            },
-            itemBuilder: (context) => [
-              if (sheet != null) ...const [
-                PopupMenuItem(value: 'in', child: Text('Zoom in')),
-                PopupMenuItem(value: 'out', child: Text('Zoom out')),
-                PopupMenuItem(value: 'reset', child: Text('Reset zoom')),
-                PopupMenuItem(value: 'raw', child: Text('Copy stored value')),
-                PopupMenuItem(
-                  value: 'details',
-                  child: Text('About this preview'),
-                ),
-              ],
-              const PopupMenuItem(
-                value: 'info',
-                child: Text('File information'),
-              ),
-            ],
-          ),
-        ],
-      ),
-      bottomNavigationBar: sheet == null ? null : _bottomBar(context),
-      body: KeepAwake(
-        enabled: DocumentScope.read(context)?.store.keepScreenOn ?? false,
-        child: SafeArea(
-          top: false,
-          child: _error != null
-              ? ViewerStatus.error(_error!)
-              : _sheets.isEmpty
-              ? const ViewerStatus.loading('Opening spreadsheet…')
-              : Focus(
-                  focusNode: _focus,
-                  autofocus: true,
-                  onKeyEvent: _key,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (_notices.isNotEmpty) _noticeBar(context),
-                      if (_finding) _findBar(context),
-                      if (sheet != null) _cellBar(context, sheet),
-                      Expanded(
-                        child: _loadingSheet
-                            ? const ViewerStatus.loading('Reading sheet…')
-                            : _sheetError != null
-                            ? ViewerStatus.error(_sheetError!)
-                            : sheet == null
-                            ? const SizedBox.shrink()
-                            : Semantics(
-                                label:
-                                    'Worksheet ${sheet.name}. ${_selectionLabel(sheet)}',
-                                child: SpreadsheetGrid(
-                                  sheet: sheet,
-                                  controller: _grid,
-                                  selected: _selected,
-                                  onSelect: (cell) {
-                                    _focus.requestFocus();
-                                    _select(cell, reveal: false);
-                                  },
-                                ),
-                              ),
-                      ),
-                    ],
+    return PopScope(
+      // Back closes the search, not the document.
+      canPop: !_finding,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _toggleFind();
+      },
+      child: Scaffold(
+        appBar: ViewerAppBar(
+          file: widget.file.details,
+          format: _format,
+          showInfo: false,
+          actions: [
+            PopupMenuButton<String>(
+              tooltip: 'More options',
+              onSelected: (value) => switch (value) {
+                'in' => _grid.zoomBy(1.25),
+                'out' => _grid.zoomBy(0.8),
+                'reset' => _grid.resetZoom(),
+                'raw' => _copy(formatted: false),
+                'details' => _showDetails(),
+                _ => unawaited(
+                  showFileInformation(
+                    context,
+                    widget.file.details,
+                    format: _format,
                   ),
                 ),
+              },
+              itemBuilder: (context) => [
+                if (sheet != null) ...const [
+                  PopupMenuItem(value: 'in', child: Text('Zoom in')),
+                  PopupMenuItem(value: 'out', child: Text('Zoom out')),
+                  PopupMenuItem(value: 'reset', child: Text('Reset zoom')),
+                  PopupMenuItem(value: 'raw', child: Text('Copy stored value')),
+                  PopupMenuItem(
+                    value: 'details',
+                    child: Text('About this preview'),
+                  ),
+                ],
+                const PopupMenuItem(
+                  value: 'info',
+                  child: Text('File information'),
+                ),
+              ],
+            ),
+          ],
+        ),
+        bottomNavigationBar: sheet == null ? null : _bottomBar(context),
+        body: KeepAwake(
+          enabled: DocumentScope.read(context)?.store.keepScreenOn ?? false,
+          child: SafeArea(
+            top: false,
+            child: _error != null
+                ? ViewerStatus.error(_error!)
+                : _sheets.isEmpty
+                ? const ViewerStatus.loading('Opening spreadsheet…')
+                : Focus(
+                    focusNode: _focus,
+                    autofocus: true,
+                    onKeyEvent: _key,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (_notices.isNotEmpty) _noticeBar(context),
+                        if (_finding) _findBar(context),
+                        if (sheet != null) _cellBar(context, sheet),
+                        Expanded(
+                          child: _loadingSheet
+                              ? const ViewerStatus.loading('Reading sheet…')
+                              : _sheetError != null
+                              ? ViewerStatus.error(_sheetError!)
+                              : sheet == null
+                              ? const SizedBox.shrink()
+                              : Semantics(
+                                  label:
+                                      'Worksheet ${sheet.name}. ${_selectionLabel(sheet)}',
+                                  child: SpreadsheetGrid(
+                                    sheet: sheet,
+                                    controller: _grid,
+                                    selected: _selected,
+                                    onSelect: (cell) {
+                                      _focus.requestFocus();
+                                      _select(cell, reveal: false);
+                                    },
+                                  ),
+                                ),
+                        ),
+                      ],
+                    ),
+                  ),
+          ),
         ),
       ),
     );

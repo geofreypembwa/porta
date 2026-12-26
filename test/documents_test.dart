@@ -1500,6 +1500,13 @@ void main() {
       tester.widget<EditableText>(find.byType(EditableText)).focusNode.hasFocus,
       isTrue,
     );
+    // Back closes the search and keeps the sheet.
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsNothing);
+    expect(find.byType(SpreadsheetGrid), findsOneWidget);
+    await tester.tap(find.byTooltip('Find in sheet'));
+    await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), '042');
     await tester.pumpAndSettle();
     expect(find.text('1 of 1'), findsOneWidget);

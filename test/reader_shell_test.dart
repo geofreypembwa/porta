@@ -21,6 +21,7 @@ void main() {
     bool pinned = false,
     bool screenReader = false,
     DocumentServices? services,
+    Widget? page,
   }) async {
     Widget home = Scaffold(
       body: ReaderShell(
@@ -29,6 +30,7 @@ void main() {
         top: AppBar(title: const Text('Report')),
         bottom: TextButton(onPressed: () {}, child: const Text('Pages')),
         body: (context, bars) =>
+            page ??
             ListView(children: [for (var i = 0; i < 60; i++) Text('line $i')]),
       ),
     );
@@ -76,6 +78,22 @@ void main() {
     expect(find.text('3 / 12'), findsNothing);
     await tester.pumpAndSettle();
     expect(shown(tester), isTrue);
+  });
+
+  testWidgets('a tap beside a small page counts too', (tester) async {
+    await show(
+      tester,
+      page: const Center(child: SizedBox(width: 100, height: 60)),
+    );
+    await tap(tester);
+    await tester.tapAt(const Offset(40, 300));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(shown(tester), isTrue);
+    await tester.tapAt(const Offset(40, 300));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(shown(tester), isFalse);
   });
 
   testWidgets('they leave by themselves, but not while pinned', (tester) async {

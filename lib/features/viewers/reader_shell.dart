@@ -196,6 +196,8 @@ class _ReaderShellState extends State<ReaderShell> {
                 right: padding.right,
               ),
               child: Listener(
+                // The margin around a small page takes a tap too.
+                behavior: HitTestBehavior.opaque,
                 onPointerDown: _pointerDown,
                 onPointerMove: _pointerMove,
                 onPointerUp: _pointerUp,

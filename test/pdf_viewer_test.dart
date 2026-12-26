@@ -147,6 +147,11 @@ void main() {
     );
     // The bottom bar makes room for the find field.
     expect(find.byTooltip('Page thumbnails'), findsNothing);
+    // Back closes the search and keeps the document.
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsNothing);
+    expect(find.byType(PdfViewer), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     await _waitForRelease(tester, access);
   });

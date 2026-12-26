@@ -259,4 +259,3 @@ The section now covers reading, finding, organising and making new files from PD
 - **Slides and sheets:** a slide overview with thumbnails, transitions, a bottom formula bar in the spreadsheet.
 - **Reading:** better reflow for multi-column PDFs, document tabs.
 - **File actions, left:** editing a PDF's title and author as a saved copy (PORTA's PDF engine cannot write them; a hand-made writer risks corrupt files, so it waits for an engine that can); converting web pages (HTML) and the old `.doc`, `.xls` and `.ppt` formats to PDF; keeping pictures, tables and fonts when converting Word; printing from inside the PDF and picture viewers; more than one file at a time.
-- **Library:** the phone check found that Refresh library in the Documents menu did not complete a scan, while Library & storage did.

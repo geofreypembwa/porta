@@ -746,83 +746,91 @@ class _PdfScreenState extends State<PdfScreen> {
     final total = ref?.document.pages.length ?? 0;
     final colors = Theme.of(context).colorScheme;
     final marking = _hasSelection && _canMark;
-    return Scaffold(
-      body: ReaderShell(
-        pinned: !_ready || _failure != null || _searchOpen || _hasSelection,
-        badge: _ready ? '$_page / $total' : null,
-        top: ViewerAppBar(
-          file: widget.file.details,
-          format: 'PDF',
-          showInfo: false,
-          actions: [
-            if (_ready && _allowsText)
-              IconButton(
-                tooltip: _searchOpen ? 'Close PDF search' : 'Search PDF',
-                onPressed: _toggleSearch,
-                icon: Icon(_searchOpen ? Icons.close : Icons.search),
-              ),
-            _menu(),
-          ],
-        ),
-        under: _searchOpen
-            ? _buildSearch()
-            : _ready && !_allowsText
-            ? const Padding(
-                padding: EdgeInsets.all(8),
-                child: Text(
-                  'Protected PDF. Text search and selection are unavailable.',
+    return PopScope(
+      // Back closes the search, not the document.
+      canPop: !_searchOpen,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _toggleSearch();
+      },
+      child: Scaffold(
+        body: ReaderShell(
+          pinned: !_ready || _failure != null || _searchOpen || _hasSelection,
+          badge: _ready ? '$_page / $total' : null,
+          top: ViewerAppBar(
+            file: widget.file.details,
+            format: 'PDF',
+            showInfo: false,
+            actions: [
+              if (_ready && _allowsText)
+                IconButton(
+                  tooltip: _searchOpen ? 'Close PDF search' : 'Search PDF',
+                  onPressed: _toggleSearch,
+                  icon: Icon(_searchOpen ? Icons.close : Icons.search),
                 ),
-              )
-            : null,
-        bottom: !_ready
-            ? null
-            : marking
-            ? _markBar()
-            // Searching needs the room, above all in landscape.
-            : _searchOpen
-            ? null
-            : _bottomBar(total),
-        body: (context, bars) => switch ((ref, _failure)) {
-          (_, final error?) => ViewerStatus.error(error),
-          (final ref?, _) => ExcludeSemantics(
-            excluding: !_allowsText,
-            child: PdfViewer(
-              ref,
-              controller: _controller,
-              params: PdfViewerParams(
-                backgroundColor: _tone.background(colors),
-                pageImageColorFilter: _tone.filter,
-                layoutStrategy: _horizontal
-                    ? const SequentialPagesLayout(
-                        scrollDirection: Axis.horizontal,
-                        fitMode: PdfFitMode.fit,
-                      )
-                    : LeadPagesLayout(_lead = math.max(_lead, bars.top)),
-                paging: _horizontal ? const PdfPaging() : null,
-                annotationRenderingMode: PdfAnnotationRenderingMode.annotation,
-                textSelectionParams: PdfTextSelectionParams(
-                  enabled: _allowsText,
-                  onTextSelectionChange: _selectionChanged,
-                ),
-                linkHandlerParams: null,
-                onViewerReady: _viewReady,
-                onPageChanged: _changePage,
-                maxImageBytesCachedOnMemory: 48 * 1024 * 1024,
-                pagePaintCallbacks: _allowsText
-                    ? [
-                        _searcher.pageTextMatchPaintCallback,
-                        (canvas, pageRect, page) =>
-                            _paintMarks(canvas, pageRect, page),
-                      ]
-                    : null,
-                errorBannerBuilder: (_, _, _, _) => const Center(
-                  child: Text('Porta could not display this PDF.'),
+              _menu(),
+            ],
+          ),
+          under: _searchOpen
+              ? _buildSearch()
+              : _ready && !_allowsText
+              ? const Padding(
+                  padding: EdgeInsets.all(8),
+                  child: Text(
+                    'Protected PDF. Text search and selection are unavailable.',
+                  ),
+                )
+              : null,
+          bottom: !_ready
+              ? null
+              : marking
+              ? _markBar()
+              // Searching needs the room, above all in landscape.
+              : _searchOpen
+              ? null
+              : _bottomBar(total),
+          body: (context, bars) => switch ((ref, _failure)) {
+            (_, final error?) => ViewerStatus.error(error),
+            (final ref?, _) => ExcludeSemantics(
+              excluding: !_allowsText,
+              child: PdfViewer(
+                ref,
+                controller: _controller,
+                params: PdfViewerParams(
+                  backgroundColor: _tone.background(colors),
+                  pageImageColorFilter: _tone.filter,
+                  layoutStrategy: _horizontal
+                      ? const SequentialPagesLayout(
+                          scrollDirection: Axis.horizontal,
+                          fitMode: PdfFitMode.fit,
+                        )
+                      : LeadPagesLayout(_lead = math.max(_lead, bars.top)),
+                  paging: _horizontal ? const PdfPaging() : null,
+                  annotationRenderingMode:
+                      PdfAnnotationRenderingMode.annotation,
+                  textSelectionParams: PdfTextSelectionParams(
+                    enabled: _allowsText,
+                    onTextSelectionChange: _selectionChanged,
+                  ),
+                  linkHandlerParams: null,
+                  onViewerReady: _viewReady,
+                  onPageChanged: _changePage,
+                  maxImageBytesCachedOnMemory: 48 * 1024 * 1024,
+                  pagePaintCallbacks: _allowsText
+                      ? [
+                          _searcher.pageTextMatchPaintCallback,
+                          (canvas, pageRect, page) =>
+                              _paintMarks(canvas, pageRect, page),
+                        ]
+                      : null,
+                  errorBannerBuilder: (_, _, _, _) => const Center(
+                    child: Text('Porta could not display this PDF.'),
+                  ),
                 ),
               ),
             ),
-          ),
-          _ => const ViewerStatus.loading('Opening PDF…'),
-        },
+            _ => const ViewerStatus.loading('Opening PDF…'),
+          },
+        ),
       ),
     );
   }
