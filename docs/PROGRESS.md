@@ -4,8 +4,7 @@
 
 *Last updated 2026-12-27. New session? Read this section, then [AGENTS.md](../AGENTS.md), then the design document of the area you will touch. Section "Several sessions at once" in [Development](DEVELOPMENT.md#several-sessions-at-once) says how to share the work.*
 
-- **Released:** PORTA **0.0.1** is public on GitHub Releases (`https://github.com/geofreypembwa/porta/releases/latest`): signed APKs for arm64-v8a, armeabi-v7a and x86_64 plus SHA256SUMS, built by `.github/workflows/release.yml` when a `v*` tag is pushed. An earlier `1.0.0` was withdrawn; the version stays `0.x` until the first complete app (see [Releasing](DEVELOPMENT.md#releasing)).
-- **Being prepared:** **0.0.2** (`pubspec.yaml`, [Changelog](../CHANGELOG.md)), not tagged. The later work is committed locally and not pushed.
+- **Released:** PORTA **0.0.2** is public on GitHub Releases (`https://github.com/geofreypembwa/porta/releases/latest`, tag `v0.0.2`): signed APKs for arm64-v8a, armeabi-v7a and x86_64 plus SHA256SUMS, built by `.github/workflows/release.yml`; the run passed and took 12m44s. No `.patch` files yet because 0.0.1 predates them; the next release will carry patches from 0.0.2. An earlier `1.0.0` was withdrawn; the version stays `0.x` until the first complete app (see [Releasing](DEVELOPMENT.md#releasing)).
 - **Built:** the four file sections, Gallery, Video's Clips, Movies and Series, Clean up, Continue (R1 to R4), Haven, previews on hold, and one map for More and Settings. Online features stay opt-in. Of the second consistency round only S1 is built.
 - **Website:** the landing page (`site/`) is on GitHub Pages, rebuilt by `.github/workflows/site.yml` when `site/` changes on `main`.
 - **Checks:** the full suite passed on the final tree before the 0.0.2 tag (1,571 passed, 16 skipped), with format and analyze clean. A row below says what was and was not seen; a check counts only if it passed on the final edit.
@@ -25,12 +24,11 @@
 
 ### What needs the owner
 
-1. **Publish 0.0.2:** tag and push.
-2. **Back up the signing key:** two copies of `~/porta-release.jks` and its password. Without it no update installs over a release.
-3. **Choose a project licence.**
-4. **Cover art:** what PORTA may send MusicBrainz in its User-Agent (see Open Gates).
-5. **Film details:** add a TMDB key and try one film.
-6. **Review** choices taken while away: More and Settings order, the less see-through dock, [ADR-006](ARCHITECTURE.md#adr-006--document-page-tools-and-marks-never-change-the-original), and the Gallery's motion.
+1. **Back up the signing key:** two copies of `~/porta-release.jks` and its password. Without it no update installs over a release.
+2. **Choose a project licence.**
+3. **Cover art:** what PORTA may send MusicBrainz in its User-Agent (see Open Gates).
+4. **Film details:** add a TMDB key and try one film.
+5. **Review** choices taken while away: More and Settings order, the less see-through dock, [ADR-006](ARCHITECTURE.md#adr-006--document-page-tools-and-marks-never-change-the-original), and the Gallery's motion.
 
 ### Known limits
 
@@ -223,7 +221,7 @@
 | Batch check of the parallel stages (2026-12-26) | Continue, Video, Documents, Gallery and Images work from several sessions, checked together on a clean copy of `d290acb`: format and analyze clean, 1,411 tests passed, 16 skipped. **Not every stage was seen on a phone** (see each row). Video reports the Linux app does not build on the development machine. | Nothing pushed |
 | Accessibility pass and outside review (2026-12-26) | Contrast of navigation and shuffle/repeat, distinct Gallery labels, camera-left-out note, storage names, large text on Recent, Audio, the image viewer and PDF pages; commits `e8f84b7`, `7e19bfb`, `6cb6cdc`, `8bc56b9`, each with tests. Settings, About, Privacy, Online, Welcome and the PIN pad showed no overflow at 2x text in a temporary probe. **Not seen on a device**; Haven's setup, list and settings screens probed later, and its dialogs made scrollable; full suite not run. |
 | Review of the fix commits (2026-12-27) | Read for data loss, privacy and regressions: the outside-review fixes and the other commits of 2026-12-26 listed by the coordinator. One bug found (large text copy, fixed in `3be9617`); one wording nit in `f519ad0` (a recent file that only cannot be reopened is called gone). By reading only; nothing run or seen on a device. |
-| **In-app updater and 0.0.2 release preparation (2026-12-27)** | Finished the updater from `1b39e31`: `OnlineFeature.updates` allows `github.com`, `release-assets.githubusercontent.com` and `objects.githubusercontent.com` so downloads and redirects pass; Settings → Online features shows `UpdateTile` when the release has an APK for this phone; fixed the analyzer info in `update_checker.dart`; formatted. New screen test proves `UpdateTile` appears on Android and the old link does not; it fails when the wiring is disabled. Removing the download hosts made five `app_updater_test` tests fail (mutation check, restored). Full suite on the final tree: 1,571 passed, 16 skipped; format and analyze clean. **Not seen on a phone** (the update itself needs a newer published release). | Supersedes the old handoff row that said to leave the updater out; all earlier work was pushed with 0.0.2. |
+| **In-app updater and 0.0.2 release preparation (2026-12-27)** | Finished the updater from `1b39e31`: `OnlineFeature.updates` allows `github.com`, `release-assets.githubusercontent.com` and `objects.githubusercontent.com` so downloads and redirects pass; Settings → Online features shows `UpdateTile` when the release has an APK for this phone; fixed the analyzer info in `update_checker.dart`; formatted. New screen test proves `UpdateTile` appears on Android and the old link does not; it fails when the wiring is disabled. Removing the download hosts made five `app_updater_test` tests fail (mutation check, restored). Full suite on the final tree: 1,571 passed, 16 skipped; format and analyze clean. `v0.0.2` was pushed and the release workflow passed (12m44s); the release has three APKs and SHA256SUMS and no patches (0.0.1 predates them). **Not seen on a phone** (the update itself needs a newer published release). | Supersedes the old handoff row that said to leave the updater out; all earlier work was pushed with 0.0.2. |
 
 ## Housekeeping and repository state
 
