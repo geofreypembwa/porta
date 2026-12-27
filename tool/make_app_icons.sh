@@ -5,9 +5,13 @@
 set -euo pipefail
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-# square: full bleed, no transparency.
+background='#100F0E'
 inkscape tool/app_icon.svg -w 1024 -h 1024 -o "$work/mark.png" 2>/dev/null
-magick "$work/mark.png" -background '#100F0E' -alpha remove -alpha off "$work/square.png"
+
+# square: full bleed, no transparency. The mark is drawn 1.5/96 above the
+# middle of its box, so it is moved down to sit in the centre.
+magick -size 1024x1024 "xc:$background" \( "$work/mark.png" -resize 700x700 \) \
+  -gravity center -geometry +0+11 -composite -alpha off "$work/square.png"
 # rounded: transparent corners and a margin of $1 pixels of 1024.
 rounded() {
   local end=$((1023 - $1)) side=$((1024 - 2 * $1))
@@ -20,10 +24,7 @@ rounded() {
 rounded 24 210 "$work/rounded.png"
 rounded 100 185 "$work/mac.png"
 
-size() {
-  magick "$1" -resize "$2x$2" -strip -depth 8 \
-    -define png:exclude-chunks=date,time "$3"
-}
+size() { magick "$1" -resize "$2x$2" -strip -depth 8 "$3"; }
 for entry in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
   size "$work/rounded.png" "${entry#*:}" \
     "android/app/src/main/res/mipmap-${entry%%:*}/ic_launcher.png"
@@ -34,6 +35,6 @@ done
 for file in macos/Runner/Assets.xcassets/AppIcon.appiconset/*.png; do
   size "$work/mac.png" "$(identify -format %w "$file")" "$file"
 done
-size "$work/rounded.png" 256 linux/icons/com.brisk.porta.png
 magick "$work/rounded.png" -strip -define icon:auto-resize=256,128,64,48,32,24,16 \
   windows/runner/resources/app_icon.ico
+size "$work/rounded.png" 256 linux/icons/com.brisk.porta.png
