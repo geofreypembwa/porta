@@ -7,6 +7,9 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 ### Update
 - Scope to be confirmed by the owner.
 
+### Changed
+- Restored the previous (two-arches) launcher icon everywhere: Android, iOS, macOS, Windows, Linux, the in-app mark, the splash mark and the landing page. The gate-with-lit-file icon introduced in 0.0.2 is withdrawn.
+
 ## [0.0.3] — 2026-12-27
 
 ### Updates
