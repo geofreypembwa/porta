@@ -93,6 +93,7 @@ void main() {
       installer: installer,
       abi: 'arm64-v8a',
       folder: () async => Directory('${folder.path}/updates'),
+      retryDelay: Duration.zero,
     );
     final asset = ReleaseAsset(
       name: _apkName,
@@ -173,6 +174,7 @@ void main() {
       installer: _FailingSettings(),
       abi: 'arm64-v8a',
       folder: () async => Directory('${folder.path}/updates2'),
+      retryDelay: Duration.zero,
     );
     addTearDown(other.dispose);
     await tester.runAsync(() => other.download(plan));

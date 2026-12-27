@@ -16,6 +16,7 @@ class UpdateTile extends StatefulWidget {
     required this.plan,
     required this.current,
     this.notes,
+    this.retryDelay,
   });
 
   final AppUpdater updater;
@@ -24,6 +25,11 @@ class UpdateTile extends StatefulWidget {
 
   /// The first line of the release notes.
   final String? notes;
+
+  /// How long to wait before retrying [UpdateInstaller.canInstall] when it
+  /// is still false right after returning from Android settings. Falls back
+  /// to [AppUpdater.retryDelay] when unset.
+  final Duration? retryDelay;
 
   @override
   State<UpdateTile> createState() => _UpdateTileState();
@@ -46,12 +52,21 @@ class _UpdateTileState extends State<UpdateTile> {
   }
 
   /// After the person allows installs in Android settings, the installer
-  /// opens by itself when they come back.
+  /// opens by itself when they come back. Android may report the new
+  /// permission a little late, so [UpdateInstaller.canInstall] is retried
+  /// once after a short delay.
   Future<void> _returnedFromSettings() async {
     if (!_awaitingSettings) return;
     _awaitingSettings = false;
+    final delay = widget.retryDelay ?? widget.updater.retryDelay;
     try {
-      if (!await widget.updater.installer.canInstall()) return;
+      var allowed = await widget.updater.installer.canInstall();
+      if (!allowed) {
+        await Future<void>.delayed(delay);
+        if (!mounted) return;
+        allowed = await widget.updater.installer.canInstall();
+      }
+      if (!allowed) return;
       await widget.updater.install();
     } on PlatformException {
       if (mounted) {
