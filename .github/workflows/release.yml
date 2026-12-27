@@ -37,6 +37,9 @@ jobs:
           if [ "$tag" != "$name" ]; then
             echo "Tag v$tag does not match pubspec version $name"; exit 1
           fi
+          if ! grep -q "^## \\[$name\\]" CHANGELOG.md; then
+            echo "CHANGELOG.md has no section for $name"; exit 1
+          fi
           echo "VERSION=$name" >> "$GITHUB_ENV"
 
       - name: Install dependencies, analyze and test
@@ -114,11 +117,18 @@ jobs:
             done
           done
 
+      - name: Write the release notes
+        run: |
+          {
+            dart run tool/release_notes.dart "$VERSION"
+            echo
+            echo "Most phones: download the **arm64-v8a** file. Older 32-bit phones: **armeabi-v7a**. Check the download against SHA256SUMS.txt. The .patch files are used by PORTA itself to update with a small download."
+          } > release-notes.md
+
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" out/* \
             --title "PORTA $VERSION" \
-            --generate-notes \
-            --notes "Most phones: download the **arm64-v8a** file. Older 32-bit phones: **armeabi-v7a**. Check the download against SHA256SUMS.txt. The .patch files are used by PORTA itself to update with a small download."
+            --notes-file release-notes.md

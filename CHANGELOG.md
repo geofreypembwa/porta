@@ -2,6 +2,17 @@
 
 All notable user- and contributor-facing capabilities in PORTA are summarized here.
 
+## [Unreleased]
+
+### Updates
+- With **Check once a day when PORTA opens** on, a newer release for your phone downloads in the background, so you only have to tap **Install** in Settings → Online features. Nothing installs without that tap.
+- A download that stops on a dropped connection or a slow server is tried once more by itself.
+- After you turn on “Allow from this source” in Android settings, coming back to PORTA opens Android's installer without another tap.
+
+### Releases (contributor-facing)
+- `tool/release.sh <version>` cuts a release: it checks the tree and the changelog, sets the version, runs the checks, commits, tags and pushes.
+- Release notes come from the `CHANGELOG.md` section for the version, not a list of commits.
+
 ## [0.0.2] — 2026-12-27
 
 ### Updates inside PORTA

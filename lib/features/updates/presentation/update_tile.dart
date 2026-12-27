@@ -9,7 +9,7 @@ import '../app_updater.dart';
 
 /// A newer release that PORTA can fetch and install: what it costs to
 /// download, how far it is, and the button for the next step.
-class UpdateTile extends StatelessWidget {
+class UpdateTile extends StatefulWidget {
   const UpdateTile({
     super.key,
     required this.updater,
@@ -26,10 +26,47 @@ class UpdateTile extends StatelessWidget {
   final String? notes;
 
   @override
+  State<UpdateTile> createState() => _UpdateTileState();
+}
+
+class _UpdateTileState extends State<UpdateTile> {
+  late final AppLifecycleListener _lifecycle;
+  bool _awaitingSettings = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onResume: _returnedFromSettings);
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  /// After the person allows installs in Android settings, the installer
+  /// opens by itself when they come back.
+  Future<void> _returnedFromSettings() async {
+    if (!_awaitingSettings) return;
+    _awaitingSettings = false;
+    try {
+      if (!await widget.updater.installer.canInstall()) return;
+      await widget.updater.install();
+    } on PlatformException {
+      if (mounted) {
+        showMessage(context, 'Android could not open the installer.');
+      }
+    }
+  }
+
+  @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: updater,
+    listenable: widget.updater,
     builder: (context, _) {
       final theme = Theme.of(context);
+      final updater = widget.updater;
+      final plan = widget.plan;
       // What happened to another version says nothing about this one.
       final stage = updater.plan?.version.compareTo(plan.version) == 0
           ? updater.stage
@@ -47,9 +84,9 @@ class UpdateTile extends StatelessWidget {
             const SizedBox(height: 4),
             Text(
               '${plan.patch == null ? 'Download' : 'Small update'}: '
-              '${sizeLabel(plan.downloadSize)}. You have $current. Your '
-              'playlists, favorites and settings stay.'
-              '${notes == null ? '' : '\n$notes'}',
+              '${sizeLabel(plan.downloadSize)}. You have ${widget.current}. '
+              'Your playlists, favorites and settings stay.'
+              '${widget.notes == null ? '' : '\n${widget.notes}'}',
             ),
             const SizedBox(height: 8),
             ...switch (stage) {
@@ -119,6 +156,7 @@ class UpdateTile extends StatelessWidget {
   );
 
   Future<void> _install(BuildContext context) async {
+    final updater = widget.updater;
     try {
       if (await updater.install() || !context.mounted) return;
       final open = await showDialog<bool>(
@@ -128,7 +166,8 @@ class UpdateTile extends StatelessWidget {
           title: const Text('Allow PORTA to install updates'),
           content: const Text(
             'Android asks for this once. On the next screen turn on “Allow '
-            'from this source”, come back and tap Install again.',
+            'from this source”, then come back. PORTA will open the '
+            'installer.',
           ),
           actions: [
             TextButton(
@@ -142,8 +181,12 @@ class UpdateTile extends StatelessWidget {
           ],
         ),
       );
-      if (open == true) await updater.installer.openInstallSettings();
+      if (open == true) {
+        _awaitingSettings = true;
+        await updater.installer.openInstallSettings();
+      }
     } on PlatformException {
+      _awaitingSettings = false;
       if (context.mounted) {
         showMessage(context, 'Android could not open the installer.');
       }

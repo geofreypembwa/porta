@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:porta/app/porta_app.dart';
@@ -23,6 +24,27 @@ Future<void> _tapCheck(WidgetTester tester) async {
   await tester.ensureVisible(button);
   await tester.pump();
   await tester.tap(button);
+}
+
+/// Answers the update check from its script and serves the APK bytes.
+class _Host extends FakeTransport implements DownloadTransport {
+  _Host(this.body);
+
+  final List<int> body;
+
+  @override
+  Future<TransportResponse> download(
+    Uri uri, {
+    required Map<String, String> headers,
+    required Duration timeout,
+    required int maxBytes,
+    required File to,
+    void Function(int received)? onProgress,
+  }) async {
+    to.writeAsBytesSync(body);
+    onProgress?.call(body.length);
+    return const TransportResponse(200, {}, []);
+  }
 }
 
 class _NoInstaller implements UpdateInstaller {
@@ -161,6 +183,62 @@ void main() {
       expect(find.byKey(const Key('update-tile')), findsOneWidget);
       expect(find.byKey(const Key('update-download')), findsOneWidget);
       expect(find.textContaining('PORTA 9.0.0 is available'), findsOneWidget);
+      expect(find.byKey(const Key('online-update-available')), findsNothing);
+      expect(transport.requests, hasLength(1));
+    });
+
+    testWidgets('a background download shows Install without checking again', (
+      tester,
+    ) async {
+      final body = List<int>.filled(128, 3);
+      final transport = _Host(body)
+        ..add(
+          jsonAnswer({
+            'tag_name': 'v9.0.0',
+            'assets': [
+              {
+                'name': 'PORTA-9.0.0-arm64-v8a.apk',
+                'size': body.length,
+                'digest': 'sha256:${sha256.convert(body)}',
+                'browser_download_url':
+                    'https://github.com/geofreypembwa/porta/releases/download/'
+                    'v9.0.0/PORTA-9.0.0-arm64-v8a.apk',
+              },
+            ],
+          }),
+        );
+      final folder = Directory.systemTemp.createTempSync('porta-screen');
+      final store = OnlineStore();
+      await store.setEnabled(true);
+      await store.setFeature(OnlineFeature.updates, true);
+      await store.setAutoCheck(true);
+      final gateway = NetworkGateway(store: store, transport: transport);
+      final updater = AppUpdater(
+        gateway: gateway,
+        installer: _NoInstaller(),
+        abi: 'arm64-v8a',
+        folder: () async => Directory('${folder.path}/updates'),
+      );
+      final online = OnlineServices(
+        store: store,
+        gateway: gateway,
+        updater: updater,
+      );
+      addTearDown(() {
+        online.dispose();
+        folder.deleteSync(recursive: true);
+      });
+      await tester.runAsync(() => online.checkForUpdateIfDue());
+      expect(updater.stage, UpdateStage.ready);
+      await tester.pumpWidget(_screen(online));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('update-tile')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.byKey(const Key('update-tile')), findsOneWidget);
+      expect(find.byKey(const Key('update-install')), findsOneWidget);
       expect(find.byKey(const Key('online-update-available')), findsNothing);
       expect(transport.requests, hasLength(1));
     });

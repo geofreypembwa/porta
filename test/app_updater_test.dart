@@ -6,6 +6,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porta/features/online/network_gateway.dart';
 import 'package:porta/features/online/online_feature.dart';
+import 'package:porta/features/online/online_services.dart';
 import 'package:porta/features/online/online_store.dart';
 import 'package:porta/features/online/update_checker.dart';
 import 'package:porta/features/updates/app_updater.dart';
@@ -24,6 +25,7 @@ const _storage = 'https://release-assets.githubusercontent.com/file';
 class _Host extends FakeTransport implements DownloadTransport {
   final files = <String, List<int>>{};
   final downloads = <Uri>[];
+  final failures = <OnlineFailure>[];
 
   @override
   Future<TransportResponse> download(
@@ -35,6 +37,7 @@ class _Host extends FakeTransport implements DownloadTransport {
     void Function(int received)? onProgress,
   }) async {
     downloads.add(uri);
+    if (failures.isNotEmpty) throw failures.removeAt(0);
     if (uri.host == 'github.com') {
       return redirectTo('$_storage/${uri.pathSegments.last}');
     }
@@ -127,6 +130,7 @@ void main() {
       installer: installer,
       abi: 'arm64-v8a',
       folder: () async => Directory('${folder.path}/updates'),
+      retryDelay: Duration.zero,
     );
   });
   tearDown(() {
@@ -192,6 +196,62 @@ void main() {
       await updater.install();
       expect(installer.installed, isEmpty);
     }
+  });
+
+  test('a dropped or slow download is tried once more', () async {
+    for (final problem in [OnlineProblem.offline, OnlineProblem.timeout]) {
+      host.failures.add(OnlineFailure(problem));
+      host.downloads.clear();
+      await updater.download(updater.planFor(await info())!);
+      expect(updater.stage, UpdateStage.ready, reason: '$problem');
+      expect(host.downloads, hasLength(3), reason: '$problem');
+      expect(downloaded(apkName).readAsBytesSync(), next);
+    }
+  });
+
+  test('a server error is not retried', () async {
+    host.failures.add(const OnlineFailure(OnlineProblem.http, status: 500));
+    await updater.download(updater.planFor(await info())!);
+    expect(updater.stage, UpdateStage.failed);
+    expect(host.downloads, hasLength(1));
+    expect(updater.problem, contains('500'));
+  });
+
+  test('the daily check downloads an update in the background', () async {
+    await store.setAutoCheck(true);
+    host.add(
+      jsonAnswer({
+        'tag_name': 'v0.0.3',
+        'assets': [asset(apkName, next), asset(patchName, patch)],
+      }),
+    );
+    final online = OnlineServices(
+      store: store,
+      gateway: gateway,
+      updater: updater,
+    );
+    await online.checkForUpdateIfDue();
+    expect(updater.stage, UpdateStage.ready);
+    expect(downloaded(apkName).readAsBytesSync(), next);
+    expect(installer.installed, isEmpty, reason: 'still waits for Install');
+  });
+
+  test('the daily check downloads nothing when its switch is off', () async {
+    host.add(
+      jsonAnswer({
+        'tag_name': 'v0.0.3',
+        'assets': [asset(apkName, next), asset(patchName, patch)],
+      }),
+    );
+    final online = OnlineServices(
+      store: store,
+      gateway: gateway,
+      updater: updater,
+    );
+    await online.checkForUpdateIfDue();
+    expect(updater.stage, UpdateStage.idle);
+    expect(host.requests, isEmpty);
+    expect(host.downloads, isEmpty);
   });
 
   test('nothing is downloaded once updates are switched off', () async {

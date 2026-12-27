@@ -344,9 +344,11 @@ Status: chosen by the owner on 2026-12-26. TMDB over Wikipedia for its covers an
 
 ### ADR-016 · Updates install from inside PORTA
 
-Status: accepted on 2026-12-27. Built for Android from 0.0.2; desktop keeps the release link.
+Status: accepted on 2026-12-27. Built for Android from 0.0.2; desktop keeps the release link. Changed by the owner's decision of 2026-12-27: with the daily check on, a newer release for this phone is downloaded in the background; it still installs only on a tap.
 
-- **Only on request.** The update check stays opt-in, and nothing is downloaded until the person taps **Download update** in Settings → Online features.
+- **Opt-in, and install only on a tap.** The update check stays opt-in. When the daily check is on and finds a newer release with a build for this phone, `OnlineServices.checkForUpdateIfDue` downloads it in the background (`AppUpdater.download`). It is checked as for any download and installed only when the person taps **Install** in Settings → Online features. With the daily check off, nothing is downloaded until the person taps **Download update**.
+- **One retry.** A download that stops on a dropped connection or a timeout is tried once more after two seconds (`AppUpdater.retryDelay`); other failures are shown at once.
+- **Back from Android settings.** After the person allows PORTA to install apps in Android settings, returning to PORTA opens Android's installer by itself (`UpdateTile` uses `AppLifecycleListener.onResume`).
 - **Small first, then whole.** The release workflow attaches `PORTA-<new>-<abi>-from-<old>.patch` for the last three releases and each phone type. The phone downloads the patch only when it is smaller than the whole APK and the installed APK can be found; otherwise it downloads the whole APK. A patch that fails to fit falls back to the whole APK.
 - **Checked before install.** Every download is limited to its listed size and checked against the SHA-256 GitHub published; the rebuilt APK is checked byte for byte. Android still checks the signing key, so a differently signed APK is never installed over the app, and data stays.
 - **Native boundary.** `UpdateInstaller` and `UpdateSupport.kt` (channel `porta/updater`) find the installed APK, check whether Android allows installing from PORTA, open that Android setting, and start Android's installer. Data is removed on the next start after an update.

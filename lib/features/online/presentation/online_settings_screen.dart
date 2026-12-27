@@ -63,7 +63,7 @@ class _OnlineSettingsScreenState extends State<OnlineSettingsScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Online features')),
       body: ListenableBuilder(
-        listenable: store,
+        listenable: Listenable.merge([store, online.updater]),
         builder: (context, _) => ListView(
           padding: EdgeInsets.only(
             bottom: 24 + MediaQuery.paddingOf(context).bottom,
@@ -283,6 +283,14 @@ class _OnlineSettingsScreenState extends State<OnlineSettingsScreen> {
           title: Text(_problem!),
         ),
       if (_result case final info?) ..._resultTiles(online, info),
+      // A background download from the daily check, before any tap here.
+      if (_result == null)
+        if (online.updater.plan case final plan?)
+          UpdateTile(
+            updater: online.updater,
+            plan: plan,
+            current: portaVersion,
+          ),
     ];
   }
 

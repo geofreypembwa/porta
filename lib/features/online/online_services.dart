@@ -56,14 +56,18 @@ class OnlineServices {
   late final AppUpdater updater;
   late final FilmFinder films;
 
-  /// Runs the daily update check when it is allowed and due. It never throws:
-  /// a failed automatic check just waits for the next start.
+  /// Runs the daily update check when it is allowed and due. When a newer
+  /// release has a build for this phone, the update is downloaded in the
+  /// background so the person only has to tap Install. It never throws: a
+  /// failed automatic check or download waits for the next start or a tap.
   Future<void> checkForUpdateIfDue() async {
     // The APK of an update that has been installed is only taking room.
     await updater.cleanUp();
     if (!updates.due) return;
     try {
-      await updates.check();
+      final info = await updates.check();
+      final plan = updater.planFor(info);
+      if (plan != null) await updater.download(plan);
     } on OnlineFailure {
       // Shown, if at all, in the network activity list.
     }

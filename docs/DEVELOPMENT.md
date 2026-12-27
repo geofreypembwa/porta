@@ -126,24 +126,36 @@ keytool -genkey -v -keystore porta-release.jks -keyalg RSA -keysize 2048 \
 
 ### Every release
 
-1. Change `version:` in `pubspec.yaml` to the new name, for example `1.1.0+2`.
-   Only the name (`1.1.0`) matters to the workflow; the build number comes
-   from the CI run.
-2. `flutter analyze` and the full `flutter test` pass.
+1. Write the release's notes in `CHANGELOG.md` under a heading for the new
+   version, for example `## [1.1.0] — 2026-12-28` (rename `## [Unreleased]
+   when it holds them).
+2. Run `tool/release.sh 1.1.0`. It checks that the tree is clean and the
+   changelog has that section, then sets `version:` in `pubspec.yaml` (with
+   the next build number), `portaVersion` and the local build number in
+   `lib/app/app_info.dart`. It runs format, analyze and the full test suite,
+   commits, tags `v1.1.0` and pushes `main` and the tag. Only the name
+   matters to the workflow; the release build number comes from the CI run.
+   The workflow checks the tag against `pubspec.yaml`, checks the changelog,
+   runs the checks, builds, confirms the APKs are not debug-signed, and
+   creates the release with the notes from that changelog section.
 3. **Update test:** install the previous release on a phone that has real
    data, then update to the new release without uninstalling, once from
    inside PORTA (Settings, Online features) from 0.0.3 on. Check that
    playlists, favorites, history and settings are still there.
-4. Commit, then tag and push: `git tag v1.1.0 && git push origin v1.1.0`.
-   The workflow checks the tag against `pubspec.yaml`, runs the checks,
-   builds, confirms the APKs are not debug-signed, and creates the release.
-5. Share the link `https://github.com/geofreypembwa/porta/releases/latest`.
+4. Share the link `https://github.com/geofreypembwa/porta/releases/latest`.
+
+To do the same steps by hand: change `version:` in `pubspec.yaml` and
+`portaVersion` and the default build number in `lib/app/app_info.dart`,
+commit, then tag and push: `git tag -a v1.1.0 -m "PORTA 1.1.0" && git push origin main && git push origin v1.1.0`.
 
 ### Small updates
 
 From 0.0.2, PORTA can download and install its own updates (Android, and only
-when the person turns update checks on). The release workflow attaches, for
-each of the three releases before it and each phone type, a patch
+when the person turns update checks on). When the daily check is on and finds
+a newer release with a build for this phone, PORTA downloads it in the
+background; it installs only when the person taps **Install** in Settings →
+Online features. The release workflow attaches, for each of the three
+releases before it and each phone type, a patch
 `PORTA-<new>-<abi>-from-<old>.patch` that rebuilds the new APK from the
 installed one, byte for byte. The phone checks the result against the SHA-256
 GitHub lists for the full APK, and Android checks the signing key as for any

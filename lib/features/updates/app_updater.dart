@@ -35,11 +35,15 @@ class AppUpdater extends ChangeNotifier {
     this.installer = const AndroidUpdateInstaller(),
     String? abi,
     Future<Directory> Function()? folder,
+    this.retryDelay = const Duration(seconds: 2),
   }) : abi = abi ?? _runningAbi(),
        _folder = folder ?? _cacheFolder;
 
   final NetworkGateway gateway;
   final UpdateInstaller installer;
+
+  /// How long to wait before the one retry after a dropped or slow download.
+  final Duration retryDelay;
 
   /// Which of the release's APKs this app is, or null where PORTA cannot
   /// install its own updates.
@@ -115,7 +119,7 @@ class AppUpdater extends ChangeNotifier {
       final folder = await _empty();
       final apk = File('${folder.path}/${plan.whole.name}');
       if (patch == null) {
-        await _fetch(plan.whole, apk);
+        await _fetchWithRetry(plan.whole, apk);
         _set(UpdateStage.preparing);
         if (await _hash(apk.path) != plan.whole.sha256) {
           await apk.delete();
@@ -123,7 +127,7 @@ class AppUpdater extends ChangeNotifier {
         }
       } else {
         final file = File('${folder.path}/${patch.name}');
-        await _fetch(patch, file);
+        await _fetchWithRetry(patch, file);
         _set(UpdateStage.preparing);
         if (await _hash(file.path) != patch.sha256) {
           throw const OnlineFailure(OnlineProblem.badData);
@@ -176,6 +180,23 @@ class AppUpdater extends ChangeNotifier {
     final folder = await _folder();
     if (await folder.exists()) await folder.delete(recursive: true);
     return folder.create(recursive: true);
+  }
+
+  /// Fetches [asset], retrying once after [retryDelay] when the connection
+  /// dropped or the server took too long. Other failures are shown at once.
+  Future<void> _fetchWithRetry(ReleaseAsset asset, File to) async {
+    try {
+      await _fetch(asset, to);
+    } on OnlineFailure catch (failure) {
+      final retry =
+          failure.problem == OnlineProblem.offline ||
+          failure.problem == OnlineProblem.timeout;
+      if (!retry) rethrow;
+      _progress = 0;
+      _notify();
+      await Future<void>.delayed(retryDelay);
+      await _fetch(asset, to);
+    }
   }
 
   Future<void> _fetch(ReleaseAsset asset, File to) => gateway.download(
