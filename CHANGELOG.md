@@ -2,6 +2,11 @@
 
 All notable user- and contributor-facing capabilities in PORTA are summarized here.
 
+## [0.0.4] — TBD (Lily)
+
+### Lily
+- Scope to be confirmed by the owner.
+
 ## [0.0.3] — 2026-12-27
 
 ### Updates
