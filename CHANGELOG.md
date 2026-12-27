@@ -2,7 +2,7 @@
 
 All notable user- and contributor-facing capabilities in PORTA are summarized here.
 
-## [Unreleased]
+## [0.0.3] — 2026-12-27
 
 ### Updates
 - With **Check once a day when PORTA opens** on, a newer release for your phone downloads in the background, so you only have to tap **Install** in Settings → Online features. Nothing installs without that tap.
