@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porta/app/app_info.dart';
 import 'package:porta/features/online/network_gateway.dart';
 import 'package:porta/features/online/online_feature.dart';
 import 'package:porta/features/online/online_services.dart';
@@ -218,11 +219,22 @@ void main() {
   });
 
   test('the daily check downloads an update in the background', () async {
+    // Far ahead of this build, so a release version bump cannot hide it.
+    const latest = '9.9.9';
+    const newer = 'PORTA-$latest-arm64-v8a.apk';
+    final newerPatch = 'PORTA-$latest-arm64-v8a-from-$portaVersion.patch';
+    host.files[newer] = next;
+    host.files[newerPatch] = patch;
+    String url(String name) =>
+        'https://github.com/$_repo/releases/download/v$latest/$name';
     await store.setAutoCheck(true);
     host.add(
       jsonAnswer({
-        'tag_name': 'v0.0.3',
-        'assets': [asset(apkName, next), asset(patchName, patch)],
+        'tag_name': 'v$latest',
+        'assets': [
+          asset(newer, next, url: url(newer)),
+          asset(newerPatch, patch, url: url(newerPatch)),
+        ],
       }),
     );
     final online = OnlineServices(
@@ -232,7 +244,7 @@ void main() {
     );
     await online.checkForUpdateIfDue();
     expect(updater.stage, UpdateStage.ready);
-    expect(downloaded(apkName).readAsBytesSync(), next);
+    expect(downloaded(newer).readAsBytesSync(), next);
     expect(installer.installed, isEmpty, reason: 'still waits for Install');
   });
 
