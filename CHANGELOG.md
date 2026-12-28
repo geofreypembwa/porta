@@ -2,7 +2,7 @@
 
 All notable user- and contributor-facing capabilities in PORTA are summarized here.
 
-## [0.0.4] — TBD
+## [0.0.4] — 2026-12-28
 
 ### Update
 - Scope to be confirmed by the owner.
