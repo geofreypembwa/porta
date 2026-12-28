@@ -202,6 +202,39 @@ void main() {
     await _waitForRelease(tester, access);
   });
 
+  testWidgets('PDF page-by-page paging is chosen and kept for PDFs', (
+    tester,
+  ) async {
+    final services = DocumentServices.inMemory();
+    final access = _LeaseAccess('$_fixtures/sample.pdf');
+    await tester.pumpWidget(
+      DocumentScope(
+        services: services,
+        child: MaterialApp(home: PdfScreen(file: _selected(access))),
+      ),
+    );
+    await _waitFor(tester, find.text('Page 1 of 2'));
+    expect(
+      tester.widget<PdfViewer>(find.byType(PdfViewer)).params.paging,
+      isNull,
+      reason: 'PDF starts continuous',
+    );
+    await tester.tap(find.byTooltip('Reading options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Page by page'));
+    await tester.pumpAndSettle();
+    expect(services.store.pagingFor('pdf'), PagingMode.page);
+    expect(services.store.pagingFor('word'), PagingMode.page);
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<PdfViewer>(find.byType(PdfViewer)).params.paging,
+      isNotNull,
+    );
+    await tester.pumpWidget(const SizedBox());
+    await _waitForRelease(tester, access);
+  });
+
   testWidgets(
     'marks and notes are listed in Contents, can be added and removed',
     (tester) async {
@@ -325,6 +358,8 @@ void main() {
     );
     await _waitFor(tester, find.text('Page 1 of 2'));
     await tester.tap(find.byTooltip('Reading options'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Reader view'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Reader view'));
     await _waitFor(tester, find.byType(PdfReaderScreen));

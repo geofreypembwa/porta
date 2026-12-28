@@ -17,6 +17,15 @@ enum ResumeMode {
   final String label;
 }
 
+/// How pages move in a viewer. The choice is kept for each file type.
+enum PagingMode {
+  continuous('Continuous'),
+  page('Page by page');
+
+  const PagingMode(this.label);
+  final String label;
+}
+
 /// How PDF pages are tinted while reading. It only changes how pages are
 /// drawn on screen; the file is never touched.
 enum PageTone {
@@ -72,6 +81,15 @@ class DocumentStore extends ChangeNotifier {
   PageTone pageTone = PageTone.original;
   bool pagesHorizontal = false;
   bool gridView = false;
+
+  /// Paging choice for each file type: `pdf`, `word` or `slides`.
+  /// PDF starts continuous; Word and slides start page by page.
+  static const pagingTypes = ['pdf', 'word', 'slides'];
+  final _paging = <String, PagingMode>{};
+
+  PagingMode pagingFor(String type) =>
+      _paging[type] ??
+      (type == 'pdf' ? PagingMode.continuous : PagingMode.page);
 
   /// Grid or list for the folders in Explore.
   bool folderGrid = false;
@@ -138,6 +156,12 @@ class DocumentStore extends ChangeNotifier {
       pageTone = PageTone.values.asNameMap()[data['tone']] ?? PageTone.original;
       pagesHorizontal = data['horizontal'] == true;
       gridView = data['grid'] == true;
+      if (data['paging'] case final Map<String, dynamic> paging) {
+        for (final type in pagingTypes) {
+          final mode = PagingMode.values.asNameMap()[paging[type]];
+          if (mode != null) _paging[type] = mode;
+        }
+      }
       folderGrid = data['folderGrid'] == true;
       previews = data['previews'] != false;
       // A new name: the older, off-by-default setting was saved for everyone.
@@ -394,6 +418,13 @@ class DocumentStore extends ChangeNotifier {
     return _save();
   }
 
+  /// Saves the paging choice for one file type (`pdf`, `word` or `slides`).
+  Future<void> setPaging(String type, PagingMode mode) {
+    if (!pagingTypes.contains(type)) return Future.value();
+    _paging[type] = mode;
+    return _save();
+  }
+
   // Bookmarks ---------------------------------------------------------------
 
   List<DocumentBookmark> bookmarks(Uri reference) =>
@@ -463,6 +494,9 @@ class DocumentStore extends ChangeNotifier {
     'resume': resume.name,
     'tone': pageTone.name,
     'horizontal': pagesHorizontal,
+    'paging': {
+      for (final MapEntry(:key, :value) in _paging.entries) key: value.name,
+    },
     'grid': gridView,
     'folderGrid': folderGrid,
     'previews': previews,

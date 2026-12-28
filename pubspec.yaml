@@ -40,7 +40,9 @@ dependencies:
   media_kit_libs_video: ^1.0.7
   pdfrx: ^3.2.0
   html: ^0.15.7
-  office_viewer: 0.0.11
+  # Vendored with PORTA changes; see third_party/office_viewer/PORTA_CHANGES.md.
+  office_viewer:
+    path: third_party/office_viewer
   # Vendored with PORTA layout fixes; see third_party/office_viewer_engine_dart/PORTA_CHANGES.md.
   office_viewer_engine_dart:
     path: third_party/office_viewer_engine_dart

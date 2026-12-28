@@ -61,6 +61,7 @@ class _PdfScreenState extends State<PdfScreen> {
   bool _hasSelection = false;
   PageTone _tone = PageTone.original;
   bool _horizontal = false;
+  PagingMode _paging = PagingMode.continuous;
 
   /// The slider's value while a finger is on it; the page changes on release.
   double? _dragPage;
@@ -76,6 +77,7 @@ class _PdfScreenState extends State<PdfScreen> {
     _notes = services?.notes;
     _tone = _store?.pageTone ?? PageTone.original;
     _horizontal = _store?.pagesHorizontal ?? false;
+    _paging = _store?.pagingFor('pdf') ?? PagingMode.continuous;
     unawaited(_open());
   }
 
@@ -570,12 +572,19 @@ class _PdfScreenState extends State<PdfScreen> {
     unawaited(_store?.setPagesHorizontal(horizontal).catchError((Object _) {}));
   }
 
+  void _setPaging(PagingMode paging) {
+    setState(() => _paging = paging);
+    unawaited(_store?.setPaging('pdf', paging).catchError((Object _) {}));
+  }
+
   void _showReadingOptions() => showPdfReadingOptions(
     context,
     tone: _tone,
     horizontal: _horizontal,
+    paging: _paging,
     onTone: _setTone,
     onHorizontal: _setHorizontal,
+    onPaging: _setPaging,
     onReader: _controller.isReady ? _openReader : null,
   );
 
@@ -819,7 +828,9 @@ class _PdfScreenState extends State<PdfScreen> {
                               ? _lead
                               : math.max(_lead, bars.top),
                         ),
-                  paging: _horizontal ? const PdfPaging() : null,
+                  paging: _horizontal || _paging == PagingMode.page
+                      ? const PdfPaging()
+                      : null,
                   annotationRenderingMode:
                       PdfAnnotationRenderingMode.annotation,
                   textSelectionParams: PdfTextSelectionParams(

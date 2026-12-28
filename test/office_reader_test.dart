@@ -4,6 +4,8 @@ import 'package:archive/archive.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:office_viewer/office_viewer.dart';
+import 'package:porta/features/documents/data/document_store.dart';
 import 'package:porta/features/documents/document_services.dart';
 import 'package:porta/features/files/file_details.dart';
 import 'package:porta/features/office/office_package.dart';
@@ -122,6 +124,82 @@ void main() {
     await tester.pump();
     expect(find.byType(SelectableText), findsNothing);
     await menu(findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Word paging choice applies at once and is kept for Word only', (
+    tester,
+  ) async {
+    final services = await _open(tester, 'mixed.docx');
+    await _pumpUntil(tester, find.byTooltip('Reading options'));
+    Finder inside(Finder finder) =>
+        find.descendant(of: find.byType(OfficeDocumentView), matching: finder);
+    expect(
+      tester
+          .widget<OfficeDocumentView>(find.byType(OfficeDocumentView))
+          .controller
+          .parts
+          .length,
+      greaterThan(1),
+    );
+    expect(inside(find.byType(PageView)), findsOneWidget);
+    await tester.tap(find.byTooltip('Reading options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Continuous'));
+    await tester.pumpAndSettle();
+    expect(services.store.pagingFor('word'), PagingMode.continuous);
+    expect(services.store.pagingFor('slides'), PagingMode.page);
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+    expect(inside(find.byType(ListView)), findsOneWidget);
+    expect(inside(find.byType(PageView)), findsNothing);
+    await tester.tap(find.byTooltip('Reading options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Page by page'));
+    await tester.pumpAndSettle();
+    expect(services.store.pagingFor('word'), PagingMode.page);
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+    expect(inside(find.byType(PageView)), findsOneWidget);
+    expect(inside(find.byType(ListView)), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('slides choose continuous paging apart from Word', (
+    tester,
+  ) async {
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async => null,
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    final services = await _open(tester, 'complex.pptx');
+    await _pumpUntil(tester, find.text('Slide 1 of 2'));
+    Finder inside(Finder finder) =>
+        find.descendant(of: find.byType(OfficeDocumentView), matching: finder);
+    expect(inside(find.byType(PageView)), findsOneWidget);
+    await tester.tap(find.byTooltip('Reading options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Continuous'));
+    await tester.pumpAndSettle();
+    expect(services.store.pagingFor('slides'), PagingMode.continuous);
+    expect(services.store.pagingFor('word'), PagingMode.page);
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+    expect(inside(find.byType(ListView)), findsOneWidget);
+    expect(inside(find.byType(PageView)), findsNothing);
+    // A slideshow always shows one slide at a time.
+    await tester.tap(find.byTooltip('Present'));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(inside(find.byType(PageView)), findsOneWidget);
+    expect(inside(find.byType(ListView)), findsNothing);
+    await tester.binding.handlePopRoute();
+    await tester.pump(const Duration(milliseconds: 100));
     await tester.pumpWidget(const SizedBox());
   });
 

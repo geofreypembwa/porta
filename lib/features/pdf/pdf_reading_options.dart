@@ -3,6 +3,7 @@ import 'package:pdfrx/pdfrx.dart';
 
 import '../documents/data/document_store.dart';
 import '../files/saved_message.dart';
+import '../viewers/reading_options.dart';
 
 /// How a [PageTone] looks on screen. The tint is a colour filter over the
 /// drawn pages, so the PDF, its text and search are exactly as before.
@@ -41,14 +42,16 @@ extension PageToneLook on PageTone {
   };
 }
 
-/// The reading options sheet: page tone and scroll direction. Changes apply at
-/// once through [onTone] and [onHorizontal].
+/// The reading options sheet: paging, page tone and scroll direction.
+/// Changes apply at once through [onPaging], [onTone] and [onHorizontal].
 Future<void> showPdfReadingOptions(
   BuildContext context, {
   required PageTone tone,
   required bool horizontal,
+  required PagingMode paging,
   required ValueChanged<PageTone> onTone,
   required ValueChanged<bool> onHorizontal,
+  required ValueChanged<PagingMode> onPaging,
   VoidCallback? onReader,
 }) {
   return showModalBottomSheet<void>(
@@ -57,6 +60,7 @@ Future<void> showPdfReadingOptions(
     builder: (sheet) {
       var currentTone = tone;
       var currentHorizontal = horizontal;
+      var currentPaging = paging;
       return StatefulBuilder(
         builder: (context, setSheet) => SafeArea(
           child: SingleChildScrollView(
@@ -68,6 +72,16 @@ Future<void> showPdfReadingOptions(
                 Text(
                   'Reading options',
                   style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 16),
+                const Text('Paging'),
+                const SizedBox(height: 8),
+                PagingChoice(
+                  paging: currentPaging,
+                  onChanged: (mode) {
+                    setSheet(() => currentPaging = mode);
+                    onPaging(mode);
+                  },
                 ),
                 const SizedBox(height: 16),
                 const Text('Page tone'),

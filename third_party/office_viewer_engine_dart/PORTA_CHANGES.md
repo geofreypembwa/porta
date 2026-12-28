@@ -22,5 +22,6 @@ Changed files, each marked `PORTA` in comments:
 | `lib/src/docx/docx_styles.dart` | `_mapFontFamily` routes Calibri/Aptos to `Carlito` and Cambria to `Caladea` before Liberation fallbacks. | Layout and painting match bundled `FontRegistry` metrics across DOCX and PPTX. |
 | `lib/src/paint/tile_renderer.dart`, `drawing/images.dart`, `engine/dart_office_engine.dart`, `engine/dart_document_handle.dart` | `TileRenderer` uses full-byte hashing and a bounded 48-image LRU; PPTX images decode per document handle instead of a global engine map; `ui.Codec` and decoded `ui.Image` handles are disposed on eviction and `close()`. | Prevent cross-document image leaks/collisions and GPU image leaks on close. |
 | `lib/office_viewer_engine_dart.dart` | Drop redundant library name declaration (`unnecessary_library_name`). | Keep `dart analyze` clean with zero infos. |
+| `pubspec.yaml` | Depend on `office_viewer` at `../office_viewer` instead of pub.dev. | PORTA vendors the viewer for its continuous reading mode, so both must be the same package without network access. |
 
 Not changed: XLSX (PORTA uses its own grid), chart layout, shapes, PPTX tables, headers and footers (still plain text), section-specific page sizes, columns, floating-object wrapping, footnote placement, and tab stops.

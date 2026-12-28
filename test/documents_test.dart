@@ -609,6 +609,39 @@ void main() {
       },
     );
 
+    test('paging is kept for each file type, not one shared choice', () async {
+      final store = open();
+      await store.load();
+      expect(store.pagingFor('pdf'), PagingMode.continuous);
+      expect(store.pagingFor('word'), PagingMode.page);
+      expect(store.pagingFor('slides'), PagingMode.page);
+      await store.setPaging('pdf', PagingMode.page);
+      await store.setPaging('word', PagingMode.continuous);
+      await store.setPaging('slides', PagingMode.continuous);
+      final reopened = open();
+      await reopened.load();
+      expect(reopened.pagingFor('pdf'), PagingMode.page);
+      expect(reopened.pagingFor('word'), PagingMode.continuous);
+      expect(reopened.pagingFor('slides'), PagingMode.continuous);
+      // A change to one type leaves the others alone.
+      await reopened.setPaging('pdf', PagingMode.continuous);
+      final fresh = open();
+      await fresh.load();
+      expect(fresh.pagingFor('pdf'), PagingMode.continuous);
+      expect(fresh.pagingFor('word'), PagingMode.continuous);
+      expect(fresh.pagingFor('slides'), PagingMode.continuous);
+      await File('${directory.path}/docs.json').writeAsString(
+        '{"paging":{"pdf":"snap","word":3,"slides":"continuous","sheet":"page"}}',
+      );
+      final damaged = open();
+      await damaged.load();
+      expect(damaged.pagingFor('pdf'), PagingMode.continuous);
+      expect(damaged.pagingFor('word'), PagingMode.page);
+      expect(damaged.pagingFor('slides'), PagingMode.continuous);
+      await damaged.setPaging('sheet', PagingMode.continuous);
+      expect(damaged.pagingFor('sheet'), PagingMode.page);
+    });
+
     test('reader text size is kept, limited, and ignores bad values', () async {
       final store = open();
       await store.load();

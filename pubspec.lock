@@ -536,10 +536,9 @@ packages:
   office_viewer:
     dependency: "direct main"
     description:
-      name: office_viewer
-      sha256: "510856f4e64b3c93b358cd06511116154ed8b41fbcdd2fb7f1ca37dcb3a03294"
-      url: "https://pub.dev"
-    source: hosted
+      path: "third_party/office_viewer"
+      relative: true
+    source: path
     version: "0.0.11"
   office_viewer_engine_dart:
     dependency: "direct main"

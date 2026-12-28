@@ -16,7 +16,9 @@ platforms:
 dependencies:
   flutter:
     sdk: flutter
-  office_viewer: ^0.0.8
+  # PORTA: the vendored viewer, so both share the continuous reading mode.
+  office_viewer:
+    path: ../office_viewer
   archive: ^4.0.2
   xml: ^6.5.0
 

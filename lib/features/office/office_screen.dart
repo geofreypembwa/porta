@@ -6,12 +6,14 @@ import 'dart:typed_data';
 import 'package:flutter/services.dart' show SystemChrome, SystemUiMode;
 import 'package:material_ui/material_ui.dart';
 
+import '../documents/data/document_store.dart';
 import '../documents/document_services.dart';
 import '../documents/presentation/reader_text.dart';
 
 import '../documents/domain/document_item.dart';
 import '../documents/reading_tracker.dart';
 import '../viewers/reader_shell.dart';
+import '../viewers/reading_options.dart';
 import '../viewers/viewer_chrome.dart';
 
 import 'package:office_viewer/office_viewer.dart' as office;
@@ -68,6 +70,7 @@ class _OfficeScreenState extends State<OfficeScreen> {
     viewOptions: const office.OfficeViewOptions(maxZoom: 4, pagePadding: 8),
   );
   bool _fitSlide = true;
+  DocumentStore? _store;
   int? _lastSizedSheet;
   ReadingTracker? _tracker;
   bool _resumeOffered = false;
@@ -90,6 +93,38 @@ class _OfficeScreenState extends State<OfficeScreen> {
 
   bool get _readerOn => _reader && widget.document.kind == OfficeKind.word;
 
+  bool get _workbook => widget.document.kind == OfficeKind.workbook;
+
+  String get _pagingType =>
+      widget.document.kind == OfficeKind.presentation ? 'slides' : 'word';
+
+  PagingMode get _paging => _store?.pagingFor(_pagingType) ?? PagingMode.page;
+
+  /// Continuous paging for Word and slides; the workbook has no pages.
+  void _applyPaging() {
+    final continuous = !_workbook && _paging == PagingMode.continuous;
+    final options = _controller.viewOptions;
+    if (options.continuous != continuous) {
+      _controller.setViewOptions(options.copyWith(continuous: continuous));
+    }
+  }
+
+  void _onStoreChanged() {
+    _applyPaging();
+    if (mounted) setState(() {});
+  }
+
+  void _setPaging(PagingMode mode) {
+    final store = _store;
+    if (store == null) return;
+    setState(() {});
+    unawaited(store.setPaging(_pagingType, mode).catchError((Object _) {}));
+    _applyPaging();
+  }
+
+  void _showReadingOptions() =>
+      showReaderOptions(context, paging: _paging, onPaging: _setPaging);
+
   PositionUnit get _unit => widget.document.kind == OfficeKind.presentation
       ? PositionUnit.slide
       : PositionUnit.page;
@@ -97,11 +132,14 @@ class _OfficeScreenState extends State<OfficeScreen> {
   @override
   void initState() {
     super.initState();
+    _store = DocumentScope.read(context)?.store;
+    _store?.addListener(_onStoreChanged);
     _tracker = ReadingTracker.ofReference(
       context,
       widget.reference,
       widget.file,
     );
+    _applyPaging();
     _controller.addListener(_onControllerChanged);
     if (widget.document.kind == OfficeKind.presentation) {
       final bytes = widget.document.bytes;
@@ -127,6 +165,7 @@ class _OfficeScreenState extends State<OfficeScreen> {
     if (_presenting) {
       unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
     }
+    _store?.removeListener(_onStoreChanged);
     _controller.removeListener(_onControllerChanged);
     _tracker?.close();
     _controller.dispose();
@@ -498,6 +537,13 @@ class _OfficeScreenState extends State<OfficeScreen> {
                 onPressed: _showNotes,
               ),
           ],
+          if (!workbook && !_readerOn)
+            ReaderAction(
+              icon: Icons.tune,
+              label: 'View',
+              tooltip: 'Reading options',
+              onPressed: _showReadingOptions,
+            ),
           if (!workbook && !_readerOn && _tracker != null)
             ReaderAction(
               icon: _bookmarked ? Icons.bookmark : Icons.bookmark_border,
@@ -513,7 +559,11 @@ class _OfficeScreenState extends State<OfficeScreen> {
     );
   }
 
-  Widget _viewArea({required bool workbook, required bool slides}) {
+  Widget _viewArea({
+    required bool workbook,
+    required bool slides,
+    bool? continuous,
+  }) {
     final parts = _controller.parts;
     final index = _controller.currentPart;
     return LayoutBuilder(
@@ -560,7 +610,10 @@ class _OfficeScreenState extends State<OfficeScreen> {
           child: SizedBox(
             width: width,
             height: height,
-            child: office.OfficeDocumentView(controller: _controller),
+            child: office.OfficeDocumentView(
+              controller: _controller,
+              continuous: continuous,
+            ),
           ),
         );
       },
@@ -644,7 +697,9 @@ class _OfficeScreenState extends State<OfficeScreen> {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          IgnorePointer(child: _viewArea(workbook: false, slides: true)),
+          IgnorePointer(
+            child: _viewArea(workbook: false, slides: true, continuous: false),
+          ),
           GestureDetector(
             behavior: HitTestBehavior.translucent,
             onHorizontalDragEnd: (details) {
