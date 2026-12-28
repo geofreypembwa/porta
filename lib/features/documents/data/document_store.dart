@@ -78,7 +78,6 @@ class DocumentStore extends ChangeNotifier {
   bool rememberHistory = true;
   bool savePositions = true;
   ResumeMode resume = ResumeMode.ask;
-  PageTone pageTone = PageTone.original;
   bool pagesHorizontal = false;
   bool gridView = false;
 
@@ -87,9 +86,19 @@ class DocumentStore extends ChangeNotifier {
   static const pagingTypes = ['pdf', 'word', 'slides'];
   final _paging = <String, PagingMode>{};
 
+  /// Page tone for each file type: `pdf`, `word` or `slides`.
+  final _tones = <String, PageTone>{};
+
   PagingMode pagingFor(String type) =>
       _paging[type] ??
       (type == 'pdf' ? PagingMode.continuous : PagingMode.page);
+
+  PageTone toneFor(String type) => _tones[type] ?? PageTone.original;
+
+  /// The PDF page tone, under the plain name it had before tones were saved
+  /// for each file type.
+  PageTone get pageTone => toneFor('pdf');
+  set pageTone(PageTone value) => _tones['pdf'] = value;
 
   /// Grid or list for the folders in Explore.
   bool folderGrid = false;
@@ -154,6 +163,12 @@ class DocumentStore extends ChangeNotifier {
       savePositions = data['positions'] != false;
       resume = ResumeMode.values.asNameMap()[data['resume']] ?? ResumeMode.ask;
       pageTone = PageTone.values.asNameMap()[data['tone']] ?? PageTone.original;
+      if (data['tones'] case final Map<String, dynamic> tones) {
+        for (final type in pagingTypes) {
+          final tone = PageTone.values.asNameMap()[tones[type]];
+          if (tone != null) _tones[type] = tone;
+        }
+      }
       pagesHorizontal = data['horizontal'] == true;
       gridView = data['grid'] == true;
       if (data['paging'] case final Map<String, dynamic> paging) {
@@ -373,8 +388,12 @@ class DocumentStore extends ChangeNotifier {
     return _save();
   }
 
-  Future<void> setPageTone(PageTone value) {
-    pageTone = value;
+  Future<void> setPageTone(PageTone value) => setTone('pdf', value);
+
+  /// Saves the page tone for one file type (`pdf`, `word` or `slides`).
+  Future<void> setTone(String type, PageTone value) {
+    if (!pagingTypes.contains(type)) return Future.value();
+    _tones[type] = value;
     return _save();
   }
 
@@ -493,6 +512,9 @@ class DocumentStore extends ChangeNotifier {
     'positions': savePositions,
     'resume': resume.name,
     'tone': pageTone.name,
+    'tones': {
+      for (final MapEntry(:key, :value) in _tones.entries) key: value.name,
+    },
     'horizontal': pagesHorizontal,
     'paging': {
       for (final MapEntry(:key, :value) in _paging.entries) key: value.name,

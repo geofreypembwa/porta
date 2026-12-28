@@ -4,7 +4,9 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:material_ui/material_ui.dart';
 
+import '../viewers/reader_bottom_bar.dart';
 import '../viewers/reader_shell.dart';
+import '../viewers/reading_options.dart';
 import '../viewers/viewer_chrome.dart';
 
 import 'package:pdfrx/pdfrx.dart';
@@ -63,8 +65,8 @@ class _PdfScreenState extends State<PdfScreen> {
   bool _horizontal = false;
   PagingMode _paging = PagingMode.continuous;
 
-  /// The slider's value while a finger is on it; the page changes on release.
-  double? _dragPage;
+  /// Which fit was chosen last: width, page, or none yet.
+  bool? _fitWidth;
 
   bool get _allowsText => _documentRef?.document.permissions == null;
 
@@ -75,7 +77,7 @@ class _PdfScreenState extends State<PdfScreen> {
     final services = DocumentScope.read(context);
     _store = services?.store;
     _notes = services?.notes;
-    _tone = _store?.pageTone ?? PageTone.original;
+    _tone = _store?.toneFor('pdf') ?? PageTone.original;
     _horizontal = _store?.pagesHorizontal ?? false;
     _paging = _store?.pagingFor('pdf') ?? PagingMode.continuous;
     unawaited(_open());
@@ -564,7 +566,7 @@ class _PdfScreenState extends State<PdfScreen> {
 
   void _setTone(PageTone tone) {
     setState(() => _tone = tone);
-    unawaited(_store?.setPageTone(tone).catchError((Object _) {}));
+    unawaited(_store?.setTone('pdf', tone).catchError((Object _) {}));
   }
 
   void _setHorizontal(bool horizontal) {
@@ -577,14 +579,23 @@ class _PdfScreenState extends State<PdfScreen> {
     unawaited(_store?.setPaging('pdf', paging).catchError((Object _) {}));
   }
 
-  void _showReadingOptions() => showPdfReadingOptions(
+  void _showReadingOptions() => showReaderOptions(
     context,
-    tone: _tone,
-    horizontal: _horizontal,
     paging: _paging,
-    onTone: _setTone,
-    onHorizontal: _setHorizontal,
     onPaging: _setPaging,
+    fit: const [
+      ReaderOption(true, 'Fit width', Icons.swap_horiz),
+      ReaderOption(false, 'Fit page', Icons.fit_screen),
+    ],
+    fitValue: _fitWidth,
+    onFit: (width) {
+      setState(() => _fitWidth = width);
+      _fit(width: width);
+    },
+    tone: _tone,
+    onTone: _setTone,
+    horizontal: _horizontal,
+    onHorizontal: _setHorizontal,
     onReader: _controller.isReady ? _openReader : null,
   );
 
@@ -722,6 +733,7 @@ class _PdfScreenState extends State<PdfScreen> {
 
   void _fit({required bool width}) {
     if (!_controller.isReady) return;
+    _fitWidth = width;
     final matrix = width
         ? _controller.calcMatrixFitWidthForPage(pageNumber: _page)
         : _controller.calcMatrixForFit(pageNumber: _page);
@@ -882,126 +894,40 @@ class _PdfScreenState extends State<PdfScreen> {
 
   /// A thin line to move through the pages, and one row of actions, so the
   /// bar takes as little of the page as it can.
-  Widget _bottomBar(int total) => LayoutBuilder(
-    builder: (context, constraints) {
-      Widget arrow(String tooltip, IconData icon, int? page) => IconButton(
-        tooltip: tooltip,
-        padding: EdgeInsets.zero,
-        visualDensity: VisualDensity.compact,
-        constraints: const BoxConstraints(minWidth: 40, minHeight: 32),
-        onPressed: page == null ? null : () => _goToPage(page),
-        icon: Icon(icon, size: 22),
-      );
-      final slider = SizedBox(
-        height: 32,
-        child: Row(
-          children: [
-            arrow(
-              'Previous page',
-              Icons.chevron_left,
-              _page > 1 ? _page - 1 : null,
-            ),
-            Expanded(
-              child: total > 1
-                  ? SliderTheme(
-                      data: SliderTheme.of(context).copyWith(
-                        trackHeight: 2,
-                        thumbShape: const RoundSliderThumbShape(
-                          enabledThumbRadius: 6,
-                        ),
-                        overlayShape: const RoundSliderOverlayShape(
-                          overlayRadius: 14,
-                        ),
-                        tickMarkShape: SliderTickMarkShape.noTickMark,
-                      ),
-                      child: Slider(
-                        value: (_dragPage ?? _page.toDouble()).clamp(
-                          1,
-                          total.toDouble(),
-                        ),
-                        min: 1,
-                        max: total.toDouble(),
-                        divisions: total - 1,
-                        label: '${(_dragPage ?? _page).round()}',
-                        semanticFormatterCallback: (value) =>
-                            'Page ${value.round()} of $total',
-                        onChanged: (value) => setState(() => _dragPage = value),
-                        onChangeEnd: (value) {
-                          setState(() => _dragPage = null);
-                          unawaited(_goToPage(value.round()));
-                        },
-                      ),
-                    )
-                  : const SizedBox.shrink(),
-            ),
-            arrow(
-              'Next page',
-              Icons.chevron_right,
-              _page < total ? _page + 1 : null,
-            ),
-          ],
-        ),
-      );
-      final actions = [
-        TextButton(
-          style: TextButton.styleFrom(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-          ),
-          onPressed: total > 1 ? _jumpToPage : null,
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text('Page $_page of $total'),
-          ),
-        ),
+  Widget _bottomBar(int total) => ReaderBottomBar(
+    page: _page,
+    total: total,
+    pageName: 'Page',
+    onGoTo: (page) => unawaited(_goToPage(page)),
+    onLabel: _jumpToPage,
+    actions: [
+      ReaderAction(
+        icon: Icons.grid_view,
+        label: 'Pages',
+        tooltip: 'Page thumbnails',
+        onPressed: _showPages,
+      ),
+      ReaderAction(
+        icon: Icons.toc,
+        label: 'Contents',
+        tooltip: 'Contents and bookmarks',
+        onPressed: _showContents,
+      ),
+      ReaderAction(
+        icon: Icons.tune,
+        label: 'View',
+        tooltip: 'Reading options',
+        onPressed: _showReadingOptions,
+      ),
+      if (_tracker != null)
         ReaderAction(
-          icon: Icons.grid_view,
-          label: 'Pages',
-          tooltip: 'Page thumbnails',
-          onPressed: _showPages,
+          icon: _bookmarked ? Icons.bookmark : Icons.bookmark_add_outlined,
+          label: 'Bookmark',
+          tooltip: _bookmarked ? 'Remove bookmark' : 'Bookmark this page',
+          selected: _bookmarked,
+          onPressed: _toggleBookmark,
         ),
-        ReaderAction(
-          icon: Icons.toc,
-          label: 'Contents',
-          tooltip: 'Contents and bookmarks',
-          onPressed: _showContents,
-        ),
-        ReaderAction(
-          icon: Icons.tune,
-          label: 'View',
-          tooltip: 'Reading options',
-          onPressed: _showReadingOptions,
-        ),
-        if (_tracker != null)
-          ReaderAction(
-            icon: _bookmarked ? Icons.bookmark : Icons.bookmark_add_outlined,
-            label: 'Bookmark',
-            tooltip: _bookmarked ? 'Remove bookmark' : 'Bookmark this page',
-            selected: _bookmarked,
-            onPressed: _toggleBookmark,
-          ),
-      ];
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(4, 0, 4, 2),
-        child: constraints.maxWidth < 640
-            ? Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  slider,
-                  Row(
-                    children: [
-                      for (final action in actions) Expanded(child: action),
-                    ],
-                  ),
-                ],
-              )
-            : Row(
-                children: [
-                  Expanded(child: slider),
-                  ...actions,
-                ],
-              ),
-      );
-    },
+    ],
   );
 
   Widget _buildSearch() => Padding(

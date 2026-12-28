@@ -412,9 +412,12 @@ class ReaderAction extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Icon(icon, color: color),
-                Text(
-                  label,
-                  style: theme.textTheme.labelSmall?.copyWith(color: color),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    label,
+                    style: theme.textTheme.labelSmall?.copyWith(color: color),
+                  ),
                 ),
               ],
             ),

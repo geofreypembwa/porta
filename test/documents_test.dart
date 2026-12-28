@@ -642,6 +642,35 @@ void main() {
       expect(damaged.pagingFor('sheet'), PagingMode.page);
     });
 
+    test(
+      'page tone is kept for each file type, not one shared choice',
+      () async {
+        final store = open();
+        await store.load();
+        expect(store.toneFor('pdf'), PageTone.original);
+        expect(store.toneFor('word'), PageTone.original);
+        expect(store.toneFor('slides'), PageTone.original);
+        await store.setTone('pdf', PageTone.night);
+        await store.setTone('word', PageTone.warm);
+        await store.setTone('slides', PageTone.dim);
+        await store.setTone('sheet', PageTone.warm);
+        expect(store.toneFor('sheet'), PageTone.original);
+        final reopened = open();
+        await reopened.load();
+        expect(reopened.toneFor('pdf'), PageTone.night);
+        expect(reopened.pageTone, PageTone.night);
+        expect(reopened.toneFor('word'), PageTone.warm);
+        expect(reopened.toneFor('slides'), PageTone.dim);
+        // A file saved with one tone for PDF still opens the same way.
+        await File('${directory.path}/docs.json')
+            .writeAsString('{"tone":"warm"}');
+        final older = open();
+        await older.load();
+        expect(older.pageTone, PageTone.warm);
+        expect(older.toneFor('word'), PageTone.original);
+      },
+    );
+
     test('reader text size is kept, limited, and ignores bad values', () async {
       final store = open();
       await store.load();

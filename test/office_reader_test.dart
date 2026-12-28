@@ -11,6 +11,7 @@ import 'package:porta/features/files/file_details.dart';
 import 'package:porta/features/office/office_package.dart';
 import 'package:porta/features/office/office_screen.dart';
 import 'package:porta/features/office/office_text.dart';
+import 'package:porta/features/viewers/reading_options.dart';
 
 const _p = 'http://schemas.openxmlformats.org/presentationml/2006/main';
 const _a = 'http://schemas.openxmlformats.org/drawingml/2006/main';
@@ -200,6 +201,91 @@ void main() {
     expect(inside(find.byType(ListView)), findsNothing);
     await tester.binding.handlePopRoute();
     await tester.pump(const Duration(milliseconds: 100));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Word pages take their own tone, apart from PDF and slides', (
+    tester,
+  ) async {
+    final services = await _open(tester, 'simple.docx');
+    await _pumpUntil(tester, find.byTooltip('Reading options'));
+    expect(find.byType(ColorFiltered), findsNothing);
+    await tester.tap(find.byTooltip('Reading options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Night'));
+    await tester.pumpAndSettle();
+    expect(services.store.toneFor('word'), PageTone.night);
+    expect(services.store.toneFor('slides'), PageTone.original);
+    expect(services.store.pageTone, PageTone.original);
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+    final filtered = tester.widget<ColorFiltered>(find.byType(ColorFiltered));
+    expect(filtered.colorFilter, PageTone.night.filter);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Word Reader view opens from the Reading options sheet', (
+    tester,
+  ) async {
+    await _open(tester, 'simple.docx');
+    await _pumpUntil(tester, find.byTooltip('Reading options'));
+    await tester.tap(find.byTooltip('Reading options'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Reader view'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Reader view'));
+    await _pumpUntil(tester, find.byType(SelectableText));
+    expect(find.byTooltip('Original layout'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('slides offer fit in the Reading options sheet', (tester) async {
+    await _open(tester, 'complex.pptx');
+    await _pumpUntil(tester, find.text('Slide 1 of 2'));
+    expect(find.byType(Slider), findsOneWidget);
+    final before = tester.getSize(find.byType(OfficeDocumentView)).height;
+    await tester.tap(find.byTooltip('Reading options'));
+    await tester.pumpAndSettle();
+    expect(find.text('Fit'), findsOneWidget);
+    await tester.tap(find.text('Fit width'));
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getSize(find.byType(OfficeDocumentView)).height,
+      greaterThan(before),
+    );
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Find in a Word file jumps to the page with the match', (
+    tester,
+  ) async {
+    await _open(tester, 'mixed.docx');
+    await _pumpUntil(tester, find.text('Page 1 of 2'));
+    await tester.tap(find.byTooltip('Search document'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Second');
+    await _pumpUntil(tester, find.text('1 of 1'));
+    expect(find.text('Page 2 of 2'), findsOneWidget);
+    // Back closes the search, not the document.
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsNothing);
+    expect(find.byType(OfficeDocumentView), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Find in slides goes to the slide with the match', (
+    tester,
+  ) async {
+    await _open(tester, 'complex.pptx');
+    await _pumpUntil(tester, find.text('Slide 1 of 2'));
+    await tester.tap(find.byTooltip('Search document'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Design');
+    await _pumpUntil(tester, find.text('1 of 1'));
+    expect(find.text('Slide 2 of 2'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 

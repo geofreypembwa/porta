@@ -10,6 +10,7 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 ### Changed
 - Restored the previous (two-arches) launcher icon everywhere: Android, iOS, macOS, Windows, Linux, the in-app mark, the splash mark and the landing page. The gate-with-lit-file icon introduced in 0.0.2 is withdrawn.
 - PDF, Word and slides viewers share a **Paging** choice: Continuous or Page by page. Open Reading options (View in Word and slides) to change it. The choice is kept for each file type: PDF, Word and slides each remember their own. Word and slides can now scroll continuously.
+- PDF, Word and slides now share one **Reading options** sheet (Paging, Fit, Page tone, Scroll direction where it applies, Reader view for PDF and Word) and one bottom bar: arrows, a page slider, "Page X of Y", Pages, View and Bookmark. Page tone is now kept for each file type; Word and slides use it too. Word and slides have a search button that finds text in the pages and jumps to the match.
 
 ## [0.0.3] — 2026-12-27
 

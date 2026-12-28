@@ -12,6 +12,8 @@ import '../documents/presentation/reader_text.dart';
 
 import '../documents/domain/document_item.dart';
 import '../documents/reading_tracker.dart';
+import '../../shared/reader_find.dart';
+import '../viewers/reader_bottom_bar.dart';
 import '../viewers/reader_shell.dart';
 import '../viewers/reading_options.dart';
 import '../viewers/viewer_chrome.dart';
@@ -83,6 +85,12 @@ class _OfficeScreenState extends State<OfficeScreen> {
   /// The reader view's find field is open.
   bool _finding = false;
 
+  /// Find in the laid-out pages (Word and slides).
+  bool _findOpen = false;
+  String _searchTerm = '';
+  List<office.SearchHit> _findHits = const [];
+  int _findIndex = 0;
+
   /// Speaker notes by slide, read in the background once.
   Map<int, String> _notes = const {};
 
@@ -99,6 +107,19 @@ class _OfficeScreenState extends State<OfficeScreen> {
       widget.document.kind == OfficeKind.presentation ? 'slides' : 'word';
 
   PagingMode get _paging => _store?.pagingFor(_pagingType) ?? PagingMode.page;
+
+  PageTone get _tone => _store?.toneFor(_pagingType) ?? PageTone.original;
+
+  /// Page tone filters the laid-out pages, like PDF pages.
+  void _setTone(PageTone tone) {
+    setState(() {});
+    unawaited(_store?.setTone(_pagingType, tone).catchError((Object _) {}));
+  }
+
+  void _setFit(bool slide) {
+    setState(() => _fitSlide = slide);
+    _controller.setZoom(1);
+  }
 
   /// Continuous paging for Word and slides; the workbook has no pages.
   void _applyPaging() {
@@ -122,8 +143,101 @@ class _OfficeScreenState extends State<OfficeScreen> {
     _applyPaging();
   }
 
-  void _showReadingOptions() =>
-      showReaderOptions(context, paging: _paging, onPaging: _setPaging);
+  void _showReadingOptions() {
+    final kind = widget.document.kind;
+    final slides = kind == OfficeKind.presentation;
+    showReaderOptions(
+      context,
+      paging: _paging,
+      onPaging: _setPaging,
+      fit: slides
+          ? const [
+              ReaderOption(true, 'Fit slide', Icons.fit_screen),
+              ReaderOption(false, 'Fit width', Icons.swap_horiz),
+            ]
+          : null,
+      fitValue: slides ? _fitSlide : null,
+      onFit: slides ? _setFit : null,
+      tone: _tone,
+      onTone: _setTone,
+      onReader: kind == OfficeKind.word ? _toggleReader : null,
+    );
+  }
+
+  // Find in the laid-out pages -----------------------------------------------
+
+  String get _findStatus {
+    if (_searchTerm.isEmpty) return '';
+    if (_findHits.isEmpty) return 'No matches';
+    return '${_findIndex + 1} of ${_findHits.length}';
+  }
+
+  void _toggleFind() {
+    if (_findOpen) {
+      _closeFind();
+      return;
+    }
+    setState(() {
+      _findOpen = true;
+      _searchTerm = '';
+      _findHits = const [];
+      _findIndex = 0;
+    });
+  }
+
+  void _closeFind() {
+    if (!_findOpen) return;
+    setState(() {
+      _findOpen = false;
+      _searchTerm = '';
+      _findHits = const [];
+      _findIndex = 0;
+    });
+  }
+
+  Future<void> _search(String query) async {
+    final term = query.trim().toLowerCase();
+    _searchTerm = term;
+    if (term.isEmpty) {
+      setState(() {
+        _findHits = const [];
+        _findIndex = 0;
+      });
+      return;
+    }
+    List<office.SearchHit> hits;
+    try {
+      hits = await _controller.handle?.search(term) ?? const [];
+    } on Object {
+      hits = const [];
+    }
+    if (!mounted || !_findOpen || _searchTerm != term) return;
+    setState(() {
+      _findHits = hits;
+      _findIndex = 0;
+    });
+    if (hits.isNotEmpty) _showHit(0);
+  }
+
+  void _showHit(int index) {
+    if (_findHits.isEmpty) return;
+    final chosen = index % _findHits.length;
+    final hit = _findHits[chosen];
+    setState(() => _findIndex = chosen);
+    if (hit.partIndex >= 0 && hit.partIndex < _controller.parts.length) {
+      _controller.goToPart(hit.partIndex);
+    }
+  }
+
+  Widget _findBar() => ReaderFindBar(
+    status: _findStatus,
+    onChanged: _search,
+    onPrevious: _findHits.isEmpty
+        ? null
+        : () => _showHit(_findIndex - 1 + _findHits.length),
+    onNext: _findHits.isEmpty ? null : () => _showHit(_findIndex + 1),
+    onClose: _closeFind,
+  );
 
   PositionUnit get _unit => widget.document.kind == OfficeKind.presentation
       ? PositionUnit.slide
@@ -311,9 +425,14 @@ class _OfficeScreenState extends State<OfficeScreen> {
       },
     );
     return PopScope(
-      canPop: !_presenting,
+      canPop: !_presenting && !_findOpen,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _presenting) _stopPresenting();
+        if (didPop) return;
+        if (_findOpen) {
+          _closeFind();
+        } else if (_presenting) {
+          _stopPresenting();
+        }
       },
       child: Scaffold(
         body: _presenting
@@ -333,7 +452,7 @@ class _OfficeScreenState extends State<OfficeScreen> {
     final slides = widget.document.kind == OfficeKind.presentation;
     final workbook = widget.document.kind == OfficeKind.workbook;
     return ReaderShell(
-      pinned: !ready || _finding,
+      pinned: !ready || _finding || _findOpen,
       badge: !ready || workbook || _readerOn
           ? null
           : '${_controller.currentPart + 1} / ${_controller.parts.length}',
@@ -341,17 +460,29 @@ class _OfficeScreenState extends State<OfficeScreen> {
         file: widget.file,
         format: widget.document.kind.label,
         showInfo: false,
-        actions: [_menu(ready)],
+        actions: [
+          if (ready && !workbook && !_readerOn)
+            IconButton(
+              tooltip: _findOpen ? 'Close search' : 'Search document',
+              onPressed: _toggleFind,
+              icon: Icon(_findOpen ? Icons.close : Icons.search),
+            ),
+          _menu(ready),
+        ],
       ),
       // The notices are about the original layout. Under the reader they
       // would also hide its find and contents buttons.
-      under: ready && !_readerOn ? _notices(context) : null,
+      under: ready && !_readerOn
+          ? _findOpen
+                ? _findBar()
+                : _notices(context)
+          : null,
       bottom: ready ? _bottomBar(context) : null,
       body: (context, bars) => !ready
           ? content
           : _readerOn
           ? _wordReader(bars.top)
-          : _viewArea(workbook: workbook, slides: slides),
+          : _toned(_viewArea(workbook: workbook, slides: slides), workbook),
     );
   }
 
@@ -460,14 +591,33 @@ class _OfficeScreenState extends State<OfficeScreen> {
     final workbook = kind == OfficeKind.workbook;
     final slides = kind == OfficeKind.presentation;
     final pageLabel = slides ? 'slide' : 'page';
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 4, 8, 6),
-      child: Wrap(
-        spacing: 4,
-        alignment: WrapAlignment.spaceEvenly,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          if (workbook) ...[
+    if (_readerOn) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(8, 4, 8, 6),
+        child: Wrap(
+          spacing: 4,
+          alignment: WrapAlignment.spaceEvenly,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            const ReaderSizeControls(),
+            ReaderAction(
+              icon: Icons.description_outlined,
+              label: 'Original',
+              tooltip: 'Original layout',
+              onPressed: _toggleReader,
+            ),
+          ],
+        ),
+      );
+    }
+    if (workbook) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(8, 4, 8, 6),
+        child: Wrap(
+          spacing: 4,
+          alignment: WrapAlignment.spaceEvenly,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
             TextButton.icon(
               icon: const Icon(Icons.grid_on_outlined),
               label: Text(
@@ -484,78 +634,73 @@ class _OfficeScreenState extends State<OfficeScreen> {
                 widget.document.formulas[parts[index].name] ?? [],
               ),
             ),
-          ] else if (!_readerOn)
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                IconButton(
-                  tooltip: 'Previous $pageLabel',
-                  onPressed: index > 0
-                      ? () => _controller.goToPart(index - 1)
-                      : null,
-                  icon: const Icon(Icons.chevron_left),
-                ),
-                TextButton(
-                  onPressed: parts.length > 1
-                      ? () => _choosePart(workbook: false)
-                      : null,
-                  child: Text(
-                    '${slides ? 'Slide' : 'Page'} ${index + 1} of ${parts.length}',
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Next $pageLabel',
-                  onPressed: index + 1 < parts.length
-                      ? () => _controller.goToPart(index + 1)
-                      : null,
-                  icon: const Icon(Icons.chevron_right),
-                ),
-              ],
-            ),
-          if (_readerOn) const ReaderSizeControls(),
-          if (kind == OfficeKind.word)
-            ReaderAction(
-              icon: _reader
-                  ? Icons.description_outlined
-                  : Icons.chrome_reader_mode_outlined,
-              label: _reader ? 'Original' : 'Reader',
-              tooltip: _reader ? 'Original layout' : 'Reader view',
-              onPressed: _toggleReader,
-            ),
-          if (slides) ...[
-            ReaderAction(
-              icon: Icons.slideshow,
-              label: 'Present',
-              tooltip: 'Present',
-              onPressed: _present,
-            ),
-            if (_notes.containsKey(index))
-              ReaderAction(
-                icon: Icons.speaker_notes_outlined,
-                label: 'Notes',
-                tooltip: 'Speaker notes',
-                onPressed: _showNotes,
-              ),
           ],
-          if (!workbook && !_readerOn)
+        ),
+      );
+    }
+    return ReaderBottomBar(
+      page: index + 1,
+      total: parts.length,
+      pageName: slides ? 'Slide' : 'Page',
+      onGoTo: (page) => _controller.goToPart(page - 1),
+      onLabel: () => _choosePart(workbook: false),
+      actions: [
+        ReaderAction(
+          icon: Icons.grid_view,
+          label: slides ? 'Slides' : 'Pages',
+          tooltip: 'Go to $pageLabel',
+          onPressed: () => _choosePart(workbook: false),
+        ),
+        ReaderAction(
+          icon: Icons.tune,
+          label: 'View',
+          tooltip: 'Reading options',
+          onPressed: _showReadingOptions,
+        ),
+        if (_tracker != null)
+          ReaderAction(
+            icon: _bookmarked ? Icons.bookmark : Icons.bookmark_border,
+            label: 'Bookmark',
+            tooltip: _bookmarked
+                ? 'Remove bookmark'
+                : 'Bookmark this $pageLabel',
+            selected: _bookmarked,
+            onPressed: _toggleBookmark,
+          ),
+        if (kind == OfficeKind.word)
+          ReaderAction(
+            icon: Icons.chrome_reader_mode_outlined,
+            label: 'Reader',
+            tooltip: 'Reader view',
+            onPressed: _toggleReader,
+          ),
+        if (slides) ...[
+          ReaderAction(
+            icon: Icons.slideshow,
+            label: 'Present',
+            tooltip: 'Present',
+            onPressed: _present,
+          ),
+          if (_notes.containsKey(index))
             ReaderAction(
-              icon: Icons.tune,
-              label: 'View',
-              tooltip: 'Reading options',
-              onPressed: _showReadingOptions,
-            ),
-          if (!workbook && !_readerOn && _tracker != null)
-            ReaderAction(
-              icon: _bookmarked ? Icons.bookmark : Icons.bookmark_border,
-              label: 'Bookmark',
-              tooltip: _bookmarked
-                  ? 'Remove bookmark'
-                  : 'Bookmark this $pageLabel',
-              selected: _bookmarked,
-              onPressed: _toggleBookmark,
+              icon: Icons.speaker_notes_outlined,
+              label: 'Notes',
+              tooltip: 'Speaker notes',
+              onPressed: _showNotes,
             ),
         ],
-      ),
+      ],
+    );
+  }
+
+  /// Draws the pages through the chosen page tone. The workbook keeps its
+  /// own sheet colours.
+  Widget _toned(Widget view, bool workbook) {
+    final filter = _tone.filter;
+    if (workbook || filter == null) return view;
+    return ColoredBox(
+      color: _tone.background(Theme.of(context).colorScheme),
+      child: ColorFiltered(colorFilter: filter, child: view),
     );
   }
 
@@ -627,6 +772,7 @@ class _OfficeScreenState extends State<OfficeScreen> {
       setState(() => _reader = false);
       return;
     }
+    _closeFind();
     setState(() => _reader = true);
     if (_paragraphs != null) return;
     final bytes = widget.document.bytes;
