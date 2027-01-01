@@ -4,6 +4,8 @@ Needs GTK 3 and libmpv:
   Fedora:          sudo dnf install gtk3 mpv-libs
   Ubuntu, Debian:  sudo apt install libgtk-3-0 libmpv2
 
+Built for 64-bit PCs on Ubuntu 24.04. Systems older than that may not run it.
+
 Haven also needs OpenSSL (installed on these already) and a keyring, which
 GNOME and KDE provide.
 
