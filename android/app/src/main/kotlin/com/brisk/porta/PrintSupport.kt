@@ -246,6 +246,8 @@ internal class PrintSupport(
                     callback.onWriteFinished(arrayOf(PageRange.ALL_PAGES))
                 } catch (error: IOException) {
                     callback.onWriteFailed(null)
+                } catch (error: SecurityException) {
+                    callback.onWriteFailed(null)
                 }
             }.start()
         }
@@ -407,6 +409,9 @@ internal class PrintSupport(
                 layout = laidOut
                 starts = pageStarts(laidOut, height)
             } catch (error: IOException) {
+                callback.onLayoutFailed(null)
+                return
+            } catch (error: SecurityException) {
                 callback.onLayoutFailed(null)
                 return
             }

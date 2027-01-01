@@ -4,6 +4,10 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 
 ## [Unreleased]
 
+### Android fixes
+- A voice note or MIDI file no longer plays over a call.
+- Printing a file PORTA has lost access to fails the print job instead of closing PORTA.
+
 ### Updates
 - A downloaded update is kept until you install it, instead of being downloaded again the next time PORTA opens.
 - If Android cleared the download, PORTA says so and fetches it again.

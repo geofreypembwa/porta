@@ -32,12 +32,13 @@ class ClipSupport(context: Context, messenger: BinaryMessenger) {
                 "open" -> open(call.argument<String>("path"), result)
                 "play" -> {
                     @Suppress("DEPRECATION")
-                    audio.requestAudioFocus(
+                    val granted = audio.requestAudioFocus(
                         focus,
                         AudioManager.STREAM_MUSIC,
                         AudioManager.AUDIOFOCUS_GAIN_TRANSIENT,
                     )
-                    player?.start()
+                    // Not over a call: the screen shows it as paused again.
+                    if (granted == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) player?.start()
                     result.success(null)
                 }
                 "pause" -> {

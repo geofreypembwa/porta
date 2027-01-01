@@ -35,6 +35,8 @@ internal class Pictures(private val resolver: ContentResolver) {
             )
         } catch (error: IOException) {
             null
+        } catch (error: SecurityException) {
+            null
         } catch (error: OutOfMemoryError) {
             null
         }

@@ -187,6 +187,9 @@ internal class VideoSupport(
                 Result.success(block())
             } catch (error: Exception) {
                 Result.failure(error)
+            } catch (error: OutOfMemoryError) {
+                // A very large frame is a failed picture, not a closed app.
+                Result.failure(error)
             }
             main.post {
                 value.fold(
