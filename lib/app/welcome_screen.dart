@@ -54,7 +54,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                         artwork: BriskArtwork.gateway,
                         emphasis: true,
                         child: Theme(
-                          data: portaTheme(Brightness.dark),
+                          data: portaDarkOf(context),
                           child: const SizedBox(
                             width: double.infinity,
                             child: Center(

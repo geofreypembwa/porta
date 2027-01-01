@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/porta_theme.dart';
-import '../../shared/messages.dart';
 import '../audio/audio_services.dart';
 import '../audio/presentation/audio_settings_screen.dart';
 import '../bin/bin_screen.dart';
@@ -12,53 +11,16 @@ import '../documents/presentation/document_settings_screen.dart';
 import '../haven/haven_scope.dart';
 import '../haven/haven_screen.dart';
 import '../images/presentation/image_settings_screen.dart';
-import '../library/local_library.dart';
 import '../online/online_services.dart';
 import '../online/presentation/online_settings_screen.dart';
 import '../video/presentation/video_settings_screen.dart';
 import 'about_screen.dart';
+import 'appearance_screen.dart';
 import 'library_folders_screen.dart';
 import 'privacy_screen.dart';
 import 'settings_host.dart';
 import 'settings_search_screen.dart';
 import 'supported_formats_screen.dart';
-
-const _themes = {
-  ThemeMode.system: 'Follow system',
-  ThemeMode.light: 'Light',
-  ThemeMode.dark: 'Dark',
-};
-
-/// Asks which theme to use, and keeps the answer.
-Future<void> chooseTheme(BuildContext context, LocalLibrary library) async {
-  final chosen = await showDialog<ThemeMode>(
-    context: context,
-    builder: (dialog) => SimpleDialog(
-      title: const Text('Theme'),
-      children: [
-        RadioGroup<ThemeMode>(
-          groupValue: library.mode,
-          onChanged: (mode) => Navigator.pop(dialog, mode),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (final MapEntry(:key, :value) in _themes.entries)
-                RadioListTile<ThemeMode>(value: key, title: Text(value)),
-            ],
-          ),
-        ),
-      ],
-    ),
-  );
-  if (chosen == null) return;
-  try {
-    await library.changeTheme(chosen);
-  } on Exception {
-    if (context.mounted) {
-      showMessage(context, 'Couldn’t save this setting. Try again.');
-    }
-  }
-}
 
 /// Settings: a search, then General, one page for each kind of file, Files,
 /// Connections, Privacy and About. Things changed often stay in the players;
@@ -121,8 +83,9 @@ class PortaSettingsScreen extends StatelessWidget {
                   context,
                   icon: Icons.palette_outlined,
                   title: 'Appearance',
-                  subtitle: 'Theme: ${_themes[library.mode]}',
-                  onTap: () => unawaited(chooseTheme(context, library)),
+                  subtitle: 'Theme: ${themeNames[library.mode]}',
+                  onTap: () =>
+                      _open(context, AppearanceScreen(library: library)),
                 ),
                 _row(
                   context,

@@ -4,6 +4,9 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart' show ThemeMode;
+
+import '../../app/porta_theme.dart' show PortaAccent, PortaLook;
+
 import 'package:path_provider/path_provider.dart';
 
 import '../files/file_details.dart';
@@ -83,6 +86,7 @@ class LocalLibrary extends ChangeNotifier {
   bool get storageUnavailable => _storageUnavailable;
   bool get grantCleanupFailed => _cleanupFailed;
   ThemeMode get mode => _state.mode;
+  PortaLook get look => (accent: _state.accent, black: _state.black);
   List<LibraryFile> get recent => List.unmodifiable(_state.recent);
   List<LibraryFile> get favorites => List.unmodifiable(_state.favorites);
   List<String> get collections => List.unmodifiable(_state.collections.keys);
@@ -107,6 +111,9 @@ class LocalLibrary extends ChangeNotifier {
         storagePromptDeclined: data['storagePromptDeclined'] == true,
         rememberRecent: data['rememberRecent'] != false,
         mode: ThemeMode.values.asNameMap()[data['theme']] ?? ThemeMode.system,
+        accent:
+            PortaAccent.values.asNameMap()[data['accent']] ?? PortaAccent.ember,
+        black: data['black'] == true,
         recent: _entries(data['recent'], _maxRecent),
         favorites: _entries(data['favorites'], _maxFavorites),
       );
@@ -167,6 +174,11 @@ class LocalLibrary extends ChangeNotifier {
 
   Future<void> changeTheme(ThemeMode value) =>
       _update((next) => next.mode = value);
+
+  Future<void> changeAccent(PortaAccent value) =>
+      _update((next) => next.accent = value);
+
+  Future<void> changeBlack(bool value) => _update((next) => next.black = value);
 
   Future<void> record(LibraryFile file) => _update((next) async {
     if (!next.rememberRecent) return;
@@ -399,6 +411,8 @@ class _LibrarySnapshot {
     this.storagePromptDeclined = false,
     this.rememberRecent = true,
     this.mode = ThemeMode.system,
+    this.accent = PortaAccent.ember,
+    this.black = false,
     List<LibraryFile>? recent,
     List<LibraryFile>? favorites,
     Map<String, List<LibraryFile>>? collections,
@@ -410,6 +424,8 @@ class _LibrarySnapshot {
   bool storagePromptDeclined;
   bool rememberRecent;
   ThemeMode mode;
+  PortaAccent accent;
+  bool black;
   final List<LibraryFile> recent;
   final List<LibraryFile> favorites;
   final Map<String, List<LibraryFile>> collections;
@@ -432,6 +448,8 @@ class _LibrarySnapshot {
     storagePromptDeclined: storagePromptDeclined,
     rememberRecent: rememberRecent,
     mode: mode,
+    accent: accent,
+    black: black,
     recent: [...recent],
     favorites: [...favorites],
     collections: collections.map(
@@ -444,6 +462,8 @@ class _LibrarySnapshot {
     'storagePromptDeclined': storagePromptDeclined,
     'rememberRecent': rememberRecent,
     'theme': mode.name,
+    'accent': accent.name,
+    'black': black,
     'recent': recent.map((entry) => entry.toJson()).toList(),
     'favorites': favorites.map((entry) => entry.toJson()).toList(),
     'collections': collections.map(

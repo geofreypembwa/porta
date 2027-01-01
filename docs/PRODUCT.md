@@ -321,20 +321,16 @@ Casting and storage can run side by side, apart from the gate both need. Followi
 
 Facts checked online 2027-01-01; check them again when a stage is approved.
 
-### Themes and languages (future, plan)
+### Themes and languages
 
-Asked for by the owner (2027-01-01) "just for future". **Not approved or scheduled; nothing is built.** Themes are the smaller of the two and come first. Counts below are from the code on 2027-01-01 by text search, so rough.
+Asked for by the owner (2027-01-01). Themes are built; languages are still a plan. Counts below are from the code on 2027-01-01 by text search, so rough.
 
 #### Themes
 
-A person picks one of a few defined themes with an accent colour, beside today's System, Light and Dark.
+Settings → Appearance has System, Light and Dark, a black background for the dark theme, and six accents: Ember (the default), Rose, Violet, Blue, Teal and Green. It is a fixed set, not a colour picker, so that `theme_test.dart` can check text contrast in every combination.
 
-- **Today:** one palette in light and dark (`PortaPalette` in `app/porta_theme.dart`), Ember as the accent.
-- **Change:** `portaTheme` takes the chosen theme, each theme is a full light and dark pair, and the choice is saved with the appearance setting.
-- **Hard-coded colours to move or keep on purpose:** about 210 colour values in 31 files (84 in Now Playing's cover palette, 23 are the theme itself) and about 120 lines using `Colors.…` in 33 files. The video player names `portaEmber` directly, so it would ignore a new accent. Screens that are always dark (viewer, picture editor, lyrics, video) need the chosen theme's dark half.
-- **Contrast:** `theme_test.dart` checks text and accent contrast; run it over every theme in light and dark. So offer a fixed set, not a free colour picker, which cannot promise readable text.
-- **Effort:** M. No new package.
-- **To decide:** which themes and accents; a pure black dark option; whether the video player and Now Playing follow the accent.
+- The video player, thumbnails, picture viewer and editor, lyrics screen and Home's banner are drawn on dark, so they use the accent's dark shade.
+- Now Playing keeps the colours of the cover, or its own named themes. Page tones, drawing and highlight colours and the launcher icon do not change.
 
 #### Languages
 

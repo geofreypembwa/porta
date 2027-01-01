@@ -151,6 +151,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Dark'));
     await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
     expect(find.text('Theme: Dark'), findsOneWidget);
 
     await tester.tap(find.widgetWithText(ListTile, 'Bin'));

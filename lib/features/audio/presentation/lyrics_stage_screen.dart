@@ -109,7 +109,7 @@ class _LyricsStageScreenState extends State<LyricsStageScreen> {
 
   @override
   Widget build(BuildContext context) => Theme(
-    data: portaTheme(Brightness.dark),
+    data: portaDarkOf(context),
     child: Builder(
       builder: (context) => Scaffold(
         backgroundColor: Colors.black,

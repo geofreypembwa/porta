@@ -194,8 +194,8 @@ class _PortaAppState extends State<PortaApp> with WidgetsBindingObserver {
       debugShowCheckedModeBanner: false,
       navigatorKey: _navigator,
       navigatorObservers: [_playbackTap],
-      theme: portaTheme(Brightness.light),
-      darkTheme: portaTheme(Brightness.dark),
+      theme: portaTheme(Brightness.light, _library.look),
+      darkTheme: portaTheme(Brightness.dark, _library.look),
       themeMode: _library.mode,
       // Restated below the theme so the system bars stay transparent, with
       // icons that suit the theme actually in use, on every screen.

@@ -6,7 +6,6 @@ import '../../../app/porta_theme.dart';
 
 /// Everything drawn over the picture uses the dark theme, whatever the app
 /// theme is, so it stays readable on any video.
-final videoOverlayTheme = portaTheme(Brightness.dark);
 
 /// The length of an overlay animation; instant when the system asks for
 /// reduced motion.
@@ -305,7 +304,7 @@ class PanelAction extends StatelessWidget {
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: selected
-                      ? portaEmber
+                      ? portaAccentOnDark(context)
                       : Colors.white.withValues(alpha: 0.12),
                 ),
                 child: icon != null
@@ -333,7 +332,7 @@ class PanelAction extends StatelessWidget {
                     color: onTap == null
                         ? Colors.white38
                         : selected
-                        ? portaEmber
+                        ? portaAccentOnDark(context)
                         : Colors.white,
                   ),
                 ),
@@ -381,7 +380,7 @@ class LevelBar extends StatelessWidget {
                     duration: overlayMotion(context, 90),
                     heightFactor: level.clamp(0.0, 1.0),
                     widthFactor: 1,
-                    child: const ColoredBox(color: portaEmber),
+                    child: ColoredBox(color: portaAccentOnDark(context)),
                   ),
                 ],
               ),
@@ -435,9 +434,9 @@ class PlayerToast extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(
+          Icon(
             Icons.play_circle_outline_rounded,
-            color: portaEmber,
+            color: portaAccentOnDark(context),
             size: 20,
           ),
           const SizedBox(width: 10),

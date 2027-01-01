@@ -280,6 +280,12 @@ class _Hero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // The banner is dark art, so it takes the accent's dark shade. Ember keeps
+    // the two peaches it was drawn with.
+    final accent = PortaPalette.of(context).look.accent;
+    final ember = accent == PortaAccent.ember;
+    final highlight = ember ? const Color(0xFFFFB578) : accent.dark;
+    final button = ember ? const Color(0xFFFFAD65) : accent.dark;
     final typography = Theme.of(context).textTheme;
     return BriskArtPanel(
       artwork: BriskArtwork.gateway,
@@ -299,10 +305,10 @@ class _Hero extends StatelessWidget {
             Text.rich(
               TextSpan(
                 text: compact ? 'Your files. ' : 'Your files.\n',
-                children: const [
+                children: [
                   TextSpan(
                     text: 'In focus.',
-                    style: TextStyle(color: Color(0xFFFFB578)),
+                    style: TextStyle(color: highlight),
                   ),
                 ],
               ),
@@ -322,9 +328,7 @@ class _Hero extends StatelessWidget {
             FilledButton.icon(
               onPressed: opening ? null : actions.openFile,
               style: portaActionStyle.copyWith(
-                backgroundColor: const WidgetStatePropertyAll(
-                  Color(0xFFFFAD65),
-                ),
+                backgroundColor: WidgetStatePropertyAll(button),
                 foregroundColor: const WidgetStatePropertyAll(
                   Color(0xFF241308),
                 ),

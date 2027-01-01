@@ -4,6 +4,9 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 
 ## [Unreleased]
 
+### Appearance
+- **Themes:** Settings → Appearance now has six accent colours (Ember, Rose, Violet, Blue, Teal, Green) and a black background for the dark theme. The video player follows the accent; Now Playing keeps its cover colours.
+
 ## [0.0.5] — 2027-01-01
 
 ### Many more files open

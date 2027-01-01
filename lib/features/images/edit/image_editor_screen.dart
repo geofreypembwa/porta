@@ -91,7 +91,8 @@ class ImageEditorScreen extends StatefulWidget {
 }
 
 class _ImageEditorScreenState extends State<ImageEditorScreen> {
-  static final _dark = portaTheme(Brightness.dark);
+  ThemeData get _dark => portaDarkOf(context);
+
   static const _colors = [
     Color(0xFFE53935),
     Color(0xFFFFA000),

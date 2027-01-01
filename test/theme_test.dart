@@ -58,6 +58,99 @@ void main() {
     }
   });
 
+  test('every accent is readable in light, dark and black', () {
+    double contrast(Color a, Color b) {
+      final l1 = a.computeLuminance();
+      final l2 = b.computeLuminance();
+      return (l1 > l2 ? l1 + .05 : l2 + .05) / (l1 > l2 ? l2 + .05 : l1 + .05);
+    }
+
+    for (final accent in PortaAccent.values) {
+      for (final brightness in Brightness.values) {
+        for (final black in [false, true]) {
+          final look = (accent: accent, black: black);
+          final theme = portaTheme(brightness, look);
+          final palette = theme.extension<PortaPalette>()!;
+          final colors = theme.colorScheme;
+          final name = '${accent.name} ${brightness.name} black=$black';
+          expect(colors.primary, accent.of(brightness), reason: name);
+          for (final behind in [
+            palette.background,
+            palette.surface,
+            palette.raised,
+          ]) {
+            expect(
+              contrast(palette.text, behind),
+              greaterThan(7),
+              reason: name,
+            );
+            expect(
+              contrast(palette.muted, behind),
+              greaterThan(4.5),
+              reason: name,
+            );
+            expect(
+              contrast(palette.accent, behind),
+              greaterThan(4.5),
+              reason: name,
+            );
+          }
+          expect(
+            contrast(colors.onPrimary, colors.primary),
+            greaterThan(4.5),
+            reason: name,
+          );
+          expect(
+            contrast(colors.onPrimaryContainer, colors.primaryContainer),
+            greaterThan(4.5),
+            reason: name,
+          );
+        }
+      }
+      // The video player writes dark ink on the accent, over the picture.
+      expect(
+        contrast(const Color(0xFF241308), accent.dark),
+        greaterThan(4.5),
+        reason: accent.name,
+      );
+    }
+  });
+
+  test('the default look is the BRISK palette, and black is only for dark', () {
+    for (final brightness in Brightness.values) {
+      final base = brightness == Brightness.dark
+          ? PortaPalette.dark
+          : PortaPalette.light;
+      final chosen = portaTheme(brightness).extension<PortaPalette>()!;
+      expect(
+        [chosen.background, chosen.surface, chosen.raised, chosen.accent],
+        [base.background, base.surface, base.raised, base.accent],
+      );
+    }
+    const black = (accent: PortaAccent.ember, black: true);
+    expect(
+      portaTheme(Brightness.dark, black).scaffoldBackgroundColor,
+      const Color(0xFF000000),
+    );
+    expect(
+      portaTheme(Brightness.light, black).scaffoldBackgroundColor,
+      PortaPalette.light.background,
+    );
+  });
+
+  test('no screen names the ember accent itself', () {
+    // A screen that does would ignore the accent chosen in Appearance.
+    final offenders = [
+      for (final file in Directory('lib').listSync(recursive: true))
+        if (file is File &&
+            file.path.endsWith('.dart') &&
+            !file.path.endsWith('porta_theme.dart') &&
+            file.readAsStringSync().contains(RegExp(r'\bportaEmber\b')))
+          file.path,
+    ];
+    expect(offenders, isEmpty);
+  });
+
   test('the version shown in About matches pubspec.yaml', () {
     final line = File('pubspec.yaml')
         .readAsLinesSync()

@@ -312,7 +312,8 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
   /// (`ThemeData.lerp` cannot blend these two themes: their text styles
   /// differ in `inherit`, which Flutter refuses to interpolate.)
   static ThemeData _towardsDark(ThemeData light, double t) {
-    final dark = portaTheme(Brightness.dark);
+    final base = light.extension<PortaPalette>() ?? PortaPalette.light;
+    final dark = portaTheme(Brightness.dark, base.look);
     final scheme = ColorScheme.lerp(light.colorScheme, dark.colorScheme, t);
     final text = Color.lerp(
       light.colorScheme.onSurface,
@@ -322,12 +323,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
     return light.copyWith(
       colorScheme: scheme,
       textTheme: light.textTheme.apply(bodyColor: text, displayColor: text),
-      extensions: [
-        (light.extension<PortaPalette>() ?? PortaPalette.light).lerp(
-          PortaPalette.dark,
-          t,
-        ),
-      ],
+      extensions: [base.lerp(dark.extension<PortaPalette>(), t)],
     );
   }
 

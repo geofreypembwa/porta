@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -7,8 +8,43 @@ import '../shared/porta_motion.dart';
 const portaEmber = Color(0xFFFFAC63);
 const portaTagline = 'Everything you keep, within reach.';
 
+/// The accent colours offered in Settings, each with a shade for light and one
+/// for dark. A fixed set, so that `theme_test.dart` can promise readable text.
+enum PortaAccent {
+  ember('Ember', light: Color(0xFF8D3916), dark: portaEmber),
+  rose('Rose', light: Color(0xFF93264C), dark: Color(0xFFFF9EB8)),
+  violet('Violet', light: Color(0xFF5B3BA6), dark: Color(0xFFC9B3FF)),
+  blue('Blue', light: Color(0xFF1A548F), dark: Color(0xFF96C7FF)),
+  teal('Teal', light: Color(0xFF0B5958), dark: Color(0xFF72D8D0)),
+  green('Green', light: Color(0xFF3A641F), dark: Color(0xFFA4DB7F));
+
+  const PortaAccent(this.label, {required this.light, required this.dark});
+
+  final String label;
+  final Color light;
+  final Color dark;
+
+  Color of(Brightness brightness) =>
+      brightness == Brightness.dark ? dark : light;
+}
+
+/// What a person chose in Appearance beside light or dark: the accent, and
+/// whether the dark theme's background is true black.
+typedef PortaLook = ({PortaAccent accent, bool black});
+
+const PortaLook portaDefaultLook = (accent: PortaAccent.ember, black: false);
+
+/// The accent for controls drawn over a picture or a video, which is dark
+/// whatever the theme.
+Color portaAccentOnDark(BuildContext context) =>
+    PortaPalette.of(context).look.accent.dark;
+
+/// The dark theme with the chosen look, for screens that are always dark.
+ThemeData portaDarkOf(BuildContext context) =>
+    portaTheme(Brightness.dark, PortaPalette.of(context).look);
+
 /// The BRISK palette. Dark is charcoal with warm brown surfaces; light is
-/// parchment. Ember is the accent in both.
+/// parchment. Ember is the accent unless another was chosen.
 class PortaPalette extends ThemeExtension<PortaPalette> {
   const PortaPalette({
     required this.background,
@@ -21,7 +57,28 @@ class PortaPalette extends ThemeExtension<PortaPalette> {
     required this.clay,
     required this.amber,
     required this.border,
+    this.look = portaDefaultLook,
   });
+
+  /// [dark] or [light] with the chosen accent, and black behind dark.
+  factory PortaPalette.forLook(Brightness brightness, PortaLook look) {
+    final isDark = brightness == Brightness.dark;
+    final base = isDark ? dark : light;
+    final black = isDark && look.black;
+    return PortaPalette(
+      background: black ? const Color(0xFF000000) : base.background,
+      surface: black ? const Color(0xFF0E0D0B) : base.surface,
+      raised: black ? const Color(0xFF171512) : base.raised,
+      text: base.text,
+      muted: base.muted,
+      accent: look.accent.of(brightness),
+      moss: base.moss,
+      clay: base.clay,
+      amber: base.amber,
+      border: black ? const Color(0xFF2B2620) : base.border,
+      look: look,
+    );
+  }
 
   static const dark = PortaPalette(
     background: Color(0xFF100F0E),
@@ -62,6 +119,7 @@ class PortaPalette extends ThemeExtension<PortaPalette> {
   final Color clay;
   final Color amber;
   final Color border;
+  final PortaLook look;
 
   /// The palette of the current theme.
   static PortaPalette of(BuildContext context) =>
@@ -85,6 +143,7 @@ class PortaPalette extends ThemeExtension<PortaPalette> {
       clay: mix(clay, other.clay),
       amber: mix(amber, other.amber),
       border: mix(border, other.border),
+      look: t < .5 ? look : other.look,
     );
   }
 }
@@ -114,9 +173,21 @@ SystemUiOverlayStyle portaSystemBars(Brightness brightness) {
 const _bodyFont = 'Inter';
 const _headingFont = 'Plus Jakarta Sans';
 
-ThemeData portaTheme(Brightness brightness) {
+final _themes = <(Brightness, PortaLook, TargetPlatform), ThemeData>{};
+
+/// The theme for [brightness]. Each is built once: screens that are always
+/// dark ask for theirs while building.
+ThemeData portaTheme(
+  Brightness brightness, [
+  PortaLook look = portaDefaultLook,
+]) => _themes[(brightness, look, defaultTargetPlatform)] ??= _buildTheme(
+  brightness,
+  look,
+);
+
+ThemeData _buildTheme(Brightness brightness, PortaLook look) {
   final dark = brightness == Brightness.dark;
-  final palette = dark ? PortaPalette.dark : PortaPalette.light;
+  final palette = PortaPalette.forLook(brightness, look);
   final onAccent = dark ? palette.background : palette.surface;
   final colors =
       ColorScheme.fromSeed(
@@ -160,7 +231,7 @@ ThemeData portaTheme(Brightness brightness) {
         onError: dark ? const Color(0xFF410002) : Colors.white,
         inverseSurface: palette.text,
         onInverseSurface: palette.background,
-        inversePrimary: dark ? PortaPalette.light.accent : portaEmber,
+        inversePrimary: dark ? look.accent.light : look.accent.dark,
         surfaceTint: Colors.transparent,
         shadow: Colors.black,
       );

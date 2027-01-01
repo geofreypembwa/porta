@@ -257,6 +257,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Dark'));
     await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
     expect(
       Theme.of(tester.element(find.text('Appearance'))).brightness,
       Brightness.dark,
@@ -264,6 +266,8 @@ void main() {
     await tester.tap(find.text('Appearance'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Light'));
+    await tester.pumpAndSettle();
+    await tester.pageBack();
     await tester.pumpAndSettle();
     expect(
       Theme.of(tester.element(find.text('Appearance'))).brightness,

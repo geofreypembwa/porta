@@ -806,7 +806,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                 child: Scaffold(
                   backgroundColor: Colors.black,
                   body: Theme(
-                    data: videoOverlayTheme,
+                    data: portaDarkOf(context),
                     child: _surface(context, video, item),
                   ),
                 ),
@@ -1143,8 +1143,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                             const SizedBox(width: 4),
                             Text(
                               speedShort(settings.longPressSpeed).toUpperCase(),
-                              style: const TextStyle(
-                                color: portaEmber,
+                              style: TextStyle(
+                                color: portaAccentOnDark(context),
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
@@ -1392,7 +1392,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                           left: 0,
                           width: x,
                           bottom: 6,
-                          child: Container(height: 3, color: portaEmber),
+                          child: Container(
+                            height: 3,
+                            color: portaAccentOnDark(context),
+                          ),
                         ),
                         Positioned(
                           left: x - 7,
@@ -1473,8 +1476,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       for (final chapter in playback.chapters)
         if (fraction(chapter.start) case final f? when f > 0)
           (f, Colors.white70),
-      if (fraction(playback.loopA) case final f?) (f, portaEmber),
-      if (fraction(playback.loopB) case final f?) (f, portaEmber),
+      if (fraction(playback.loopA) case final f?)
+        (f, portaAccentOnDark(context)),
+      if (fraction(playback.loopB) case final f?)
+        (f, portaAccentOnDark(context)),
     ];
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -1499,8 +1504,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                     label: 'Playback position',
                     child: SliderTheme(
                       data: SliderTheme.of(context).copyWith(
-                        activeTrackColor: portaEmber,
-                        thumbColor: portaEmber,
+                        activeTrackColor: portaAccentOnDark(context),
+                        thumbColor: portaAccentOnDark(context),
                         inactiveTrackColor: Colors.white30,
                         secondaryActiveTrackColor: Colors.white54,
                         trackHeight: 2,
@@ -1714,7 +1719,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                       style: FilledButton.styleFrom(
                         shape: const CircleBorder(),
                         padding: EdgeInsets.zero,
-                        backgroundColor: portaEmber,
+                        backgroundColor: portaAccentOnDark(context),
                         foregroundColor: const Color(0xFF241308),
                       ),
                       onPressed: () {
@@ -1833,7 +1838,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
               : null,
           child: Material(
             color: selected
-                ? portaEmber
+                ? portaAccentOnDark(context)
                 : bare
                 ? Colors.transparent
                 : dim,
@@ -2412,7 +2417,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     button: true,
     selected: selected,
     child: Material(
-      color: selected ? portaEmber : Colors.white.withValues(alpha: 0.1),
+      color: selected
+          ? portaAccentOnDark(context)
+          : Colors.white.withValues(alpha: 0.1),
       borderRadius: BorderRadius.circular(20),
       child: InkWell(
         borderRadius: BorderRadius.circular(20),
@@ -2811,7 +2818,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                           height: 44,
                           decoration: BoxDecoration(
                             color: option == mode
-                                ? portaEmber
+                                ? portaAccentOnDark(context)
                                 : Colors.transparent,
                             borderRadius: BorderRadius.circular(22),
                           ),

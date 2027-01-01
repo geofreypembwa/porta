@@ -15,10 +15,10 @@ import '../online/online_services.dart';
 import '../online/presentation/online_settings_screen.dart';
 import '../video/presentation/video_settings_screen.dart';
 import 'about_screen.dart';
+import 'appearance_screen.dart';
 import 'library_folders_screen.dart';
 import 'privacy_screen.dart';
 import 'settings_host.dart';
-import 'settings_screen.dart' show chooseTheme;
 import 'supported_formats_screen.dart';
 
 /// The places a setting can be, in the order of the main page.
@@ -49,6 +49,12 @@ typedef SettingsEntry = ({String label, SettingsPage page, String words});
 /// Rows every device shows, so a result never leads to a page without it.
 /// `settings_search_test.dart` opens each page and looks for its rows.
 const settingsEntries = <SettingsEntry>[
+  (label: 'Accent colour', page: SettingsPage.appearance, words: 'theme color'),
+  (
+    label: 'Black background',
+    page: SettingsPage.appearance,
+    words: 'theme amoled oled true black dark night',
+  ),
   (
     label: 'Reset sort and view choices',
     page: SettingsPage.images,
@@ -164,9 +170,6 @@ class _SettingsSearchScreenState extends State<SettingsSearchScreen> {
   void _open(SettingsPage page) {
     final host = widget.host;
     switch (page) {
-      case SettingsPage.appearance:
-        unawaited(chooseTheme(context, host.library));
-        return;
       case SettingsPage.library when host.onDeviceSettings != null:
         host.onDeviceSettings!();
         return;
@@ -186,6 +189,7 @@ class _SettingsSearchScreenState extends State<SettingsSearchScreen> {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => switch (page) {
+          SettingsPage.appearance => AppearanceScreen(library: host.library),
           SettingsPage.library => LibraryFoldersScreen(host: host),
           SettingsPage.formats => const SupportedFormatsScreen(),
           SettingsPage.images => ImageSettingsScreen(

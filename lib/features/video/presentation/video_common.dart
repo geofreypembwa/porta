@@ -361,12 +361,12 @@ class _VideoThumbnailState extends State<VideoThumbnail> {
                     child: _Badge('${(progress * 100).round().clamp(1, 99)}%'),
                   ),
                 if (widget.watched)
-                  const Positioned(
+                  Positioned(
                     left: 4,
                     top: 4,
                     child: Icon(
                       Icons.check_circle,
-                      color: portaEmber,
+                      color: portaAccentOnDark(context),
                       size: 18,
                     ),
                   ),
@@ -379,7 +379,7 @@ class _VideoThumbnailState extends State<VideoThumbnail> {
                       value: progress,
                       minHeight: 3,
                       backgroundColor: const Color(0x66000000),
-                      color: portaEmber,
+                      color: portaAccentOnDark(context),
                     ),
                   ),
               ],
