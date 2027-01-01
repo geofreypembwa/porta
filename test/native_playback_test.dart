@@ -1,5 +1,6 @@
 // Opt in on a Linux host with libmpv: PORTA_NATIVE_MEDIA_TEST=1 flutter test
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porta/features/files/file_access.dart';
@@ -213,6 +214,25 @@ void main() {
     },
     skip: !enabled,
   );
+
+  test('a DesktopThumbnails frame skips a black opening', () async {
+    final cache = await Directory.systemTemp.createTemp('porta-native-thumb');
+    addTearDown(() => cache.delete(recursive: true));
+    final thumbs = DesktopThumbnails(cacheDirectory: () async => cache);
+    addTearDown(thumbs.dispose);
+    // 0.4 s of black, then red.
+    final source = File('test/fixtures/media/dark_start.mp4').absolute;
+    final path = await thumbs.thumbnail(source.uri, width: 160);
+    expect(path, isNotNull);
+    final codec = await ui.instantiateImageCodec(
+      await File(path!).readAsBytes(),
+    );
+    final image = (await codec.getNextFrame()).image;
+    addTearDown(image.dispose);
+    final pixels = (await image.toByteData())!;
+    expect(pixels.getUint8(0), greaterThan(180), reason: 'red');
+    expect(pixels.getUint8(1), lessThan(70), reason: 'green');
+  }, skip: !enabled);
 }
 
 PlaybackSession _session(_TestMediaAccess access, {bool video = false}) =>

@@ -2,6 +2,11 @@
 
 All notable user- and contributor-facing capabilities in PORTA are summarized here.
 
+## [Unreleased]
+
+### Linux
+- Videos show thumbnails and covers on Linux. They were always blank before.
+
 ## [0.0.4] — 2026-12-28
 
 ### Changed

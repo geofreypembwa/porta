@@ -172,6 +172,9 @@ class DesktopThumbnails {
         ),
       );
       final native = player.platform as NativePlayer;
+      // media_kit starts with video decoding off until a screen is attached,
+      // and there is none here: without this no frame is ever written.
+      await native.setProperty('vid', 'auto');
       await native.setProperty('ao', 'null');
       await native.setProperty('aid', 'no');
       await native.setProperty('sub', 'no');
@@ -204,38 +207,36 @@ class DesktopThumbnails {
         }),
       );
 
+      // Open a tenth of the way in, past a black opening. Seeking after the
+      // file is open is too late: the first frame is already written.
+      await native.setProperty('start', '10%');
+
       await player.pause();
       await native.command(['loadfile', file.path, 'replace']);
       await ready.future.timeout(const Duration(seconds: 4), onTimeout: () {});
       if (failed) return null;
-
-      // Wait briefly for duration before jumping past an opening black frame.
-      for (var i = 0; i < 20 && player.state.duration <= Duration.zero; i++) {
-        await Future<void>.delayed(const Duration(milliseconds: 50));
-      }
-      final duration = player.state.duration;
-      if (duration > const Duration(milliseconds: 500)) {
-        await player.seek(
-          Duration(milliseconds: duration.inMilliseconds ~/ 10),
-        );
-      }
       await player.play();
 
-      File? captured;
+      Uint8List? captured;
       final deadline = DateTime.now().add(const Duration(seconds: 3));
-      while (DateTime.now().isBefore(deadline)) {
-        await for (final entity in frameDir.list(followLinks: false)) {
-          if (entity is File &&
-              entity.path.endsWith('.jpg') &&
-              await entity.length() > 0) {
-            captured = entity;
-          }
+      while (captured == null && DateTime.now().isBefore(deadline)) {
+        // Frames are numbered as they are written; the lowest is the one at
+        // the opening point. The folder lists them in no particular order.
+        final frames = [
+          await for (final entity in frameDir.list(followLinks: false))
+            if (entity is File && entity.path.endsWith('.jpg')) entity,
+        ]..sort((a, b) => a.path.compareTo(b.path));
+        if (frames.isNotEmpty) {
+          final bytes = await frames.first.readAsBytes();
+          // The engine may still be writing: take only a finished picture.
+          if (_isWholeJpeg(bytes)) captured = bytes;
         }
-        if (captured != null) break;
-        await Future<void>.delayed(const Duration(milliseconds: 40));
+        if (captured == null) {
+          await Future<void>.delayed(const Duration(milliseconds: 40));
+        }
       }
       await player.pause();
-      return captured == null ? null : await captured.readAsBytes();
+      return captured;
     } on Object {
       return null;
     } finally {
@@ -250,6 +251,11 @@ class DesktopThumbnails {
       }
     }
   }
+
+  static bool _isWholeJpeg(Uint8List bytes) =>
+      bytes.length > 3 &&
+      bytes[bytes.length - 2] == 0xff &&
+      bytes[bytes.length - 1] == 0xd9;
 
   /// Deterministic, collision-safe 128-bit digest encoded as hex for cache keys.
   static String _digest(String input) {
