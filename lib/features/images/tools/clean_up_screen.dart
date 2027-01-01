@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../shared/list_notice.dart';
 import '../../../shared/file_labels.dart';
 import '../../../shared/messages.dart';
 import '../../bin/delete_files.dart';
@@ -199,7 +200,7 @@ class _CleanUpScreenState extends State<CleanUpScreen>
     }
     final sets = _copies;
     if (sets.isEmpty) {
-      return const Center(child: Text('No identical copies found.'));
+      return const ListNotice('No identical copies found.');
     }
     final rows = <Widget>[
       Padding(
@@ -238,7 +239,7 @@ class _CleanUpScreenState extends State<CleanUpScreen>
     );
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Clean up'),
+        title: const Text('Clean up pictures'),
         bottom: TabBar(
           controller: _tabs,
           tabs: const [
@@ -255,7 +256,7 @@ class _CleanUpScreenState extends State<CleanUpScreen>
           children: [
             _copiesList(),
             largest.isEmpty
-                ? const Center(child: Text('No pictures here yet.'))
+                ? const ListNotice('No pictures here yet.')
                 : ListView.builder(
                     itemCount: largest.length,
                     itemBuilder: (_, index) => _row(largest[index]),

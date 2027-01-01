@@ -408,6 +408,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Select'));
     await tester.pumpAndSettle();
+    // Back ends the choosing and leaves the sheet open.
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Pages (2)'), findsOneWidget);
+    await tester.tap(find.text('Select'));
+    await tester.pumpAndSettle();
     expect(find.text('0 selected'), findsOneWidget);
     expect(
       tester

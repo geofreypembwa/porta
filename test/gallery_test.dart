@@ -657,6 +657,8 @@ void main() {
       final trips = find.widgetWithText(ListTile, 'Trips');
       expect(trips, findsOneWidget);
 
+      await tester.ensureVisible(trips);
+      await tester.pumpAndSettle();
       await tester.tap(trips);
       await tester.pumpAndSettle();
       expect(cell('Photo, 1 May 2026'), findsOneWidget);
@@ -797,6 +799,11 @@ void main() {
       expect(library.collections, ['Summer']);
       expect(cell('Photo, 24 December 2026'), findsOneWidget);
 
+      await choose(tester, 'Change cover');
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(GalleryAlbumScreen), findsOneWidget);
+      expect(find.textContaining('Tap the picture'), findsNothing);
       await choose(tester, 'Change cover');
       await tester.tap(cell('Photo, 24 December 2026'));
       await tester.pumpAndSettle();
@@ -1120,6 +1127,8 @@ void main() {
         expect(tester.takeException(), isNull, reason: 'years');
         await collections(tester);
         expect(tester.takeException(), isNull, reason: 'collections');
+        await tester.ensureVisible(find.byType(MemoryCard).first);
+        await tester.pumpAndSettle();
         await tester.tap(find.byType(MemoryCard).first);
         await tester.pump();
         await tester.pump(const Duration(seconds: 1));
@@ -1184,21 +1193,16 @@ void main() {
       expect(find.byType(CleanUpScreen), findsOneWidget);
     });
 
-    testWidgets('Utilities open the bin and Haven', (tester) async {
+    testWidgets('the bin and Haven open without scrolling past the albums', (
+      tester,
+    ) async {
       var bins = 0, havens = 0;
       await open(tester, onBin: () => bins++, onHaven: () => havens++);
+      for (var i = 0; i < 8; i++) {
+        await library.createCollection('Album $i');
+      }
       await collections(tester);
-      await tester.scrollUntilVisible(
-        find.text('Haven'),
-        100,
-        scrollable: find
-            .descendant(
-              of: find.byType(GalleryCollections),
-              matching: find.byType(Scrollable),
-            )
-            .first,
-      );
-      await tester.pumpAndSettle();
+      expect(find.text('Choose folders').hitTestable(), findsOneWidget);
       await tester.tap(find.text('Bin'));
       await tester.tap(find.text('Haven'));
       expect((bins, havens), (1, 1));

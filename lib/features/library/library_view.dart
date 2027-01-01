@@ -62,6 +62,7 @@ class LibraryView extends StatefulWidget {
     this.openPicker,
     this.query = '',
     this.onBatch,
+    this.list = 'files',
   });
 
   final List<LibraryFile> files;
@@ -74,6 +75,9 @@ class LibraryView extends StatefulWidget {
   final String query;
   final Future<bool> Function(List<LibraryFile>)? onBatch;
 
+  /// Which list this is, so that each keeps its own sort.
+  final String list;
+
   @override
   State<LibraryView> createState() => _LibraryViewState();
 }
@@ -85,12 +89,12 @@ class _LibraryViewState extends State<LibraryView> {
   List<LibraryFile> _listed = const [];
   LibraryCategory? _category;
 
-  /// One choice for Recent, Favorites and collections, kept across restarts.
+  /// One choice for all these lists, kept across restarts.
   bool get _grid => BrowsePreferences.shared.listGrid;
 
   Future<void> _remember(String sort, bool descending) async {
     try {
-      await BrowsePreferences.shared.setOrder('files', sort, descending);
+      await BrowsePreferences.shared.setOrder(widget.list, sort, descending);
     } on Exception {
       if (mounted) showMessage(context, 'The sort order could not be saved.');
     }
@@ -108,11 +112,11 @@ class _LibraryViewState extends State<LibraryView> {
 
   late _ListSort _sort =
       _ListSort.values.asNameMap()[BrowsePreferences.shared
-          .orderFor('files')
+          .orderFor(widget.list)
           ?.$1] ??
       _ListSort.original;
   late bool _descending =
-      BrowsePreferences.shared.orderFor('files')?.$2 ?? false;
+      BrowsePreferences.shared.orderFor(widget.list)?.$2 ?? false;
   final _selected = <Uri, LibraryFile>{};
   bool _updating = false;
 

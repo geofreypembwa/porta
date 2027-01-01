@@ -857,7 +857,7 @@ class _BrowserFolderPageState extends State<BrowserFolderPage>
                   snapshot.error is PlatformException &&
                           (snapshot.error as PlatformException).code ==
                               'storage_access_required'
-                      ? 'Shared storage access is off. Enable it in Settings -> Library & storage or grant folder access.'
+                      ? 'Shared storage access is off. Enable it in Settings → Library & storage or grant folder access.'
                       : 'This folder is unavailable. If access was removed, return and choose it again.',
                   actions: [
                     TextButton(

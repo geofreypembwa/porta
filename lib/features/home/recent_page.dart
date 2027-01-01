@@ -78,6 +78,7 @@ class RecentPage extends StatelessWidget {
             : 'Recent history is off.',
         openPicker: onPick,
         onBatch: onBatch,
+        list: 'recent',
       ),
     ],
   );

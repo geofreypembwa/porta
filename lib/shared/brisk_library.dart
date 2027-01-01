@@ -53,7 +53,7 @@ AppBar briskLibraryBar(
       ),
       IconButton(
         onPressed: onSettings,
-        tooltip: '$title settings',
+        tooltip: '${title.replaceFirst(RegExp(r's$'), '')} settings',
         icon: const Icon(Icons.settings_outlined),
       ),
       ...actions,

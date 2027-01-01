@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../library/browse_preferences.dart';
+import '../../shared/back_steps.dart';
 import '../../shared/selection_bar.dart';
 import '../../shared/sort_sheet.dart';
 import '../files/file_action_list.dart';
@@ -251,7 +252,7 @@ class _HavenListState extends State<HavenList> {
     context: context,
     builder: (dialog) => AlertDialog(
       scrollable: true,
-      title: const Text('Details'),
+      title: const Text('File information'),
       content: Text(
         [
           item.name,
@@ -318,20 +319,30 @@ class _HavenListState extends State<HavenList> {
         for (final item in all)
           if (_selected.contains(item.id)) item,
       ];
-      return Column(
-        children: [
-          if (chosen.isEmpty)
-            _bar(items, kinds, shown)
-          else
-            _choice(chosen, items),
-          Expanded(
-            child: ListView.builder(
-              itemCount: items.length,
-              itemBuilder: (context, index) =>
-                  _tile(items[index], choosing: chosen.isNotEmpty),
-            ),
+      // Back ends choosing before it leaves, and Haven locks on leaving.
+      return BackHold(
+        active: chosen.isNotEmpty,
+        child: PopScope(
+          canPop: chosen.isEmpty,
+          onPopInvokedWithResult: (popped, _) {
+            if (!popped) setState(_selected.clear);
+          },
+          child: Column(
+            children: [
+              if (chosen.isEmpty)
+                _bar(items, kinds, shown)
+              else
+                _choice(chosen, items),
+              Expanded(
+                child: ListView.builder(
+                  itemCount: items.length,
+                  itemBuilder: (context, index) =>
+                      _tile(items[index], choosing: chosen.isNotEmpty),
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       );
     },
   );

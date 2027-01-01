@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../shared/list_notice.dart';
 import '../preview/preview_key.dart';
 import '../preview/file_preview.dart';
 import '../../shared/dock_insets.dart';
@@ -211,7 +212,7 @@ class _FileListScreenState extends State<FileListScreen> {
             child: files == null
                 ? const Center(child: CircularProgressIndicator())
                 : files.isEmpty
-                ? const Center(child: Text('Nothing to clear here.'))
+                ? const ListNotice('Nothing to clear here.')
                 : ListView.builder(
                     padding: EdgeInsets.only(
                       bottom: 24 + bottomOverlayClearance(context),

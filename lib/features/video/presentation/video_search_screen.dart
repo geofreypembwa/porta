@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../shared/list_notice.dart';
 import '../data/subtitle_search.dart';
 import '../data/video_library.dart';
 import '../domain/video_item.dart';
@@ -101,7 +102,7 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
       ),
       bottomNavigationBar: const VideoMiniPlayer(),
       body: library == null
-          ? const Center(child: Text('Open Videos to load your library first.'))
+          ? const ListNotice('Open Videos to load your library first.')
           : ListenableBuilder(
               listenable: Listenable.merge([
                 library,

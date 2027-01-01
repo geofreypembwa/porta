@@ -413,7 +413,7 @@ Future<void> showVideoActions(
           }),
         ),
         ListTile(
-          leading: const Icon(Icons.queue_play_next),
+          leading: const Icon(Icons.playlist_play),
           title: const Text('Play next'),
           onTap: () => act(() {
             unawaited(video.playback.playNext([item]));
@@ -471,7 +471,7 @@ Future<void> showVideoActions(
           }),
         ),
         ListTile(
-          leading: const Icon(Icons.add_to_queue),
+          leading: const Icon(Icons.queue_music),
           title: const Text('Add to queue'),
           onTap: () => act(() {
             unawaited(video.playback.addToQueue([item]));
@@ -1065,7 +1065,7 @@ class _VideoListViewState extends State<VideoListView> {
           const SizedBox(width: 4),
         ],
         IconButton(
-          tooltip: 'Shuffle',
+          tooltip: 'Shuffle all',
           onPressed: visible.isEmpty
               ? null
               : () => playVideos(
@@ -1163,12 +1163,12 @@ class _VideoListViewState extends State<VideoListView> {
           await playVideos(context, items, continuous: true, shuffle: true);
           return true;
         }),
-        SelectionAction(Icons.queue_play_next, 'Play next', () async {
+        SelectionAction(Icons.playlist_play, 'Play next', () async {
           await video.playback.playNext(items);
           if (context.mounted) showMessage(context, 'Playing next.');
           return true;
         }),
-        SelectionAction(Icons.add_to_queue, 'Add to queue', () async {
+        SelectionAction(Icons.queue_music, 'Add to queue', () async {
           await video.playback.addToQueue(items);
           if (context.mounted) showMessage(context, 'Added to queue.');
           return true;

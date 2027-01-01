@@ -7,7 +7,7 @@ import '../domain/document_format.dart';
 import '../../../shared/messages.dart';
 import '../../../shared/settings_heading.dart';
 
-/// Documents settings. Every option changes real behavior; clearing data
+/// Document settings. Every option changes real behavior; clearing data
 /// never deletes files, Favorites, collections or PORTA Recent.
 class DocumentSettingsScreen extends StatelessWidget {
   const DocumentSettingsScreen({
@@ -25,7 +25,7 @@ class DocumentSettingsScreen extends StatelessWidget {
     final store = services.store;
     final library = services.loadedLibrary;
     return Scaffold(
-      appBar: AppBar(title: const Text('Documents settings')),
+      appBar: AppBar(title: const Text('Document settings')),
       body: ListenableBuilder(
         listenable: Listenable.merge([store, ?library]),
         builder: (context, _) => ListView(

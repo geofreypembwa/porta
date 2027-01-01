@@ -237,7 +237,7 @@ class AudioSettingsScreen extends StatelessWidget {
               title: const Text('Lyrics text'),
               subtitle: Text(
                 '${(store.lyricsScale * 100).round()}% · '
-                '${store.lyricsCentered ? 'Centred' : 'Left-aligned'}',
+                '${store.lyricsCentered ? 'Centered' : 'Left-aligned'}',
               ),
               trailing: TextButton(
                 onPressed: () => runAudioAction(

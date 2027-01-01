@@ -68,6 +68,40 @@ void main() {
     expect(BrowsePreferences.shared.grid, isFalse);
   });
 
+  testWidgets('each list of files keeps its own sort', (tester) async {
+    addTearDown(BrowsePreferences.shared.reset);
+    Widget view(String list) => MaterialApp(
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: LibraryView(
+            key: UniqueKey(),
+            list: list,
+            files: [
+              LibraryFile(
+                Uri.file('/a/one.txt'),
+                const FileDetails(name: 'one.txt'),
+              ),
+            ],
+            onOpen: (_) {},
+            onMenu: (_) {},
+            emptyMessage: 'Nothing.',
+          ),
+        ),
+      ),
+    );
+    await tester.pumpWidget(view('favorites'));
+    await tester.tap(find.byTooltip(RegExp('^Sort:')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Name'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(BrowsePreferences.shared.orderFor('favorites')?.$1, 'name');
+    expect(BrowsePreferences.shared.orderFor('recent'), isNull);
+    await tester.pumpWidget(view('recent'));
+    expect(find.byTooltip(RegExp('^Sort: Name')), findsNothing);
+  });
+
   test('the list or grid choice is saved to disk', () async {
     final folder = await Directory.systemTemp.createTemp('porta-view');
     addTearDown(() => folder.delete(recursive: true));

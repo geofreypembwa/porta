@@ -75,7 +75,7 @@ const _xlsx = DocumentFormat(
   limits: [
     'Formulas show their last saved results; PORTA does not recalculate.',
     'Charts, images, shapes, borders, conditional formatting and pivot tables are not drawn.',
-    'Theme colours are approximated.',
+    'Theme colors are approximated.',
   ],
 );
 const _pptx = DocumentFormat(

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../shared/list_notice.dart';
 import '../../../shared/sort_sheet.dart';
 import '../../../shared/dock_insets.dart';
 import '../../../shared/library_floating_header.dart';
@@ -197,134 +198,132 @@ class AlbumScreen extends StatelessWidget {
   final String albumKey;
 
   @override
-  Widget build(BuildContext context) => libraryBuilder(context, (
-    context,
-    library,
-  ) {
-    final album = library.albums
-        .where((album) => album.key == albumKey)
-        .firstOrNull;
-    if (album == null) {
-      return const AudioPage(
-        title: 'Album',
-        body: Center(child: Text('This album is no longer in your library.')),
-      );
-    }
-    final multiDisc = album.discs.length > 1;
-    final theme = Theme.of(context);
-    final facts = [
-      if (album.year case final year?) '$year',
-      countLabel(album.tracks.length, 'track'),
-      if (album.duration case final duration?) totalLabel(duration),
-    ].join(' · ');
-    return AudioPage(
-      title: album.title,
-      actions: [
-        IconButton(
-          tooltip: 'Add album to queue',
-          icon: const Icon(Icons.queue_music),
-          onPressed: () {
-            unawaited(
-              AudioScope.of(context).controller.addToQueue(album.tracks),
-            );
-            showMessage(context, 'Added to queue.');
-          },
-        ),
-        IconButton(
-          tooltip: 'Add album to playlist',
-          icon: const Icon(Icons.playlist_add),
-          onPressed: () => addToPlaylist(context, album.tracks),
-        ),
-        PopupMenuButton<String>(
-          tooltip: 'Album cover',
-          icon: const Icon(Icons.image_outlined),
-          onSelected: (value) => value == 'choose'
-              ? chooseAlbumCover(context, album.key)
-              : resetAlbumCover(context, album.key),
-          itemBuilder: (_) => [
-            const PopupMenuItem(
-              value: 'choose',
-              child: Text('Choose cover image'),
+  Widget build(BuildContext context) =>
+      libraryBuilder(context, (context, library) {
+        final album = library.albums
+            .where((album) => album.key == albumKey)
+            .firstOrNull;
+        if (album == null) {
+          return const AudioPage(
+            title: 'Album',
+            body: ListNotice('This album is no longer in your library.'),
+          );
+        }
+        final multiDisc = album.discs.length > 1;
+        final theme = Theme.of(context);
+        final facts = [
+          if (album.year case final year?) '$year',
+          countLabel(album.tracks.length, 'track'),
+          if (album.duration case final duration?) totalLabel(duration),
+        ].join(' · ');
+        return AudioPage(
+          title: album.title,
+          actions: [
+            IconButton(
+              tooltip: 'Add album to queue',
+              icon: const Icon(Icons.queue_music),
+              onPressed: () {
+                unawaited(
+                  AudioScope.of(context).controller.addToQueue(album.tracks),
+                );
+                showMessage(context, 'Added to queue.');
+              },
             ),
-            if (AudioScope.of(context).store.hasAlbumCover(album.key))
-              const PopupMenuItem(
-                value: 'reset',
-                child: Text('Use cover from audio files'),
-              ),
-          ],
-        ),
-      ],
-      body: StickyHeroScrollView(
-        hero: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Wrap(
-            spacing: 20,
-            runSpacing: 16,
-            crossAxisAlignment: WrapCrossAlignment.end,
-            children: [
-              AudioArtwork(
-                albumKey: album.key,
-                track: album.artworkTrack,
-                size: 180,
-                radius: 18,
-              ),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 480),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Semantics(
-                      header: true,
-                      child: Text(
-                        album.title,
-                        style: theme.textTheme.headlineSmall,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    InkWell(
-                      onTap: album.artist == 'Various artists'
-                          ? null
-                          : () => openArtist(context, album.artist),
-                      child: Text(
-                        album.artist,
-                        style: theme.textTheme.titleMedium,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      facts,
-                      style: TextStyle(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
+            IconButton(
+              tooltip: 'Add album to playlist',
+              icon: const Icon(Icons.playlist_add),
+              onPressed: () => addToPlaylist(context, album.tracks),
+            ),
+            PopupMenuButton<String>(
+              tooltip: 'Album cover',
+              icon: const Icon(Icons.image_outlined),
+              onSelected: (value) => value == 'choose'
+                  ? chooseAlbumCover(context, album.key)
+                  : resetAlbumCover(context, album.key),
+              itemBuilder: (_) => [
+                const PopupMenuItem(
+                  value: 'choose',
+                  child: Text('Choose cover image'),
                 ),
-              ),
-            ],
-          ),
-        ),
-        body: TrackListView(
-          storageKey: 'album:$albumKey',
-          sortKey: 'album-detail',
-          queueSourceLabel: album.title,
-          tracks: album.tracks,
-          initialSort: TrackSort.trackNumber,
-          sorts: const [
-            TrackSort.trackNumber,
-            TrackSort.title,
-            TrackSort.duration,
+                if (AudioScope.of(context).store.hasAlbumCover(album.key))
+                  const PopupMenuItem(
+                    value: 'reset',
+                    child: Text('Use cover from audio files'),
+                  ),
+              ],
+            ),
           ],
-          numbered: true,
-          showAlbum: false,
-          sectionOf: multiDisc
-              ? (track) => 'Disc ${track.tags.disc ?? 1}'
-              : null,
-          onOpenArtist: (track) => openArtistOf(context, track),
-          usePrimaryScroll: true,
-        ),
-      ),
-    );
-  });
+          body: StickyHeroScrollView(
+            hero: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Wrap(
+                spacing: 20,
+                runSpacing: 16,
+                crossAxisAlignment: WrapCrossAlignment.end,
+                children: [
+                  AudioArtwork(
+                    albumKey: album.key,
+                    track: album.artworkTrack,
+                    size: 180,
+                    radius: 18,
+                  ),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 480),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Semantics(
+                          header: true,
+                          child: Text(
+                            album.title,
+                            style: theme.textTheme.headlineSmall,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        InkWell(
+                          onTap: album.artist == 'Various artists'
+                              ? null
+                              : () => openArtist(context, album.artist),
+                          child: Text(
+                            album.artist,
+                            style: theme.textTheme.titleMedium,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          facts,
+                          style: TextStyle(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            body: TrackListView(
+              storageKey: 'album:$albumKey',
+              sortKey: 'album-detail',
+              queueSourceLabel: album.title,
+              tracks: album.tracks,
+              initialSort: TrackSort.trackNumber,
+              sorts: const [
+                TrackSort.trackNumber,
+                TrackSort.title,
+                TrackSort.duration,
+              ],
+              numbered: true,
+              showAlbum: false,
+              sectionOf: multiDisc
+                  ? (track) => 'Disc ${track.tags.disc ?? 1}'
+                  : null,
+              onOpenArtist: (track) => openArtistOf(context, track),
+              usePrimaryScroll: true,
+            ),
+          ),
+        );
+      });
 }
 
 // Artists --------------------------------------------------------------------

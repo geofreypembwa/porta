@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../shared/list_notice.dart';
 import '../../continue/continue_actions.dart';
 import '../../continue/continue_card.dart';
 import '../../continue/continue_entries.dart';
@@ -518,7 +519,7 @@ class _VideoPlaylistScreenState extends State<VideoPlaylistScreen> {
         if (playlist == null) {
           return const VideoPage(
             title: 'Playlist',
-            body: Center(child: Text('This playlist was deleted.')),
+            body: ListNotice('This playlist was deleted.'),
           );
         }
         // Where each shown entry sits in the playlist: the ones in the bin or
@@ -585,7 +586,7 @@ class _VideoPlaylistScreenState extends State<VideoPlaylistScreen> {
                             unawaited(video.playback.addToQueue(playable));
                             showMessage(context, 'Added to queue.');
                           },
-                    icon: const Icon(Icons.add_to_queue),
+                    icon: const Icon(Icons.queue_music),
                     label: const Text('Add to queue'),
                   ),
                 ],
@@ -621,7 +622,7 @@ class _VideoPlaylistScreenState extends State<VideoPlaylistScreen> {
                   child: Padding(
                     padding: EdgeInsets.all(32),
                     child: Text(
-                      'This playlist is empty. Add videos from their menu in Video.',
+                      'This playlist is empty. Add videos from their menu in Videos.',
                       textAlign: TextAlign.center,
                     ),
                   ),

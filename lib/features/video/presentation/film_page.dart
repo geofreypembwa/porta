@@ -4,6 +4,7 @@ import 'dart:ui';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../shared/list_notice.dart';
 import '../../../shared/dock_insets.dart';
 import '../../../shared/messages.dart';
 import '../data/film_files.dart';
@@ -112,7 +113,7 @@ class FilmPage extends StatelessWidget {
         if (movie == null) {
           return const VideoPage(
             title: 'Movie',
-            body: Center(child: Text('This video is no longer here.')),
+            body: ListNotice('This video is no longer here.'),
           );
         }
         return FilmFilesBuilder(

@@ -353,10 +353,7 @@ class _MemoryScreenState extends State<MemoryScreen>
           scale: CurvedAnimation(parent: animation, curve: Curves.easeOutBack),
           child: child,
         ),
-        child: Icon(
-          on ? Icons.favorite : Icons.favorite_border,
-          key: ValueKey(on),
-        ),
+        child: Icon(on ? Icons.star : Icons.star_outline, key: ValueKey(on)),
       ),
     );
   }

@@ -4,6 +4,14 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 
 ## [Unreleased]
 
+### Finding your way
+- Gallery's Bin, Haven, Clean up pictures and Choose folders are buttons at the top of Collections, not rows under the last album.
+- The pictures clean-up is called "Clean up pictures" in both Images and Gallery.
+- Recent, Favorites and collections each keep their own sort. Sorting one no longer reorders the others (earlier choices for these lists start fresh).
+- Back ends choosing first in Haven, in a Gallery album's Change cover and in a PDF's Pages.
+- The same action looks the same everywhere: one select icon, a star for favorites, one icon each for Play next and Add to queue, "Shuffle all", "Pin to top", "Image settings" and "Document settings", and American spelling.
+- Empty screens that showed a bare line now use the same design as the sections.
+
 ### Every file opens
 - A file PORTA has no viewer for now opens on its own screen instead of a message: what it looks like, its size, and its start as text (with search) or as bytes. Open with and Share are there on Android.
 - More sound and video opens in the players: AAC, M4B, WMA, AIFF, Monkey's Audio, WavPack, Matroska audio, 3GP, M4V, WMV, FLV, transport streams (TS, MTS, M2TS), MPEG and Ogg video. Before, they showed only their details.

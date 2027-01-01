@@ -39,7 +39,7 @@ enum ListeningCollection {
     'Audio in the order PORTA first found it, newest first.',
   ),
   withLyrics(
-    'With Lyrics',
+    'With lyrics',
     Icons.lyrics_outlined,
     'Tracks with offline lyrics added in PORTA, a sibling .lrc file, or embedded lyrics.',
   );

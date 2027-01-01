@@ -319,6 +319,17 @@ void main() {
       expect(find.text('Moved 2 files out of Haven.'), findsOneWidget);
     });
 
+    testWidgets('Back ends choosing and stays in Haven', (tester) async {
+      await inside(tester, const Size(412, 915));
+      await tester.longPress(find.text('beach.jpg'));
+      await tester.pumpAndSettle();
+      expect(find.text('1 selected'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('1 selected'), findsNothing);
+      expect(find.text('beach.jpg'), findsOneWidget);
+    });
+
     testWidgets('go to Downloads when the old folder is gone', (tester) async {
       await inside(tester, const Size(412, 915));
       files.folderGone = true;

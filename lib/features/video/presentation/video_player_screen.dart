@@ -2662,9 +2662,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
           ),
           if (library)
             PanelAction(
-              icon: favorite
-                  ? Icons.favorite_rounded
-                  : Icons.favorite_border_rounded,
+              icon: favorite ? Icons.star_rounded : Icons.star_outline_rounded,
               label: 'Favorites',
               selected: favorite,
               toggle: true,

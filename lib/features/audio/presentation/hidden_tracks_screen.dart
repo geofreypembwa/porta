@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../shared/list_notice.dart';
 import '../../../shared/dock_insets.dart';
 import '../../../shared/porta_page_route.dart';
 import '../audio_services.dart';
@@ -47,7 +48,7 @@ class HiddenTracksScreen extends StatelessWidget {
               ),
           ],
           body: hidden.isEmpty
-              ? const Center(child: Text('No hidden tracks.'))
+              ? const ListNotice('No hidden tracks.')
               : ListView(
                   padding: EdgeInsets.only(
                     bottom: 24 + bottomOverlayClearance(context),

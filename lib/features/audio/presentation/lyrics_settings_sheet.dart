@@ -161,7 +161,7 @@ class _LyricsSettings extends StatelessWidget {
                   _Choice<bool>(
                     label: 'Alignment',
                     value: store.lyricsCentered,
-                    options: const [(false, 'Left'), (true, 'Centre')],
+                    options: const [(false, 'Left'), (true, 'Center')],
                     onChanged: (value) => unawaited(save(centered: value)),
                   ),
 

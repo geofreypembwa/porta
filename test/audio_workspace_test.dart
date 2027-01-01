@@ -659,8 +659,8 @@ void main() {
       await tester.tap(find.text('Airy'));
       await tester.pumpAndSettle();
       expect(store.lyricsSpacing, 1.5);
-      await tester.ensureVisible(find.text('Centre'));
-      await tester.tap(find.text('Centre'));
+      await tester.ensureVisible(find.text('Center'));
+      await tester.tap(find.text('Center'));
       await tester.pumpAndSettle();
       expect(store.lyricsCentered, isTrue);
 

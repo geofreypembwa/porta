@@ -723,6 +723,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     String empty = 'No files here yet.',
     List<Widget> actions = const [],
     String? section,
+    String list = 'files',
   }) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -741,6 +742,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   onBatch: _batchActions,
                   filter: filter,
                   query: query,
+                  list: list,
                 ),
               ),
             ),
@@ -881,12 +883,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     filter: false,
     empty: 'Add files from their menu or from a selection.',
     section: 'My collections',
+    list: 'collections',
   );
 
   void _showFavorites() => _showFiles(
     'Favorites',
     () => widget.library.favorites,
     empty: 'Star a file from its menu to keep it here.',
+    list: 'favorites',
   );
 
   void _showCollections() {

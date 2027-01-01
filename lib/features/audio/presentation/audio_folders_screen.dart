@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../shared/list_notice.dart';
 import '../../../shared/scroll_peek.dart';
 import '../../device_library/device_library.dart' show StorageVolumeKind;
 import '../audio_services.dart';
@@ -143,7 +144,7 @@ class _AudioFoldersScreenState extends State<AudioFoldersScreen>
         if (controller == null) {
           return const AudioPage(
             title: 'Folders',
-            body: Center(child: Text('No music folders found.')),
+            body: ListNotice('No music folders found.'),
           );
         }
         return Scaffold(

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../shared/list_notice.dart';
 import '../../../shared/busy_line.dart';
 import '../../../shared/back_steps.dart';
 import '../../../shared/dock_insets.dart';
@@ -230,7 +231,7 @@ mixin _GalleryPage<T extends StatefulWidget> on State<T> {
 
   Widget selectButton({required bool enabled}) => IconButton(
     tooltip: 'Select',
-    icon: const Icon(Icons.check_box_outlined),
+    icon: const Icon(Icons.checklist),
     onPressed: enabled ? selection.start : null,
   );
 }
@@ -901,7 +902,7 @@ class _GalleryAlbumScreenState extends State<GalleryAlbumScreen>
   Widget build(BuildContext context) {
     final items = _items;
     final album = _album;
-    return selectable(
+    final screen = selectable(
       Scaffold(
         appBar: AppBar(
           title: Text(album ?? widget.title),
@@ -926,7 +927,7 @@ class _GalleryAlbumScreenState extends State<GalleryAlbumScreen>
                 ),
               Expanded(
                 child: items.isEmpty
-                    ? const Center(child: Text('Nothing here yet.'))
+                    ? const ListNotice('Nothing here yet.')
                     : GalleryTimeline(
                         items: items,
                         library: host.library,
@@ -946,6 +947,17 @@ class _GalleryAlbumScreenState extends State<GalleryAlbumScreen>
             ],
           ),
         ),
+      ),
+    );
+    // Back gives up choosing a cover before it leaves the album.
+    return BackHold(
+      active: _choosingCover,
+      child: PopScope(
+        canPop: !_choosingCover,
+        onPopInvokedWithResult: (popped, _) {
+          if (!popped) setState(() => _choosingCover = false);
+        },
+        child: screen,
       ),
     );
   }

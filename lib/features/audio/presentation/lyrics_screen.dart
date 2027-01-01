@@ -216,7 +216,7 @@ class _LyricsScreenState extends State<LyricsScreen> {
             itemBuilder: (_) => [
               PopupMenuItem(
                 value: 'align',
-                child: Text(centered ? 'Align left' : 'Centre lines'),
+                child: Text(centered ? 'Align left' : 'Center lines'),
               ),
               const PopupMenuItem(
                 value: 'earlier',

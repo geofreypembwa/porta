@@ -583,7 +583,7 @@ class EqSheetBodyState extends State<EqSheetBody> {
                     divisions: 20,
                     rest: 0,
                     format: (v) => v == 0
-                        ? 'Centre'
+                        ? 'Center'
                         : '${(v.abs() * 100).round()}% ${v < 0 ? 'left' : 'right'}',
                     onChanged: (v) => _edit(draft.copyWith(balance: v)),
                     onEnd: (v) =>

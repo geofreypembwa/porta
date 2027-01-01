@@ -132,12 +132,8 @@ class GalleryCollections extends StatelessWidget {
         ),
       );
 
-  Widget _row(IconData icon, String title, VoidCallback onTap) => ListTile(
-    leading: Icon(icon),
-    title: Text(title),
-    trailing: const Icon(Icons.chevron_right),
-    onTap: onTap,
-  );
+  Widget _utility(IconData icon, String title, VoidCallback onTap) =>
+      ActionChip(avatar: Icon(icon), label: Text(title), onPressed: onTap);
 
   @override
   Widget build(BuildContext context) {
@@ -149,6 +145,38 @@ class GalleryCollections extends StatelessWidget {
     return CustomScrollView(
       key: const PageStorageKey('gallery collections'),
       slivers: [
+        // First, so that none of them sits under the last album.
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Wrap(
+              spacing: 8,
+              children: [
+                if (onBin case final open?)
+                  _utility(Icons.delete_outline, 'Bin', open),
+                if (onHaven case final open?)
+                  _utility(Icons.lock_outline, 'Haven', open),
+                if (onCleanUp case final open?)
+                  _utility(
+                    Icons.cleaning_services_outlined,
+                    'Clean up pictures',
+                    open,
+                  ),
+                _utility(
+                  Icons.create_new_folder_outlined,
+                  'Choose folders',
+                  onFolders,
+                ),
+                if (onShowHidden case final show?)
+                  _utility(
+                    Icons.visibility_outlined,
+                    'Show hidden memories',
+                    show,
+                  ),
+              ],
+            ),
+          ),
+        ),
         if (memories.isNotEmpty) ...[
           _heading(context, 'Memories'),
           SliverToBoxAdapter(
@@ -230,19 +258,6 @@ class GalleryCollections extends StatelessWidget {
             ],
           ),
         ],
-        _heading(context, 'Utilities'),
-        SliverList.list(
-          children: [
-            if (onBin case final open?) _row(Icons.delete_outline, 'Bin', open),
-            if (onHaven case final open?)
-              _row(Icons.lock_outline, 'Haven', open),
-            if (onCleanUp case final open?)
-              _row(Icons.cleaning_services_outlined, 'Clean up pictures', open),
-            if (onShowHidden case final show?)
-              _row(Icons.visibility_outlined, 'Show hidden memories', show),
-            _row(Icons.create_new_folder_outlined, 'Choose folders', onFolders),
-          ],
-        ),
         SliverToBoxAdapter(
           child: SizedBox(height: 16 + bottomOverlayClearance(context)),
         ),

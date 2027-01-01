@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../shared/list_notice.dart';
 import '../../../shared/dock_insets.dart';
 import '../../../shared/porta_page_route.dart';
 import '../domain/audio_track.dart';
@@ -45,7 +46,7 @@ class DuplicatesScreen extends StatelessWidget {
           if (groups.isEmpty)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 48),
-              child: Center(child: Text('No duplicates found.')),
+              child: ListNotice('No duplicates found.'),
             )
           else ...[
             Text(

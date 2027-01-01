@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../shared/list_notice.dart';
 import '../../../shared/sort_sheet.dart';
 import '../../../shared/highlighted_text.dart';
 import '../../../shared/porta_page_route.dart';
@@ -104,7 +105,7 @@ class _AudioSearchScreenState extends State<AudioSearchScreen> {
       ),
       bottomNavigationBar: const MiniPlayer(),
       body: library == null
-          ? const Center(child: Text('Open Audio to load your library first.'))
+          ? const ListNotice('Open Audio to load your library first.')
           : ListenableBuilder(
               listenable: Listenable.merge([
                 library,

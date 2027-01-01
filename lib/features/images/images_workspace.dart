@@ -493,7 +493,7 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
                             avatar: const Icon(
                               Icons.cleaning_services_outlined,
                             ),
-                            label: const Text('Clean up'),
+                            label: const Text('Clean up pictures'),
                             onPressed: _cleanUp,
                           ),
                       ],
@@ -691,7 +691,7 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
             ),
             IconButton(
               tooltip: 'Select images',
-              icon: const Icon(Icons.check_box_outlined),
+              icon: const Icon(Icons.checklist),
               onPressed: count == 0 || _selection.active
                   ? null
                   : _selection.start,

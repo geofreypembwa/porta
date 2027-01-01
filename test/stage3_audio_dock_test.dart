@@ -494,7 +494,7 @@ void main() {
   );
 
   testWidgets(
-    'Playlists Listening collections includes With Lyrics and tracks with added offline lyrics',
+    'Playlists Listening collections includes With lyrics and tracks with added offline lyrics',
     (tester) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 3;
@@ -561,12 +561,12 @@ void main() {
         await settle('open tab $label');
       }
 
-      // Playlists -> Listening collections -> With Lyrics starts empty.
+      // Playlists -> Listening collections -> With lyrics starts empty.
       await openTab('Playlists');
       expect(find.text('Listening collections'), findsOneWidget);
-      expect(find.widgetWithText(ListTile, 'With Lyrics'), findsOneWidget);
+      expect(find.widgetWithText(ListTile, 'With lyrics'), findsOneWidget);
 
-      await tester.tap(find.widgetWithText(ListTile, 'With Lyrics'));
+      await tester.tap(find.widgetWithText(ListTile, 'With lyrics'));
       await pumpLyricsIo();
       expect(find.byType(WithLyricsScreen), findsOneWidget);
       expect(find.text('alpha'), findsNothing);
@@ -602,7 +602,7 @@ void main() {
       await tester.pageBack();
       await settle('back from lyrics');
       await openTab('Playlists');
-      await tester.tap(find.widgetWithText(ListTile, 'With Lyrics'));
+      await tester.tap(find.widgetWithText(ListTile, 'With lyrics'));
       await pumpLyricsIo();
 
       expect(find.text('alpha'), findsOneWidget);

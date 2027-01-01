@@ -752,7 +752,7 @@ class _ExploreViewState extends State<_ExploreView> {
               () => store.setFolderPinned(folder.path, !pinned),
             );
           },
-          child: Text(pinned ? 'Unpin' : 'Pin to the top'),
+          child: Text(pinned ? 'Unpin' : 'Pin to top'),
         ),
         PopupMenuItem(
           value: () async {

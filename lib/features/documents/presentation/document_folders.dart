@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../shared/list_notice.dart';
 import '../../../shared/library_floating_header.dart';
 import '../../../shared/scroll_peek.dart';
 import '../../device_library/device_library.dart' show StorageVolumeKind;
@@ -303,7 +304,7 @@ class _DocumentFoldersScreenState extends State<DocumentFoldersScreen>
         if (controller == null) {
           return Scaffold(
             appBar: AppBar(title: const Text('Folders')),
-            body: const Center(child: Text('No document folders found.')),
+            body: const ListNotice('No document folders found.'),
           );
         }
         return Scaffold(

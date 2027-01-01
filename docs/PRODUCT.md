@@ -174,6 +174,26 @@ The same groups, in the same order (Images, Videos, Audio, Documents), wherever 
 - A dropdown with long options sits under its title, not beside it.
 - Not done: search does not scroll to the row, and Audio keeps its older order within Library.
 
+### Consistency and finding your way (2027-01)
+
+Audit of every screen, from the code (owner's request, 2027-01-01). Ranked by how often someone meets it.
+
+| # | Found | Fix |
+| --- | --- | --- |
+| 1 | In Gallery, Bin, Haven, Clean up and Choose folders sit under the last album in Collections. | Buttons at the top of Collections. |
+| 2 | The same pictures clean-up is "Clean up" in Images and "Clean up pictures" in Gallery; Videos says "Clean up videos". | "Clean up pictures" in both. |
+| 3 | Starting a selection has two icons, and Sort, View and Select change places between sections. | One icon; Sort, View, Select in that order. |
+| 4 | Recent, Favorites and collections share one sort, so sorting Favorites reorders Recent; their selection bar scrolls away. | A sort per list; the bar stays. |
+| 5 | Back leaves the screen while choosing files in Haven, a Gallery album cover or PDF pages. | Back ends the choosing first. |
+| 6 | Search under More has its own sort and grid controls and forgets both; Audio search forgets its sort. | The shared controls, remembered. |
+| 7 | One action, two icons or names (favorite, play next, add to queue, shuffle, pin, file information), "Images settings", and some British spelling. | One of each. |
+| 8 | Many pushed screens show a bare line of text when empty. | The shared empty design. |
+| 9 | Browse and Recent show a checkbox on every row; the sections use a Select button. | A Select button, checkboxes only while selecting. |
+
+Items 1 to 5, 7 and 8 are built (2027-01-01), except that Recent and Favorites' selection bar still scrolls with the list and "File information" still has more than one shape.
+
+Kept on purpose: holding a picture selects in Images and Gallery (holding other files previews), and Gallery has no sort because it is by date.
+
 ### Future modules (the digital workspace)
 
 The next release work belongs to the universal viewer. Fix or formally scope Android video on physical hardware, write a supported-format and platform matrix, complete notices and signing, and verify native memory and 16 KiB compatibility. The BRISK workspace roadmap follows those gates.

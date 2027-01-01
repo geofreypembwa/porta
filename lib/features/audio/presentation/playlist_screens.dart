@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../shared/list_notice.dart';
 import '../../../shared/dock_insets.dart';
 import '../../../shared/library_floating_header.dart';
 import '../../../shared/sticky_hero_scroll_view.dart';
@@ -242,7 +243,7 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
     if (playlist == null) {
       return const AudioPage(
         title: 'Playlist',
-        body: Center(child: Text('This playlist was deleted.')),
+        body: ListNotice('This playlist was deleted.'),
       );
     }
     final tracks = [

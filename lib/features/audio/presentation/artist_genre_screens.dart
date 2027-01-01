@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../shared/list_notice.dart';
 import '../../../shared/sort_sheet.dart';
 import '../../../shared/dock_insets.dart';
 import '../../../shared/library_floating_header.dart';
@@ -30,7 +31,7 @@ class ArtistScreen extends StatelessWidget {
     if (artist == null) {
       return AudioPage(
         title: name,
-        body: const Center(child: Text('No tracks by this artist remain.')),
+        body: const ListNotice('No tracks by this artist remain.'),
       );
     }
     final albums = groupAlbums(artist.tracks)

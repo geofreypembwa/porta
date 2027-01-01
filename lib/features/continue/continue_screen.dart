@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../shared/list_notice.dart';
 import 'continue_actions.dart';
 import 'continue_card.dart';
 import 'continue_entries.dart';
@@ -87,7 +88,7 @@ class _ContinueScreenState extends State<ContinueScreen> {
             ),
             Expanded(
               child: entries.isEmpty
-                  ? const Center(child: Text('Nothing in progress.'))
+                  ? const ListNotice('Nothing in progress.')
                   : ListView.separated(
                       padding: const EdgeInsets.all(16),
                       itemCount: entries.length,

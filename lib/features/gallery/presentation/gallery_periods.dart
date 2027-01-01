@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../shared/list_notice.dart';
 import '../../../shared/dock_insets.dart';
 import '../../../shared/file_labels.dart';
 import '../domain/gallery_item.dart';
@@ -53,7 +54,7 @@ class _GalleryPeriodListState extends State<GalleryPeriodList> {
   @override
   Widget build(BuildContext context) {
     if (widget.periods.isEmpty) {
-      return const Center(child: Text('No pictures with a date yet.'));
+      return const ListNotice('No pictures with a date yet.');
     }
     return RefreshIndicator(
       onRefresh: widget.onRefresh,

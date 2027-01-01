@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../shared/list_notice.dart';
 import '../../../shared/cover_card.dart';
 import '../../../shared/dock_insets.dart';
 import '../data/video_library.dart';
@@ -45,7 +46,7 @@ class SeriesView extends StatelessWidget {
               Padding(
                 padding: EdgeInsets.all(32),
                 child: Text(
-                  'Episodes are recognised by a name such as “Show S01E02”, '
+                  'Episodes are recognized by a name such as “Show S01E02”, '
                   'or a folder such as “Show/Season 1”.',
                   textAlign: TextAlign.center,
                 ),
@@ -127,7 +128,7 @@ class _ShowScreenState extends State<ShowScreen> {
     if (show == null) {
       return const VideoPage(
         title: 'Series',
-        body: Center(child: Text('No episodes are left here.')),
+        body: ListNotice('No episodes are left here.'),
       );
     }
     final next = show.nextUp((item) => _watched(video, item));

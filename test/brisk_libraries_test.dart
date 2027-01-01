@@ -93,7 +93,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(PictureTimeline<ImageItem>), findsNothing);
       expect(find.text('sample.png'), findsOneWidget);
-      await tester.tap(find.byTooltip('Images settings'));
+      await tester.tap(find.byTooltip('Image settings'));
       await tester.pumpAndSettle();
       expect(find.text('Reset sort and view choices'), findsOneWidget);
       await tester.tap(find.text('Reset sort and view choices'));

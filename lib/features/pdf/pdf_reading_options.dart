@@ -114,7 +114,7 @@ class _PagesSheetState extends State<_PagesSheet> {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final total = _total;
-    return LayoutBuilder(
+    final pages = LayoutBuilder(
       builder: (context, sheet) => Column(
         children: [
           Padding(
@@ -272,6 +272,18 @@ class _PagesSheetState extends State<_PagesSheet> {
             ),
         ],
       ),
+    );
+    // Back ends choosing pages before it closes the sheet.
+    return PopScope(
+      canPop: !_selecting,
+      onPopInvokedWithResult: (popped, _) {
+        if (popped) return;
+        setState(() {
+          _selecting = false;
+          _chosen.clear();
+        });
+      },
+      child: pages,
     );
   }
 }

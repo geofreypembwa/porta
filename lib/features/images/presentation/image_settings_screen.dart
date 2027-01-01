@@ -21,7 +21,7 @@ class ImageSettingsScreen extends StatelessWidget {
     final services = ImageScope.of(context);
     final store = services.store;
     return Scaffold(
-      appBar: AppBar(title: const Text('Images settings')),
+      appBar: AppBar(title: const Text('Image settings')),
       body: ListenableBuilder(
         listenable: store,
         builder: (context, _) => ListView(

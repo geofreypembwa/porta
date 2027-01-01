@@ -38,7 +38,7 @@ enum _Brush {
 enum _Adjustment {
   brightness('Brightness'),
   contrast('Contrast'),
-  saturation('Colour'),
+  saturation('Color'),
   warmth('Warmth');
 
   const _Adjustment(this.label);

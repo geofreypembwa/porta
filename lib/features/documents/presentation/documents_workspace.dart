@@ -322,7 +322,7 @@ class _DocumentsWorkspaceScreenState extends State<DocumentsWorkspaceScreen>
       text = 'Allow storage access in Library & storage to list documents on this device. Files you open in PORTA still appear.';
     } else if (library.source == DocumentLibrarySource.documentFolders &&
         _services.store.folders.isEmpty) {
-      text = 'Add a folder in Documents settings to list its documents.';
+      text = 'Add a folder in Document settings to list its documents.';
     } else if (library.truncated) {
       text = 'Showing the first ${DocumentLibrary.maxDocuments} documents.';
     } else {
@@ -533,11 +533,11 @@ class DocumentCollectionScreen extends StatelessWidget {
               DocumentCollection.continueReading =>
                 store.savePositions
                     ? 'Documents you stop part-way through appear here.'
-                    : 'Saving reading positions is turned off in Documents settings.',
+                    : 'Saving reading positions is turned off in Document settings.',
               DocumentCollection.recentlyOpened =>
                 store.rememberHistory
                     ? 'Documents you open appear here.'
-                    : 'Reading history is turned off in Documents settings.',
+                    : 'Reading history is turned off in Document settings.',
               DocumentCollection.recentlyAdded =>
                 'Documents PORTA finds appear here, newest first.',
               DocumentCollection.favorites =>
