@@ -111,7 +111,11 @@ Known problems seen or found on Linux:
 7. The update check and its link; an online feature switched on, then off.
 8. Resizing, display scaling at 150% and 200%, the keyboard alone.
 
-**Open before anyone else gets the ZIP:** its `libmpv` is not the Android one. `media_kit_libs_windows_video` 1.0.11 downloads `mpv-dev-x86_64-20230924-git-652a1dd` from media-kit/libmpv-win32-video-build; whether it was built without GPL parts has not been checked, and PORTA's licence screen does not yet name it.
+**Open before anyone else gets the ZIP:** its `libmpv` is not the Android one. `media_kit_libs_windows_video` 1.0.11 downloads `mpv-dev-x86_64-20230924-git-652a1dd.7z` from media-kit/libmpv-win32-video-build. Read on 2027-01-02, without downloading it:
+
+- **Probably LGPL, not confirmed here.** [media-kit issue 1460](https://github.com/media-kit/media-kit/issues/1460) reports the DLL was configured `-Dgpl=false`, FFmpeg n6.0 `--disable-gpl --disable-nonfree --enable-version3`, and the maintainer calls these builds stripped and LGPL. The 8.8 MB archive fits that.
+- **Its source is not published.** The release tag holds only a version file, and neither recipe repository keeps the state that built it; the same issue asks for it and has no maintainer answer. At the release date their history shows only upstream recipes with `--enable-gpl --enable-nonfree`, which are not what built this file.
+- PORTA's licence screen names neither this build nor ANGLE, which comes with it.
 
 ## Working on a feature
 
