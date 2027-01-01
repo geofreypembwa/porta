@@ -274,9 +274,32 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
     'svgz' => 'svg',
     'psb' => 'psd',
     'cur' => 'ico',
+    'pbm' || 'pgm' || 'ppm' => 'pnm',
     final other? when rawExtensions.contains(other) => 'raw',
     final other => other ?? '',
   };
+
+  /// A chip for each format there is: the common ones first, then the rest.
+  List<String> get _formatChips {
+    const common = [
+      'jpeg',
+      'png',
+      'webp',
+      'gif',
+      'bmp',
+      'heic',
+      'avif',
+      'svg',
+      'tiff',
+      'psd',
+      'ico',
+      'raw',
+    ];
+    final there = {..._formats, ?_format}..remove('');
+    final rest = there.where((format) => !common.contains(format)).toList()
+      ..sort();
+    return [...common.where(there.contains), ...rest];
+  }
 
   /// The filters that would show something.
   List<ImageKind> get _kinds {
@@ -561,24 +584,7 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
           child: Row(
             spacing: 8,
             children: [
-              for (final format in [
-                null,
-                for (final format in const [
-                  'jpeg',
-                  'png',
-                  'webp',
-                  'gif',
-                  'bmp',
-                  'heic',
-                  'avif',
-                  'svg',
-                  'tiff',
-                  'psd',
-                  'ico',
-                  'raw',
-                ])
-                  if (format == _format || _formats.contains(format)) format,
-              ])
+              for (final format in [null, ..._formatChips])
                 FilterChip(
                   label: Text(format?.toUpperCase() ?? 'All formats'),
                   selected: _format == format,
@@ -760,6 +766,8 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
             ListNotice(
               _query.isNotEmpty || _format != null
                   ? 'No matching images.'
+                  : _favorites
+                  ? 'No favorite images yet.'
                   : 'No images here yet.',
               actions: [
                 TextButton(

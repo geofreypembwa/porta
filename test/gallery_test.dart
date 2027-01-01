@@ -908,6 +908,38 @@ void main() {
       ]);
     });
 
+    testWidgets('the memory after one comes from what Gallery shows', (
+      tester,
+    ) async {
+      // Enough for "A busy day" if screenshots counted, which Gallery leaves
+      // out.
+      for (var i = 0; i < 8; i++) {
+        put('DCIM/Screenshots/Screenshot_20250305-11000$i.png');
+      }
+      await open(tester);
+      await tester.tap(
+        find.bySemanticsLabel('Featured memory: On this day, 2 years ago'),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(MemoryScreen), findsOneWidget);
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+      expect(find.text('Next'), findsNothing);
+      expect(find.byType(MemoryScreen), findsNothing);
+    });
+
+    testWidgets('an empty Gallery says when the camera is the reason', (
+      tester,
+    ) async {
+      await open(tester);
+      await tester.runAsync(() => gallery.store.setCamera(false));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('The camera is left out'), findsOneWidget);
+      expect(find.textContaining('from your camera appear here'), findsNothing);
+      expect(find.text('Choose folders'), findsOneWidget);
+    });
+
     testWidgets('a memory plays through, stops while held and can be hidden', (
       tester,
     ) async {

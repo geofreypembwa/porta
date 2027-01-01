@@ -4,6 +4,13 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 
 ## [Unreleased]
 
+### Gallery and Images
+- The memory offered after another now comes only from the folders Gallery shows.
+- With the camera switched off and nothing else to show, Gallery says so.
+- An empty Favorites filter in Images says there are no favorites yet.
+- Images has a filter for every picture format you have, such as TGA, PNM or QOI.
+- An SVG drawing is no longer given a size in pixels it does not have.
+
 ### Android fixes
 - A voice note or MIDI file no longer plays over a call.
 - Printing a file PORTA has lost access to fails the print job instead of closing PORTA.

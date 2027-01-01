@@ -397,6 +397,7 @@ class _GalleryScreenState extends State<GalleryScreen>
     if (items.isEmpty) {
       return _Empty(
         loading: loading,
+        cameraOff: !gallery.store.camera,
         limited: host.device.access == DeviceAccess.limited,
         onStorage: host.onStorage,
         onFolders: _folders,
@@ -510,7 +511,8 @@ class _GalleryScreenState extends State<GalleryScreen>
   );
 
   void _play(Memory memory, {bool replace = false}) {
-    final all = _memories(known);
+    // From what Gallery shows, as the one being played was.
+    final all = _memories(_items);
     final at = all.indexWhere((one) => one.id == memory.id);
     final next = at >= 0 && at + 1 < all.length ? all[at + 1] : null;
     final route = MaterialPageRoute<void>(
@@ -1082,12 +1084,14 @@ class _OnThisDay extends StatelessWidget {
 class _Empty extends StatelessWidget {
   const _Empty({
     required this.loading,
+    required this.cameraOff,
     required this.limited,
     required this.onStorage,
     required this.onFolders,
   });
 
   final bool loading;
+  final bool cameraOff;
   final bool limited;
   final VoidCallback? onStorage;
   final VoidCallback onFolders;
@@ -1108,6 +1112,9 @@ class _Empty extends StatelessWidget {
                   ? 'Allow storage access to see your photos and clips here.'
                   : loading
                   ? 'Looking for your photos and clips…'
+                  : cameraOff
+                  ? 'The camera is left out, and no other chosen folder has '
+                        'photos or clips.'
                   : 'Photos and clips from your camera appear here. You can '
                         'add other folders too.',
               textAlign: TextAlign.center,

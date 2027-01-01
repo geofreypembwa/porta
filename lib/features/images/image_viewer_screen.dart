@@ -439,7 +439,13 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
         format: entry.format?.label ?? 'Unknown',
         facts: [
           if (entry.loaded case final image?) ...[
-            ('Dimensions', '${image.width} × ${image.height} pixels'),
+            (
+              'Dimensions',
+              // A drawing has no size in pixels, only the one it was drawn at.
+              entry.format == ImageFormat.svg
+                  ? 'A drawing, sharp at any size'
+                  : '${image.width} × ${image.height} pixels',
+            ),
             if (image.reduced) ('Display', 'Shown at reduced resolution'),
             if (image.note case final note?) ('Shown', note),
             if (image.exif.orientationLabel case final label?)
@@ -590,7 +596,8 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
                             '${_index + 1} of ${_entries.length}',
                           ?entry.format?.label,
                           if (entry.loaded?.note != null) 'Preview',
-                          if (entry.loaded case final image?)
+                          if (entry.loaded case final image?
+                              when entry.format != ImageFormat.svg)
                             '${image.width} × ${image.height}',
                           if (entry.details.byteLength != null)
                             entry.details.sizeLabel,

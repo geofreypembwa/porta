@@ -455,6 +455,37 @@ void main() {
 
     bool shows(String text) => find.textContaining(text).evaluate().isNotEmpty;
 
+    testWidgets('a drawing is not given a size in pixels', (tester) async {
+      final drawing = File('${root.path}/drawing.svg')
+        ..writeAsStringSync(
+          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300">'
+          '<rect width="400" height="300" fill="#c33"/></svg>',
+        );
+      await open(
+        tester,
+        () => ImageViewerScreen(
+          file: SelectedFile(
+            details: const FileDetails(name: 'drawing.svg', byteLength: 120),
+            access: LocalFileAccess(drawing.path),
+            reference: drawing.absolute.uri,
+          ),
+          format: ImageFormat.svg,
+        ),
+      );
+      bool read() => tester
+          .widgetList<IconButton>(find.byType(IconButton))
+          .any(
+            (button) => button.tooltip == 'Edit' && button.onPressed != null,
+          );
+      await _settle(tester, read);
+      expect(read(), isTrue);
+      expect(shows('3072'), isFalse);
+      await tester.tap(find.byTooltip('File information'));
+      await tester.pumpAndSettle();
+      expect(shows('A drawing, sharp at any size'), isTrue);
+      expect(shows('pixels'), isFalse);
+    });
+
     testWidgets('the next picture follows the finger', (tester) async {
       await open(tester, () => viewer(0));
       await _settle(tester, () => shows('1 of 3  ·  PNG  ·  96 × 64'));
@@ -633,6 +664,26 @@ void main() {
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
         expect(find.bySemanticsLabel('IMG_1.png'), findsOneWidget);
+      });
+
+      testWidgets('an empty Favorites says so, and every format can be '
+          'filtered', (tester) async {
+        await openWith(tester, ['a.png', 'b.tga', 'c.ppm']);
+        await tester.tap(find.widgetWithText(ActionChip, 'Favorites'));
+        await tester.pumpAndSettle();
+        expect(find.text('No favorite images yet.'), findsOneWidget);
+        expect(find.text('No images here yet.'), findsNothing);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byTooltip('Search images'));
+        await tester.pumpAndSettle();
+        for (final format in ['All formats', 'PNG', 'TGA', 'PNM']) {
+          expect(find.widgetWithText(FilterChip, format), findsOneWidget);
+        }
+        await tester.tap(find.widgetWithText(FilterChip, 'PNM'));
+        await tester.pumpAndSettle();
+        expect(find.text('1 found'), findsOneWidget);
       });
 
       testWidgets('folders show their newest picture and open', (tester) async {
