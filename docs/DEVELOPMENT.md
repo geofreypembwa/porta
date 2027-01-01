@@ -65,7 +65,7 @@ Compared with Android on 2027-01-01. **Seen** means tried in the running Linux a
 | Drag a video onto the window | Never tried with a real mouse | Same |
 | File chooser | Never driven | Same |
 | Background playback | Keeps playing when minimised (code) | Same |
-| Media keys and lock-screen controls | **Missing**; planned over `dbus` | **Missing** (needs a package for system media controls) |
+| Media keys and lock-screen controls | Works over MPRIS (driven over D-Bus; no real keyboard or desktop panel tried) | **Missing** (needs a package for system media controls) |
 | In-app updates | Update check shows the version and a link to copy (code; not tried online) | Same |
 | Share, print | **Missing** (Android only) | **Missing** |
 | Make a PDF, compress a PDF, trim a video | **Missing** (Android only) | **Missing** |
@@ -78,6 +78,7 @@ Known problems seen or found on Linux:
 
 - One `Atk-CRITICAL` line prints at start. PORTA's code makes no accessibility calls of its own; it comes from the toolkit layer.
 - Gallery starts empty on a computer: there is no camera folder, only folders you add.
+- With no sound device at all, a song shows as playing while nothing plays.
 
 ### Linux packaging and release
 

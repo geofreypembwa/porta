@@ -63,7 +63,7 @@ class AudioServices {
     );
   }
 
-  /// Loads saved audio data and starts the Android media service.
+  /// Loads saved audio data and starts the system's media controls.
   static Future<AudioServices> start({
     MediaCoordinator? coordinator,
     Bin? bin,
@@ -97,7 +97,7 @@ class AudioServices {
       coordinator: coordinator,
     );
     await controller.setRate(store.defaultSpeed);
-    final session = await startAndroidMediaSession(
+    final session = await startMediaSession(
       controller,
       artwork: (track) => services.artworkFor(track),
       lyrics: (track) async => services._library?.lyrics(track),

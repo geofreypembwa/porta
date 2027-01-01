@@ -52,6 +52,7 @@
 | --- | --- | --- |
 | Thumbnails and previews | Done. Both failed off Android; a preview also followed a file's links to the internet. Real-engine tests (opt-in) pass and seen working in the app. | Full suite not run. |
 | Open with, one copy, sound crash, right-click, large text | Done. Seen in a private headless display: a file given at launch and by a second launch opened; a document's right-click menu; 200% text on Home and Videos; a video without a sound server crashed without the link-order fix and ran with it. Three new or changed test files pass and each fails with its fix removed; `analyze` clean for these files. | Not tried on a real desktop session. Gallery and Images grids have no right-click menu yet. Full suite not run. |
+| Media keys | Done. PORTA's own MPRIS service on `dbus`. `mpris_test` runs on a private bus; in the running app title, artist, play, pause, seek and stop were driven over D-Bus. | No real keyboard or panel tried. Full suite not run. |
 | Release job | `release.yml` gets a second job that builds the `tar.gz` on `ubuntu-24.04`. | Never run: it runs on a tag. |
 
 ## Phase 2: consistency and finding your way

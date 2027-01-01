@@ -13,14 +13,16 @@ import '../library/local_library.dart';
 import '../video/domain/video_item.dart';
 import '../video/playback/video_playback.dart';
 import 'media_coordinator.dart';
+import 'mpris.dart';
 import 'play_queue.dart' show QueueRepeat;
 import 'playback_session.dart';
 
-/// Starts Android's single foreground media service and connects it to
+/// Puts PORTA's players on the system's media controls: Android's single
+/// foreground media service, or MPRIS on a Linux desktop. It follows
 /// [controller] (and later an optional attached [VideoPlayback] via
 /// [PortaMediaSession.attachVideo]). Returns null on other platforms or when
 /// the service cannot start.
-Future<PortaMediaSession?> startAndroidMediaSession(
+Future<PortaMediaSession?> startMediaSession(
   AudioController controller, {
   Future<Uint8List?> Function(AudioTrack track)? artwork,
   Future<Lyrics?> Function(AudioTrack track)? lyrics,
@@ -28,6 +30,21 @@ Future<PortaMediaSession?> startAndroidMediaSession(
   Future<String?> Function(VideoItem item)? videoArtwork,
   MediaCoordinator? coordinator,
 }) async {
+  if (Platform.isLinux) {
+    final session = PortaMediaSession(
+      controller,
+      artwork: artwork,
+      // No lyrics: a desktop shows the artist's line as the artist.
+      video: video,
+      onVideoArtwork: videoArtwork,
+      coordinator: coordinator,
+      notificationClicks: const Stream.empty(),
+      coverFolder: _privateCoverFolder(),
+    );
+    // Not waited for, so that a slow bus never holds the window back.
+    unawaited(Mpris.publish(session));
+    return session;
+  }
   if (!Platform.isAndroid) return null;
   try {
     return await AudioService.init(
@@ -50,6 +67,15 @@ Future<PortaMediaSession?> startAndroidMediaSession(
   } on Exception {
     return null;
   }
+}
+
+/// A folder for covers that only this user can read: a computer's /tmp is
+/// shared with every account. Made when the first cover is written.
+Future<Directory> Function() _privateCoverFolder() {
+  Future<Directory>? made;
+  return () => made ??= Directory(
+    Platform.environment['XDG_RUNTIME_DIR'] ?? Directory.systemTemp.path,
+  ).createTemp('porta-covers-');
 }
 
 /// Decides which active player (`audio` or `video`) currently owns the shared
@@ -84,7 +110,9 @@ class PortaMediaSession extends BaseAudioHandler with SeekHandler {
     this.onNothingToPlay,
     Stream<bool>? notificationClicks,
     MediaCoordinator? coordinator,
-  }) : _audioArtwork = artwork,
+    Future<Directory> Function()? coverFolder,
+  }) : _coverFolder = coverFolder ?? getTemporaryDirectory,
+       _audioArtwork = artwork,
        _loadLyrics = lyrics,
        _clicks = notificationClicks,
        _video = video,
@@ -105,6 +133,7 @@ class PortaMediaSession extends BaseAudioHandler with SeekHandler {
   }
 
   final AudioController _audio;
+  final Future<Directory> Function() _coverFolder;
 
   /// Stops the music without forgetting the remembered queue.
   Future<void> Function(Future<void> Function() stop)? keepQueue;
@@ -483,7 +512,7 @@ class PortaMediaSession extends BaseAudioHandler with SeekHandler {
       if (bytes == null || _publishedKey != key || version != _artVersion) {
         return;
       }
-      final directory = await getTemporaryDirectory();
+      final directory = await _coverFolder();
       // A new name for every cover: the plugin remembers pictures by name, so
       // a reused one would show an earlier song's cover.
       final file = File('${directory.path}/porta-now-playing-$version');

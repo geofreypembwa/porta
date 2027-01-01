@@ -400,13 +400,13 @@ Status: chosen by the owner on 2026-12-26.
 
 ### ADR-018 · PORTA on Linux
 
-**Status:** 2027-01-01. The owner's approvals reached this session through the session coordinating the release. The two packages wait for the owner to confirm them before they are added.
+**Status:** 2027-01-01. The owner's approvals reached this session through the session coordinating the release; adding `dbus` and `cryptography` the owner confirmed directly.
 
 - **One copy runs.** A later launch hands its file to the open window (channel `porta/launch`) and ends, because every copy writes the same data files.
 - **The runner links `libgcc_s` ahead of the Flutter engine.** The engine exports its own `_Unwind_*`; mixed with the system's, cancelling a thread crashed the app when no sound server was there. Keep the order when `linux/runner/CMakeLists.txt` changes.
 - **The first download is a `tar.gz`** built on Ubuntu 24.04 and added to the same release as the APKs. Flatpak comes later. PORTA does not update itself on Linux.
 - **Media keys:** PORTA's own MPRIS service over `dbus` (already in the app through `wakelock_plus`).
-- **Haven on Linux encrypts its files** with `cryptography`, because Linux keeps no app-private storage to lock them in. The PIN is protected through the system keyring over `dbus`; there is no fingerprint. Losing both PIN and recovery code loses the files, and PORTA says so before anything is moved in. The original stays until the encrypted copy is verified. Measure large files before relying on it. The first Linux release does not wait for Haven.
+- **Haven on Linux encrypts its files** with AES-256-GCM from the system's OpenSSL (`libcrypto`, through `dart:ffi`), because Linux keeps no app-private storage to lock them in. The owner first approved `cryptography` and changed to OpenSSL when it measured about 20 MiB/s against about 2 GB/s. `cryptography` stays only for the Argon2id PIN key, which OpenSSL 3.0 (Ubuntu 24.04) does not have. Without a usable `libcrypto` nothing is moved. The PIN is also protected through the system keyring over `dbus`; there is no fingerprint. Losing both PIN and recovery code loses the files, and PORTA says so before anything is moved in. The original stays until the encrypted copy is verified. An unlocked copy made for viewing is removed afterwards, and again at the next start. Windows will need its own answer. The first Linux release does not wait for Haven.
 
 ### ADR-019 · Almost every picture opens
 
