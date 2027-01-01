@@ -10,6 +10,7 @@ class MarkdownView extends StatelessWidget {
     required this.textSize,
     this.topInset = 0,
     this.controller,
+    this.end,
   });
 
   final ScrollController? controller;
@@ -19,6 +20,9 @@ class MarkdownView extends StatelessWidget {
 
   /// Room at the top that a bar lies over.
   final double topInset;
+
+  /// Shown after the last block.
+  final Widget? end;
 
   TextSpan _spans(BuildContext context, List<Run> runs) {
     final colors = Theme.of(context).colorScheme;
@@ -157,14 +161,16 @@ class MarkdownView extends StatelessWidget {
     child: ListView.builder(
       controller: controller,
       padding: EdgeInsets.fromLTRB(16, topInset + 12, 16, 24),
-      itemCount: blocks.length,
-      itemBuilder: (context, index) => Padding(
-        // The items of one list stand close together.
-        padding: EdgeInsets.only(
-          bottom: blocks[index].kind == BlockKind.item ? 4 : 12,
-        ),
-        child: _block(context, blocks[index]),
-      ),
+      itemCount: blocks.length + (end == null ? 0 : 1),
+      itemBuilder: (context, index) => index == blocks.length
+          ? end!
+          : Padding(
+              // The items of one list stand close together.
+              padding: EdgeInsets.only(
+                bottom: blocks[index].kind == BlockKind.item ? 4 : 12,
+              ),
+              child: _block(context, blocks[index]),
+            ),
     ),
   );
 }

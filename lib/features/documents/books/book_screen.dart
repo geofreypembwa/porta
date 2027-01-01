@@ -7,8 +7,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../files/file_access.dart';
 import '../../viewers/reader_shell.dart';
 import '../../viewers/viewer_chrome.dart';
+import '../document_services.dart';
 import '../domain/document_item.dart';
 import '../formats/markdown_view.dart';
+import '../presentation/reader_text.dart';
 import '../reading_tracker.dart';
 import '../simple/compound_file.dart';
 import 'book.dart';
@@ -63,7 +65,9 @@ class _BookScreenState extends State<BookScreen> {
   ReadingTracker? _tracker;
   int _part = 0;
   int _percent = 0;
-  double _size = 18;
+
+  /// The size of the text at the usual setting.
+  static const _textSize = 18.0;
 
   Future<Book> _load() async {
     final bytes = await widget.file.readWhole(maxBytes: bookByteLimit);
@@ -199,19 +203,45 @@ class _BookScreenState extends State<BookScreen> {
             if (book == null) {
               return ViewerStatus.loading('Opening ${widget.kind.noun}…');
             }
-            return MarkdownView(
-              // A part of its own starts at its own top.
-              key: ValueKey(_part),
-              blocks: book.parts[_part].blocks,
-              textSize: _size,
-              topInset: bars.top,
-              controller: _scroll,
+            return ListenableBuilder(
+              listenable:
+                  DocumentScope.read(context)?.store ??
+                  const AlwaysStoppedAnimation(0),
+              builder: (context, _) => MarkdownView(
+                // A part of its own starts at its own top.
+                key: ValueKey(_part),
+                blocks: book.parts[_part].blocks,
+                textSize: _textSize * readerScaleOf(context),
+                topInset: bars.top,
+                controller: _scroll,
+                end: _next(book),
+              ),
             );
           },
         );
       },
     ),
   );
+
+  /// Where to go at the end of a part, when there is more.
+  Widget? _next(Book book) {
+    if (_part >= book.parts.length - 1) return null;
+    final part = book.parts[_part + 1];
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Center(
+        child: FilledButton.tonalIcon(
+          onPressed: () => _go(book, _part + 1),
+          icon: const Icon(Icons.chevron_right),
+          label: Text(
+            part.continued ? 'Continue' : 'Next: ${part.title}',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget _bar(Book book) => Padding(
     padding: const EdgeInsets.fromLTRB(8, 4, 8, 6),
@@ -220,21 +250,7 @@ class _BookScreenState extends State<BookScreen> {
       alignment: WrapAlignment.spaceEvenly,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            IconButton(
-              tooltip: 'Decrease text size',
-              onPressed: _size <= 12 ? null : () => setState(() => _size -= 2),
-              icon: const Icon(Icons.text_decrease),
-            ),
-            IconButton(
-              tooltip: 'Increase text size',
-              onPressed: _size >= 32 ? null : () => setState(() => _size += 2),
-              icon: const Icon(Icons.text_increase),
-            ),
-          ],
-        ),
+        const ReaderSizeControls(),
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [

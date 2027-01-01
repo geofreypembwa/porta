@@ -18,6 +18,7 @@ import 'package:porta/features/documents/data/document_store.dart';
 import 'package:porta/features/documents/document_services.dart';
 import 'package:porta/features/documents/domain/document_item.dart';
 import 'package:porta/features/documents/formats/markdown.dart';
+import 'package:porta/features/documents/formats/markdown_view.dart';
 import 'package:porta/features/documents/simple/compound_file.dart';
 import 'package:porta/features/files/file_access.dart';
 import 'package:porta/features/files/file_details.dart';
@@ -493,6 +494,39 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await open();
     expect(find.text('The end.'), findsOneWidget);
+
+    // Once the message about resuming has left, a tap brings back the bars,
+    // which hid meanwhile.
+    Future<void> bars() async {
+      await tester.pumpAndSettle(const Duration(seconds: 10));
+      await tester.tapAt(const Offset(400, 300));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+    }
+
+    // The size of the text is kept for the next time.
+    await bars();
+    double size() =>
+        tester.widget<MarkdownView>(find.byType(MarkdownView)).textSize;
+    final before = size();
+    await tester.tap(find.byTooltip('Larger text'));
+    await tester.pumpAndSettle();
+    expect(size(), greaterThan(before));
+    final larger = size();
+    await tester.pumpWidget(const SizedBox());
+    await open();
+    expect(size(), larger);
+
+    // The end of a part leads on to the next; the last part has nowhere.
+    expect(find.textContaining('Next: '), findsNothing);
+    await bars();
+    await tester.tap(find.text('Contents'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(ListTile).at(1));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Next: '));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Line 0 of'), findsOneWidget);
     // Lets the message about resuming leave.
     await tester.pumpAndSettle(const Duration(seconds: 10));
   });
