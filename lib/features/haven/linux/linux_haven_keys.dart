@@ -29,7 +29,7 @@ class LinuxHavenKeys implements HavenComputerKeys {
   final HavenCipher cipher;
   final Keyring keyring;
 
-  /// Argon2id's memory in KiB; smaller only in tests.
+  /// How much memory Argon2id uses, in KiB; smaller only in tests.
   final int memory;
 
   static const _argonMemory = 19456, _argonRounds = 2;
