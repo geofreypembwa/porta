@@ -1,6 +1,10 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/porta_theme.dart';
+import '../online/online_services.dart';
+import '../online/presentation/stream_screen.dart';
 
 /// Shared title row with Search and Settings actions for phone secondary tabs.
 class HomeTabHeader extends StatelessWidget {
@@ -119,6 +123,15 @@ class BrowsePage extends StatelessWidget {
           label: const Text('Select multiple files'),
         ),
       ),
+      if (OnlineScope.read(context) != null)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: () => unawaited(openStreamAddress(context)),
+            icon: const Icon(Icons.link),
+            label: const Text('Open a stream address'),
+          ),
+        ),
       _sectionHeading(context, 'Locations'),
       ...locations,
     ],

@@ -2,8 +2,10 @@ package com.brisk.porta
 
 import android.app.Activity
 import android.app.PictureInPictureParams
+import android.content.ActivityNotFoundException
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.media.AudioManager
@@ -96,6 +98,15 @@ internal class VideoSupport(
                 null
             }
             "pipSupported" -> result.success(pipSupported())
+            // Android's own screen mirroring; PORTA sends nothing itself.
+            "castSettings" -> result.success(
+                try {
+                    activity.startActivity(Intent(Settings.ACTION_CAST_SETTINGS))
+                    true
+                } catch (_: ActivityNotFoundException) {
+                    false
+                },
+            )
             "enterPip" -> {
                 updatePip(call)
                 result.success(enterPip())

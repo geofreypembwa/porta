@@ -110,6 +110,11 @@ const settingsEntries = <SettingsEntry>[
     words: 'internet find lrclib',
   ),
   (
+    label: 'Stream addresses',
+    page: SettingsPage.online,
+    words: 'network url link rtsp camera radio',
+  ),
+  (
     label: 'When a document has a saved position',
     page: SettingsPage.documents,
     words: 'resume continue page',

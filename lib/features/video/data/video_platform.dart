@@ -123,6 +123,10 @@ class VideoPlatform {
   Future<bool> pipSupported() async =>
       android && (await _call<bool>('pipSupported') ?? false);
 
+  /// Opens the phone's screen casting panel. False when it has none.
+  Future<bool> openCastSettings() async =>
+      await _call<bool>('castSettings') ?? false;
+
   /// Asks Android to show the video in a floating window.
   Future<bool> enterPip({
     required int width,

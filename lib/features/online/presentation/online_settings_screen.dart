@@ -191,6 +191,7 @@ class _OnlineSettingsScreenState extends State<OnlineSettingsScreen> {
         key: Key('online-${feature.name}'),
         secondary: Icon(switch (feature) {
           OnlineFeature.lyrics => Icons.lyrics_outlined,
+          OnlineFeature.streams => Icons.link,
           _ => Icons.cloud_outlined,
         }),
         title: Text(feature.label),

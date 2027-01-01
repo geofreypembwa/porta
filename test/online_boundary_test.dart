@@ -36,6 +36,30 @@ void main() {
     expect(offenders, isEmpty, reason: offenders.join('\n'));
   });
 
+  // libmpv opens connections itself, so the check above cannot see them.
+  test('a player made outside online is kept to files', () {
+    final offenders = <String>[];
+    var made = 0;
+    for (final entity in Directory('lib').listSync(recursive: true)) {
+      if (entity is! File || !entity.path.endsWith('.dart')) continue;
+      final path = entity.path.replaceAll(r'\', '/');
+      if (path.startsWith('lib/features/online/')) continue;
+      final source = entity.readAsStringSync();
+      if (source.contains('newStreamPlayer')) offenders.add(path);
+      for (final player in RegExp(r'\bPlayer\(').allMatches(source)) {
+        made++;
+        final after = source.substring(player.end);
+        final list = RegExp(r'^[^;]*?protocolWhitelist: \[([^\]]*)\]')
+            .firstMatch(after)
+            ?.group(1);
+        final files = RegExp(r"""^\s*('(file|fd|pipe)'\s*,?\s*)+$""");
+        if (list == null || !files.hasMatch(list)) offenders.add(path);
+      }
+    }
+    expect(made, greaterThan(0));
+    expect(offenders, isEmpty, reason: offenders.join('\n'));
+  });
+
   test('the manifest asks for the internet only once, for Online features', () {
     final main = File('android/app/src/main/AndroidManifest.xml')
         .readAsStringSync();

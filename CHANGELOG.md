@@ -4,6 +4,10 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 
 ## [Unreleased]
 
+### Casting and streams
+- **Open a stream address** on Browse plays a web or network address you type (http, https, rtsp, rtmp, rtmps or srt). Off until you switch on **Stream addresses** in Online features. PORTA keeps no history of them, and a playlist or other file on your device still never fetches anything.
+- **Cast screen** in the video player opens Android's own screen casting panel.
+
 ### Folders
 - Folders look the same in Images, Videos, Audio and Documents: a picture from inside where there is one, the count and size, where it is only when two share a name, and a pin instead of "Pinned".
 

@@ -308,6 +308,8 @@ Casting and storage can run side by side, apart from the gate both need. Followi
 | 4 | AirPlay, once there is a device to test with. It adds mainly Apple TV, and Roku without mirroring. | Direct Dropbox, OneDrive and Google Drive sign-in, if the picker and sync folders are not enough. |
 | 5 | Later, not yet: conversion for what a TV cannot play (L). | NFS, only if asked for. |
 
+Step 1 was built on 2027-01-01: **Cast screen** in the video player and **Open a stream address** on Browse ([ADR-021](ARCHITECTURE.md#adr-021--typed-stream-addresses-yes-conversion-while-casting-not-yet)); neither has been tried on a phone.
+
 #### Decisions for the owner
 
 1. ~~May PORTA talk to devices on the home network?~~ **Yes** (2027-01-01, [ADR-020](ARCHITECTURE.md#adr-020--porta-may-talk-to-devices-on-the-home-network)): opt-in, through a second gate.

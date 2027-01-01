@@ -2669,6 +2669,18 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
               label: 'Pop-up play',
               onTap: () => unawaited(_enterPip(playback)),
             ),
+          if (platform.android)
+            PanelAction(
+              icon: Icons.cast_rounded,
+              label: 'Cast screen',
+              onTap: () => unawaited(
+                platform.openCastSettings().then((opened) {
+                  if (!opened && mounted) {
+                    _notice('This phone has no screen casting settings.');
+                  }
+                }),
+              ),
+            ),
           PanelAction(
             icon: Icons.bookmark_border_rounded,
             label: 'Bookmark',

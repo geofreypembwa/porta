@@ -434,7 +434,8 @@ Status: chosen by the owner on 2026-12-26.
 
 - **PORTA may open a stream address the person types,** on the home network or the internet, only while that feature is switched on.
 - **Only typed addresses.** A playlist or any other local file never makes PORTA fetch anything on its own.
-- **To settle when the stage is designed:** which protocols, whether plain HTTP is allowed, and that a stream can itself point the player to other hosts. The player fetches the bytes, so `NetworkGateway` cannot check each request.
+- **Built (2027-01-01):** `lib/features/online/stream_player.dart` and `stream_address.dart`, behind the `streams` switch. Settled while building, for the owner to change if wanted: http, https, rtsp, rtmp, rtmps and srt (no FTP, which sends a password in the clear); plain HTTP allowed; no history or saved addresses; network activity names the server only. A stream may still send the player to other hosts, and `NetworkGateway` cannot check each request, because the player fetches the bytes.
+- **What stops files:** the stream player's protocol list has no `file`, so nothing from the network can read the device; players for local files list no network protocol and follow no references. `test/online_boundary_test.dart` checks the lists and `test/native_stream_test.dart` checks the real engine.
 - **Casting converts nothing for now.** A TV gets a file only if it can play it as it is. Converting may be taken up later.
 
 ### ADR-022 · Lyrics may be written into a song file
