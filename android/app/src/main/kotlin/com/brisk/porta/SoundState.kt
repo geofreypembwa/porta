@@ -15,6 +15,11 @@ object SoundState {
     fun register(context: Context, messenger: BinaryMessenger) {
         val audio = context.applicationContext.getSystemService(AudioManager::class.java)
         MethodChannel(messenger, "porta/sound").setMethodCallHandler { call, result ->
+            // A phone call, a voice call in any app, or ringing.
+            if (call.method == "call") {
+                result.success(audio.mode != AudioManager.MODE_NORMAL)
+                return@setMethodCallHandler
+            }
             if (call.method != "state") {
                 result.notImplemented()
                 return@setMethodCallHandler

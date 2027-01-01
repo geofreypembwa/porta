@@ -13,6 +13,7 @@ import 'package:porta/features/files/file_access.dart';
 import 'package:porta/features/files/file_details.dart';
 import 'package:porta/features/library/local_library.dart';
 import 'package:porta/features/media/android_media_session.dart';
+import 'package:porta/features/media/interruptions.dart' show inCall;
 
 import 'support/fake_audio.dart';
 import 'support/test_file_access.dart';
@@ -39,6 +40,7 @@ class _Rig {
     Future<Lyrics?> Function(AudioTrack track)? lyrics,
     Future<void> Function()? onNothingToPlay,
     Future<Uint8List?> Function(AudioTrack track)? artwork,
+    Future<bool> Function()? onCall,
   }) {
     controller = AudioController(
       store: store,
@@ -57,6 +59,7 @@ class _Rig {
       artwork: artwork,
       lyrics: lyrics,
       onNothingToPlay: onNothingToPlay,
+      onCall: onCall,
     );
     addTearDown(() {
       session.detach();
@@ -115,6 +118,67 @@ void main() {
         );
       },
     );
+
+    testWidgets('during a call no button starts sound, and it says why', (
+      tester,
+    ) async {
+      var call = false;
+      final rig = _Rig(onCall: () async => call);
+      Future<void> after(Future<void> press) async {
+        unawaited(press);
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+
+      await after(
+        rig.controller.playTracks([_track('a.mp3'), _track('b.mp3')]),
+      );
+      await after(rig.session.pause());
+      expect(rig.controller.playing, isFalse);
+      call = true;
+
+      for (final press in [
+        rig.session.play,
+        rig.session.skipToNext,
+        rig.session.skipToPrevious,
+        () => rig.session.skipToQueueItem(1),
+      ]) {
+        await after(press());
+        expect(rig.controller.playing, isFalse);
+        expect(rig.controller.queue.index, 0);
+        expect(rig.artist, 'Can’t play during a call');
+        await tester.pump(PortaMediaSession.noticeFor);
+        expect(rig.artist, 'Artist');
+      }
+
+      // Moving in the song makes no sound, so it still works.
+      await after(rig.session.seek(const Duration(seconds: 5)));
+      expect(rig.artist, 'Artist');
+
+      call = false;
+      await after(rig.session.play());
+      expect(rig.controller.playing, isTrue);
+    });
+
+    test('a call does not hold back a skip while music plays', () async {
+      final rig = _Rig(onCall: () async => true);
+      await rig.play([_track('a.mp3'), _track('b.mp3')]);
+      await rig.session.skipToNext();
+      await _settle();
+      expect(rig.controller.queue.index, 1);
+    });
+
+    test('Android is asked whether a call is on', () async {
+      const channel = MethodChannel('porta/sound');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      expect(await inCall(), isFalse);
+      messenger.setMockMethodCallHandler(
+        channel,
+        (call) async => call.method == 'call',
+      );
+      expect(await inCall(), isTrue);
+      messenger.setMockMethodCallHandler(channel, null);
+    });
 
     test('the heart does not become X while the next song loads', () async {
       final rig = _Rig()..session.attachLibrary(LocalLibrary());

@@ -12,6 +12,7 @@ import '../files/system_file_picker.dart' show closePlaybackNotification;
 import '../library/local_library.dart';
 import '../video/domain/video_item.dart';
 import '../video/playback/video_playback.dart';
+import 'interruptions.dart' show inCall;
 import 'media_coordinator.dart';
 import 'mpris.dart';
 import 'play_queue.dart' show QueueRepeat;
@@ -56,6 +57,7 @@ Future<PortaMediaSession?> startMediaSession(
         onVideoArtwork: videoArtwork,
         coordinator: coordinator,
         onNothingToPlay: closePlaybackNotification,
+        onCall: inCall,
       ),
       config: const AudioServiceConfig(
         androidNotificationChannelId: 'com.brisk.porta.playback',
@@ -108,6 +110,7 @@ class PortaMediaSession extends BaseAudioHandler with SeekHandler {
     VideoPlayback? video,
     this.onVideoArtwork,
     this.onNothingToPlay,
+    this.onCall,
     Stream<bool>? notificationClicks,
     MediaCoordinator? coordinator,
     Future<Directory> Function()? coverFolder,
@@ -126,6 +129,7 @@ class PortaMediaSession extends BaseAudioHandler with SeekHandler {
   /// Detaches listeners from controllers and coordinator. Primarily used by
   /// tests when tearing down handler instances.
   void detach() {
+    _noticeTimer?.cancel();
     _audio.removeListener(_publish);
     _video?.removeListener(_publish);
     _coordinator?.removeListener(_publish);
@@ -147,6 +151,16 @@ class PortaMediaSession extends BaseAudioHandler with SeekHandler {
 
   /// Closes the notification after the last player stopped.
   final Future<void> Function()? onNothingToPlay;
+
+  /// Whether a voice or phone call is on.
+  final Future<bool> Function()? onCall;
+
+  /// How long the notification says why a press did nothing.
+  static const noticeFor = Duration(seconds: 6);
+
+  /// Said in place of the artist for a moment.
+  String? _notice;
+  Timer? _noticeTimer;
 
   /// All a notification or the lock screen says about a file from Haven.
   static const _privateTitle = 'Private playback';
@@ -237,6 +251,7 @@ class PortaMediaSession extends BaseAudioHandler with SeekHandler {
   );
 
   void _publish() {
+    if (_audio.playing || (_video?.playing ?? false)) _notice = null;
     final active = _activeKind;
     if (active == null) {
       if (_publishedKey != null || mediaItem.value != null) {
@@ -289,9 +304,11 @@ class PortaMediaSession extends BaseAudioHandler with SeekHandler {
     final item = MediaItem(
       id: 'audio:${entry.id}',
       title: controller.private ? _privateTitle : controller.title,
-      artist: controller.private
-          ? null
-          : _lyricLine(entry.track, state.position) ?? controller.artist,
+      artist:
+          _notice ??
+          (controller.private
+              ? null
+              : _lyricLine(entry.track, state.position) ?? controller.artist),
       album: controller.private ? null : entry.track.tags.album,
       duration: state.duration > Duration.zero ? state.duration : null,
       artUri: _artUri,
@@ -331,7 +348,7 @@ class PortaMediaSession extends BaseAudioHandler with SeekHandler {
     final item = MediaItem(
       id: 'video:${entry.id}',
       title: video.private ? _privateTitle : video.title,
-      artist: 'PORTA Video',
+      artist: _notice ?? 'PORTA Video',
       album: 'Video',
       duration: state.duration > Duration.zero ? state.duration : null,
       artUri: _artUri,
@@ -548,10 +565,29 @@ class PortaMediaSession extends BaseAudioHandler with SeekHandler {
     }
   }
 
+  /// Nothing starts to sound from a button during a call. The press says so
+  /// instead of doing nothing, or playing over the people talking.
+  Future<void> _startSound(Future<void> Function() start) async {
+    final playing = _audio.playing || (_video?.playing ?? false);
+    if (onCall case final ask? when !playing && await ask()) {
+      _notice = 'Can’t play during a call';
+      _noticeTimer?.cancel();
+      _noticeTimer = Timer(noticeFor, () {
+        _notice = null;
+        _publish();
+      });
+      _publish();
+      return;
+    }
+    await start();
+  }
+
   @override
-  Future<void> play() => _activeKind == MediaKind.video && _video != null
-      ? _video!.play()
-      : _audio.play();
+  Future<void> play() => _startSound(
+    () => _activeKind == MediaKind.video && _video != null
+        ? _video!.play()
+        : _audio.play(),
+  );
 
   @override
   Future<void> pause() => _activeKind == MediaKind.video && _video != null
@@ -565,15 +601,18 @@ class PortaMediaSession extends BaseAudioHandler with SeekHandler {
       : _audio.seek(position);
 
   @override
-  Future<void> skipToNext() => _activeKind == MediaKind.video && _video != null
-      ? _video!.next()
-      : _audio.next();
+  Future<void> skipToNext() => _startSound(
+    () => _activeKind == MediaKind.video && _video != null
+        ? _video!.next()
+        : _audio.next(),
+  );
 
   @override
-  Future<void> skipToPrevious() =>
-      _activeKind == MediaKind.video && _video != null
-      ? _video!.previous()
-      : _audio.previous();
+  Future<void> skipToPrevious() => _startSound(
+    () => _activeKind == MediaKind.video && _video != null
+        ? _video!.previous()
+        : _audio.previous(),
+  );
 
   @override
   Future<void> fastForward() => _activeKind == MediaKind.video && _video != null
@@ -608,10 +647,11 @@ class PortaMediaSession extends BaseAudioHandler with SeekHandler {
   }
 
   @override
-  Future<void> skipToQueueItem(int index) =>
-      _activeKind == MediaKind.video && _video != null
-      ? _video!.jumpTo(index)
-      : _audio.jumpTo(index);
+  Future<void> skipToQueueItem(int index) => _startSound(
+    () => _activeKind == MediaKind.video && _video != null
+        ? _video!.jumpTo(index)
+        : _audio.jumpTo(index),
+  );
 
   @override
   Future<void> setRepeatMode(AudioServiceRepeatMode repeatMode) async {

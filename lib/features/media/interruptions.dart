@@ -25,6 +25,16 @@ Future<SoundState?> readSoundState() async {
   }
 }
 
+/// Whether Android says a phone or voice call is on, or ringing. False where it
+/// cannot say.
+Future<bool> inCall() async {
+  try {
+    return await _channel.invokeMethod<bool>('call') ?? false;
+  } on Exception {
+    return false;
+  }
+}
+
 /// A short interruption, such as a call, ends with Android saying so. Another
 /// app that takes the sound for good, as short videos and status clips do, is
 /// never followed by such a word, so PORTA listens for the quiet itself.
