@@ -8,6 +8,7 @@ import '../../bin/bin_files.dart';
 import '../../device_library/device_library.dart';
 import '../../files/file_details.dart';
 import '../../library/local_library.dart';
+import '../../media/clip_player.dart';
 import '../../media/music_video.dart';
 import '../../video/data/mp4_frame.dart';
 import '../domain/audio_groups.dart';
@@ -362,6 +363,11 @@ class AudioLibrary extends ChangeNotifier {
       // Songs waiting in PORTA's bin are not part of the library, even when
       // "Include hidden files" lets the index see that folder.
       if (BinFiles.holds(track.reference)) return;
+      // Only Android can play MIDI, so elsewhere it is not offered as a song.
+      if (defaultTargetPlatform != TargetPlatform.android &&
+          clipKindOf(track.details) == ClipKind.midi) {
+        return;
+      }
       if (found.length >= maxTracks) {
         truncated = true;
         return;

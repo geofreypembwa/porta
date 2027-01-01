@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:porta/features/audio/audio_services.dart';
@@ -75,6 +75,52 @@ void main() {
     await store.setIncludeMusicVideos(false);
     await library.reload();
     expect(library.tracks.map((item) => item.filename), ['song.mp3']);
+  });
+
+  test('MIDI is a song only where PORTA can play it', () async {
+    final store = AudioStore();
+    await store.addMusicFolder('/music');
+    final library = AudioLibrary(
+      store: store,
+      library: LocalLibrary(),
+      source: AudioLibrarySource.musicFolders,
+      readTags: (path, {artwork = false}) async => ParsedAudio.empty,
+      folderExists: (folder) async => true,
+      listFolder: (folder) =>
+          Stream.fromIterable([track('song.mp3'), track('tune.mid')]),
+    );
+
+    await library.reload();
+    expect(library.tracks.map((item) => item.filename), [
+      'song.mp3',
+      'tune.mid',
+    ]);
+
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    await library.reload();
+    expect(library.tracks.map((item) => item.filename), ['song.mp3']);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  // Kotlin has no tests here: what Android indexes as audio must be audio.
+  test('the device index and PORTA agree on what is audio', () {
+    final index = File(
+      'android/app/src/main/kotlin/com/brisk/porta/DeviceIndex.kt',
+    ).readAsStringSync();
+    final names = RegExp(r'val audio = setOf\(([^)]*)\)')
+        .firstMatch(index)![1]!;
+    final extensions = [
+      for (final match in RegExp('"([^"]+)"').allMatches(names)) match[1]!,
+    ];
+    expect(extensions, containsAll(['mp3', 'amr', '3ga', 'mid', 'midi']));
+    for (final extension in extensions) {
+      expect(
+        FileCategory.fromExtension(extension),
+        FileCategory.audio,
+        reason: extension,
+      );
+    }
   });
 
   test('music-folder exclusions omit only the selected subfolder', () async {

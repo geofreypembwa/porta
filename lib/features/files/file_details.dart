@@ -85,6 +85,9 @@ enum FileCategory {
     'aiff' ||
     'aifc' ||
     'amr' ||
+    '3ga' ||
+    'mid' ||
+    'midi' ||
     'mka' ||
     'wv' ||
     'ape' => audio,

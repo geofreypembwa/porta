@@ -532,7 +532,7 @@ internal class DeviceIndex private constructor(context: Context) {
             "tiff", "tif", "ico", "cur", "wbmp", "tga", "pbm", "pgm", "ppm", "pnm", "qoi", "pcx", "exr", "psd", "psb",
             "kra", "ora", "icns", "dng", "cr2", "cr3", "nef", "nrw", "arw", "sr2", "orf", "rw2", "raf", "pef", "srw")
         private val video = setOf("mp4", "mov", "m4v", "mkv", "avi", "webm", "3gp", "mpeg", "mpg", "ts", "mts", "m2ts", "flv", "wmv", "asf", "ogv")
-        private val audio = setOf("wav", "mp3", "aac", "ogg", "oga", "opus", "flac", "m4a", "m4b", "wma", "aiff", "aif", "aifc", "amr", "3ga", "mka", "wv", "ape")
+        private val audio = setOf("wav", "mp3", "aac", "ogg", "oga", "opus", "flac", "m4a", "m4b", "wma", "aiff", "aif", "aifc", "amr", "3ga", "mid", "midi", "mka", "wv", "ape")
         private val documents = setOf("pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "md", "rtf", "csv",
             "json", "xml", "html", "htm", "xhtml", "odt", "ods", "odp", "log", "dart", "py", "java", "kt", "css", "js",
             "tsv", "tab", "xlsm", "xlsb", "docm", "dotx", "pptm", "pps", "ppsx", "markdown", "text", "jsonl", "yaml", "yml",
