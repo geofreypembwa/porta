@@ -159,6 +159,75 @@ void main() {
     });
   }
 
+  Future<void> openFrom(
+    WidgetTester tester,
+    Widget Function(VoidCallback) from,
+  ) => tester.pumpWidget(
+    MaterialApp(
+      home: Builder(
+        builder: (context) => Scaffold(
+          body: from(
+            () => showFilePreview(
+              context,
+              count: 1,
+              index: 0,
+              entry: (i) => PreviewEntry(
+                name: 'one.pdf',
+                icon: Icons.description,
+                bytes: 2048,
+                source: () => _Fake('one.pdf', 3, disposed),
+                open: () {},
+                select: () => did.add('select'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  testWidgets('Select from a search does not bring the keyboard back', (
+    tester,
+  ) async {
+    await openFrom(
+      tester,
+      (preview) => Column(
+        children: [
+          const TextField(autofocus: true),
+          TextButton(onPressed: preview, child: const Text('result')),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.testTextInput.isVisible, isTrue);
+
+    await tester.tap(find.text('result'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Select'));
+    await tester.pumpAndSettle();
+    expect(did, ['select']);
+    expect(tester.testTextInput.isVisible, isFalse);
+  });
+
+  testWidgets('a row that had the focus has it again afterwards', (
+    tester,
+  ) async {
+    final row = FocusNode();
+    addTearDown(row.dispose);
+    late VoidCallback open;
+    await openFrom(tester, (preview) {
+      open = preview;
+      return Focus(focusNode: row, child: const Text('result'));
+    });
+    row.requestFocus();
+    await tester.pump();
+    open();
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(row.hasPrimaryFocus, isTrue);
+  });
+
   test('a file that is too large or not on the device says so', () async {
     for (final source in [
       documentPreview(_item('a.pdf', previewPdfBytes + 1)),

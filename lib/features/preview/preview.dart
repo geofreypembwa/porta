@@ -90,22 +90,31 @@ Future<void> showFilePreview(
   required int count,
   required int index,
   required PreviewEntry Function(int index) entry,
-}) => showGeneralDialog<void>(
-  context: context,
-  barrierDismissible: true,
-  barrierLabel: 'Close preview',
-  barrierColor: Colors.black54,
-  transitionDuration: PortaMotion.of(context, PortaMotion.quick),
-  pageBuilder: (_, _, _) =>
-      PreviewCard(count: count, index: index, entry: entry),
-  transitionBuilder: (_, animation, _, child) => FadeTransition(
-    opacity: animation,
-    child: ScaleTransition(
-      scale: Tween(
-        begin: 0.94,
-        end: 1.0,
-      ).animate(CurvedAnimation(parent: animation, curve: PortaMotion.enter)),
-      child: child,
+}) {
+  // A search field would get the focus back when the card closes, and the
+  // keyboard would cover the list again. A row that has it keeps it, so the
+  // arrow keys carry on from there.
+  final focused = FocusManager.instance.primaryFocus;
+  if (focused?.context?.findAncestorStateOfType<EditableTextState>() != null) {
+    focused!.unfocus();
+  }
+  return showGeneralDialog<void>(
+    context: context,
+    barrierDismissible: true,
+    barrierLabel: 'Close preview',
+    barrierColor: Colors.black54,
+    transitionDuration: PortaMotion.of(context, PortaMotion.quick),
+    pageBuilder: (_, _, _) =>
+        PreviewCard(count: count, index: index, entry: entry),
+    transitionBuilder: (_, animation, _, child) => FadeTransition(
+      opacity: animation,
+      child: ScaleTransition(
+        scale: Tween(
+          begin: 0.94,
+          end: 1.0,
+        ).animate(CurvedAnimation(parent: animation, curve: PortaMotion.enter)),
+        child: child,
+      ),
     ),
-  ),
-);
+  );
+}

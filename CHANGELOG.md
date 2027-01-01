@@ -40,6 +40,7 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 - Albums and playlists have **Find lyrics for all songs**: PORTA shows what it will look up, asks one song at a time, can be stopped, skips songs that have lyrics, and leaves doubtful matches for you to check.
 
 ### Finding your way
+- Choosing Select (or anything else) from a file’s preview in search no longer brings the keyboard back over the list.
 - **Settings has a new layout:** a search at the top, then General, Media, Files, Connections, Privacy and About. Audio, Videos, Images and Documents settings all read in the same order: playing or reading, Display, Library, History, with one link to clear what is remembered. Recent files is switched on and off under Privacy, History & data, and the Bin is under Files.
 - Gallery's Bin, Haven, Clean up pictures and Choose folders are buttons at the top of Collections, not rows under the last album.
 - The pictures clean-up is called "Clean up pictures" in both Images and Gallery.
