@@ -67,19 +67,129 @@ void main() {
   );
 
   test('leaves out an album or length it does not know', () async {
-    transport.add(jsonAnswer(record()));
+    transport
+      ..add(jsonAnswer(record()))
+      ..add(jsonAnswer([]));
     await find(album: ' ', length: null);
-    expect(transport.requests.single.queryParameters.keys, [
+    expect(transport.requests.first.queryParameters.keys, [
       'track_name',
       'artist_name',
     ]);
   });
 
   test('falls back to plain text when there is no synced version', () async {
-    transport.add(jsonAnswer(record(synced: null)));
+    transport
+      ..add(jsonAnswer(record(synced: null)))
+      ..add(jsonAnswer([]));
     final found = await find();
     expect(found!.synced, isFalse);
     expect(found.text, 'Hello');
+  });
+
+  test('looks for a timed version when the exact match has none', () async {
+    transport
+      ..add(jsonAnswer(record(synced: null)))
+      ..add(jsonAnswer([record(synced: '[00:02.00]Timed')]));
+    final found = await find();
+    expect(found!.text, '[00:02.00]Timed');
+    expect(found.certain, isTrue);
+  });
+
+  test('keeps its own plain text over a timed one it is unsure of', () async {
+    transport
+      ..add(jsonAnswer(record(synced: null)))
+      ..add(
+        jsonAnswer([
+          {...record(synced: '[00:02.00]Other'), 'trackName': 'Song (Live)'},
+        ]),
+      );
+    final found = await find();
+    expect(found!.text, 'Hello');
+    expect(found.certain, isTrue);
+  });
+
+  test('a failed second look keeps what the first one found', () async {
+    transport
+      ..add(jsonAnswer(record(synced: null)))
+      ..add(const OnlineFailure(OnlineProblem.offline));
+    expect((await find())!.text, 'Hello');
+  });
+
+  test('says when it cannot be sure of the song', () async {
+    // The title only nearly matches.
+    transport
+      ..add(jsonAnswer({}, status: 404))
+      ..add(
+        jsonAnswer([
+          {...record(), 'trackName': 'Song of Songs'},
+        ]),
+      );
+    expect((await find())!.certain, isFalse);
+    // No length to compare.
+    transport
+      ..add(jsonAnswer(record()))
+      ..add(jsonAnswer([]));
+    expect((await find(length: null))!.certain, isFalse);
+    // Capitals and punctuation do not make it another song.
+    transport
+      ..add(jsonAnswer({}, status: 404))
+      ..add(
+        jsonAnswer([
+          {...record(), 'trackName': 'SONG!', 'artistName': 'ada'},
+        ]),
+      );
+    expect((await find())!.certain, isTrue);
+  });
+
+  test('cleans upload notes from what it sends', () async {
+    transport.add(jsonAnswer(record()));
+    await find(
+      title: 'Song (Official Video) [Remastered 2011] feat. Bob',
+      artist: 'Ada - Topic',
+    );
+    final sent = transport.requests.single.queryParameters;
+    expect(sent['track_name'], 'Song');
+    expect(sent['artist_name'], 'Ada');
+  });
+
+  test('cleaning keeps what belongs to the song', () {
+    const clean = LyricsFinder.cleanTitle;
+    expect(clean('Song (Live at Home)'), 'Song (Live at Home)');
+    expect(clean('Song (Acoustic)'), 'Song (Acoustic)');
+    expect(clean('A Feat of Strength'), 'A Feat of Strength');
+    expect(clean('(Lyrics)'), '(Lyrics)');
+    expect(clean('Song - 2009 Remaster'), 'Song');
+    expect(clean('Song (feat. Bob)'), 'Song');
+    expect(clean('Song - Official Music Video'), 'Song');
+    expect(LyricsFinder.cleanArtist('AdaVEVO'), 'Ada');
+    expect(LyricsFinder.cleanArtist('Ada & Bob'), 'Ada & Bob');
+  });
+
+  test('a search lists timed lyrics first, then the closest length', () async {
+    transport.add(
+      jsonAnswer([
+        record(duration: 200, synced: null),
+        record(duration: 300),
+        record(duration: 201),
+        record(instrumental: true),
+      ]),
+    );
+    final matches = await finder.search(
+      title: ' Song (Official Video) ',
+      artist: '',
+      length: const Duration(seconds: 200),
+    );
+    expect(
+      [for (final m in matches) (m.lyrics.synced, m.length!.inSeconds)],
+      [(true, 201), (true, 300), (false, 200)],
+    );
+    // What the listener typed goes as it is, and an empty artist not at all.
+    expect(transport.requests.single.queryParameters, {
+      'track_name': 'Song (Official Video)',
+    });
+    expect(store.activity.single.sent, LyricsFinder.searchSends);
+    expect(await finder.search(title: ' '), isEmpty);
+    expect(transport.requests, hasLength(1));
   });
 
   test('an instrumental gives nothing and does not search again', () async {
@@ -153,7 +263,9 @@ void main() {
   });
 
   test('without a known length the first fitting result is used', () async {
-    transport.add(jsonAnswer(record(duration: 999)));
+    transport
+      ..add(jsonAnswer(record(duration: 999)))
+      ..add(jsonAnswer([]));
     expect(await find(length: null), isNotNull);
   });
 

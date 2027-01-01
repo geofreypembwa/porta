@@ -20,6 +20,8 @@ import '../domain/m3u.dart';
 import 'audio_common.dart';
 import 'collection_screens.dart';
 import '../../../shared/messages.dart';
+import '../../online/online_services.dart';
+import 'album_lyrics_screen.dart';
 
 class PlaylistsView extends StatelessWidget {
   const PlaylistsView({super.key});
@@ -508,6 +510,8 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
                 () => store.describePlaylist(playlist.id, text),
               );
             }
+          case 'lyrics':
+            openBatchLyrics(context, title: playlist.name, tracks: tracks);
           case 'export':
             await _export(context, playlist, tracks);
           case 'delete':
@@ -529,6 +533,11 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
       itemBuilder: (_) => [
         const PopupMenuItem(value: 'rename', child: Text('Rename')),
         const PopupMenuItem(value: 'describe', child: Text('Edit description')),
+        if (OnlineScope.read(context) != null && tracks.isNotEmpty)
+          const PopupMenuItem(
+            value: 'lyrics',
+            child: Text('Find lyrics for all songs'),
+          ),
         if (!Platform.isIOS)
           const PopupMenuItem(value: 'export', child: Text('Export as M3U8')),
         const PopupMenuItem(value: 'delete', child: Text('Delete playlist')),

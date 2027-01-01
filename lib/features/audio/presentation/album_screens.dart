@@ -15,6 +15,8 @@ import 'audio_common.dart';
 import 'track_list_view.dart';
 import 'collection_screens.dart';
 import '../../../shared/messages.dart';
+import '../../online/online_services.dart';
+import 'album_lyrics_screen.dart';
 
 class AlbumCard extends StatelessWidget {
   const AlbumCard({super.key, required this.album, required this.onTap});
@@ -235,11 +237,21 @@ class AlbumScreen extends StatelessWidget {
               onPressed: () => addToPlaylist(context, album.tracks),
             ),
             PopupMenuButton<String>(
-              tooltip: 'Album cover',
-              icon: const Icon(Icons.image_outlined),
-              onSelected: (value) => value == 'choose'
-                  ? chooseAlbumCover(context, album.key)
-                  : resetAlbumCover(context, album.key),
+              tooltip: 'More options',
+              onSelected: (value) {
+                switch (value) {
+                  case 'choose':
+                    chooseAlbumCover(context, album.key);
+                  case 'reset':
+                    resetAlbumCover(context, album.key);
+                  case 'lyrics':
+                    openBatchLyrics(
+                      context,
+                      title: album.title,
+                      tracks: album.tracks,
+                    );
+                }
+              },
               itemBuilder: (_) => [
                 const PopupMenuItem(
                   value: 'choose',
@@ -249,6 +261,11 @@ class AlbumScreen extends StatelessWidget {
                   const PopupMenuItem(
                     value: 'reset',
                     child: Text('Use cover from audio files'),
+                  ),
+                if (OnlineScope.read(context) != null)
+                  const PopupMenuItem(
+                    value: 'lyrics',
+                    child: Text('Find lyrics for all songs'),
                   ),
               ],
             ),

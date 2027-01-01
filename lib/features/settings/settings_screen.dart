@@ -197,7 +197,7 @@ class PortaSettingsScreen extends StatelessWidget {
                       title: const Text('Online features'),
                       subtitle: Text(
                         online.store.enabled
-                            ? 'On: update checks. Lyrics, covers and subtitles are planned.'
+                            ? 'On: only for what is switched on here.'
                             : 'Off: PORTA makes no network requests.',
                       ),
                       trailing: const Icon(Icons.chevron_right),

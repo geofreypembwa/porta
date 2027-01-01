@@ -302,6 +302,15 @@ class AudioStore extends ChangeNotifier {
   bool hasAddedLyrics(Uri reference) =>
       _addedLyrics.containsKey(reference.toString());
 
+  /// Whether [text] can be added without an older song's lyrics being dropped
+  /// to make room.
+  bool hasRoomForLyrics(String text) =>
+      _addedLyrics.length < maxAddedLyrics &&
+      _addedLyrics.values.fold<int>(text.length, (sum, item) {
+            return sum + item.text.length;
+          }) <=
+          maxAddedLyricsTotalChars;
+
   /// Track details edited in PORTA. They are never written to the file.
   AudioTags? trackOverride(Uri reference) => _overrides[reference.toString()];
   int get overrideCount => _overrides.length;

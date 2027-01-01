@@ -669,7 +669,7 @@ void main() {
       );
       await _show(tester, audio, AlbumScreen(albumKey: album.key));
 
-      await tester.tap(find.byTooltip('Album cover'));
+      await tester.tap(find.byTooltip('More options').first);
       await tester.pumpAndSettle();
       expect(find.text('Choose cover image'), findsOneWidget);
       expect(find.text('Use cover from audio files'), findsNothing);
@@ -678,7 +678,7 @@ void main() {
 
       await audio.store.setAlbumCover(album.key, Uint8List.fromList([1, 2]));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Album cover'));
+      await tester.tap(find.byTooltip('More options').first);
       await tester.pumpAndSettle();
       expect(find.text('Use cover from audio files'), findsOneWidget);
 

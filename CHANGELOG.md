@@ -4,6 +4,11 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 
 ## [Unreleased]
 
+### Online lyrics
+- **Find lyrics online** now shows the results: look at them, change the title or artist, and pick one. Nothing is saved until you do.
+- Timed lyrics are preferred, and notes such as "(Official Video)", "feat." or "Remastered" are left out of the search.
+- Albums and playlists have **Find lyrics for all songs**: PORTA shows what it will look up, asks one song at a time, can be stopped, skips songs that have lyrics, and leaves doubtful matches for you to check.
+
 ### Finding your way
 - Gallery's Bin, Haven, Clean up pictures and Choose folders are buttons at the top of Collections, not rows under the last album.
 - The pictures clean-up is called "Clean up pictures" in both Images and Gallery.

@@ -25,6 +25,8 @@ class FakeTransport implements HttpTransport {
     if (_script.isEmpty) throw StateError('No scripted answer for $uri');
     final next = _script.removeAt(0);
     if (next is OnlineFailure) throw next;
+    // A future stands for an answer that has not arrived yet.
+    if (next is Future<TransportResponse>) return next;
     return next as TransportResponse;
   }
 }

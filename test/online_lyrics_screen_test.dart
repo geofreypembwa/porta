@@ -89,24 +89,35 @@ void main() {
     expect(online.store.enabled, isFalse);
   });
 
-  testWidgets('allowing turns on lyrics only, searches and shows the lines', (
-    tester,
-  ) async {
-    transport.add(
-      jsonAnswer({
+  Future<void> settle(WidgetTester tester) async {
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+  }
+
+  Map<String, Object?> found({String synced = '[00:01.00]First found line'}) =>
+      {
+        'trackName': 'Song',
         'artistName': 'Ada',
         'duration': 200,
         'instrumental': false,
-        'syncedLyrics': '[00:01.00]First found line\n[00:05.00]Second line',
-        'plainLyrics': 'First found line\nSecond line',
-      }),
-    );
+        'syncedLyrics': synced,
+        'plainLyrics': 'First found line',
+      };
+
+  Future<void> turnOn() async {
+    await online.store.setEnabled(true);
+    await online.store.setFeature(OnlineFeature.lyrics, true);
+  }
+
+  testWidgets('allowing turns on lyrics only; nothing is saved until picked', (
+    tester,
+  ) async {
+    transport.add(jsonAnswer([found()]));
     await open(tester, track(tags: tagged));
     await tapFind(tester);
     await tester.tap(find.byKey(const Key('lyrics-online-allow')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.pump(const Duration(milliseconds: 300));
+    await settle(tester);
 
     expect(online.store.enabled, isTrue);
     expect(online.store.featureOn(OnlineFeature.lyrics), isTrue);
@@ -117,6 +128,17 @@ void main() {
     expect(sent, isNot(contains('secret')));
     expect(sent, isNot(contains('mp3')));
     expect(sent, isNot(contains('private')));
+    expect(find.textContaining('Timed'), findsOneWidget);
+    expect(audio.store.hasAddedLyrics(track().reference), isFalse);
+
+    // The preview saves nothing either.
+    await tester.tap(find.widgetWithText(ListTile, 'Song'));
+    await settle(tester);
+    expect(find.textContaining('First found line'), findsOneWidget);
+    expect(audio.store.hasAddedLyrics(track().reference), isFalse);
+
+    await tester.tap(find.text('Use these lyrics'));
+    await settle(tester);
     // Saved in PORTA, with its source, and shown.
     final saved = audio.store.addedLyricsFor(track().reference);
     expect(saved!.sourceName, 'LRCLIB');
@@ -124,46 +146,63 @@ void main() {
     expect(find.byKey(const Key('find-lyrics-online')), findsNothing);
   });
 
-  testWidgets('with it already on, one tap searches without asking', (
+  testWidgets('the title and artist can be changed and searched again', (
     tester,
   ) async {
-    await online.store.setEnabled(true);
-    await online.store.setFeature(OnlineFeature.lyrics, true);
-    await online.store.setFeature(OnlineFeature.lyrics, true);
-    transport.add(jsonAnswer({}, status: 404));
-    transport.add(jsonAnswer([]));
+    await turnOn();
+    transport
+      ..add(jsonAnswer([]))
+      ..add(jsonAnswer([found()]));
     await open(tester, track(tags: tagged));
     await tapFind(tester);
-    await tester.pump(const Duration(milliseconds: 300));
+    await settle(tester);
     expect(find.byKey(const Key('lyrics-online-consent')), findsNothing);
-    expect(transport.requests, hasLength(2));
-    expect(find.text('No lyrics found for this song online.'), findsOneWidget);
-    expect(audio.store.hasAddedLyrics(track().reference), isFalse);
+    expect(find.textContaining('No lyrics found'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('lyrics-title')), 'Other name');
+    await tester.enterText(find.byKey(const Key('lyrics-artist')), 'Bob');
+    await tester.pump();
+    expect(transport.requests, hasLength(1));
+    await tester.tap(find.text('Search'));
+    await settle(tester);
+    expect(transport.requests.last.queryParameters, {
+      'track_name': 'Other name',
+      'artist_name': 'Bob',
+    });
+    expect(find.textContaining('Timed'), findsOneWidget);
   });
 
-  testWidgets('a song without title and artist is not looked up', (
+  testWidgets('a song without tags sends nothing until the listener types', (
     tester,
   ) async {
-    await online.store.setEnabled(true);
-    await online.store.setFeature(OnlineFeature.lyrics, true);
+    await turnOn();
     await open(tester, track());
     await tapFind(tester);
-    expect(find.textContaining('no title or artist'), findsOneWidget);
-    expect(find.byKey(const Key('lyrics-online-consent')), findsNothing);
+    await settle(tester);
     expect(transport.requests, isEmpty);
+    expect(find.textContaining('secret'), findsNothing);
+
+    transport.add(jsonAnswer([]));
+    await tester.enterText(find.byKey(const Key('lyrics-title')), 'Typed');
+    await tester.pump();
+    await tester.tap(find.text('Search'));
+    await settle(tester);
+    expect(transport.requests.single.queryParameters, {'track_name': 'Typed'});
   });
 
   testWidgets('being offline says so and saves nothing', (tester) async {
-    await online.store.setEnabled(true);
-    await online.store.setFeature(OnlineFeature.lyrics, true);
+    await turnOn();
     transport.add(const OnlineFailure(OnlineProblem.offline));
     await open(tester, track(tags: tagged));
     await tapFind(tester);
-    await tester.pump(const Duration(milliseconds: 300));
+    await settle(tester);
     expect(find.textContaining('Couldn’t connect'), findsOneWidget);
     expect(audio.store.hasAddedLyrics(track().reference), isFalse);
-    // The button comes back so the listener can try again.
-    expect(find.byKey(const Key('find-lyrics-online')), findsOneWidget);
+    // The listener can try again.
+    transport.add(jsonAnswer([found()]));
+    await tester.tap(find.text('Try again'));
+    await settle(tester);
+    expect(find.textContaining('Timed'), findsOneWidget);
   });
 
   testWidgets('the button is absent where there are no online services', (
