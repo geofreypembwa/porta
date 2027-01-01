@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -16,6 +17,7 @@ import '../features/haven/haven_scope.dart';
 import '../features/images/image_services.dart';
 import '../features/home/home_screen.dart';
 import '../features/library/local_library.dart';
+import '../features/media/clip_screen.dart';
 import '../features/media/media_coordinator.dart';
 import '../features/online/online_services.dart';
 import '../features/video/presentation/video_mini_player.dart';
@@ -103,6 +105,15 @@ class _PortaAppState extends State<PortaApp> with WidgetsBindingObserver {
       );
     });
     _video.musicRoots ??= () => _audio.store.musicFolders;
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      _audio.controller.openClip = (file, kind) async {
+        await _navigator.currentState?.push(
+          MaterialPageRoute<void>(
+            builder: (_) => ClipScreen(file: file, kind: kind),
+          ),
+        );
+      };
+    }
     _audio.videoThumbnail ??= (track) => _video.store.settings.thumbnails
         ? _video.platform.thumbnail(track.reference, width: 320)
         : Future.value(null);

@@ -9,6 +9,7 @@ import '../../media/playback_session.dart';
 import '../data/audio_store.dart';
 import '../domain/audio_track.dart';
 import '../domain/equalizer.dart';
+import '../../media/clip_player.dart' show ClipKind, clipKindOf;
 import '../../media/media_coordinator.dart';
 import '../../media/play_queue.dart';
 
@@ -50,6 +51,10 @@ class AudioController extends ChangeNotifier {
       resume: play,
     );
   }
+
+  /// Set where AMR and MIDI have a player of their own, because this one cannot
+  /// sound them (Android). It shows the file and completes when left.
+  Future<void> Function(SelectedFile file, ClipKind kind)? openClip;
 
   /// Pauses Video before Audio makes sound. Optional so tests can omit it.
   final MediaCoordinator? coordinator;
@@ -230,6 +235,9 @@ class AudioController extends ChangeNotifier {
     String? sourceLabel,
   }) async {
     if (tracks.isEmpty) return;
+    // A file chosen on its own, or tapped in a list; not the start of Play all.
+    final tapped = tracks.length == 1 ? 0 : start;
+    if (tapped != null && await _openAsClip(tracks[tapped])) return;
     queue.replace(
       tracks,
       start: start,
@@ -241,6 +249,27 @@ class AudioController extends ChangeNotifier {
     _unavailable.clear();
     _consecutiveFailures = 0;
     await _load(autoplay: true);
+  }
+
+  /// Shows a chosen AMR or MIDI file in its own player. The queue stays as it
+  /// was, paused.
+  Future<bool> _openAsClip(AudioTrack chosen) async {
+    final open = openClip;
+    final kind = clipKindOf(chosen.details);
+    if (open == null || kind == null) return false;
+    SelectedFile? selection;
+    try {
+      selection = await _open(chosen);
+    } on Exception {
+      selection = null;
+    }
+    if (selection == null) return false;
+    await coordinator?.claim(MediaKind.audio);
+    await pause();
+    unawaited(
+      open(selection, kind).whenComplete(() => _releaseSelection(selection)),
+    );
+    return true;
   }
 
   /// Puts back a queue from an earlier session, paused and not loaded.
@@ -664,6 +693,15 @@ class AudioController extends ChangeNotifier {
       _pendingFadeDuration = null;
       await _releaseOutgoing();
       await _failed(entry.id, 'This file is no longer available.');
+      return;
+    }
+    if (openClip != null && clipKindOf(entry.track.details) != null) {
+      // Reached by the queue moving on, not by a tap: it is passed over.
+      _opening = false;
+      _pendingFadeDuration = null;
+      await _releaseOutgoing();
+      if (handedOver == null) await _releaseSelection(selection);
+      await _failed(entry.id, 'Tap an AMR or MIDI file to hear it.');
       return;
     }
     _selection = selection;
@@ -1142,6 +1180,7 @@ class AudioController extends ChangeNotifier {
     final next = queue.entries[nextIndex];
     if (track?.isVideo == true ||
         next.track.isVideo ||
+        openClip != null && clipKindOf(next.track.details) != null ||
         _handedOver.containsKey(next.track.reference) ||
         store.position(next.track.reference) != null) {
       return;

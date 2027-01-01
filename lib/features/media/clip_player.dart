@@ -3,6 +3,8 @@ library;
 
 import 'package:flutter/services.dart';
 
+import '../files/file_details.dart';
+
 enum ClipKind {
   amr('AMR voice recording'),
   midi('MIDI music');
@@ -10,6 +12,17 @@ enum ClipKind {
   const ClipKind(this.label);
   final String label;
 }
+
+/// The kind of [details] where only its name and type are known, as in a list.
+ClipKind? clipKindOf(FileDetails details) => switch (details.extension) {
+  'amr' || '3ga' => ClipKind.amr,
+  'mid' || 'midi' => ClipKind.midi,
+  _ => switch (details.mimeType) {
+    'audio/amr' || 'audio/amr-wb' => ClipKind.amr,
+    'audio/midi' || 'audio/x-midi' => ClipKind.midi,
+    _ => null,
+  },
+};
 
 typedef ClipState = ({Duration position, bool playing});
 

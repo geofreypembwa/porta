@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -12,6 +13,7 @@ import 'package:porta/features/files/viewer_for.dart';
 import 'package:porta/features/media/clip_player.dart';
 import 'package:porta/features/media/clip_screen.dart';
 
+import 'audio_controller_test.dart' show Harness, song;
 import 'support/test_file_access.dart';
 
 class _Player implements ClipPlayer {
@@ -94,6 +96,62 @@ void main() {
     expect(open(), isA<ClipScreen>());
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
     expect(open(), isA<AnyFileScreen>());
+  });
+
+  test('a list knows them by name or type', () {
+    ClipKind? of(String name, [String? type]) =>
+        clipKindOf(FileDetails(name: name, mimeType: type));
+    expect(of('a.AMR'), ClipKind.amr);
+    expect(of('memo.3ga'), ClipKind.amr);
+    expect(of('tune.midi'), ClipKind.midi);
+    expect(of('shared', 'audio/midi'), ClipKind.midi);
+    expect(of('song.mp3', 'audio/mpeg'), isNull);
+  });
+
+  test('tapped in the Audio library, it opens in its own player', () async {
+    final harness = Harness();
+    addTearDown(harness.controller.dispose);
+    final shown = <(String, ClipKind)>[];
+    final left = Completer<void>();
+    harness.controller.openClip = (file, kind) {
+      shown.add((file.details.name, kind));
+      return left.future;
+    };
+    final list = [song('one.mp3'), song('note.amr'), song('two.mp3')];
+
+    await harness.controller.playTracks(list, start: 0);
+    await pumpEventQueue();
+    expect(harness.controller.playing, isTrue);
+    await harness.controller.playTracks(list, start: 1);
+    expect(shown, [('note.amr', ClipKind.amr)]);
+    // The music stays queued, and stops so the note can be heard.
+    expect(harness.controller.track?.filename, 'one.mp3');
+    expect(harness.controller.playing, isFalse);
+    expect(harness.released, isEmpty);
+    left.complete();
+    await pumpEventQueue();
+    expect(harness.released, ['note.amr']);
+
+    // The queue moving on to it passes over it.
+    await harness.controller.next();
+    await pumpEventQueue();
+    expect(harness.controller.track?.filename, 'two.mp3');
+    expect(harness.players.map((player) => player.file.details.name), [
+      'one.mp3',
+      'two.mp3',
+    ]);
+    expect(shown, hasLength(1));
+
+    // Chosen on its own, as from a file's menu or Continue.
+    await harness.controller.playTracks([song('tune.mid')]);
+    expect(shown.last, ('tune.mid', ClipKind.midi));
+  });
+
+  test('without a second player it is tried like any song', () async {
+    final harness = Harness();
+    addTearDown(harness.controller.dispose);
+    await harness.controller.playTracks([song('note.amr')], start: 0);
+    expect(harness.players, hasLength(1));
   });
 
   testWidgets('it plays, pauses, returns to the start and lets go', (
