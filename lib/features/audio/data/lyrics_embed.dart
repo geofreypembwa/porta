@@ -347,10 +347,9 @@ Future<_Rewrite> _mp3(RandomAccessFile file, String text) async {
           : _readBe32(body, position + 4);
       final end = position + 10 + frameSize;
       if (frameSize <= 0 || end > size) throw _Unsupported();
-      if (id != 'USLT') {
-        kept.add(
-          Uint8List.fromList(Uint8List.sublistView(body, position, end)),
-        );
+      final frame = Uint8List.sublistView(body, position, end);
+      if (id != 'USLT' && !(id == 'SYLT' && _isSungText(major, frame))) {
+        kept.add(Uint8List.fromList(frame));
       }
       position = end;
     }
@@ -374,6 +373,19 @@ Future<_Rewrite> _mp3(RandomAccessFile file, String text) async {
     Uint8List(padding),
   ]);
   return _Rewrite(head, audioStart, [...kept, ...old]);
+}
+
+/// Whether a SYLT [frame] holds the words, which the new lyrics replace:
+/// left in place, other players would go on showing the old ones.
+bool _isSungText(int major, Uint8List frame) {
+  final format = frame[9];
+  // Compressed or encrypted: nothing can be said of it, so it stays.
+  if (format & (major == 3 ? 0xc0 : 0x0c) != 0) return false;
+  var at = 10;
+  if (format & (major == 3 ? 0x20 : 0x40) != 0) at += 1;
+  if (major == 4 && format & 0x01 != 0) at += 4;
+  // Encoding, language, time format, then the content type.
+  return at + 5 < frame.length && isSungSyncedText(frame[at + 5]);
 }
 
 /// An MPEG audio frame must begin soon after [start].

@@ -105,7 +105,107 @@ List<int> atom(String type, List<int> content) => [
 List<int> mp4Data(int kind, List<int> value) =>
     atom('data', [...be32(kind), ...be32(0), ...value]);
 
+/// A SYLT frame body: [entries] of text and its time in milliseconds.
+List<int> sylt(
+  List<(String, int)> entries, {
+  int encoding = 3,
+  int timeFormat = 2,
+  int content = 1,
+}) {
+  List<int> coded(String value) => encoding == 1
+      ? [
+          0xff,
+          0xfe,
+          for (final unit in value.codeUnits) ...[unit & 0xff, unit >> 8],
+          0,
+          0,
+        ]
+      : [...utf8.encode(value), 0];
+  return [
+    encoding,
+    ...ascii.encode('eng'),
+    timeFormat,
+    content,
+    ...coded(''),
+    for (final (value, at) in entries) ...[...coded(value), ...be32(at)],
+  ];
+}
+
 void main() {
+  group('timed lyrics (SYLT)', () {
+    Future<String?> lyrics(List<List<int>> frames) async =>
+        (await parse(id3(frames))).tags.lyrics;
+    List<int> timed(List<int> body) => id3Frame('SYLT', body, major: 3);
+    List<int> plain(String words) => id3Frame('USLT', [
+      3,
+      ...ascii.encode('eng'),
+      0,
+      ...utf8.encode(words),
+    ], major: 3);
+
+    test('each entry is a line, in UTF-8 or UTF-16', () async {
+      for (final encoding in [1, 3]) {
+        expect(
+          await lyrics([
+            timed(
+              sylt([('Héllo', 1000), ('World', 65432)], encoding: encoding),
+            ),
+          ]),
+          '[00:01.00]Héllo\n[01:05.43]World',
+          reason: 'encoding $encoding',
+        );
+      }
+    });
+
+    test('words and syllables are joined into their lines', () async {
+      expect(
+        await lyrics([
+          timed(
+            sylt([
+              ('Hel', 1000),
+              ('lo ', 1200),
+              ('you', 1400),
+              ('\nAnd ', 3000),
+              ('me\n', 3200),
+              ('too', 5000),
+            ]),
+          ),
+        ]),
+        '[00:01.00]Hello you\n[00:03.00]And me\n[00:05.00]too',
+      );
+    });
+
+    test('beat plain lyrics, but not lyrics that carry times', () async {
+      final frame = timed(sylt([('Timed', 1000)]));
+      expect(await lyrics([plain('Only words'), frame]), '[00:01.00]Timed');
+      expect(await lyrics([plain('[00:02.00]Own'), frame]), '[00:02.00]Own');
+    });
+
+    test('chords, frame counts and broken frames are not read', () async {
+      expect(
+        await lyrics([
+          timed(sylt([('Am', 1000)], content: 5)),
+        ]),
+        isNull,
+      );
+      expect(
+        await lyrics([
+          timed(sylt([('Words', 40)], timeFormat: 1)),
+        ]),
+        isNull,
+      );
+      final whole = sylt([('One', 1000), ('Two', 2000)]);
+      // Cut anywhere, it gives what is whole or nothing, and never throws.
+      for (var length = 1; length < whole.length; length++) {
+        await lyrics([timed(whole.sublist(0, length))]);
+      }
+      expect(
+        await lyrics([timed(whole.sublist(0, whole.length - 2))]),
+        '[00:01.00]One',
+      );
+    });
+  });
+
   test('reads ID3v2.3 text, numbers, genre references and lyrics', () async {
     final parsed = await parse(
       id3([

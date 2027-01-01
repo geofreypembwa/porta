@@ -184,6 +184,37 @@ void main() {
     });
   }
 
+  test('MP3: old timed words go, chords and the rest stay', () async {
+    List<int> sylt(int content, String value) => frame('SYLT', [
+      3,
+      101,
+      110,
+      103,
+      2,
+      content,
+      0,
+      ...utf8.encode(value),
+      0,
+      0,
+      0,
+      3,
+      232,
+    ]);
+    final chords = sylt(5, 'Am');
+    final file = song('a.mp3', [
+      ...id3([sylt(1, 'Old timed words'), chords]),
+      ...audio,
+    ]);
+    expect(
+      await embedLyrics(file.path, 'New plain words'),
+      EmbedResult.written,
+    );
+    final now = file.readAsBytesSync();
+    expect(contains(now, utf8.encode('Old timed words')), isFalse);
+    expect(contains(now, chords), isTrue);
+    expect((await tags(file)).tags.lyrics, 'New plain words');
+  });
+
   test('MP3 without a tag gets one, with the old tag’s words', () async {
     List<int> field(String value, int length) => [
       ...latin1.encode(value),

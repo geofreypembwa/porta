@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'audio_track.dart';
+import 'lyrics.dart';
 
 /// Random access to the bytes of one audio file.
 abstract interface class TagSource {
@@ -138,6 +139,18 @@ class _TagBuilder {
   int artworkRank = -1;
   Duration? duration;
 
+  /// Timed lyrics from a frame of their own, as `.lrc` text.
+  String? timedLyrics;
+
+  /// Lyrics with times win over plain ones; between two with times, the
+  /// ordinary lyrics frame does, as it is the one PORTA writes.
+  String? get _lyrics {
+    final plain = _values['lyrics'];
+    final timed = timedLyrics;
+    if (timed == null) return plain;
+    return plain != null && _timeTagged.hasMatch(plain) ? plain : timed;
+  }
+
   void text(String key, String? value) {
     final clean = value?.replaceAll('\u0000', '; ').trim();
     if (clean == null || clean.isEmpty || _values.containsKey(key)) return;
@@ -214,7 +227,7 @@ class _TagBuilder {
       year: year,
       track: track,
       disc: disc,
-      lyrics: _values['lyrics'],
+      lyrics: _lyrics,
       hasArtwork: hasArtwork,
       replayGainTrackDb: replayGainTrackDb,
       replayGainAlbumDb: replayGainAlbumDb,
@@ -356,6 +369,7 @@ const _id3Wanted = {
   'TRCK',
   'TPOS',
   'USLT',
+  'SYLT',
   'TXXX',
 };
 
@@ -386,6 +400,7 @@ String _normalizeId(String id) => switch (id) {
   'TRK' => 'TRCK',
   'TPA' => 'TPOS',
   'ULT' => 'USLT',
+  'SLT' => 'SYLT',
   'PIC' => 'PIC',
   _ => id,
 };
@@ -415,6 +430,9 @@ void _id3Frame(String id, Uint8List data, _TagBuilder builder) {
       final encoding = data[0];
       final (_, next) = _terminated(data, 4, encoding);
       builder.text('lyrics', _decode(data.sublist(next), encoding));
+    case 'SYLT':
+      final timed = _syncedText(data);
+      if (timed != null) builder.timedLyrics ??= timed;
     case 'TXXX':
       if (data.length < 2) return;
       final encoding = data[0];
@@ -436,6 +454,51 @@ void _id3Frame(String id, Uint8List data, _TagBuilder builder) {
       final (_, next) = _terminated(data, 5, encoding);
       builder.picture(Uint8List.sublistView(data, next), type);
   }
+}
+
+final _timeTagged = RegExp(r'\[\d{1,3}:\d{1,2}');
+
+/// Whether a synchronised-text frame with this content type holds words to
+/// sing: other (0), lyrics (1) or a transcription (2), not chords or events.
+bool isSungSyncedText(int contentType) => contentType <= 2;
+
+/// A SYLT frame as `.lrc` text, or null when it holds no words PORTA can time:
+/// only times in milliseconds are read. Entries may be whole lines, or words
+/// and syllables with a newline where a line begins.
+String? _syncedText(Uint8List data) {
+  if (data.length < 7) return null;
+  final encoding = data[0];
+  // The time format: 2 is milliseconds, 1 counts audio frames.
+  if (encoding > 3 || data[4] != 2 || !isSungSyncedText(data[5])) return null;
+  var (_, position) = _terminated(data, 6, encoding);
+  final entries = <(String, int)>[];
+  while (position < data.length && entries.length < 4096) {
+    final (text, next) = _terminated(data, position, encoding);
+    if (next + 4 > data.length) break;
+    entries.add((text.replaceAll('\r', '\n'), _be32(data, next)));
+    position = next + 4;
+  }
+  final inPieces = entries.any((entry) => entry.$1.contains('\n'));
+  final lines = <(int, StringBuffer)>[];
+  var fresh = true;
+  for (final (text, at) in entries) {
+    if (!inPieces || fresh || text.startsWith('\n')) {
+      lines.add((at, StringBuffer()));
+    }
+    lines.last.$2.write(text);
+    fresh = text.endsWith('\n');
+  }
+  // Past 999 minutes is not a time in a song.
+  final timed = [
+    for (final (at, text) in lines)
+      if (at < 60000000)
+        LyricLine(
+          text.toString().replaceAll(RegExp(r'\s+'), ' ').trim(),
+          Duration(milliseconds: at),
+        ),
+  ];
+  if (timed.every((line) => line.text.isEmpty)) return null;
+  return formatLrc(Lyrics(timed, synced: true)).trim();
 }
 
 String? _id3Text(Uint8List data) {
