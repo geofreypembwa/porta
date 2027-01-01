@@ -30,6 +30,10 @@ void main() {
     final open = find.text('Open a file');
     await tester.tap(open);
     await tester.pumpAndSettle();
+    // A file no viewer claims opens on its own screen; Back returns Home.
+    expect(find.text('first.unknown'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
     for (var count = 0; count < 20; count++) {
       await tester.tap(open);
       await tester.pumpAndSettle();
@@ -38,8 +42,10 @@ void main() {
     await tester.tap(open);
     await tester.pumpAndSettle();
     expect(picks, 22);
+    expect(find.text('last.unknown'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
     expect(find.text('last.unknown'), findsNothing);
-    expect(find.text('Details'), findsOneWidget);
     expect(open, findsOneWidget);
     expect(tester.takeException(), isNull);
   });

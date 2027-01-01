@@ -115,7 +115,12 @@ void main() {
       await tester.tap(find.text('Open a file'));
       await _waitFor(tester, find.textContaining('not a readable DOCX'));
       expect(find.byType(OfficeDocumentView), findsNothing);
+      // It is explained on the file's own screen; Back returns to Home.
+      await tester.pageBack();
+      await tester.pumpAndSettle();
       expect(find.text('Open a file'), findsOneWidget);
+      await tester.tap(find.text('Open a file'));
+      await _waitFor(tester, find.textContaining('not a readable DOCX'));
     },
   );
 
