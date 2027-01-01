@@ -11,6 +11,8 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 - Back ends choosing first in Haven, in a Gallery album's Change cover and in a PDF's Pages.
 - The same action looks the same everywhere: one select icon, a star for favorites, one icon each for Play next and Add to queue, "Shuffle all", "Pin to top", "Image settings" and "Document settings", and American spelling.
 - Empty screens that showed a bare line now use the same design as the sections.
+- Recent, Favorites and collections have a Select button, and their rows show the file type until you are choosing.
+- Audio search remembers how you sorted it.
 
 ### Every file opens
 - A file PORTA has no viewer for now opens on its own screen instead of a message: what it looks like, its size, and its start as text (with search) or as bytes. Open with and Share are there on Android.

@@ -37,9 +37,6 @@ class _AudioSearchScreenState extends State<AudioSearchScreen> {
   String? _format;
   _Scope _scope = _Scope.all;
 
-  /// Null means best match first.
-  _SearchSort _sort = _SearchSort.best;
-  bool _descending = false;
   int _shown = 50;
 
   @override
@@ -200,12 +197,14 @@ class _AudioSearchScreenState extends State<AudioSearchScreen> {
             for (final track in all)
               if (track.format == _format) track,
           ];
+    // Kept across visits; best match first until another order is chosen.
+    final saved = audio.store.sortFor('search');
+    final sort = _SearchSort.values.asNameMap()[saved?.$1] ?? _SearchSort.best;
+    final descending = saved?.$2 ?? false;
     final tracks = sortTracks(
-      _sort == _SearchSort.best
-          ? rankSearchResults(byFormat, _query)
-          : byFormat,
-      _sort.track,
-      descending: _descending,
+      sort == _SearchSort.best ? rankSearchResults(byFormat, _query) : byFormat,
+      sort.track,
+      descending: descending,
       audio: audio,
     );
     final albums = [
@@ -439,13 +438,12 @@ class _AudioSearchScreenState extends State<AudioSearchScreen> {
                 ),
                 SortButton(
                   options: _SearchSort.values,
-                  sort: _sort,
-                  descending: _descending,
-                  changed: _sort != _SearchSort.best || _descending,
-                  onChanged: (sort, descending) => setState(() {
-                    _sort = sort;
-                    _descending = descending;
-                  }),
+                  sort: sort,
+                  descending: descending,
+                  changed: sort != _SearchSort.best || descending,
+                  onChanged: (sort, descending) => unawaited(
+                    audio.store.setSort('search', sort.name, descending),
+                  ),
                 ),
               ],
             ),

@@ -384,6 +384,17 @@ void main() {
       expect(find.text('2 selected'), findsNothing);
       await tester.tap(find.text(first.details.name));
       expect(opened.single, first);
+
+      // Rows show a box only while choosing, which the Select button starts.
+      expect(find.byIcon(Icons.check_box_outline_blank), findsNothing);
+      await tester.tap(find.byTooltip('Select files'));
+      await tester.pumpAndSettle();
+      expect(find.text('0 selected'), findsOneWidget);
+      expect(find.byIcon(Icons.check_box_outline_blank), findsNWidgets(2));
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('0 selected'), findsNothing);
+      expect(find.byIcon(Icons.check_box_outline_blank), findsNothing);
     },
   );
 

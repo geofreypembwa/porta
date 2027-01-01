@@ -190,7 +190,7 @@ Audit of every screen, from the code (owner's request, 2027-01-01). Ranked by ho
 | 8 | Many pushed screens show a bare line of text when empty. | The shared empty design. |
 | 9 | Browse and Recent show a checkbox on every row; the sections use a Select button. | A Select button, checkboxes only while selecting. |
 
-Items 1 to 5, 7 and 8 are built (2027-01-01), except that Recent and Favorites' selection bar still scrolls with the list and "File information" still has more than one shape.
+Items 1 to 5, 7 and 8 are built (2027-01-01); of 6, Audio search remembers its sort, and of 9, Recent, Favorites and collections have the Select button (device search and Browse are left). Except that Recent and Favorites' selection bar still scrolls with the list and "File information" still has more than one shape.
 
 Kept on purpose: holding a picture selects in Images and Gallery (holding other files previews), and Gallery has no sort because it is by date.
 

@@ -120,6 +120,15 @@ class _LibraryViewState extends State<LibraryView> {
   final _selected = <Uri, LibraryFile>{};
   bool _updating = false;
 
+  /// Set by the Select button, before anything is chosen.
+  bool _picking = false;
+  bool get _choosing => _picking || _selected.isNotEmpty;
+
+  void _endChoosing() => setState(() {
+    _picking = false;
+    _selected.clear();
+  });
+
   void _toggle(LibraryFile file) {
     if (_updating) return;
     setState(() {
@@ -133,7 +142,7 @@ class _LibraryViewState extends State<LibraryView> {
     setState(() => _updating = true);
     try {
       if (await widget.onBatch!(_selected.values.toList()) && mounted) {
-        setState(_selected.clear);
+        _endChoosing();
       }
     } finally {
       if (mounted) setState(() => _updating = false);
@@ -176,22 +185,20 @@ class _LibraryViewState extends State<LibraryView> {
     _listed = shown;
     final all = filtered.every((file) => _selected.containsKey(file.reference));
     return BackHold(
-      active: _selected.isNotEmpty,
+      active: _choosing,
       child: PopScope(
-        canPop: _selected.isEmpty,
+        canPop: !_choosing,
         onPopInvokedWithResult: (popped, _) {
-          if (!popped && _selected.isNotEmpty && !_updating) {
-            setState(_selected.clear);
-          }
+          if (!popped && _choosing && !_updating) _endChoosing();
         },
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (_selected.isNotEmpty)
+            if (_choosing)
               SelectionBar(
                 count: _selected.length,
-                allSelected: all,
-                onCancel: _updating ? null : () => setState(_selected.clear),
+                allSelected: all && filtered.isNotEmpty,
+                onCancel: _updating ? null : _endChoosing,
                 onToggleAll: _updating
                     ? null
                     : () => setState(() {
@@ -201,7 +208,7 @@ class _LibraryViewState extends State<LibraryView> {
                               : _selected[file.reference] = file;
                         }
                       }),
-                onActions: _updating ? null : _apply,
+                onActions: _updating || _selected.isEmpty ? null : _apply,
               ),
             if (widget.search)
               TextFormField(
@@ -249,6 +256,14 @@ class _LibraryViewState extends State<LibraryView> {
                       unawaited(_remember(sort.name, descending));
                     },
                   ),
+                  if (widget.onBatch != null)
+                    IconButton(
+                      tooltip: 'Select files',
+                      icon: const Icon(Icons.checklist),
+                      onPressed: _choosing
+                          ? null
+                          : () => setState(() => _picking = true),
+                    ),
                   ListenableBuilder(
                     listenable: BrowsePreferences.shared,
                     builder: (context, _) => GridToggle(
@@ -305,11 +320,12 @@ class _LibraryViewState extends State<LibraryView> {
 
   Widget fileRow(LibraryFile file) => LibraryRow(
     file: file,
-    onOpen: _selected.isEmpty ? () => widget.onOpen(file) : () => _toggle(file),
+    onOpen: _choosing ? () => _toggle(file) : () => widget.onOpen(file),
     onMenu: () => widget.onMenu(file),
     onSelect: widget.onBatch == null ? null : () => _toggle(file),
     // Holding looks inside; while selecting it picks, as before.
-    onHold: () => _selected.isEmpty ? _preview(file) : _toggle(file),
+    onHold: () => _choosing ? _toggle(file) : _preview(file),
+    choosing: _choosing,
     selected: _selected.containsKey(file.reference),
   );
 }
@@ -323,6 +339,7 @@ class LibraryRow extends StatelessWidget {
     this.onSelect,
     this.onHold,
     this.selected = false,
+    this.choosing = false,
     this.location,
   });
   final LibraryFile file;
@@ -331,6 +348,9 @@ class LibraryRow extends StatelessWidget {
   final VoidCallback? onSelect;
   final VoidCallback? onHold;
   final bool selected;
+
+  /// Whether files are being chosen: only then does the row have a box.
+  final bool choosing;
   final String? location;
 
   @override
@@ -341,7 +361,7 @@ class LibraryRow extends StatelessWidget {
       child: ListTile(
         contentPadding: const EdgeInsets.only(left: 10, right: 2),
         selected: selected,
-        leading: onSelect == null
+        leading: onSelect == null || !choosing
             ? Icon(LibraryCategory.of(file).icon, color: colors.primary)
             : IconButton(
                 tooltip:

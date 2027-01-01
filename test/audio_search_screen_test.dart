@@ -192,6 +192,23 @@ void main() {
     expect(find.text('2 tracks'), findsWidgets);
   });
 
+  testWidgets('the search sort is remembered for the next search', (
+    tester,
+  ) async {
+    final audio = await _open(tester);
+    await _search(tester, 'sunrise');
+    await tester.tap(find.byTooltip(RegExp('^Sort:')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Title'), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox());
+    await _open(tester, services: audio);
+    await _search(tester, 'sunrise');
+    expect(find.byTooltip(RegExp('^Sort: Title')), findsOneWidget);
+  });
+
   testWidgets('sorting changes the order and a second pick reverses it', (
     tester,
   ) async {
