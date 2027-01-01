@@ -698,7 +698,7 @@ void main() {
             .widgetList<CoverCard>(find.byType(CoverCard))
             .toList();
         expect(cards.first.title, 'Camera');
-        expect(cards.first.detail, '2 images');
+        expect(cards.first.detail, matches(RegExp(r'^2 images · \d')));
         expect(cards.last.title, 'Zoo');
         expect(find.byType(ImageThumbnail), findsNWidgets(cards.length));
         await tester.tap(find.widgetWithText(CoverCard, 'Camera'));

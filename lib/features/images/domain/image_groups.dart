@@ -35,11 +35,15 @@ class ImageFolder {
     required this.count,
     required this.cover,
     this.within,
+    this.bytes,
   });
 
   final String path;
   final String name;
   final int count;
+
+  /// What its pictures take up, or null when any size is unknown.
+  final int? bytes;
 
   /// Its newest picture.
   final ImageItem cover;
@@ -68,10 +72,17 @@ int _rank(String folder) {
 List<ImageFolder> imageFolders(Iterable<ImageItem> items) {
   final counts = <String, int>{};
   final covers = <String, (ImageItem, DateTime?)>{};
+  final bytes = <String, int>{};
+  final unsized = <String>{};
   for (final item in items) {
     final folder = item.folder;
     if (folder == null || folder.isEmpty) continue;
     counts.update(folder, (count) => count + 1, ifAbsent: () => 1);
+    if (item.details.byteLength case final size?) {
+      bytes.update(folder, (total) => total + size, ifAbsent: () => size);
+    } else {
+      unsized.add(folder);
+    }
     final date = item.date;
     final best = covers[folder];
     if (best == null ||
@@ -94,6 +105,7 @@ List<ImageFolder> imageFolders(Iterable<ImageItem> items) {
         name: imageFolderName(path),
         count: count,
         cover: covers[path]!.$1,
+        bytes: unsized.contains(path) ? null : bytes[path],
         within: names[imageFolderName(path).toLowerCase()]! > 1
             ? _parts(path).reversed.skip(1).firstOrNull
             : null,

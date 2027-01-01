@@ -173,6 +173,7 @@ The same groups, in the same order (Images, Videos, Audio, Documents), wherever 
 
 - Settings search (`settings_search_screen.dart`) lists pages and the rows people are likely to look for, not every row, and opens the page. `settings_search_test.dart` opens each result and looks for its row, so a renamed row fails the test.
 - A dropdown with long options sits under its title, not beside it.
+- Folders are one card everywhere (`lib/shared/folder_card.dart`): a picture from inside (Images, Videos, music with artwork) or the folder icon, name, count · size (size only when every file has one), the place only when two folders share a name, a pin when pinned, no arrow.
 - Approved by the owner 2027-01: the layout above replaced the first one. Things changed often stay in the players; Settings holds the defaults. Nothing is listed for what is not built, so Privacy holds only Online features for anything that goes online. The Images section keeps that name, as everywhere in PORTA.
 - Not done: search does not scroll to the row.
 

@@ -9,6 +9,7 @@ import 'package:porta/features/audio/data/audio_store.dart';
 import 'package:porta/features/audio/domain/audio_track.dart';
 import 'package:porta/features/audio/domain/tag_reader.dart';
 import 'package:porta/features/audio/playback/audio_controller.dart';
+import 'package:porta/features/audio/presentation/audio_common.dart';
 import 'package:porta/features/audio/presentation/audio_folders_screen.dart';
 import 'package:porta/features/audio/presentation/audio_workspace.dart';
 import 'package:porta/features/bin/bin_item.dart';
@@ -16,19 +17,25 @@ import 'package:porta/features/bin/bin_screen.dart';
 import 'package:porta/features/files/file_access.dart';
 import 'package:porta/features/files/file_details.dart';
 import 'package:porta/features/library/local_library.dart';
+import 'package:porta/shared/folder_card.dart';
 
 import 'support/fake_audio.dart';
 import 'support/test_file_access.dart';
 
-AudioTrack _song(String folder, String title, {String volume = 'Internal'}) =>
-    AudioTrack(
-      reference: Uri.file('$folder/$title.mp3'),
-      details: FileDetails(name: '$title.mp3'),
-      folder: folder,
-      volume: volume,
-      duration: const Duration(minutes: 3),
-      tags: AudioTags(title: title, artist: 'Band'),
-    );
+AudioTrack _song(
+  String folder,
+  String title, {
+  String volume = 'Internal',
+  int? bytes,
+  bool artwork = false,
+}) => AudioTrack(
+  reference: Uri.file('$folder/$title.mp3'),
+  details: FileDetails(name: '$title.mp3', byteLength: bytes),
+  folder: folder,
+  volume: volume,
+  duration: const Duration(minutes: 3),
+  tags: AudioTags(title: title, artist: 'Band', hasArtwork: artwork),
+);
 
 AudioTrack _saved(String title) => AudioTrack(
   reference: Uri.parse('content://picked/$title'),
@@ -66,7 +73,10 @@ Future<AudioServices> _open(
     store: audio.store,
     library: LocalLibrary(),
     source: AudioLibrarySource.musicFolders,
-    readTags: (path, {artwork = false}) async => ParsedAudio.empty,
+    // The library reads each file again; songs under `Art` have a picture.
+    readTags: (path, {artwork = false}) async => path.contains('/Art/')
+        ? const ParsedAudio(AudioTags(hasArtwork: true))
+        : ParsedAudio.empty,
     folderExists: (folder) async => true,
     listFolder: (folder) => Stream.fromIterable(tracks),
   );
@@ -264,4 +274,33 @@ void main() {
       },
     );
   }
+
+  testWidgets('a folder card shows artwork, count and size', (tester) async {
+    await _open(tester, [
+      _song('/storage/emulated/0/Music/Art', 'A', bytes: 1024, artwork: true),
+      _song('/storage/emulated/0/Music/Art', 'B', bytes: 1024),
+      _song('/storage/emulated/0/Music/Plain', 'C'),
+    ]);
+    Finder card(String name) => find.widgetWithText(FolderCard, name);
+    expect(
+      find.descendant(
+        of: card('Art'),
+        matching: find.text('2 tracks · 2.0 KB'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: card('Art'), matching: find.byType(AudioArtwork)),
+      findsOneWidget,
+    );
+    // No size where it is not known, and the folder icon with no picture.
+    expect(
+      find.descendant(of: card('Plain'), matching: find.text('1 track')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: card('Plain'), matching: find.byType(AudioArtwork)),
+      findsNothing,
+    );
+  });
 }

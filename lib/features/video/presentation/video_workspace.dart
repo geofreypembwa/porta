@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../shared/busy_line.dart';
+import '../../../shared/folder_card.dart';
 import '../../../shared/back_steps.dart';
 import '../../../shared/brisk_artwork.dart';
 import '../../../shared/brisk_library.dart';
@@ -457,10 +458,13 @@ class _PlayerViewState extends State<_PlayerView>
                 BriskLibraryFolders(
                   folders: [
                     for (final folder in library.folders)
-                      (
-                        name: folder.name,
-                        count: folder.totalItems,
-                        open: () => widget.onFolder(folder.path),
+                      _videoFolderCard(
+                        video,
+                        folder,
+                        shared: sharedFolderNames(
+                          library.folders.map((other) => other.name),
+                        ),
+                        onTap: () => widget.onFolder(folder.path),
                       ),
                   ],
                 ),
@@ -533,6 +537,40 @@ class _PlayerViewState extends State<_PlayerView>
 // Explore -------------------------------------------------------------------------
 
 const _allVideos = '\u0000all';
+
+String _videoDetail(MediaFolder<VideoItem> folder) => folderDetail(
+  plural(folder.totalItems, 'video'),
+  folder.descendants.map((item) => item.details.byteLength),
+);
+
+/// A video folder as a card: its cover is the picture of its first video.
+FolderCard _videoFolderCard(
+  VideoServices video,
+  MediaFolder<VideoItem> folder, {
+  required Set<String> shared,
+  required VoidCallback onTap,
+  Widget? menu,
+  bool grid = false,
+}) {
+  final first = folder.descendants.firstOrNull;
+  return FolderCard(
+    name: folder.name,
+    detail: _videoDetail(folder),
+    where: shared.contains(folder.name.toLowerCase()) ? folder.path : null,
+    cover: first == null
+        ? null
+        // The usual width, so that the picture already made is used.
+        : FittedBox(
+            fit: BoxFit.cover,
+            clipBehavior: Clip.hardEdge,
+            child: VideoThumbnail(item: first, showDuration: false),
+          ),
+    pinned: video.store.settings.pinnedFolders.contains(folder.path),
+    menu: menu,
+    grid: grid,
+    onTap: onTap,
+  );
+}
 
 class _ExploreView extends StatefulWidget {
   const _ExploreView();
@@ -609,14 +647,26 @@ class _ExploreViewState extends State<_ExploreView> {
     List<MediaFolder<VideoItem>> roots,
   ) {
     final saved = library.items.where((item) => item.folder == null).toList();
+    final pinnedFolders = [
+      for (final path in video.store.settings.pinnedFolders)
+        ?_findFolder(roots, path),
+    ];
+    final shared = sharedFolderNames(
+      {...pinnedFolders, ...roots}.map((folder) => folder.name),
+    );
     return ListView(
       key: const PageStorageKey('video-explore-home'),
       padding: const EdgeInsets.only(bottom: 24),
       children: [
         const BriskExploreHeading(title: 'videos'),
-        for (final pinned in video.store.settings.pinnedFolders)
-          if (_findFolder(roots, pinned) case final folder?)
-            _folderTile(context, video, library, folder, pinned: true),
+        for (final folder in pinnedFolders)
+          _videoFolderCard(
+            video,
+            folder,
+            shared: shared,
+            menu: _folderMenu(context, video, library, folder),
+            onTap: () => _open(video, folder.path),
+          ),
         ListTile(
           leading: const Icon(Icons.video_library_outlined),
           title: const Text('All video files'),
@@ -641,19 +691,13 @@ class _ExploreViewState extends State<_ExploreView> {
             ),
           ),
         for (final root in roots)
-          ListTile(
-            leading: Icon(
-              root.volume?.toLowerCase().contains('sd') ?? false
-                  ? Icons.sd_card_outlined
-                  : Icons.phone_android_outlined,
-            ),
-            title: Text(root.name),
-            subtitle: Text(
-              '${plural(root.totalItems, 'video')} · ${root.path}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            trailing: const Icon(Icons.chevron_right),
+          FolderCard(
+            name: root.name,
+            detail: _videoDetail(root),
+            where: shared.contains(root.name.toLowerCase()) ? root.path : null,
+            icon: root.volume?.toLowerCase().contains('sd') ?? false
+                ? Icons.sd_card_outlined
+                : Icons.phone_android_outlined,
             onTap: () => _open(video, root.path),
           ),
         if (saved.isNotEmpty)
@@ -690,30 +734,6 @@ class _ExploreViewState extends State<_ExploreView> {
     }
     return null;
   }
-
-  /// A folder's cover is the picture of its first video.
-  Widget _cover(MediaFolder<VideoItem> folder, double width) {
-    final first = folder.descendants.firstOrNull;
-    return first == null
-        ? Icon(Icons.folder, size: width / 2)
-        : VideoThumbnail(item: first, width: width, showDuration: false);
-  }
-
-  Widget _folderTile(
-    BuildContext context,
-    VideoServices video,
-    VideoLibrary library,
-    MediaFolder<VideoItem> folder, {
-    bool pinned = false,
-  }) => ListTile(
-    leading: _cover(folder, 72),
-    title: Text(folder.name),
-    subtitle: Text(
-      [if (pinned) 'Pinned', plural(folder.totalItems, 'video')].join(' · '),
-    ),
-    trailing: _folderMenu(context, video, library, folder),
-    onTap: () => _open(video, folder.path),
-  );
 
   Widget _folderMenu(
     BuildContext context,
@@ -897,67 +917,36 @@ class _ExploreViewState extends State<_ExploreView> {
               ),
             ),
             if (_grid)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final child in folder.folders)
-                      SizedBox(
-                        width: 160,
-                        child: Card(
-                          margin: EdgeInsets.zero,
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(12),
-                            onTap: () => _open(video, child.path),
-                            child: Padding(
-                              padding: const EdgeInsets.all(12),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      _cover(child, 84),
-                                      const Spacer(),
-                                      _folderMenu(
-                                        context,
-                                        video,
-                                        library,
-                                        child,
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 8),
-                                  Text(
-                                    child.name,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  Text(
-                                    plural(child.totalItems, 'video'),
-                                    style: TextStyle(
-                                      color: colors.onSurfaceVariant,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
+              FolderGrid(
+                cards: _subfolders(context, video, library, folder, grid: true),
               )
             else
-              for (final child in folder.folders)
-                _folderTile(context, video, library, child),
+              ..._subfolders(context, video, library, folder),
           ],
         ],
       ),
     );
+  }
+
+  List<FolderCard> _subfolders(
+    BuildContext context,
+    VideoServices video,
+    VideoLibrary library,
+    MediaFolder<VideoItem> folder, {
+    bool grid = false,
+  }) {
+    final shared = sharedFolderNames(folder.folders.map((child) => child.name));
+    return [
+      for (final child in folder.folders)
+        _videoFolderCard(
+          video,
+          child,
+          shared: shared,
+          grid: grid,
+          menu: _folderMenu(context, video, library, child),
+          onTap: () => _open(video, child.path),
+        ),
+    ];
   }
 
   Widget _search(String hint) => Padding(

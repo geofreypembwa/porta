@@ -9,6 +9,7 @@ import '../../../shared/back_steps.dart';
 import '../../../shared/brisk_artwork.dart';
 import '../../../shared/brisk_library.dart';
 import '../../../shared/dock_insets.dart';
+import '../../../shared/folder_card.dart';
 import '../../../shared/grid_toggle.dart';
 import '../../../shared/library_floating_header.dart';
 import '../../../shared/list_notice.dart';
@@ -642,6 +643,40 @@ class _PlayerViewState extends State<_PlayerView>
 
 /// The Folders tab: every music folder, storage by storage. Choosing one opens
 /// it with the other folders a swipe away.
+/// A music folder as a card: its cover is the first artwork among [tracks].
+FolderCard _audioFolderCard({
+  required String name,
+  required List<AudioTrack> tracks,
+  required String count,
+  required VoidCallback onTap,
+  String? where,
+  bool picture = true,
+  bool grid = false,
+  IconData icon = Icons.folder_outlined,
+}) {
+  final art = picture
+      ? tracks.where((track) => track.tags.hasArtwork).firstOrNull
+      : null;
+  return FolderCard(
+    name: name,
+    detail: folderDetail(
+      count,
+      tracks.map((track) => track.details.byteLength),
+    ),
+    where: where,
+    cover: art == null
+        ? null
+        : FittedBox(
+            fit: BoxFit.cover,
+            clipBehavior: Clip.hardEdge,
+            child: AudioArtwork(track: art, size: 120, radius: 0),
+          ),
+    icon: icon,
+    grid: grid,
+    onTap: onTap,
+  );
+}
+
 class _StorageFoldersTab extends StatelessWidget {
   const _StorageFoldersTab({required this.library, required this.sections});
 
@@ -664,15 +699,16 @@ class _StorageFoldersTab extends StatelessWidget {
             : 'Loading your audio folders…',
       );
     }
-    // Each folder is a card of its own with room around it, so they never
-    // touch.
-    const gap = EdgeInsets.symmetric(horizontal: 4, vertical: 4);
+    final shared = sharedFolderNames([
+      for (final section in sections)
+        for (final folder in section.folders) folder.name,
+    ]);
     return CustomScrollView(
       key: const PageStorageKey('folders'),
       slivers: [
         const LibraryTabTop(),
         SliverPadding(
-          padding: EdgeInsets.fromLTRB(12, 8, 12, 24 + dockInset),
+          padding: EdgeInsets.fromLTRB(0, 8, 0, 24 + dockInset),
           sliver: SliverList.list(
             children: [
               for (final section in sections) ...[
@@ -705,26 +741,15 @@ class _StorageFoldersTab extends StatelessWidget {
                   ),
                 ),
                 for (final folder in section.folders)
-                  Card(
-                    margin: gap,
-                    child: ListTile(
-                      leading: const Icon(Icons.folder_outlined),
-                      title: Text(
-                        folder.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      subtitle: Text(
-                        folder.relativePath == folder.name
-                            ? countLabel(folder.trackCount, 'track')
-                            : '${countLabel(folder.trackCount, 'track')} · ${folder.relativePath}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () =>
-                          unawaited(openFolderPager(context, folder.path)),
-                    ),
+                  _audioFolderCard(
+                    name: folder.name,
+                    tracks: folder.tracks,
+                    count: countLabel(folder.trackCount, 'track'),
+                    where: shared.contains(folder.name.toLowerCase())
+                        ? folder.relativePath
+                        : null,
+                    onTap: () =>
+                        unawaited(openFolderPager(context, folder.path)),
                   ),
               ],
               if (savedTracks.isNotEmpty) ...[
@@ -744,16 +769,14 @@ class _StorageFoldersTab extends StatelessWidget {
                     ],
                   ),
                 ),
-                Card(
-                  margin: gap,
-                  child: ListTile(
-                    leading: const Icon(Icons.bookmark_outline),
-                    title: const Text('Saved tracks'),
-                    subtitle: Text(countLabel(savedTracks.length, 'track')),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () =>
-                        unawaited(openFolderPager(context, savedFolderKey)),
-                  ),
+                _audioFolderCard(
+                  name: 'Saved tracks',
+                  tracks: savedTracks,
+                  count: countLabel(savedTracks.length, 'track'),
+                  picture: false,
+                  icon: Icons.bookmark_outline,
+                  onTap: () =>
+                      unawaited(openFolderPager(context, savedFolderKey)),
                 ),
               ],
             ],
@@ -859,6 +882,7 @@ class _ExploreViewState extends State<_ExploreView> {
   ) {
     final dockInset = bottomOverlayClearance(context);
     final saved = library.tracks.where((track) => track.folder == null).length;
+    final sharedRoots = sharedFolderNames(roots.map((root) => root.name));
     return ListView(
       key: const PageStorageKey('explore-home'),
       padding: EdgeInsets.only(bottom: 24 + dockInset),
@@ -888,19 +912,17 @@ class _ExploreViewState extends State<_ExploreView> {
             ),
           ),
         for (final root in roots)
-          ListTile(
-            leading: Icon(
-              root.volume?.toLowerCase().contains('sd') ?? false
-                  ? Icons.sd_card_outlined
-                  : Icons.phone_android_outlined,
-            ),
-            title: Text(root.name),
-            subtitle: Text(
-              '${countLabel(root.totalTracks, 'audio file')} · ${root.path}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            trailing: const Icon(Icons.chevron_right),
+          _audioFolderCard(
+            name: root.name,
+            tracks: _descendants(root),
+            count: countLabel(root.totalTracks, 'audio file'),
+            where: sharedRoots.contains(root.name.toLowerCase())
+                ? root.path
+                : null,
+            picture: false,
+            icon: root.volume?.toLowerCase().contains('sd') ?? false
+                ? Icons.sd_card_outlined
+                : Icons.phone_android_outlined,
             onTap: () => _open(audio, root.path),
           ),
         if (saved > 0)
@@ -1048,64 +1070,32 @@ class _ExploreViewState extends State<_ExploreView> {
               ),
             ),
             if (_grid)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final child in folder.folders)
-                      SizedBox(
-                        width: 150,
-                        child: Card(
-                          margin: EdgeInsets.zero,
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(12),
-                            onTap: () => _open(audio, child.path),
-                            child: Padding(
-                              padding: const EdgeInsets.all(12),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Icon(
-                                    Icons.folder,
-                                    color: colors.primary,
-                                    size: 36,
-                                  ),
-                                  const SizedBox(height: 8),
-                                  Text(
-                                    child.name,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  Text(
-                                    countLabel(child.totalTracks, 'file'),
-                                    style: TextStyle(
-                                      color: colors.onSurfaceVariant,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              )
+              FolderGrid(cards: _subfolders(audio, folder, grid: true))
             else
-              for (final child in folder.folders)
-                ListTile(
-                  leading: Icon(Icons.folder, color: colors.primary),
-                  title: Text(child.name),
-                  subtitle: Text(countLabel(child.totalTracks, 'audio file')),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => _open(audio, child.path),
-                ),
+              ..._subfolders(audio, folder),
           ],
         ],
       ),
     );
+  }
+
+  List<FolderCard> _subfolders(
+    AudioServices audio,
+    AudioFolder folder, {
+    bool grid = false,
+  }) {
+    final shared = sharedFolderNames(folder.folders.map((child) => child.name));
+    return [
+      for (final child in folder.folders)
+        _audioFolderCard(
+          name: child.name,
+          tracks: _descendants(child),
+          count: countLabel(child.totalTracks, 'audio file'),
+          where: shared.contains(child.name.toLowerCase()) ? child.path : null,
+          grid: grid,
+          onTap: () => _open(audio, child.path),
+        ),
+    ];
   }
 
   List<AudioTrack> _descendants(AudioFolder folder) => [

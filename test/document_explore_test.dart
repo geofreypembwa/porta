@@ -5,6 +5,7 @@ import 'package:porta/features/documents/document_services.dart';
 import 'package:porta/features/documents/presentation/document_explore.dart';
 import 'package:porta/features/files/file_details.dart';
 import 'package:porta/features/library/local_library.dart';
+import 'package:porta/shared/cover_card.dart';
 
 void main() {
   Future<DocumentServices> open(WidgetTester tester) async {
@@ -67,7 +68,8 @@ void main() {
     expect(find.text('All documents'), findsOneWidget);
     expect(find.text('5 files'), findsOneWidget);
     expect(find.textContaining('4 documents ·'), findsOneWidget);
-    expect(find.byIcon(Icons.chevron_right), findsNWidgets(3));
+    // All documents and Saved in PORTA; a folder card has no arrow.
+    expect(find.byIcon(Icons.chevron_right), findsNWidgets(2));
     expect(
       find.text('1 file opened or saved without a folder'),
       findsOneWidget,
@@ -133,9 +135,9 @@ void main() {
     expect(find.widgetWithText(ListTile, 'Work'), findsOneWidget);
     await tap(tester, find.byTooltip('Show folders as grid'));
     expect(find.widgetWithText(ListTile, 'Work'), findsNothing);
-    expect(find.widgetWithText(Card, 'Work'), findsOneWidget);
-    expect(find.text('2 files'), findsOneWidget);
-    await tap(tester, find.widgetWithText(Card, 'Work'));
+    expect(find.widgetWithText(CoverCard, 'Work'), findsOneWidget);
+    expect(find.textContaining('2 files'), findsOneWidget);
+    await tap(tester, find.widgetWithText(CoverCard, 'Work'));
     expect(documents.exploreFolder, endsWith('Work'));
     await tap(tester, find.byTooltip('Show folders as list'));
     expect(find.widgetWithText(ListTile, 'Old'), findsOneWidget);

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../shared/folder_card.dart';
 import '../../../shared/list_notice.dart';
 import '../../../shared/library_floating_header.dart';
 import '../../../shared/scroll_peek.dart';
@@ -119,9 +120,10 @@ class DocumentFoldersTab extends StatelessWidget {
         ),
       );
     }
-    // Each folder is a card of its own with room around it, so they never
-    // touch.
-    const gap = EdgeInsets.symmetric(horizontal: 4, vertical: 4);
+    final shared = sharedFolderNames([
+      for (final section in sections)
+        for (final folder in section.folders) folder.name,
+    ]);
     return CustomScrollView(
       key: const PageStorageKey('document-folders'),
       slivers: [
@@ -129,9 +131,9 @@ class DocumentFoldersTab extends StatelessWidget {
         const LibraryTabTop(),
         SliverPadding(
           padding: EdgeInsets.fromLTRB(
-            12,
+            0,
             8,
-            12,
+            0,
             24 + MediaQuery.paddingOf(context).bottom,
           ),
           sliver: SliverList.list(
@@ -166,26 +168,17 @@ class DocumentFoldersTab extends StatelessWidget {
                   ),
                 ),
                 for (final folder in section.folders)
-                  Card(
-                    margin: gap,
-                    child: ListTile(
-                      leading: const Icon(Icons.folder_outlined),
-                      title: Text(
-                        folder.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      subtitle: Text(
-                        folder.relativePath == folder.name
-                            ? _count(folder.items.length, 'document')
-                            : '${_count(folder.items.length, 'document')} · ${folder.relativePath}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () => unawaited(
-                        openDocumentFolder(context, folder.path, onOpen),
-                      ),
+                  FolderCard(
+                    name: folder.name,
+                    detail: folderDetail(
+                      _count(folder.items.length, 'document'),
+                      folder.items.map((item) => item.details.byteLength),
+                    ),
+                    where: shared.contains(folder.name.toLowerCase())
+                        ? folder.relativePath
+                        : null,
+                    onTap: () => unawaited(
+                      openDocumentFolder(context, folder.path, onOpen),
                     ),
                   ),
               ],
@@ -206,16 +199,15 @@ class DocumentFoldersTab extends StatelessWidget {
                     ],
                   ),
                 ),
-                Card(
-                  margin: gap,
-                  child: ListTile(
-                    leading: const Icon(Icons.bookmark_outline),
-                    title: const Text('Saved documents'),
-                    subtitle: Text(_count(saved.length, 'document')),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => unawaited(
-                      openDocumentFolder(context, savedDocumentsKey, onOpen),
-                    ),
+                FolderCard(
+                  name: 'Saved documents',
+                  detail: folderDetail(
+                    _count(saved.length, 'document'),
+                    saved.map((item) => item.details.byteLength),
+                  ),
+                  icon: Icons.bookmark_outline,
+                  onTap: () => unawaited(
+                    openDocumentFolder(context, savedDocumentsKey, onOpen),
                   ),
                 ),
               ],

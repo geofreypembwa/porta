@@ -190,9 +190,21 @@ void main() {
       expect(find.text('Document folders'), findsOneWidget);
       expect(find.text('2 folders'), findsOneWidget);
       expect(find.text('Home'), findsOneWidget);
-      expect(find.text('1 document'), findsOneWidget);
+      expect(find.text('1 document · 1.2 KB'), findsOneWidget);
       expect(find.text('Reports'), findsOneWidget);
-      expect(find.text('2 documents · Work/Reports'), findsOneWidget);
+      expect(find.text('2 documents · 2.3 KB'), findsOneWidget);
+      // Names that differ need no path, and a card has no arrow.
+      expect(find.text('Work/Reports'), findsNothing);
+      expect(find.byIcon(Icons.chevron_right), findsNothing);
+    });
+
+    testWidgets('folders with one name say where each is', (tester) async {
+      await open(tester, [
+        Uri.file('/docs/Work/Reports/q1.pdf'),
+        Uri.file('/docs/Home/Reports/bill.docx'),
+      ]);
+      expect(find.text('Work/Reports'), findsOneWidget);
+      expect(find.text('Home/Reports'), findsOneWidget);
     });
 
     testWidgets('a folder opens a pager that sweeps to the others', (

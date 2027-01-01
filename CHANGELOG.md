@@ -4,6 +4,9 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 
 ## [Unreleased]
 
+### Folders
+- Folders look the same in Images, Videos, Audio and Documents: a picture from inside where there is one, the count and size, where it is only when two share a name, and a pin instead of "Pinned".
+
 ### Settings
 - The main page is shorter: search is a button in the top bar, **Library & storage** is under General and says whether PORTA can see all files, Supported formats is under About, and the Bin is no longer listed (it stays under More and Clean up, and Settings search finds it).
 

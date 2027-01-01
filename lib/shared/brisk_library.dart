@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart'
 import 'package:material_ui/material_ui.dart';
 
 import 'brisk_artwork.dart';
+import 'folder_card.dart';
 import 'scroll_peek.dart';
 
 /// Shared BRISK controls. The label expands on desktop and the button tooltips
@@ -195,41 +196,19 @@ class BriskLibraryHeader extends StatelessWidget {
 class BriskLibraryFolders extends StatelessWidget {
   const BriskLibraryFolders({super.key, required this.folders});
 
-  final List<({String name, int count, VoidCallback open})> folders;
+  final List<FolderCard> folders;
 
   @override
   Widget build(BuildContext context) => ListView.builder(
-    padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
-    itemCount: folders.isEmpty ? 1 : folders.length + 1,
-    itemBuilder: (context, index) {
-      if (folders.isEmpty) {
-        return const ListTile(
-          leading: Icon(Icons.folder_outlined),
-          title: Text('No folders found'),
-          subtitle: Text('Open a local file or add a folder to get started.'),
-        );
-      }
-      if (index == 0) {
-        return ListTile(
-          title: Text(
-            'Folders',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-        );
-      }
-      final folder = folders[index - 1];
-      return Card(
-        child: ListTile(
-          leading: const Icon(Icons.folder_outlined),
-          title: Text(folder.name),
-          subtitle: Text(
-            '${folder.count} ${folder.count == 1 ? 'file' : 'files'}',
-          ),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: folder.open,
-        ),
-      );
-    },
+    padding: const EdgeInsets.fromLTRB(0, 8, 0, 24),
+    itemCount: folders.isEmpty ? 1 : folders.length,
+    itemBuilder: (context, index) => folders.isEmpty
+        ? const ListTile(
+            leading: Icon(Icons.folder_outlined),
+            title: Text('No folders found'),
+            subtitle: Text('Open a local file or add a folder to get started.'),
+          )
+        : folders[index],
   );
 }
 

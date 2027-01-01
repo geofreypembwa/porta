@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../shared/back_steps.dart';
 import '../../../shared/brisk_library.dart';
 import '../../../shared/dock_insets.dart';
+import '../../../shared/folder_card.dart';
 import '../../../shared/grid_toggle.dart';
 import '../../media/folder_tree.dart';
 import '../document_services.dart';
@@ -108,6 +109,7 @@ class _DocumentExploreViewState extends State<DocumentExploreView> {
       for (final item in library.items)
         if (item.folder == null) item,
     ].length;
+    final sharedRoots = sharedFolderNames(roots.map((root) => root.name));
     return ListView(
       key: const PageStorageKey('explore-home'),
       padding: EdgeInsets.only(bottom: 24 + bottomOverlayClearance(context)),
@@ -137,19 +139,15 @@ class _DocumentExploreViewState extends State<DocumentExploreView> {
             ),
           ),
         for (final root in roots)
-          ListTile(
-            leading: Icon(
-              root.volume?.toLowerCase().contains('sd') ?? false
-                  ? Icons.sd_card_outlined
-                  : Icons.phone_android_outlined,
-            ),
-            title: Text(root.name),
-            subtitle: Text(
-              '${_count(root.totalItems, 'document')} · ${root.path}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            trailing: const Icon(Icons.chevron_right),
+          FolderCard(
+            name: root.name,
+            detail: _documentDetail(root, _count(root.totalItems, 'document')),
+            where: sharedRoots.contains(root.name.toLowerCase())
+                ? root.path
+                : null,
+            icon: root.volume?.toLowerCase().contains('sd') ?? false
+                ? Icons.sd_card_outlined
+                : Icons.phone_android_outlined,
             onTap: () => _go(root.path),
           ),
         if (saved > 0)
@@ -274,65 +272,41 @@ class _DocumentExploreViewState extends State<DocumentExploreView> {
         ),
         if (!searching)
           if (_grid)
-            SliverToBoxAdapter(child: _folderGrid(folder.folders))
+            SliverToBoxAdapter(
+              child: FolderGrid(cards: _subfolders(folder.folders, grid: true)),
+            )
           else
-            SliverList.list(
-              children: [
-                for (final child in folder.folders)
-                  ListTile(
-                    leading: Icon(Icons.folder, color: colors.primary),
-                    title: Text(child.name),
-                    subtitle: Text(_count(child.totalItems, 'document')),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => _go(child.path),
-                  ),
-              ],
-            ),
+            SliverList.list(children: _subfolders(folder.folders)),
       ],
     );
   }
 
-  Widget _folderGrid(List<MediaFolder<DocumentItem>> folders) {
-    final colors = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      child: Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          for (final child in folders)
-            SizedBox(
-              width: 150,
-              child: Card(
-                margin: EdgeInsets.zero,
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(12),
-                  onTap: () => _go(child.path),
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(Icons.folder, color: colors.primary, size: 36),
-                        const SizedBox(height: 8),
-                        Text(
-                          child.name,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        Text(
-                          _count(child.totalItems, 'file'),
-                          style: TextStyle(color: colors.onSurfaceVariant),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
+  static String _documentDetail(
+    MediaFolder<DocumentItem> folder,
+    String count,
+  ) => folderDetail(
+    count,
+    folder.descendants.map((item) => item.details.byteLength),
+  );
+
+  List<FolderCard> _subfolders(
+    List<MediaFolder<DocumentItem>> folders, {
+    bool grid = false,
+  }) {
+    final shared = sharedFolderNames(folders.map((child) => child.name));
+    return [
+      for (final child in folders)
+        FolderCard(
+          name: child.name,
+          detail: _documentDetail(
+            child,
+            _count(child.totalItems, grid ? 'file' : 'document'),
+          ),
+          where: shared.contains(child.name.toLowerCase()) ? child.path : null,
+          grid: grid,
+          onTap: () => _go(child.path),
+        ),
+    ];
   }
 
   Widget _searchField(String hint) => Padding(

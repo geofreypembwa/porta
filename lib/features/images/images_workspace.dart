@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../shared/folder_card.dart';
 import '../../shared/name_search.dart';
 import '../../shared/busy_line.dart';
 import '../../shared/back_steps.dart';
@@ -620,15 +621,18 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
                   itemCount: folders.length,
                   itemBuilder: (context, index) {
                     final folder = folders[index];
-                    return CoverCard(
+                    return FolderCard(
                       key: ValueKey(folder.path),
-                      title: folder.name,
-                      detail: [
+                      grid: true,
+                      name: folder.name,
+                      detail: folderDetail(
                         '${folder.count} '
-                            '${folder.count == 1 ? 'image' : 'images'}',
-                        if (folder.within case final above?) 'in $above',
-                      ].join(' · '),
-                      icon: Icons.folder_outlined,
+                        '${folder.count == 1 ? 'image' : 'images'}',
+                        [folder.bytes],
+                      ),
+                      where: folder.within == null
+                          ? null
+                          : 'in ${folder.within}',
                       cover: ImageThumbnail(
                         file: folder.cover.file,
                         version: folder.cover.signature,
