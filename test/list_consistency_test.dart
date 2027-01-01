@@ -12,15 +12,12 @@ import 'package:porta/shared/list_notice.dart';
 
 void main() {
   /// The app's sources, without the areas that keep their own design.
-  Iterable<File> sources() => Directory('lib')
-      .listSync(recursive: true)
-      .whereType<File>()
-      .where((file) => file.path.endsWith('.dart'))
-      .where(
-        (file) =>
-            !file.path.contains('features/gallery/') &&
-            !file.path.contains('features/device_library/'),
-      );
+  Iterable<File> sources() =>
+      Directory('lib')
+          .listSync(recursive: true)
+          .whereType<File>()
+          .where((file) => file.path.endsWith('.dart'))
+          .where((file) => !file.path.contains('features/gallery/'));
 
   test('no section words its own grid button or empty view', () {
     final own = RegExp(

@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../preview/preview_key.dart';
 import '../preview/file_preview.dart';
+import '../../shared/name_search.dart';
 import '../../shared/file_labels.dart';
 import '../../shared/grid_toggle.dart';
 import '../../shared/list_notice.dart';
@@ -601,6 +602,7 @@ class _BrowserFolderPageState extends State<BrowserFolderPage>
     final entries = _readFolder();
     setState(() {
       _entries = entries;
+      _picking = false;
       _selected.clear();
     });
   }
@@ -692,8 +694,13 @@ class _BrowserFolderPageState extends State<BrowserFolderPage>
   bool get _grid => _preferences.grid;
   bool _updating = false;
 
-  bool get _selecting => _selected.isNotEmpty;
-  void _cancel() => setState(_selected.clear);
+  /// Set by the Select button, before anything is chosen.
+  bool _picking = false;
+  bool get _selecting => _picking || _selected.isNotEmpty;
+  void _cancel() => setState(() {
+    _picking = false;
+    _selected.clear();
+  });
 
   void _toggle(BrowserEntry entry) {
     final file = entry.file;
@@ -799,16 +806,17 @@ class _BrowserFolderPageState extends State<BrowserFolderPage>
               : Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    IconButton(
-                      tooltip:
-                          '${selected ? 'Deselect' : 'Select'} ${file.details.name}',
-                      onPressed: _updating ? null : () => _toggle(entry),
-                      icon: Icon(
-                        selected
-                            ? Icons.check_box
-                            : Icons.check_box_outline_blank,
+                    if (_selecting)
+                      IconButton(
+                        tooltip:
+                            '${selected ? 'Deselect' : 'Select'} ${file.details.name}',
+                        onPressed: _updating ? null : () => _toggle(entry),
+                        icon: Icon(
+                          selected
+                              ? Icons.check_box
+                              : Icons.check_box_outline_blank,
+                        ),
                       ),
-                    ),
                     if (!_grid &&
                         !_selecting &&
                         BrowserFolderPage.fileMenu != null)
@@ -839,10 +847,6 @@ class _BrowserFolderPageState extends State<BrowserFolderPage>
       appBar: AppBar(
         title: Text(widget.path.last.file.details.name),
         actions: [
-          GridToggle(
-            grid: _grid,
-            onChanged: (next) => _saveView(grid: next),
-          ),
           SortButton(
             options: _FolderSort.values,
             sort: _sort,
@@ -850,6 +854,17 @@ class _BrowserFolderPageState extends State<BrowserFolderPage>
             changed: _sort != _FolderSort.name || _preferences.descending,
             onChanged: (sort, descending) =>
                 unawaited(_saveView(sort: sort.name, descending: descending)),
+          ),
+          GridToggle(
+            grid: _grid,
+            onChanged: (next) => _saveView(grid: next),
+          ),
+          IconButton(
+            tooltip: 'Select files',
+            icon: const Icon(Icons.checklist),
+            onPressed: _selecting
+                ? null
+                : () => setState(() => _picking = true),
           ),
         ],
       ),
@@ -895,7 +910,7 @@ class _BrowserFolderPageState extends State<BrowserFolderPage>
               final visible = entries
                   .where(
                     (item) =>
-                        item.file.details.name.toLowerCase().contains(_query) &&
+                        matchesWords(_query, [item.file.details.name]) &&
                         (item.directory ||
                             _category == null ||
                             item.file.details.category == _category),
@@ -952,10 +967,10 @@ class _BrowserFolderPageState extends State<BrowserFolderPage>
                   if (_selecting)
                     SelectionBar(
                       count: _selected.length,
-                      allSelected: all,
+                      allSelected: all && files.isNotEmpty,
                       onCancel: _updating ? null : _cancel,
                       onToggleAll: _updating ? null : selectAll,
-                      onActions: _updating ? null : _apply,
+                      onActions: _updating || _selected.isEmpty ? null : _apply,
                     ),
                   Align(
                     alignment: Alignment.centerLeft,
@@ -1032,11 +1047,6 @@ class _BrowserFolderPageState extends State<BrowserFolderPage>
                           child: Text(_category?.label ?? 'All types'),
                         ),
                       ),
-                      if (!_selecting)
-                        TextButton(
-                          onPressed: files.isEmpty ? null : selectAll,
-                          child: const Text('Select all'),
-                        ),
                     ],
                   ),
                   if (listing.nextOffset != null)

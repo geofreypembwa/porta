@@ -660,6 +660,12 @@ void main() {
         tester,
       ) async {
         await openWith(tester, const []);
+        // Sort, then View, then Select, as in the other sections.
+        double left(Finder finder) => tester.getTopLeft(finder).dx;
+        expect(
+          left(find.byTooltip('View')),
+          lessThan(left(find.byTooltip('Select images'))),
+        );
         await tester.tap(find.byTooltip('View'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Medium pictures'));

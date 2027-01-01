@@ -704,13 +704,6 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
                 store.setSort(_sortContext, sort.name, descending),
               ),
             ),
-            IconButton(
-              tooltip: 'Select images',
-              icon: const Icon(Icons.checklist),
-              onPressed: count == 0 || _selection.active
-                  ? null
-                  : _selection.start,
-            ),
             // The sizes are also a pinch away, but not with a mouse, a
             // keyboard or a screen reader.
             PopupMenuButton<int>(
@@ -724,6 +717,13 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
                 PopupMenuItem(value: 2, child: Text('Small pictures')),
                 PopupMenuItem(value: _asList, child: Text('List')),
               ],
+            ),
+            IconButton(
+              tooltip: 'Select images',
+              icon: const Icon(Icons.checklist),
+              onPressed: count == 0 || _selection.active
+                  ? null
+                  : _selection.start,
             ),
           ],
         ),

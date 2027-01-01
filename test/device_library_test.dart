@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:porta/features/device_library/device_library.dart';
 import 'package:porta/features/device_library/device_library_screen.dart';
+import 'package:porta/features/library/browse_preferences.dart';
 import 'package:porta/features/library/local_library.dart';
 import 'package:porta/features/files/file_details.dart';
 
@@ -102,6 +103,53 @@ void main() {
     await library.setAppMedia(true);
     expect(on, isTrue);
     expect(library.appMedia, isTrue);
+  });
+
+  testWidgets('the order and grid of a search are kept for the next one', (
+    tester,
+  ) async {
+    await BrowsePreferences.shared.reset();
+    addTearDown(BrowsePreferences.shared.reset);
+    final orders = <Object?>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'deviceIndexStatus') {
+        return {
+          'access': 'granted',
+          'last': 1700000000000,
+          'volumes': <Object>[],
+        };
+      }
+      if (call.method != 'deviceIndexPage') return null;
+      orders.add((call.arguments as Map)['order']);
+      return {'hasMore': false, 'pageSize': 0, 'items': <Object>[]};
+    });
+    final library = DeviceLibrary(android: true, channel: channel);
+    addTearDown(library.dispose);
+    await library.sync();
+    Widget screen() => MaterialApp(
+      home: DeviceLibraryScreen(
+        key: UniqueKey(),
+        title: 'Search',
+        library: library,
+        onOpen: (_) {},
+        onMenu: (_) {},
+        onSaved: () {},
+      ),
+    );
+    await tester.pumpWidget(screen());
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Show as grid'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Name'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Date modified').last);
+    await tester.pumpAndSettle();
+
+    await tester.pumpWidget(screen());
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Show as list'), findsOneWidget);
+    expect(find.text('Date modified'), findsOneWidget);
+    expect(orders.last, 'date');
   });
 
   testWidgets(

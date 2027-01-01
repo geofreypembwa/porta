@@ -102,6 +102,38 @@ void main() {
     expect(asked, ['a.txt']);
   });
 
+  testWidgets('Browse shows boxes only while choosing, and Back ends it', (
+    tester,
+  ) async {
+    await BrowsePreferences.shared.reset();
+    addTearDown(BrowsePreferences.shared.reset);
+    BrowserEntry entry(String name) => BrowserEntry(
+      LibraryFile(Uri.file('/r/$name'), FileDetails(name: name)),
+      directory: false,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: BrowserFolderPage(
+          path: [entry('Root')],
+          open: (_) async {},
+          onBatch: (_) async => false,
+          list: (_) async => [entry('a.txt'), entry('b.txt')],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final boxes = find.byIcon(Icons.check_box_outline_blank);
+    expect(boxes, findsNothing);
+    await tester.tap(find.byTooltip('Select files'));
+    await tester.pumpAndSettle();
+    expect(find.text('0 selected'), findsOneWidget);
+    expect(boxes, findsNWidgets(2));
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(SelectionBar), findsNothing);
+    expect(boxes, findsNothing);
+  });
+
   testWidgets('Browse turns an order around and keeps folders first', (
     tester,
   ) async {

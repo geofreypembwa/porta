@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../library/browse_preferences.dart';
+import '../../shared/grid_toggle.dart';
 import '../library/folder_browser.dart';
 import '../library/library_view.dart';
 import '../library/local_library.dart';
@@ -428,9 +430,27 @@ class _DeviceLibraryScreenState extends State<DeviceLibraryScreen> {
   String _folder = '';
   final _field = TextEditingController();
   bool _volumeUnavailable = false;
-  String _order = 'name';
+
+  /// Remembered between visits, like the grid or list choice.
+  late String _order = _savedOrder();
   String _query = '';
-  bool _grid = false;
+  bool get _grid => BrowsePreferences.shared.listGrid;
+
+  static String _savedOrder() {
+    final saved = BrowsePreferences.shared.orderFor('device')?.$1;
+    return const {'name', 'date', 'size', 'type'}.contains(saved)
+        ? saved!
+        : 'name';
+  }
+
+  Future<void> _remember(Future<void> saving) async {
+    try {
+      await saving;
+    } on Exception {
+      if (mounted) showMessage(context, 'Couldn’t save that choice.');
+    }
+  }
+
   bool _loading = false;
   bool _hasMore = false;
   bool _failed = false;
@@ -562,10 +582,13 @@ class _DeviceLibraryScreenState extends State<DeviceLibraryScreen> {
         title: Text(widget.title),
         actions: [
           if (library.access == DeviceAccess.granted)
-            IconButton(
-              onPressed: () => setState(() => _grid = !_grid),
-              tooltip: _grid ? 'List view' : 'Grid view',
-              icon: Icon(_grid ? Icons.view_list_outlined : Icons.grid_view),
+            GridToggle(
+              grid: _grid,
+              onChanged: (next) {
+                final saving = BrowsePreferences.shared.update(listGrid: next);
+                setState(() {});
+                unawaited(_remember(saving));
+              },
             ),
           IconButton(
             onPressed: () => Navigator.of(context).push<void>(
@@ -736,8 +759,11 @@ class _DeviceLibraryScreenState extends State<DeviceLibraryScreen> {
                       value: _order,
                       items: const [
                         DropdownMenuItem(value: 'name', child: Text('Name')),
-                        DropdownMenuItem(value: 'date', child: Text('Newest')),
-                        DropdownMenuItem(value: 'size', child: Text('Largest')),
+                        DropdownMenuItem(
+                          value: 'date',
+                          child: Text('Date modified'),
+                        ),
+                        DropdownMenuItem(value: 'size', child: Text('Size')),
                         DropdownMenuItem(
                           value: 'type',
                           child: Text('File type'),
@@ -746,6 +772,15 @@ class _DeviceLibraryScreenState extends State<DeviceLibraryScreen> {
                       onChanged: (value) {
                         if (value == null) return;
                         _order = value;
+                        unawaited(
+                          _remember(
+                            BrowsePreferences.shared.setOrder(
+                              'device',
+                              value,
+                              value != 'name' && value != 'type',
+                            ),
+                          ),
+                        );
                         unawaited(_read(reset: true));
                       },
                     ),
