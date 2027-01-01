@@ -436,7 +436,7 @@ Status: chosen by the owner on 2026-12-26.
 - **To settle when the stage is designed:** which protocols, whether plain HTTP is allowed, and that a stream can itself point the player to other hosts. The player fetches the bytes, so `NetworkGateway` cannot check each request.
 - **Casting converts nothing for now.** A TV gets a file only if it can play it as it is. Converting may be taken up later.
 
-### ADR-020 · Lyrics may be written into a song file
+### ADR-022 · Lyrics may be written into a song file
 
 **Status:** 2027-01. The owner's request reached this session through the session coordinating the release.
 
