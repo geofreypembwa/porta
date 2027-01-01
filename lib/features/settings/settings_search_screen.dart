@@ -97,6 +97,11 @@ const settingsEntries = <SettingsEntry>[
   (label: 'Gapless playback', page: SettingsPage.audio, words: 'albums'),
   (label: 'Lyrics text', page: SettingsPage.audio, words: 'size words'),
   (
+    label: 'Lyrics download',
+    page: SettingsPage.online,
+    words: 'internet find lrclib',
+  ),
+  (
     label: 'When a document has a saved position',
     page: SettingsPage.documents,
     words: 'resume continue page',

@@ -43,7 +43,8 @@ class LyricsMatch {
 /// caller decides what to keep.
 ///
 /// A request carries the song's title, artist, album and length, and nothing
-/// else. Never a file name or path.
+/// else. Never a path, and words from a file name only when the listener has
+/// seen them and asked for the search.
 class LyricsFinder {
   LyricsFinder({required this.gateway});
 

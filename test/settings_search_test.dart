@@ -22,6 +22,10 @@ void main() {
     final found = searchSettings('videos skip');
     expect(found.map((entry) => entry.label), ['Skip back']);
     expect(searchSettings('captions').single.label, 'Subtitle appearance');
+    expect(
+      searchSettings('lyr').map((entry) => entry.label),
+      containsAll(['Lyrics text', 'Lyrics download']),
+    );
     expect(searchSettings('   '), isEmpty);
     expect(searchSettings('zzz'), isEmpty);
     expect(searchSettings('captions', pages: [SettingsPage.audio]), isEmpty);

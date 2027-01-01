@@ -172,7 +172,10 @@ void main() {
     expect(find.textContaining('Timed'), findsOneWidget);
   });
 
-  testWidgets('a song without tags sends nothing until the listener types', (
+  String field(WidgetTester tester, String key) =>
+      tester.widget<TextField>(find.byKey(Key(key))).controller!.text;
+
+  testWidgets('a song without tags is filled in from its name, and waits', (
     tester,
   ) async {
     await turnOn();
@@ -180,7 +183,9 @@ void main() {
     await tapFind(tester);
     await settle(tester);
     expect(transport.requests, isEmpty);
-    expect(find.textContaining('secret'), findsNothing);
+    expect(field(tester, 'lyrics-title'), 'My secret file name');
+    expect(field(tester, 'lyrics-artist'), '');
+    expect(find.textContaining('Filled in from the file name'), findsOneWidget);
 
     transport.add(jsonAnswer([]));
     await tester.enterText(find.byKey(const Key('lyrics-title')), 'Typed');
@@ -188,6 +193,34 @@ void main() {
     await tester.tap(find.text('Search'));
     await settle(tester);
     expect(transport.requests.single.queryParameters, {'track_name': 'Typed'});
+  });
+
+  testWidgets('a guessed artist waits too, even beside a tagged title', (
+    tester,
+  ) async {
+    await turnOn();
+    await open(
+      tester,
+      AudioTrack(
+        reference: Uri.file('/music/07 - Ada - Other.mp3'),
+        details: FileDetails(name: '07 - Ada - Other.mp3'),
+        folder: '/music',
+        tags: const AudioTags(title: 'Song'),
+      ),
+    );
+    await tapFind(tester);
+    await settle(tester);
+    expect(field(tester, 'lyrics-title'), 'Song');
+    expect(field(tester, 'lyrics-artist'), 'Ada');
+    expect(transport.requests, isEmpty);
+
+    transport.add(jsonAnswer([]));
+    await tester.tap(find.text('Search'));
+    await settle(tester);
+    expect(transport.requests.single.queryParameters, {
+      'track_name': 'Song',
+      'artist_name': 'Ada',
+    });
   });
 
   testWidgets('being offline says so and saves nothing', (tester) async {

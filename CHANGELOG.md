@@ -7,6 +7,10 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 ### Appearance
 - **Themes:** Settings → Appearance now has six accent colours (Ember, Rose, Violet, Blue, Teal, Green) and a black background for the dark theme. The video player follows the accent; Now Playing keeps its cover colours.
 
+### Fixes
+- A song without tags has its title and artist filled in from its file name when you look for lyrics online. Nothing is sent until you have seen them and searched.
+- Searching Settings for "lyrics" also finds the switch for downloading them.
+
 ## [0.0.5] — 2027-01-01
 
 ### Many more files open

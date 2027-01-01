@@ -29,7 +29,8 @@ Future<bool> allowLyricsLookup(
         'PORTA will send $what to '
         '${OnlineFeature.lyrics.hosts.join(', ')}, a free lyrics database. '
         'It never sends a file or folder path or anything about your '
-        'device.\n\n'
+        'device. For a song without tags, words from its file name are '
+        'filled in for you to check before searching.\n\n'
         '${store.enabled ? 'This switches on lyrics lookup.' : 'This switches on Online features, for lyrics only.'} '
         'You can turn it off in Settings at any time.',
       ),

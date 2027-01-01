@@ -9,6 +9,7 @@ import '../../online/online_services.dart';
 import '../audio_services.dart';
 import '../domain/audio_track.dart';
 import '../domain/lyrics.dart';
+import '../domain/song_name.dart';
 import 'audio_common.dart';
 
 /// Opens the search for one song. Gives the lyrics the listener picked and
@@ -30,12 +31,12 @@ class LyricsSearchScreen extends StatefulWidget {
 }
 
 class _LyricsSearchScreenState extends State<LyricsSearchScreen> {
-  late final _title = TextEditingController(
-    text: LyricsFinder.cleanTitle(widget.track.tags.title ?? ''),
-  );
-  late final _artist = TextEditingController(
-    text: LyricsFinder.cleanArtist(widget.track.tags.artist ?? ''),
-  );
+  late final TextEditingController _title;
+  late final TextEditingController _artist;
+
+  /// Whether a field holds words from the file name. Those are sent only when
+  /// the listener has seen them and asked for the search.
+  bool _fromName = false;
   List<LyricsMatch>? _matches;
   String? _problem;
   bool _busy = false;
@@ -44,9 +45,23 @@ class _LyricsSearchScreenState extends State<LyricsSearchScreen> {
   @override
   void initState() {
     super.initState();
+    final tags = widget.track.tags;
+    final guess = songNameFromFile(widget.track.filename);
+    String field(String? tag, String fromName) {
+      if (tag != null && tag.trim().isNotEmpty) return tag;
+      if (fromName.isNotEmpty) _fromName = true;
+      return fromName;
+    }
+
+    _title = TextEditingController(
+      text: LyricsFinder.cleanTitle(field(tags.title, guess.title)),
+    );
+    _artist = TextEditingController(
+      text: LyricsFinder.cleanArtist(field(tags.artist, guess.artist)),
+    );
     // A song that says what it is gets searched at once; otherwise the
-    // listener types first.
-    if (LyricsFinder.canLookUp(_title.text, _artist.text)) {
+    // listener looks first.
+    if (!_fromName && LyricsFinder.canLookUp(_title.text, _artist.text)) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _search());
     }
   }
@@ -175,7 +190,10 @@ class _LyricsSearchScreenState extends State<LyricsSearchScreen> {
           ),
           const SizedBox(height: 8),
           Text(
-            'Only these words are sent, to lrclib.net.',
+            _fromName
+                ? 'Filled in from the file name. Check these words: they are '
+                      'sent to lrclib.net only when you search.'
+                : 'Only these words are sent, to lrclib.net.',
             style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: 8),
