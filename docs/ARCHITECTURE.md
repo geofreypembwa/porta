@@ -438,7 +438,7 @@ Status: chosen by the owner on 2026-12-26.
 
 ### ADR-022 · Lyrics may be written into a song file
 
-**Status:** 2027-01. The owner's request reached this session through the session coordinating the release.
+**Status:** accepted by the owner, 2027-01-01, with the matching exception in `AGENTS.md`.
 
 - **The exception:** "originals are never overwritten" gives way for one action, **Add lyrics to song file**, asked for and confirmed each time. Nothing else writes into a file.
 - **Never in place:** `embedLyrics` builds a hidden copy beside the song, reads it back from disk (the audio byte for byte, every other frame or block, the parsed details, the lyrics), checks the original has not changed meanwhile, and renames the copy over it. Any failure or interruption before the rename leaves the original; at worst a `.porta-lyrics-*.tmp` file stays behind.
