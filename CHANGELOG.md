@@ -29,6 +29,7 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 - Browse has a Select button and shows checkboxes only while you are choosing; its folder search now matches several words in any order.
 - The search under More remembers its sort and grid, and calls the sorts Date modified and Size like everywhere else.
 - Images puts Sort, View and Select in the same order as the other sections.
+- Recent, Favorites and collections do too: Select now comes after the list or grid button.
 - The search under More can select several files, and holding a result previews it, as other lists do. Browse's grid has the More options button.
 
 ### Every file opens

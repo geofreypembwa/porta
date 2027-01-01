@@ -256,6 +256,13 @@ class _LibraryViewState extends State<LibraryView> {
                       unawaited(_remember(sort.name, descending));
                     },
                   ),
+                  ListenableBuilder(
+                    listenable: BrowsePreferences.shared,
+                    builder: (context, _) => GridToggle(
+                      grid: _grid,
+                      onChanged: (next) => unawaited(_setGrid(next)),
+                    ),
+                  ),
                   if (widget.onBatch != null)
                     IconButton(
                       tooltip: 'Select files',
@@ -264,13 +271,6 @@ class _LibraryViewState extends State<LibraryView> {
                           ? null
                           : () => setState(() => _picking = true),
                     ),
-                  ListenableBuilder(
-                    listenable: BrowsePreferences.shared,
-                    builder: (context, _) => GridToggle(
-                      grid: _grid,
-                      onChanged: (next) => unawaited(_setGrid(next)),
-                    ),
-                  ),
                 ],
               ),
             if (filtered.isEmpty)

@@ -99,6 +99,36 @@ void main() {
     expect(find.byTooltip(RegExp('^Sort: Name')), findsNothing);
   });
 
+  testWidgets('a list of files has Sort, View and Select in that order', (
+    tester,
+  ) async {
+    addTearDown(BrowsePreferences.shared.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: LibraryView(
+              files: [
+                LibraryFile(
+                  Uri.file('/a/one.txt'),
+                  const FileDetails(name: 'one.txt'),
+                ),
+              ],
+              onOpen: (_) {},
+              onMenu: (_) {},
+              onBatch: (_) async => false,
+              emptyMessage: 'Nothing.',
+            ),
+          ),
+        ),
+      ),
+    );
+    double left(String tooltip) =>
+        tester.getTopLeft(find.byTooltip(RegExp(tooltip))).dx;
+    expect(left('^Sort:'), lessThan(left('^Show as grid')));
+    expect(left('^Show as grid'), lessThan(left('^Select files')));
+  });
+
   test('the list or grid choice is saved to disk', () async {
     final folder = await Directory.systemTemp.createTemp('porta-view');
     addTearDown(() => folder.delete(recursive: true));
