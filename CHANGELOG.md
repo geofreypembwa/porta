@@ -4,95 +4,61 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 
 ## [Unreleased]
 
-### Video
-- The note about switching to software decoding goes away after a few seconds. It stayed over the rotate and speed buttons.
-- A video that needs software decoding now plays when it is opened from another app or from Haven. It said the video was no longer available.
-- Opening a finished video again plays it, instead of showing a black picture.
-- A screen reader now reads the small video bar as one button that opens the player. It named the whole screen before.
+## [0.0.5] — 2027-01-01
 
-### Gallery and Images
-- The memory offered after another now comes only from the folders Gallery shows.
-- With the camera switched off and nothing else to show, Gallery says so.
-- An empty Favorites filter in Images says there are no favorites yet.
-- Images has a filter for every picture format you have, such as TGA, PNM or QOI.
-- An SVG drawing is no longer given a size in pixels it does not have.
-- A clip in a memory stops when the memory is paused or over. It could go on with sound behind the end card.
-- In the picture editor, choosing the filter or crop shape you already have no longer loses what you could redo, and a tap beside the picture no longer counts as a change.
-- The picture editor fits the screen with large text.
-- Clean up pictures lists under Largest only the files it can delete.
-
-### Android fixes
-- A voice note or MIDI file no longer plays over a call.
-- Printing a file PORTA has lost access to fails the print job instead of closing PORTA.
-
-### Updates
-- A downloaded update is kept until you install it, instead of being downloaded again the next time PORTA opens.
-- If Android cleared the download, PORTA says so and fetches it again.
-- The daily update check now says that it also downloads a newer release, possibly over mobile data.
-
-### Music and other apps
-- A sound opened from another app or from Haven plays again on repeat and on retry, instead of being reported as no longer available.
-- Music comes back by itself after another app’s short sound, such as a status video or a short clip. It stays stopped after 10 minutes, after you pause, or when headphones were pulled out. **Continue after other sounds** in Audio settings turns this off.
-- Playing again after another app had taken the sound now takes it back properly, so the two no longer play over each other.
-
-### Lyrics
-- Audio search finds songs by a line of their lyrics: lyrics added in PORTA, .lrc files beside the songs and lyrics in the files. Nothing is sent anywhere.
-- **Save lyrics file** writes the lyrics as a .lrc file beside the song, with the timing you set. A lyrics file that is already there is left as it is.
-- **Add lyrics to song file** (MP3 and FLAC) writes the lyrics into the song itself, after asking. PORTA makes a new copy, checks that the sound is identical, every other detail is kept and the lyrics read back, and only then replaces the original.
-- A timing correction written into a file is no longer applied a second time when PORTA reads it.
-- **Sing along:** the Lyrics screen opens to a full screen over the blurred cover, with the line being sung large and the ones around it. Tap a line to jump to it. The controls fade while the song plays and the screen stays on.
-- **Sync these lyrics:** play the song and tap as each line begins, with undo and back 5 seconds, then check and correct the times and save them in PORTA.
-- **Share a line** makes a picture card of one line with the song's title and cover, shows it, and shares it (Android).
-- **Timed lyrics inside MP3s** (the ID3 `SYLT` frame) now follow the song. Adding lyrics to a song file removes an old one, so other players do not keep showing the old words.
-
-### Online lyrics
-- **Find lyrics online** now shows the results: look at them, change the title or artist, and pick one. Nothing is saved until you do.
-- Timed lyrics are preferred, and notes such as "(Official Video)", "feat." or "Remastered" are left out of the search.
-- Albums and playlists have **Find lyrics for all songs**: PORTA shows what it will look up, asks one song at a time, can be stopped, skips songs that have lyrics, and leaves doubtful matches for you to check.
-
-### Finding your way
-- Choosing Select (or anything else) from a file’s preview in search no longer brings the keyboard back over the list.
-- **Settings has a new layout:** a search at the top, then General, Media, Files, Connections, Privacy and About. Audio, Videos, Images and Documents settings all read in the same order: playing or reading, Display, Library, History, with one link to clear what is remembered. Recent files is switched on and off under Privacy, History & data, and the Bin is under Files.
-- Gallery's Bin, Haven, Clean up pictures and Choose folders are buttons at the top of Collections, not rows under the last album.
-- The pictures clean-up is called "Clean up pictures" in both Images and Gallery.
-- Recent, Favorites and collections each keep their own sort. Sorting one no longer reorders the others (earlier choices for these lists start fresh).
-- Back ends choosing first in Haven, in a Gallery album's Change cover and in a PDF's Pages.
-- The same action looks the same everywhere: one select icon, a star for favorites, one icon each for Play next and Add to queue, "Shuffle all", "Pin to top", "Image settings" and "Document settings", and American spelling.
-- Empty screens that showed a bare line now use the same design as the sections.
-- Recent, Favorites and collections have a Select button, and their rows show the file type until you are choosing.
-- Audio search remembers how you sorted it.
-- Browse has a Select button and shows checkboxes only while you are choosing; its folder search now matches several words in any order.
-- The search under More remembers its sort and grid, and calls the sorts Date modified and Size like everywhere else.
-- Images puts Sort, View and Select in the same order as the other sections.
-- Recent, Favorites and collections do too: Select now comes after the list or grid button.
-- The search under More can select several files, and holding a result previews it, as other lists do. Browse's grid has the More options button.
-
-### Every file opens
-- Many more pictures open: SVG, TIFF, icons (ICO, CUR, ICNS), TGA, PPM and its relatives, QOI, PCX, EXR, Photoshop (PSD, PSB), Krita and OpenRaster, and camera RAW files, which show the preview the camera stored. Before, they were listed as damaged or not opened. Moving WebP and PNG pictures no longer offer Edit, which would have kept one frame. Gallery shows a RAW file and its photo once.
-- A file PORTA has no viewer for now opens on its own screen instead of a message: what it looks like, its size, and its start as text (with search) or as bytes. Open with and Share are there on Android.
-- More sound and video opens in the players: AAC, M4B, WMA, AIFF, Monkey's Audio, WavPack, Matroska audio, 3GP, M4V, WMV, FLV, transport streams (TS, MTS, M2TS), MPEG and Ogg video. Before, they showed only their details.
-- Markdown opens formatted, contact (.vcf) and calendar (.ics) files open as cards, each with **View source**. Subtitles, lyrics, playlists and more kinds of code open as text.
-- ZIP, TAR, GZ, BZ2 and XZ files open as a list of folders and files; tap one to view it. The archive is only read.
-- 7z and RAR archives (also CB7 and CBR) open the same way. Ones protected by a password, and some rarer ways of packing, are not opened.
-- Old Office files open in a simple view: DOC and PPT as their words, XLS in the spreadsheet grid.
-- OpenDocument (ODT, ODS, ODP), RTF and macro-enabled or template Word and PowerPoint files open in a simple view. Macros are never read.
-- eBooks open in a reader with chapters, contents and your place: EPUB, FB2, MOBI and AZW3. Books locked with DRM are not opened.
+### Many more files open
+- Pictures: SVG, TIFF, icons (ICO, CUR, ICNS), TGA, PPM and its relatives, QOI, PCX, EXR, Photoshop (PSD, PSB), Krita and OpenRaster, and camera RAW files, which show the preview the camera stored.
+- Sound and video: AAC, M4B, WMA, AIFF, Monkey's Audio, WavPack, Matroska audio, 3GP, M4V, WMV, FLV, transport streams (TS, MTS, M2TS), MPEG and Ogg video. AMR voice notes, 3GA and MIDI files play on Android.
+- Documents: Markdown shows formatted, contact and calendar files show as cards, and subtitles, lyrics, playlists and more kinds of code open as text. Old DOC, XLS and PPT files, OpenDocument, RTF and Word or PowerPoint templates and macro files open in a simple view; macros are never read.
+- eBooks (EPUB, FB2, MOBI, AZW3) open in a reader with chapters, contents and your place. Books locked with DRM are not opened.
 - Saved web pages (MHTML) and XPS documents open as their words.
-- AMR voice notes, 3GA and MIDI files play on Android, and are listed in Audio.
-- Books keep the text size you choose, and each part ends with a button to the next.
-- With large text on a narrow phone, the bar over Videos, Documents, Images and Audio no longer runs off the screen.
+- Archives: look inside ZIP, TAR, GZ, BZ2, XZ, 7z and RAR files (also CB7 and CBR) and open a file from them. The archive is only read. Password-protected and some rarer 7z and RAR archives are not opened.
+- Any other file now opens on its own screen with its size and its contents as text or bytes, instead of a message.
+
+### Music and lyrics
+- Music comes back by itself after another app's short sound, such as a status video or a short clip. It stays stopped after 10 minutes, after you pause, or when headphones were pulled out. **Continue after other sounds** in Audio settings turns this off.
+- Playing again after another app took the sound no longer plays over that app.
+- **Sing along:** lyrics fill the screen over the cover, with the line being sung large. Tap a line to jump to it.
+- **Sync these lyrics:** tap as each line begins to time plain lyrics, then check and save them.
+- **Share a line** as a picture card with the song's title and cover (Android).
+- Save lyrics as a .lrc file beside the song, or add them into an MP3 or FLAC file. PORTA asks first, and replaces the song only after checking that its sound and details are unchanged.
+- Search finds songs by a line of their lyrics, on your device.
+- Timed lyrics stored inside MP3 files now follow the song, and a timing correction is no longer applied twice.
+
+### Online lyrics (only when you switch it on)
+- See the results, change the title or artist, and pick one. Nothing is saved until you do.
+- Timed lyrics are preferred, and notes such as "(Official Video)" or "Remastered" are left out of the search.
+- **Find lyrics for all songs** in an album or playlist. PORTA shows what it will look up first, and you can stop it.
+
+### Easier to find your way
+- **Settings has a new layout:** a search at the top, then General, Media, Files, Connections, Privacy and About. The Audio, Videos, Images and Documents settings read in the same order. Recent files is switched on and off under Privacy, and the Bin is under Files.
+- The same actions look and sit the same everywhere, and Recent, Favorites and collections have a Select button.
+- Each list remembers its own sort (earlier choices for Recent, Favorites and collections start fresh).
+- Gallery's Bin, Haven, Clean up pictures and Choose folders are now buttons at the top of Collections.
+- Search under More can select several files and preview them, and Browse's search matches several words in any order.
+- Large text on a narrow phone no longer pushes the top bar off the screen.
 
 ### Linux
-- Videos show thumbnails and covers on Linux. They were always blank before.
-- Holding a video (or pressing Space on it) opens its preview on Linux. It failed after a fresh start.
-- A video preview on a computer now reads local files only, like the player: a file made to point at the internet is not followed.
-- The keyboard's media keys, the desktop's player in the panel or lock screen, and tools such as `playerctl` control what PORTA plays.
-- **Haven** works on Linux. Files are encrypted and open with a PIN or a recovery code; lose both and they are gone. It needs the desktop’s keyring (GNOME Keyring or KWallet).
-- PORTA opens files from your file manager's **Open with** and from `porta <file>` in a terminal.
-- Opening PORTA a second time shows the window already open. Two copies could overwrite each other's favorites, playlists and places.
-- Without a sound server, playing a video or a song no longer closes PORTA after about half a minute.
-- A right-click opens the same menu as the ⋮ button on songs, documents and files in a folder.
-- With large text, names in the sidebar and video sections stay whole, and videos in a grid have room for their details.
+- PORTA has its first Linux download (64-bit). It needs GTK 3 and libmpv, and does not update itself.
+- Your file manager's **Open with** and `porta <file>` open files, and opening PORTA again shows the window you already have.
+- Media keys and the desktop's player controls work.
+- **Haven** works on Linux. Files are encrypted and open with a PIN or a recovery code; lose both and they are gone. It needs GNOME Keyring or KWallet.
+- Video thumbnails and previews appear, right-click opens the menu, and PORTA no longer closes when there is no sound server.
+
+### Fixes
+- A downloaded update is kept until you install it, instead of being downloaded again, and the daily update check now says that it also downloads a newer release, possibly over mobile data.
+- A sound or video opened from another app or from Haven can be repeated and retried, and a video that needs software decoding now plays.
+- Opening a finished video again plays it, instead of showing a black picture.
+- The note about software decoding goes away by itself instead of covering the rotate and speed buttons.
+- A screen reader reads the small video bar as one button.
+- A clip in a memory stops when the memory is paused or over.
+- The picture editor keeps what you can redo, ignores a tap beside the picture and fits large text.
+- Clean up pictures lists under Largest only the files it can delete.
+- A voice note or MIDI file no longer plays over a call.
+- Printing a file PORTA can no longer read fails the print job instead of closing PORTA.
+- Gallery memories use only the folders Gallery shows, and empty screens say why they are empty.
+- Images has a filter for every picture format you have, and an empty Favorites says there are none yet.
+- PORTA is now released under the MIT license.
 
 ## [0.0.4] — 2026-12-28
 
