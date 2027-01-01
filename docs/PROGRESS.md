@@ -8,7 +8,7 @@
 - **Next:** **0.0.5** is frozen (2027-01-01, the owner: only fix what is broken). Its notes are in the [Changelog](../CHANGELOG.md). Releasing it is the owner's step: `tool/release.sh 0.0.5`, which commits the version, tags, and pushes everything on `main`. It needs a clean tree.
 - **Built:** the four file sections, Gallery, Video's Clips, Movies and Series, Clean up, Continue (R1 to R4), Haven (also on Linux, encrypted), previews on hold, almost every file type, lyrics and music that comes back after other apps, and one map for More and Settings. Online features stay opt-in.
 - **Website:** the landing page (`site/`) is on GitHub Pages, rebuilt by `.github/workflows/site.yml` when `site/` changes on `main`.
-- **Checks:** the full suite passed on the final tree before the 0.0.2 tag (1,571 passed, 16 skipped), with format and analyze clean. A row below says what was and was not seen; a check counts only if it passed on the final edit.
+- **Checks:** 0.0.5 at 9a5994f, on a clean export with libmpv hidden and in UTC (as the release job runs): 1,894 passed, 19 skipped, format and analyze clean, and the Linux release build succeeded. The Linux job’s steps also passed in an Ubuntu 24.04 container (at 48d6614). Later code is not covered. A row below says what was and was not seen; a check counts only if it passed on the final edit.
 
 ### What still needs a phone
 
