@@ -960,7 +960,7 @@ class MainActivity : AudioServiceActivity() {
             val maximum = when {
                 pdf -> 256 * 1024 * 1024
                 stage -> 24 * 1024 * 1024
-                else -> 256
+                else -> PREFIX_LIMIT
             }
             if (uri == null || !isSelectionActive(uri) ||
                 limit == null || limit !in 1..maximum
@@ -1009,6 +1009,11 @@ class MainActivity : AudioServiceActivity() {
                 // The engine may already have exited.
             }
         }
+
+        // The most a prefix read may ask for: the details screen of a file with
+        // no viewer shows its first 256 KB. test/android_read_limit_test.dart
+        // holds the Dart side to this number.
+        const val PREFIX_LIMIT = 512 * 1024
 
         const val OPEN_DOCUMENT_REQUEST = 7412
         const val OPEN_MULTIPLE_REQUEST = 7413

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
 
 import '../library/local_library.dart' show LibraryFile;
@@ -244,6 +245,10 @@ Future<bool> retainFile(Uri uri) async {
 
 String _nameOrFallback(String? name) =>
     name == null || name.trim().isEmpty ? 'Unnamed file' : name;
+
+/// Another app's file, as Android gives it to PORTA.
+@visibleForTesting
+FileAccess androidDocumentAccess(String uri) => _AndroidDocumentAccess(uri);
 
 class _AndroidDocumentAccess
     implements FileAccess, PlayableFileAccess, DocumentPathAccess {
