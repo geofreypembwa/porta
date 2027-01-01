@@ -8,6 +8,7 @@ import 'package:porta/features/audio/data/json_file.dart';
 import 'package:porta/features/audio/domain/audio_track.dart';
 import 'package:porta/features/media/play_queue.dart';
 import 'package:porta/features/media/media_coordinator.dart';
+import 'package:porta/features/media/playback_session.dart';
 import 'package:porta/features/audio/playback/audio_controller.dart';
 import 'package:porta/features/files/file_access.dart';
 import 'package:porta/features/files/file_details.dart';
@@ -209,6 +210,96 @@ void main() {
     expect(h.opened, isEmpty, reason: 'the selection is used directly');
     await h.controller.stop();
     expect(releasedByScreen, isFalse, reason: 'the opening screen owns it');
+  });
+
+  // A file from Haven or from another app cannot be opened again by its
+  // reference, so playing it again has to use the selection it came with.
+  for (final private in [true, false]) {
+    final from = private ? 'Haven' : 'Open with';
+    SelectedFile handed() => SelectedFile(
+      details: const FileDetails(name: 'picked.mp3'),
+      access: TestFileAccess(Uint8ListEmpty.value),
+      private: private,
+    );
+
+    test('$from: a handed-over file plays again with repeat one', () async {
+      final h = Harness(missing: {'picked.mp3'});
+      await h.controller.playSelection(handed());
+      await settle();
+      h.controller.setRepeat(QueueRepeat.one);
+      h.player.finish();
+      await settle();
+      expect(h.controller.message, isNull);
+      expect(h.players, hasLength(2));
+      expect(h.controller.playing, isTrue);
+    });
+
+    test('$from: a handed-over file that failed can be retried', () async {
+      final h = Harness(missing: {'picked.mp3'});
+      await h.controller.playSelection(handed());
+      await settle();
+      h.player.status = PlaybackStatus.failed;
+      await h.controller.play();
+      await settle();
+      expect(h.controller.message, isNull);
+      expect(h.players, hasLength(2));
+      expect(h.controller.playing, isTrue);
+    });
+  }
+
+  test('a handed-over file is there again after the next song', () async {
+    final h = Harness(missing: {'picked.mp3'});
+    var releasedByUs = false;
+    await h.controller.playTracks(tracks);
+    await settle();
+    await h.controller.playSelection(
+      SelectedFile(
+        details: const FileDetails(name: 'picked.mp3'),
+        access: TestFileAccess(Uint8ListEmpty.value),
+        reference: Uri.parse('content://provider/picked'),
+        releaseSelection: () async => releasedByUs = true,
+      ),
+    );
+    await settle();
+    await h.controller.next();
+    await settle();
+    await h.controller.jumpTo(1);
+    await settle();
+    expect(h.current, 'picked.mp3');
+    expect(h.controller.playing, isTrue);
+    await h.controller.stop();
+    expect(releasedByUs, isFalse, reason: 'the opening screen owns it');
+  });
+
+  test('reopening is tried first, and Stop forgets the selection', () async {
+    final missing = <String>{};
+    final h = Harness(missing: missing);
+    final reference = Uri.parse('content://provider/picked');
+    await h.controller.playSelection(
+      SelectedFile(
+        details: const FileDetails(name: 'picked.mp3'),
+        access: TestFileAccess(Uint8ListEmpty.value),
+        reference: reference,
+      ),
+    );
+    await settle();
+    h.controller.setRepeat(QueueRepeat.one);
+    h.player.finish();
+    await settle();
+    // It could be reopened, so the fresh one is used and later released.
+    expect(h.opened, ['picked.mp3']);
+    await h.controller.stop();
+    expect(h.released, ['picked.mp3']);
+
+    missing.add('picked.mp3');
+    await h.controller.playTracks([
+      AudioTrack(
+        reference: reference,
+        details: const FileDetails(name: 'picked.mp3'),
+      ),
+    ]);
+    await settle();
+    expect(h.controller.message, 'This file is no longer available.');
   });
 
   test('opening one sound keeps the queue around it', () async {

@@ -112,6 +112,11 @@ class AudioController extends ChangeNotifier {
   /// Each is used for its first load only; the screen that opened it owns
   /// it. Later loads reopen the reference like any other library file.
   final _handedOver = <Uri, SelectedFile>{};
+
+  /// Handed-over selections already used. A Haven file, and some from other
+  /// apps, cannot be opened again by their reference, so playing one again
+  /// falls back to what it came with.
+  final _used = <Uri, SelectedFile>{};
   final _unavailable = <int>{};
   int _consecutiveFailures = 0;
 
@@ -246,6 +251,7 @@ class AudioController extends ChangeNotifier {
     );
     final references = {for (final track in tracks) track.reference};
     _handedOver.removeWhere((reference, _) => !references.contains(reference));
+    _used.removeWhere((reference, _) => !references.contains(reference));
     _unavailable.clear();
     _consecutiveFailures = 0;
     await _load(autoplay: true);
@@ -522,6 +528,7 @@ class AudioController extends ChangeNotifier {
     queue.clear();
     _unavailable.clear();
     _handedOver.clear();
+    _used.clear();
     message = null;
     await coordinator?.release(MediaKind.audio);
     _notify();
@@ -563,6 +570,7 @@ class AudioController extends ChangeNotifier {
   void trackMoved(Uri from, Uri to, {AudioTrack? listed}) {
     // A selection handed over still names the old place.
     _handedOver.remove(from);
+    _used.remove(from);
     for (final entry in queue.entries) {
       if (entry.track.reference != from) continue;
       queue.replaceWhere(
@@ -677,12 +685,17 @@ class AudioController extends ChangeNotifier {
     _resetAccounting();
     _notify();
 
-    final handedOver = _handedOver.remove(entry.track.reference);
+    var handedOver = _handedOver.remove(entry.track.reference);
     SelectedFile? selection = handedOver;
     try {
       selection ??= await _open(entry.track);
     } on Exception {
       selection = null;
+    }
+    if (selection == null) {
+      selection = handedOver = _used[entry.track.reference];
+    } else if (handedOver != null) {
+      _used[entry.track.reference] = handedOver;
     }
     if (token != _token) {
       if (handedOver == null) await _releaseSelection(selection);
