@@ -10,6 +10,10 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 - An empty Favorites filter in Images says there are no favorites yet.
 - Images has a filter for every picture format you have, such as TGA, PNM or QOI.
 - An SVG drawing is no longer given a size in pixels it does not have.
+- A clip in a memory stops when the memory is paused or over. It could go on with sound behind the end card.
+- In the picture editor, choosing the filter or crop shape you already have no longer loses what you could redo, and a tap beside the picture no longer counts as a change.
+- The picture editor fits the screen with large text.
+- Clean up pictures lists under Largest only the files it can delete.
 
 ### Android fixes
 - A voice note or MIDI file no longer plays over a call.

@@ -10,6 +10,7 @@ import '../../files/file_access.dart';
 import '../../files/system_file_picker.dart' show reopenFile;
 import '../../images/image_thumbnail.dart';
 import '../../images/viewer_image.dart';
+import '../../video/playback/video_playback.dart';
 import '../../video/video_services.dart';
 import '../domain/gallery_item.dart';
 import '../domain/memories.dart';
@@ -62,6 +63,7 @@ class _MemoryScreenState extends State<MemoryScreen>
   bool _over = false;
   bool _kept = false;
   bool _keeping = false;
+  VideoPlayback? _playback;
 
   List<GalleryItem> get _items => widget.memory.items;
 
@@ -73,6 +75,15 @@ class _MemoryScreenState extends State<MemoryScreen>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final playback = VideoScope.of(context).playback;
+    if (playback == _playback) return;
+    _playback?.removeListener(_holdClip);
+    _playback = playback..addListener(_holdClip);
+  }
+
+  @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) _pause(true);
   }
@@ -80,6 +91,7 @@ class _MemoryScreenState extends State<MemoryScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _playback?.removeListener(_holdClip);
     _time.dispose();
     super.dispose();
   }
@@ -111,6 +123,7 @@ class _MemoryScreenState extends State<MemoryScreen>
       } else {
         _time.stop();
         setState(() => _over = true);
+        _holdClip();
       }
     } else {
       setState(() => _show(next < 0 ? 0 : next));
@@ -118,15 +131,34 @@ class _MemoryScreenState extends State<MemoryScreen>
   }
 
   void _pause(bool paused) {
-    if (paused == _paused || !mounted) return;
+    if (paused == _paused || _over || !mounted) return;
     setState(() => _paused = paused);
     paused ? _time.stop() : _time.forward();
+    if (paused) {
+      _holdClip();
+    } else if (_playsClip && !_playback!.playing) {
+      unawaited(_playback!.togglePlay());
+    }
+  }
+
+  bool get _playsClip {
     final clip = _items[_index].clip;
-    if (clip == null) return;
-    final playback = VideoScope.of(context).playback;
-    if (playback.item?.reference == clip.reference &&
-        playback.playing == paused) {
-      unawaited(playback.togglePlay());
+    return clip != null && _playback?.item?.reference == clip.reference;
+  }
+
+  /// A clip goes no further while the memory stands still, even one that has
+  /// only now loaded.
+  void _holdClip() {
+    if ((_paused || _over) && _playsClip && _playback!.playing) {
+      unawaited(_playback!.pause());
+    }
+  }
+
+  /// From the start, which for a memory of one clip is the clip still there.
+  void _again() {
+    setState(() => _show(0));
+    if (_playsClip) {
+      unawaited(_playback!.seek(Duration.zero).then((_) => _playback!.play()));
     }
   }
 
@@ -382,10 +414,7 @@ class _MemoryScreenState extends State<MemoryScreen>
                   icon: const Icon(Icons.play_arrow),
                   label: const Text('Play next'),
                 ),
-                TextButton(
-                  onPressed: () => setState(() => _show(0)),
-                  child: const Text('Watch again'),
-                ),
+                TextButton(onPressed: _again, child: const Text('Watch again')),
                 TextButton(
                   onPressed: () => unawaited(Navigator.of(context).maybePop()),
                   child: const Text('Close'),

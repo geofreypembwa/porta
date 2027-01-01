@@ -630,6 +630,53 @@ void main() {
       expect(find.byType(ImageEditorScreen), findsNothing);
     });
 
+    testWidgets('choosing what is chosen already is no step', (tester) async {
+      await open(tester);
+      await tester.tap(find.byTooltip('Rotate'));
+      await tester.pump();
+      await tester.tap(find.byTooltip('Undo'));
+      await tester.pump();
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Free'));
+      await tester.pump();
+      await tester.tap(find.text('Filters'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(PhotoFilter.none.label));
+      await tester.pump();
+      // Nothing changed, so there is nothing to undo and Redo is still there.
+      expect(enabled(tester, 'Undo'), isFalse);
+      expect(enabled(tester, 'Redo'), isTrue);
+    });
+
+    testWidgets('a dot beside the picture is not drawn', (tester) async {
+      await open(tester);
+      await tester.tap(find.text('Draw'));
+      await tester.pumpAndSettle();
+      final space = tester.getRect(find.bySemanticsLabel('Preview of a.png'));
+      // Above the picture, which is wider than it is tall.
+      await tester.tapAt(space.topCenter + const Offset(0, 4));
+      await tester.pump();
+      expect(enabled(tester, 'Undo'), isFalse);
+      await tester.tapAt(space.center);
+      await tester.pump();
+      expect(enabled(tester, 'Undo'), isTrue);
+    });
+
+    for (final size in const [Size(320, 568), Size(360, 800), Size(740, 360)]) {
+      testWidgets('every tool fits twice as large text at '
+          '${size.width.toInt()}x${size.height.toInt()}', (tester) async {
+        tester.platformDispatcher.textScaleFactorTestValue = 2;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await open(tester, size: size);
+        expect(tester.takeException(), isNull, reason: 'Crop');
+        for (final tool in ['Adjust', 'Filters', 'Draw', 'Text']) {
+          await tester.tap(find.text(tool));
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull, reason: tool);
+        }
+        expect(saveButton().hitTestable(), findsOneWidget);
+      });
+    }
+
     testWidgets('crops, adjusts, filters and draws', (tester) async {
       await open(tester);
       await tester.ensureVisible(find.text('1:1'));

@@ -350,7 +350,12 @@ class _ImageEditorScreenState extends State<ImageEditorScreen> {
               behavior: HitTestBehavior.opaque,
               onPanStart: (details) => _drawFrom(details.localPosition, place),
               onPanUpdate: (details) => _drawTo(details.localPosition, place),
-              onTapUp: (details) => _drawFrom(details.localPosition, place),
+              // A dot beside the picture would be an edit nobody can see.
+              onTapUp: (details) {
+                if (place.contains(details.localPosition)) {
+                  _drawFrom(details.localPosition, place);
+                }
+              },
               child: view,
             ),
             _Tool.text => GestureDetector(
@@ -608,7 +613,10 @@ class _ImageEditorScreenState extends State<ImageEditorScreen> {
             ChoiceChip(
               label: Text(name),
               selected: _shape == name,
-              onSelected: (_) => _pickShape(name),
+              // Chosen again, it would be an undo step that changes nothing.
+              onSelected: (on) {
+                if (on) _pickShape(name);
+              },
             ),
         ]),
       ],
@@ -634,51 +642,53 @@ class _ImageEditorScreenState extends State<ImageEditorScreen> {
         ]),
       ],
     ),
-    _Tool.filters => SizedBox(
-      height: 96,
-      child: _strip([
-        for (final filter in PhotoFilter.values)
-          Semantics(
-            button: true,
-            selected: _edits.filter == filter,
-            label: filter.label,
-            excludeSemantics: true,
-            child: InkWell(
-              onTap: () => _change(_edits.copyWith(filter: filter)),
-              child: Column(
-                children: [
-                  Container(
-                    width: 64,
-                    height: 64,
-                    decoration: BoxDecoration(
-                      border: Border.all(
-                        width: 2,
-                        color: _edits.filter == filter
-                            ? _dark.colorScheme.primary
-                            : Colors.transparent,
-                      ),
+    // As tall as the names need, however large the text.
+    _Tool.filters => _strip([
+      for (final filter in PhotoFilter.values)
+        Semantics(
+          button: true,
+          selected: _edits.filter == filter,
+          label: filter.label,
+          excludeSemantics: true,
+          child: InkWell(
+            onTap: () {
+              if (filter != _edits.filter) {
+                _change(_edits.copyWith(filter: filter));
+              }
+            },
+            child: Column(
+              children: [
+                Container(
+                  width: 64,
+                  height: 64,
+                  decoration: BoxDecoration(
+                    border: Border.all(
+                      width: 2,
+                      color: _edits.filter == filter
+                          ? _dark.colorScheme.primary
+                          : Colors.transparent,
                     ),
-                    child: _picture == null
-                        ? null
-                        : CustomPaint(
-                            painter: _FilterPainter(
-                              _picture!,
-                              ImageEdits(
-                                turns: _edits.turns,
-                                flipped: _edits.flipped,
-                                filter: filter,
-                              ),
+                  ),
+                  child: _picture == null
+                      ? null
+                      : CustomPaint(
+                          painter: _FilterPainter(
+                            _picture!,
+                            ImageEdits(
+                              turns: _edits.turns,
+                              flipped: _edits.flipped,
+                              filter: filter,
                             ),
                           ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(filter.label, style: _dark.textTheme.bodySmall),
-                ],
-              ),
+                        ),
+                ),
+                const SizedBox(height: 4),
+                Text(filter.label, style: _dark.textTheme.bodySmall),
+              ],
             ),
           ),
-      ]),
-    ),
+        ),
+    ]),
     _Tool.draw => Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -911,9 +921,14 @@ class _ImageEditorScreenState extends State<ImageEditorScreen> {
               ),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: FilledButton(
-                  onPressed: _edits.unchanged || _saving ? null : _save,
-                  child: const Text('Save copy'),
+                // About as large as the title beside it may grow, or the bar
+                // is wider than the phone.
+                child: MediaQuery.withClampedTextScaling(
+                  maxScaleFactor: 1.3,
+                  child: FilledButton(
+                    onPressed: _edits.unchanged || _saving ? null : _save,
+                    child: const Text('Save copy'),
+                  ),
                 ),
               ),
             ],

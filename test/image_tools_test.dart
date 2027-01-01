@@ -119,7 +119,10 @@ void main() {
       expect(done(), isTrue, reason: 'timed out');
     }
 
-    Future<void> show(WidgetTester tester) async {
+    Future<void> show(
+      WidgetTester tester, {
+      List<ImageItem> more = const [],
+    }) async {
       tester.view.physicalSize = const Size(412, 892);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -127,6 +130,7 @@ void main() {
       items = [
         put('one.png', data(2000), modified: DateTime(2020)),
         put('two.png', data(2000), modified: DateTime(2021)),
+        ...more,
       ];
       await tester.pumpWidget(
         ImageScope(
@@ -182,6 +186,22 @@ void main() {
         await tester.pump(const Duration(milliseconds: 300));
       }
       expect(find.byType(AlertDialog), findsOneWidget);
+    });
+
+    testWidgets('lists only what it could delete', (tester) async {
+      await show(
+        tester,
+        more: [
+          ImageItem(
+            reference: Uri.parse('content://picked/1'),
+            details: const FileDetails(name: 'picked.png', byteLength: 9000),
+          ),
+        ],
+      );
+      await tester.tap(find.text('Largest'));
+      await tester.pumpAndSettle();
+      expect(find.text('one.png'), findsOneWidget);
+      expect(find.text('picked.png'), findsNothing);
     });
 
     testWidgets('will not delete every copy', (tester) async {

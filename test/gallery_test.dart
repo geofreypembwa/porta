@@ -28,6 +28,7 @@ import 'package:porta/features/images/domain/image_item.dart';
 import 'package:porta/features/images/image_services.dart';
 import 'package:porta/features/images/image_viewer_screen.dart';
 import 'package:porta/features/library/local_library.dart';
+import 'package:porta/features/media/playback_session.dart';
 import 'package:porta/features/video/data/video_platform.dart';
 import 'package:porta/features/video/domain/video_item.dart';
 import 'package:porta/features/video/presentation/clip_cover.dart';
@@ -1054,6 +1055,63 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       expect(find.byType(MemoryScreen), findsOneWidget);
       expect(find.text('December last year'), findsOneWidget);
+    });
+
+    testWidgets('a clip in a memory holds still with the time', (tester) async {
+      put('DCIM/Camera/VID_20241224_100000.mp4');
+      for (var i = 2; i < 8; i++) {
+        put('DCIM/Camera/IMG_2025120${i}_100000.png');
+      }
+      await open(tester);
+      await tester.tap(
+        find.bySemanticsLabel('Featured memory: On this day, 2 years ago'),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      // On to the clip, and held before it has loaded.
+      await tester.tapAt(const Offset(300, 450));
+      await tester.pump();
+      await tester.tap(find.byTooltip('Pause'));
+      await _settle(
+        tester,
+        () => video.playback.session?.status == PlaybackStatus.ready,
+      );
+      for (var i = 0; i < 5; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      expect(video.playback.playing, isFalse, reason: 'held');
+      await tester.tap(find.byTooltip('Play'));
+      await _settle(tester, () => video.playback.playing);
+      // The memory's time starts again with this frame.
+      await tester.pump();
+
+      // Longer than a memory gives a clip: it does not go on behind the end.
+      await tester.pump(const Duration(seconds: 16));
+      await tester.pump();
+      expect(find.text('Play next'), findsOneWidget);
+      expect(video.playback.playing, isFalse, reason: 'over');
+    });
+
+    testWidgets('a memory of one clip starts it again', (tester) async {
+      put('DCIM/Camera/VID_20231224_100000.mp4');
+      for (var i = 2; i < 8; i++) {
+        put('DCIM/Camera/IMG_2025120${i}_100000.png');
+      }
+      await open(tester);
+      await tester.tap(find.bySemanticsLabel('3 years ago, 1 item'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await _settle(tester, () => video.playback.playing);
+      await tester.pump(const Duration(seconds: 16));
+      await tester.pump();
+      expect(video.playback.playing, isFalse);
+      await tester.tap(find.text('Watch again'));
+      await tester.pump();
+      await tester.pump();
+      expect(video.playback.playing, isTrue);
     });
 
     testWidgets('one memory is featured, changes its picture and is not '

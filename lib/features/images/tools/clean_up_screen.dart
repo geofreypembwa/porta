@@ -69,9 +69,10 @@ class _CleanUpScreenState extends State<CleanUpScreen>
       ],
   ]..removeWhere((set) => set.length < 2);
 
+  /// Only what has a path: nothing else can be deleted from here.
   List<ImageItem> get _largest => largestImages([
     for (final item in widget.items)
-      if (!_gone.contains(item.reference)) item,
+      if (item.hasLocalPath && !_gone.contains(item.reference)) item,
   ]);
 
   void _toggle(ImageItem item) => setState(() {
