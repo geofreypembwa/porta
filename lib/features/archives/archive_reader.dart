@@ -1,4 +1,4 @@
-/// Looking inside ZIP, TAR and 7z archives, and GZIP, BZIP2 and XZ files. An
+/// Looking inside ZIP, TAR, 7z and RAR archives, and GZIP, BZIP2 and XZ files. An
 /// archive is untrusted: every size is checked against the file and against a
 /// limit, a name inside it is only ever shown (never used as a path), links
 /// are not followed and passwords are not asked for.
@@ -13,11 +13,13 @@ import 'dart:typed_data';
 
 import 'package:archive/archive_io.dart'
     show BZip2Decoder, InputFileStream, OutputFileStream, XZDecoder, getCrc32;
+import 'package:koni_reading/rar.dart';
 import 'package:koni_reading/sevenz.dart';
 
 enum ArchiveKind {
   zip('ZIP archive'),
   sevenZip('7-Zip archive'),
+  rar('RAR archive'),
   tar('TAR archive'),
   gzip('GZIP'),
   bzip2('BZIP2'),
@@ -70,7 +72,7 @@ class ArchiveProblemException implements Exception {
 Never _fail([ArchiveProblem problem = ArchiveProblem.damaged]) =>
     throw ArchiveProblemException(problem);
 
-/// The longest the 7z reader may work on one request.
+/// The longest the 7z and RAR readers may work on one request.
 const archiveTimeLimit = Duration(minutes: 1);
 
 /// As [Isolate.run], but stopped after [limit]: however a file is made, it
@@ -187,6 +189,9 @@ ArchiveKind? detectArchive(Uint8List prefix, String? extension) {
   if (starts(const [0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c])) {
     return ArchiveKind.sevenZip;
   }
+  if (starts(const [0x52, 0x61, 0x72, 0x21, 0x1a, 0x07])) {
+    return ArchiveKind.rar;
+  }
   // TAR's own mark is past what is read to tell files apart.
   if (extension == 'tar') return ArchiveKind.tar;
   return null;
@@ -231,6 +236,8 @@ ArchiveListing listArchive(
           limits,
           (archive) => _listSevenZ(path, archive, limits),
         );
+      case ArchiveKind.rar:
+        return _rar(path, limits, (archive) => _listRar(path, archive, limits));
       case ArchiveKind.gzip || ArchiveKind.bzip2 || ArchiveKind.xz:
         final unpacked = '$workspace/unpacked';
         _decompress(path, unpacked, kind, limits.containerBytes);
@@ -545,23 +552,38 @@ ArchiveListing _listTar(String path, ArchiveKind kind, ArchiveLimits limits) {
   }
 }
 
-// --- 7z ----------------------------------------------------------------
+// --- 7z and RAR --------------------------------------------------------
 
-/// Runs [action] on the archive at [path], giving its errors PORTA's names.
 T _sevenZ<T>(
   String path,
   ArchiveLimits limits,
   T Function(SevenZArchive archive) action,
-) {
+) => _copied(
+  path,
+  (file) => action(
+    SevenZArchive.open(
+      file,
+      limits: SevenZLimits(folderBytes: limits.entryBytes),
+    ),
+  ),
+);
+
+T _rar<T>(
+  String path,
+  ArchiveLimits limits,
+  T Function(RarArchive archive) action,
+) => _copied(
+  path,
+  (file) => action(RarArchive.open(file, limit: limits.entryBytes)),
+);
+
+/// Runs [action] on the file at [path] with the copied readers, giving their
+/// errors PORTA's names.
+T _copied<T>(String path, T Function(RandomAccessFile file) action) {
   final file = File(path).openSync();
   try {
-    return action(
-      SevenZArchive.open(
-        file,
-        limits: SevenZLimits(folderBytes: limits.entryBytes),
-      ),
-    );
-  } on SevenZException catch (error) {
+    return action(file);
+  } on UnreadableException catch (error) {
     _fail(_problemOf(error.problem));
   } on ArchiveProblemException {
     rethrow;
@@ -573,11 +595,11 @@ T _sevenZ<T>(
   }
 }
 
-ArchiveProblem _problemOf(SevenZProblem problem) => switch (problem) {
-  SevenZProblem.damaged => ArchiveProblem.damaged,
-  SevenZProblem.tooLarge => ArchiveProblem.tooLarge,
-  SevenZProblem.encrypted => ArchiveProblem.encrypted,
-  SevenZProblem.unsupported => ArchiveProblem.unsupported,
+ArchiveProblem _problemOf(UnreadableProblem problem) => switch (problem) {
+  UnreadableProblem.damaged => ArchiveProblem.damaged,
+  UnreadableProblem.tooLarge => ArchiveProblem.tooLarge,
+  UnreadableProblem.encrypted => ArchiveProblem.encrypted,
+  UnreadableProblem.unsupported => ArchiveProblem.unsupported,
 };
 
 ArchiveListing _listSevenZ(
@@ -612,6 +634,38 @@ ArchiveListing _listSevenZ(
   }
   return ArchiveListing(
     kind: ArchiveKind.sevenZip,
+    items: items,
+    path: path,
+    cut: cut,
+  );
+}
+
+ArchiveListing _listRar(String path, RarArchive archive, ArchiveLimits limits) {
+  final items = <ArchiveItem>[];
+  var cut = false;
+  for (var i = 0; i < archive.entries.length; i++) {
+    final entry = archive.entries[i];
+    final parts = _parts(entry.name);
+    if (parts.isEmpty) continue;
+    if (items.length >= limits.entries) {
+      cut = true;
+      break;
+    }
+    items.add(
+      ArchiveItem(
+        parts: parts,
+        size: entry.size,
+        offset: i,
+        folder: entry.folder,
+        blocked: switch (entry.blocked) {
+          final problem? => _problemOf(problem),
+          null => null,
+        },
+      ),
+    );
+  }
+  return ArchiveListing(
+    kind: ArchiveKind.rar,
     items: items,
     path: path,
     cut: cut,
@@ -727,7 +781,10 @@ void _decompress(String from, String to, ArchiveKind kind, int limit) {
         input.closeSync();
         output.closeSync();
       }
-    case ArchiveKind.zip || ArchiveKind.tar || ArchiveKind.sevenZip:
+    case ArchiveKind.zip ||
+        ArchiveKind.tar ||
+        ArchiveKind.sevenZip ||
+        ArchiveKind.rar:
       _fail();
   }
 }
@@ -741,13 +798,19 @@ void extractEntry(
 }) {
   if (item.blocked case final problem?) _fail(problem);
   if (item.folder) _fail(ArchiveProblem.unsupported);
-  if (listing.kind == ArchiveKind.sevenZip) {
+  if (listing.kind case ArchiveKind.sevenZip || ArchiveKind.rar) {
     // Read and checked whole before anything is written.
-    final content = _sevenZ(
-      listing.path,
-      limits,
-      (archive) => archive.read(archive.entries[item.offset]),
-    );
+    final content = listing.kind == ArchiveKind.sevenZip
+        ? _sevenZ(
+            listing.path,
+            limits,
+            (archive) => archive.read(archive.entries[item.offset]),
+          )
+        : _rar(
+            listing.path,
+            limits,
+            (archive) => archive.read(archive.entries[item.offset]),
+          );
     File(target).writeAsBytesSync(content);
     return;
   }

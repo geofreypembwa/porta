@@ -49,7 +49,7 @@ class SevenZEntry {
   final bool folder;
 
   /// Why its content cannot be read, when it cannot.
-  final SevenZProblem? blocked;
+  final UnreadableProblem? blocked;
   final int? crc;
 
   /// The solid block holding it, and where in that block; -1 when empty.
@@ -88,7 +88,7 @@ class SevenZArchive {
     final headerCrc = fields.readUint32le();
     if (size == 0) return SevenZArchive._(file, limits, null, const []);
     if (size > limits.headerBytes) {
-      throw SevenZException(SevenZProblem.tooLarge, 'header');
+      throw UnreadableException(UnreadableProblem.tooLarge, 'header');
     }
     if (offset > length - 32 || size > length - 32 - offset) {
       throw InvalidHeaderException('header outside the file');
@@ -199,7 +199,7 @@ class SevenZArchive {
           block: block,
           offset: offset,
           // A link holds only the place it points to.
-          blocked: link ? SevenZProblem.unsupported : problems[block],
+          blocked: link ? UnreadableProblem.unsupported : problems[block],
         ),
       );
       stream++;
@@ -210,7 +210,7 @@ class SevenZArchive {
   /// The content of [entry], with its checksum tested.
   Uint8List read(SevenZEntry entry) {
     if (entry.blocked case final problem?) {
-      throw SevenZException(problem, 'blocked entry');
+      throw UnreadableException(problem, 'blocked entry');
     }
     if (entry.block < 0) return Uint8List(0);
     final data = _decode(_file, _streams!, entry.block, _limits.folderBytes);
@@ -230,9 +230,9 @@ const String _aes = '06f10701';
 const Set<String> _known = {'00', '030101', '21', '040108', '03', '03030103'};
 
 /// Why PORTA cannot unpack [folder], when it cannot.
-SevenZProblem? _problem(SevenZFolder folder) {
+UnreadableProblem? _problem(SevenZFolder folder) {
   if (folder.coders.any((coder) => coder.idHex == _aes)) {
-    return SevenZProblem.encrypted;
+    return UnreadableProblem.encrypted;
   }
   final simple =
       folder.packedIndices.length == 1 &&
@@ -242,7 +242,7 @@ SevenZProblem? _problem(SevenZFolder folder) {
             coder.numOutStreams == 1 &&
             _known.contains(coder.idHex),
       );
-  return simple ? null : SevenZProblem.unsupported;
+  return simple ? null : UnreadableProblem.unsupported;
 }
 
 Uint8List _bytes(RandomAccessFile file, int offset, int length) {
@@ -261,7 +261,7 @@ Uint8List _decode(
 ) {
   final folder = streams.folders[index];
   if (_problem(folder) case final problem?) {
-    throw SevenZException(problem, 'block');
+    throw UnreadableException(problem, 'block');
   }
 
   // Where the packed bytes are, never trusting a sum that could overflow.
@@ -304,7 +304,8 @@ Uint8List _decode(
   if (folder.unpackSizes.any((other) => other != size)) {
     throw InvalidHeaderException('filter sizes disagree');
   }
-  if (size > limit) throw SevenZException(SevenZProblem.tooLarge, 'block');
+  if (size > limit)
+    throw UnreadableException(UnreadableProblem.tooLarge, 'block');
   if (size > packed * _maxRatio + 1024 * 1024) {
     throw InvalidHeaderException('a block larger than its bytes can hold');
   }

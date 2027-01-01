@@ -98,7 +98,7 @@ String _refusal(String path) {
     final archive = SevenZArchive.open(file);
     archive.read(archive.entries.first);
     return 'read';
-  } on SevenZException catch (error) {
+  } on UnreadableException catch (error) {
     return error.detail;
   } finally {
     file.closeSync();

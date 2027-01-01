@@ -25,7 +25,10 @@ const int _maxName = 4096;
 int _count(ByteReader reader) {
   final value = readSevenZipNumber(reader);
   if (value > sevenZMaxCount) {
-    throw SevenZException(SevenZProblem.tooLarge, 'count over the limit');
+    throw UnreadableException(
+      UnreadableProblem.tooLarge,
+      'count over the limit',
+    );
   }
   return value;
 }
@@ -489,7 +492,10 @@ final class SevenZStreamsInfo {
         for (final count in numUnpackStreams) {
           total += count;
           if (total > sevenZMaxCount) {
-            throw SevenZException(SevenZProblem.tooLarge, 'too many streams');
+            throw UnreadableException(
+              UnreadableProblem.tooLarge,
+              'too many streams',
+            );
           }
         }
         inner = readSevenZipNumber(reader);

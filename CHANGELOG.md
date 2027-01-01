@@ -36,7 +36,7 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 - More sound and video opens in the players: AAC, M4B, WMA, AIFF, Monkey's Audio, WavPack, Matroska audio, 3GP, M4V, WMV, FLV, transport streams (TS, MTS, M2TS), MPEG and Ogg video. Before, they showed only their details.
 - Markdown opens formatted, contact (.vcf) and calendar (.ics) files open as cards, each with **View source**. Subtitles, lyrics, playlists and more kinds of code open as text.
 - ZIP, TAR, GZ, BZ2 and XZ files open as a list of folders and files; tap one to view it. The archive is only read.
-- 7z archives (also CB7) open the same way. Ones protected by a password are not opened.
+- 7z and RAR archives (also CB7 and CBR) open the same way. Ones protected by a password, and some rarer ways of packing, are not opened.
 - Old Office files open in a simple view: DOC and PPT as their words, XLS in the spreadsheet grid.
 - OpenDocument (ODT, ODS, ODP), RTF and macro-enabled or template Word and PowerPoint files open in a simple view. Macros are never read.
 - eBooks open in a reader with chapters, contents and your place: EPUB, FB2, MOBI and AZW3. Books locked with DRM are not opened.

@@ -1,31 +1,31 @@
 // Written for PORTA, in place of koni_archive_core's exception types.
 
-/// Why a 7z archive or one of its files cannot be read.
-enum SevenZProblem { damaged, tooLarge, encrypted, unsupported }
+/// Why an archive or one of its files cannot be read.
+enum UnreadableProblem { damaged, tooLarge, encrypted, unsupported }
 
-class SevenZException implements Exception {
-  SevenZException(this.problem, this.detail);
+class UnreadableException implements Exception {
+  UnreadableException(this.problem, this.detail);
 
-  final SevenZProblem problem;
+  final UnreadableProblem problem;
 
   /// For a developer; never holds a name from the archive.
   final String detail;
 
   @override
-  String toString() => 'SevenZException(${problem.name}: $detail)';
+  String toString() => 'UnreadableException(${problem.name}: $detail)';
 }
 
-class InvalidHeaderException extends SevenZException {
+class InvalidHeaderException extends UnreadableException {
   InvalidHeaderException(String detail, {String? format, int? offset})
-    : super(SevenZProblem.damaged, detail);
+    : super(UnreadableProblem.damaged, detail);
 }
 
-class UnexpectedEofException extends SevenZException {
+class UnexpectedEofException extends UnreadableException {
   UnexpectedEofException(String detail, {String? format, int? offset})
-    : super(SevenZProblem.damaged, detail);
+    : super(UnreadableProblem.damaged, detail);
 }
 
-class UnsupportedFeatureException extends SevenZException {
+class UnsupportedFeatureException extends UnreadableException {
   UnsupportedFeatureException(String detail, {String? format, int? offset})
-    : super(SevenZProblem.unsupported, detail);
+    : super(UnreadableProblem.unsupported, detail);
 }

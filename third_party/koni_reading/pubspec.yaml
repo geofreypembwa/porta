@@ -1,5 +1,5 @@
 name: koni_reading
-description: The 7z reading parts of the koni_archive packages, with PORTA's limits.
+description: The 7z and RAR reading parts of the koni_archive packages, with PORTA's limits.
 version: 0.9.0
 publish_to: none
 environment:

@@ -67,7 +67,7 @@ Tiers: **Original layout** (what the file contains, laid out as the file says), 
 | TXT, LOG, code, JSON, XML, YAML, INI | Original layout | PORTA text reader | TXT verified earlier | Not verified | Limited to 512 KiB. UTF-8, UTF-16 (with a byte-order mark), Latin-1 fallback. Go to line, positions. |
 | Markdown | Preview with limitations | PORTA Markdown view | Not verified | Not verified | Headings, lists, quotes, code, tables, emphasis. HTML stays as text; links and pictures are named, never fetched. Source view. 4 MiB. |
 | ZIP, TAR, GZ, BZ2, XZ | Preview with limitations | PORTA archive list | Not verified | Not verified | Entries listed and opened one at a time in PORTA's temporary folder, removed on leaving. At most 20,000 entries, 256 MiB an entry, 512 MiB unpacked for compressed files. Names only shown; links, passwords and other packing methods are not opened. |
-| 7z, CB7 | Preview with limitations | PORTA archive list | Not verified | Not verified | As above. Password-protected, BCJ2, PPMd and BZip2 entries are listed but not opened; a solid block may unpack to 256 MiB; stopped after a minute. |
+| 7z, CB7, RAR, CBR | Preview with limitations | PORTA archive list | Not verified | Not verified | As above. What is not read is listed but not opened (see [With copied code](#with-copied-code-7z-and-rar)); a solid block or run may unpack to 256 MiB; stopped after a minute. |
 | VCF, ICS | Preview with limitations | PORTA cards | Not verified | Not verified | Card pictures and reminders left out; repeats named; named time zones shown as written. |
 | HTML | Preview with limitations | Static HTML preview | Verified earlier | Verified earlier | Scripts, network, forms and remote images are blocked. |
 | DOC (Word 6–2003) | Text only | PORTA text reader | Not verified | Not verified | Own reader of the compound file format. Words, table cells and field results; no layout, pictures, headers, footers, notes or comments. Up to 64 MiB and 4 million characters. |
@@ -108,7 +108,7 @@ The owner chose this over libarchive (native code) and over leaving the formats 
 | Format | What opens | What does not | State |
 | --- | --- | --- | --- |
 | 7z, CB7 | LZMA, LZMA2, copy and deflate, with the delta and x86 filters, solid or not | Passwords; BCJ2, PPMd, BZip2; a solid block over 256 MiB | Built; not tried on a phone |
-| RAR, CBR | — | — | Next |
+| RAR, CBR | RAR4 and RAR5, stored or compressed, solid or not, with the standard filters | Passwords; split volumes; RAR4 PPMd and unusual filters; RAR 2.0 and older; the RAR 7 method; a file or solid run over 256 MiB | Built; not tried on a phone |
 
 RARLAB's UnRAR source is **not** used: its terms restrict what may be done with it, so it is not a free licence in the sense PORTA needs.
 

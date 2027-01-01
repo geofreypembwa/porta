@@ -59,10 +59,10 @@ Future<void> _extract(
   String target,
 ) => _apart(listing.kind, () => extractEntry(listing, item, target));
 
-/// Off the screen's thread. The 7z decoders are newer than the rest and get
-/// a time limit.
+/// Off the screen's thread. The 7z and RAR decoders are newer than the rest
+/// and get a time limit.
 Future<T> _apart<T>(ArchiveKind kind, T Function() work) =>
-    kind == ArchiveKind.sevenZip
+    kind == ArchiveKind.sevenZip || kind == ArchiveKind.rar
     ? runWithin(work, archiveTimeLimit)
     : Isolate.run(work);
 

@@ -111,8 +111,8 @@ class SupportedFormatsScreen extends StatelessWidget {
           ),
           block(
             'Archives',
-            'ZIP (also JAR, APK, CBZ), TAR, 7z (also CB7), GZIP, BZIP2, XZ',
-            note: 'PORTA lists what is inside and opens one entry at a time. It does not unpack a whole archive, open password-protected entries or read RAR.',
+            'ZIP (also JAR, APK, CBZ), TAR, 7z (also CB7), RAR (also CBR), GZIP, BZIP2, XZ',
+            note: 'PORTA lists what is inside and opens one entry at a time. It does not unpack a whole archive, open password-protected entries.',
           ),
           for (final tier in CapabilityTier.values)
             if (byTier[tier] != null)
