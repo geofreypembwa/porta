@@ -1,9 +1,11 @@
 name: Windows build
 
-# Builds the Windows app as a portable ZIP, to try out. It is not part of a
-# release: release.yml is separate, and the ZIP is unsigned and only kept as a
-# download on the run's page. It runs when the Windows runner or this file
-# changes on main, and by hand from the Actions tab.
+# Builds the Windows app and packs it as a portable ZIP, to show that it can be
+# done. The ZIP is not uploaded: the licence of the libmpv inside it is not
+# settled (docs/DEVELOPMENT.md, "Trying the Windows build"), and a download on a
+# public repository would hand it out. It is not part of a release: release.yml
+# is separate. It runs when the Windows runner or this file changes on main, and
+# by hand from the Actions tab.
 on:
   workflow_dispatch:
   push:
@@ -60,12 +62,5 @@ jobs:
           $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
           "$hash  PORTA-$version-windows-x64.zip" | Out-File -Encoding ascii out\SHA256SUMS-windows.txt
 
-      - uses: actions/upload-artifact@v7
-        with:
-          name: PORTA-windows-x64
-          path: out/*
-          if-no-files-found: error
-
-      # Last, so a failure here still leaves the ZIP to try.
       - name: Check folder paths on Windows itself
         run: flutter test --no-pub test/windows_paths_test.dart

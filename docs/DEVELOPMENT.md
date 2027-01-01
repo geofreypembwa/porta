@@ -96,9 +96,9 @@ Known problems seen or found on Linux:
 
 ### Trying the Windows build
 
-`.github/workflows/windows.yml` builds `PORTA-<version>-windows-x64.zip` with Microsoft's C++ runtime inside. It runs after a push that changes `windows/` or the workflow, and from the Actions tab ("Windows build"); the ZIP is on the run's page, under Artifacts. It has never run.
+`.github/workflows/windows.yml` builds `PORTA-<version>-windows-x64.zip` with Microsoft's C++ runtime inside, then runs the folder path tests on Windows. It runs after a push that changes `windows/` or the workflow, and from the Actions tab ("Windows build"). It has never run. **The ZIP is not uploaded** until the licence question below is settled, so a run only shows whether PORTA builds and packs.
 
-**Needed:** a push; a 64-bit Windows 10 or 11 VM; the ZIP copied into it. Nothing to install there.
+**Needed:** a push; a 64-bit Windows 10 or 11 VM; the ZIP in it, which means either the upload step back (after the licence question) or a build inside the VM with Flutter and Visual Studio Build Tools (several GB).
 
 **To try**, with made-up files only:
 
