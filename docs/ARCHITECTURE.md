@@ -425,7 +425,16 @@ Status: chosen by the owner on 2026-12-26.
 - **A second gate** in `lib/features/online/`, beside `NetworkGateway`: it lets PORTA reach only a device or server on the local network that the person chose (found there, or typed in), and what it did is listed in network activity. `NetworkGateway` keeps its HTTPS and listed-hosts rule for the internet.
 - **Protocols other than HTTPS** are allowed through that gate (DLNA, Chromecast, SMB, SFTP).
 - **What leaves the phone:** a path goes only to the server it came from, with the sign-in typed for that server; a TV gets the file being cast and, if wanted, its title. PORTA answers requests only while casting.
-- **Not covered:** cloud accounts, internet stream addresses, and the choices still open in the plan (the Chromecast protocol, an unencrypted media stream, new packages, which share protocols). Each feature still needs its own approved stage.
+- **Not covered:** cloud accounts, stream addresses ([ADR-021](#adr-021--typed-stream-addresses-yes-conversion-while-casting-not-yet)), and the choices still open in the plan (the Chromecast protocol, an unencrypted media stream, new packages, which share protocols). Each feature still needs its own approved stage.
+
+### ADR-021 · Typed stream addresses yes, conversion while casting not yet
+
+**Status:** 2027-01-01. Both answered by the owner ("yes I agree to both"), passed on by the session coordinating the release. Nothing is built, and the online rule in `AGENTS.md` is not yet changed.
+
+- **PORTA may open a stream address the person types,** on the home network or the internet, only while that feature is switched on.
+- **Only typed addresses.** A playlist or any other local file never makes PORTA fetch anything on its own.
+- **To settle when the stage is designed:** which protocols, whether plain HTTP is allowed, and that a stream can itself point the player to other hosts. The player fetches the bytes, so `NetworkGateway` cannot check each request.
+- **Casting converts nothing for now.** A TV gets a file only if it can play it as it is. Converting may be taken up later.
 
 ### ADR-005 · All files access in release builds
 

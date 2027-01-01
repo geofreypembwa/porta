@@ -67,7 +67,7 @@
 
 | Area | Status and evidence | Notes |
 | --- | --- | --- |
-| Plan | Written: [Product](PRODUCT.md#casting-and-other-storage-plan-2027-01-01), with a VLC comparison. Facts checked online. | No code or packages. Home-network features approved ([ADR-020](ARCHITECTURE.md#adr-020--porta-may-talk-to-devices-on-the-home-network)); `AGENTS.md` not yet changed. Other decisions and the SD and USB hardware checks are open. |
+| Plan | Written: [Product](PRODUCT.md#casting-and-other-storage-plan-2027-01-01), with a VLC comparison. Facts checked online. | No code or packages. Home-network features ([ADR-020](ARCHITECTURE.md#adr-020--porta-may-talk-to-devices-on-the-home-network)) and typed stream addresses ([ADR-021](ARCHITECTURE.md#adr-021--typed-stream-addresses-yes-conversion-while-casting-not-yet)) approved, conversion left for later; `AGENTS.md` not yet changed. Other decisions and the SD and USB hardware checks are open. |
 
 ## Phase 2: consistency and finding your way
 
