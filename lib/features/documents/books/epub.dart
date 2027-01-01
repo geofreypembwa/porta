@@ -19,26 +19,6 @@ const _fontScrambling = {
   'http://ns.adobe.com/pdf/enc#RC',
 };
 
-/// Where [href] written in the part [from] leads, as a name in the book.
-String _resolve(String from, String href) {
-  var path = href.split('#').first;
-  try {
-    path = Uri.decodeComponent(path);
-  } on ArgumentError {
-    // A name with a stray percent sign is taken as written.
-  }
-  final names = path.startsWith('/') ? <String>[] : from.split('/')
-    ..removeLast();
-  for (final name in path.split('/')) {
-    if (name == '..') {
-      if (names.isNotEmpty) names.removeLast();
-    } else if (name.isNotEmpty && name != '.') {
-      names.add(name);
-    }
-  }
-  return names.join('/');
-}
-
 /// The words of each chapter's name, from the book's own contents page.
 Map<String, String> _contents(ZipParts parts, String path) {
   final names = <String, String>{};
@@ -56,7 +36,7 @@ Map<String, String> _contents(ZipParts parts, String path) {
       } else if (ncx && name == 'content') {
         final source = attribute(event, 'src');
         if (source != null && text.isNotEmpty) {
-          names.putIfAbsent(_resolve(path, source), () => text.toString());
+          names.putIfAbsent(resolvePart(path, source), () => text.toString());
         }
       } else if (!ncx && name == 'a') {
         target = attribute(event, 'href');
@@ -69,7 +49,7 @@ Map<String, String> _contents(ZipParts parts, String path) {
       if (!ncx && name == 'a') {
         reading = false;
         if (target != null && text.isNotEmpty) {
-          names.putIfAbsent(_resolve(path, target), () => text.toString());
+          names.putIfAbsent(resolvePart(path, target), () => text.toString());
         }
       }
     } else if (reading && event is XmlTextEvent && text.length < 500) {
@@ -115,7 +95,7 @@ Book readEpub(Uint8List bytes) => readSimple(() {
           final id = attribute(event, 'id');
           final href = attribute(event, 'href');
           if (id == null || href == null) continue;
-          final path = _resolve(opf, href);
+          final path = resolvePart(opf, href);
           items[id] = path;
           if ((attribute(event, 'properties') ?? '')
               .split(' ')

@@ -77,7 +77,9 @@ Tiers: **Original layout** (what the file contains, laid out as the file says), 
 | DOCM, DOTX, PPTM, PPSX (and DOTM, PPSM, POTX, POTM, OTT, OTP, OTS) | Text only | PORTA text reader or grid | Not verified | Not verified | Only XML text parts are read; macros are never opened. |
 | XLSB | Not supported yet | — | — | — | Each says why and suggests a modern copy. |
 | EPUB, FB2, MOBI, AZW, AZW3 | Preview with limitations | PORTA book reader | Not verified | Not verified | Chapters, contents and saved place; no pictures, fonts or page layout. DRM-locked books are refused; nothing is unlocked. MOBI packed with HUFF/CDIC is not read yet. Up to 128 MiB and 8 million characters. |
-| MHTML, XPS, DjVu, CHM | Not supported yet | — | — | — | Says why. |
+| MHTML | Text only | PORTA reading view | Not verified | Not verified | The words of the saved page; no layout or pictures, scripts never run. |
+| XPS, OXPS | Text only | PORTA reading view | Not verified | Not verified | The words of each page; no layout or pictures. |
+| DjVu, CHM | Not supported yet | — | — | — | Says why. |
 
 ## Every file opens: the formats plan
 

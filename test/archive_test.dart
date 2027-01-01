@@ -249,8 +249,6 @@ void main() {
     ]) {
       expect(await route('$_fixtures/$name'), isA<ArchiveRoute>());
     }
-    final book = await route('$_fixtures/sample.zip', name: 'paged.xps');
-    expect(book, isA<MetadataRoute>());
     final word = await route('$_fixtures/sample.zip', name: 'a.docx');
     expect(word, isA<OfficeProblemRoute>());
     final words = await routeFile(

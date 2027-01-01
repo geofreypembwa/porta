@@ -76,8 +76,6 @@ class ArchiveRoute extends FileRoute {
 
 /// ZIP files that are documents, which wait for readers of their own rather
 /// than being shown as a list of parts.
-const _documentArchives = {'xps', 'oxps'};
-
 /// ZIP documents shown in a simple view: their words, or their sheets.
 const FileRoute _words = TextRoute(TextFormat.wordPackage);
 const FileRoute _slides = TextRoute(TextFormat.slidesPackage);
@@ -100,7 +98,7 @@ const _simpleByMime = {
   'application/vnd.oasis.opendocument.spreadsheet': _sheets,
 };
 
-/// An eBook, shown a part at a time.
+/// An eBook, saved web page or XPS document, shown a part at a time.
 class BookRoute extends FileRoute {
   const BookRoute(this.kind);
   final BookKind kind;
@@ -194,6 +192,16 @@ Future<FileRoute> routeFile(SelectedFile selection) async {
             start.contains('mimetypeapplication/epub+zip'))) {
       return const BookRoute(BookKind.epub);
     }
+    final extension = selection.details.extension;
+    if (hasOfficeZipHeader(prefix) &&
+        (extension == 'xps' || extension == 'oxps')) {
+      return const BookRoute(BookKind.xps);
+    }
+    // A saved web page begins with the headers of a message.
+    if ((extension == 'mht' || extension == 'mhtml') && start.contains(':') ||
+        start.contains('Snapshot-Content-Location:')) {
+      return const BookRoute(BookKind.webArchive);
+    }
     if (start.contains('<FictionBook') ||
         selection.details.extension == 'fb2' && start.contains('<?xml')) {
       return const BookRoute(BookKind.fb2);
@@ -234,9 +242,7 @@ Future<FileRoute> routeFile(SelectedFile selection) async {
       if (looksLikeOffice) {
         return const OfficeProblemRoute(OfficeIssue.corrupt);
       }
-      return _documentArchives.contains(selection.details.extension)
-          ? const MetadataRoute(FileIssue.unsupported)
-          : const ArchiveRoute(ArchiveKind.zip);
+      return const ArchiveRoute(ArchiveKind.zip);
     }
     // Word, Excel and PowerPoint before 2007, and encrypted ones after.
     if (isCompoundFile(prefix)) {

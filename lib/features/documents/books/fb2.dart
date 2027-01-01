@@ -27,19 +27,21 @@ const _windows1251 = [
 
 final _declared = RegExp('encoding=["\']([A-Za-z0-9_-]+)["\']');
 
+String decodeWindows1251(Uint8List bytes) => String.fromCharCodes([
+  for (final byte in bytes)
+    byte < 0x80
+        ? byte
+        : byte < 0xc0
+        ? _windows1251[byte - 0x80]
+        : 0x0410 + byte - 0xc0,
+]);
+
 String _decode(Uint8List bytes) {
   final head = latin1.decode(
     bytes.sublist(0, bytes.length < 200 ? bytes.length : 200),
   );
   return switch (_declared.firstMatch(head)?.group(1)?.toLowerCase()) {
-    'windows-1251' || 'cp1251' => String.fromCharCodes([
-      for (final byte in bytes)
-        byte < 0x80
-            ? byte
-            : byte < 0xc0
-            ? _windows1251[byte - 0x80]
-            : 0x0410 + byte - 0xc0,
-    ]),
+    'windows-1251' || 'cp1251' => decodeWindows1251(bytes),
     _ => decodeText(bytes).text,
   };
 }

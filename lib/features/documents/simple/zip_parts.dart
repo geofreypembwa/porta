@@ -1,7 +1,6 @@
 /// Single parts of a ZIP document, read with their sizes bounded.
 library;
 
-import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -9,6 +8,7 @@ import 'package:archive/archive.dart'
     show ArchiveException, InputMemoryStream, ZipDirectory, ZipFileHeader;
 import 'package:xml/xml_events.dart';
 
+import '../../../shared/decode_text.dart';
 import 'compound_file.dart';
 
 const _maxPartBytes = 64 * 1024 * 1024;
@@ -108,7 +108,8 @@ class ZipParts {
   /// The XML events of a part, which must be there.
   Iterable<XmlEvent> events(String name) sync* {
     final bytes = read(name) ?? failSimple();
-    var text = utf8.decode(bytes, allowMalformed: true);
+    // XPS parts may be UTF-16.
+    var text = decodeText(bytes).text;
     if (text.startsWith('﻿')) text = text.substring(1);
     var depth = 0;
     try {
@@ -126,6 +127,28 @@ class ZipParts {
       failSimple();
     }
   }
+}
+
+/// Where [href] written in the part [from] leads, as a name in the book.
+String resolvePart(String from, String href) {
+  var path = href.split('#').first;
+  try {
+    path = Uri.decodeComponent(path);
+  } on ArgumentError {
+    // A name with a stray percent sign is taken as written.
+  }
+  // From the top if it says so, else from the folder of [from].
+  final names = path.startsWith('/')
+      ? <String>[]
+      : (from.split('/')..removeLast());
+  for (final name in path.split('/')) {
+    if (name == '..') {
+      if (names.isNotEmpty) names.removeLast();
+    } else if (name.isNotEmpty && name != '.') {
+      names.add(name);
+    }
+  }
+  return names.join('/');
 }
 
 /// A name without its namespace prefix.

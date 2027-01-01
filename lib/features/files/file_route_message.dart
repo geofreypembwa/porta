@@ -5,7 +5,7 @@ String fileRouteMessage(FileDetails file, FileRoute? route) => switch (route) {
   ImageRoute(:final format) => 'Detected ${format.label} image.',
   MediaRoute(:final format) => 'Detected ${format.label} media.',
   PdfRoute() => 'Detected PDF document.',
-  BookRoute(:final kind) => 'Detected ${kind.label} book.',
+  BookRoute(:final kind) => 'Detected ${kind.label} ${kind.noun}.',
   ArchiveRoute(:final kind) => 'Detected ${kind.label}.',
   SpreadsheetRoute(:final delimited) =>
     delimited ? 'Detected delimited text table.' : 'Detected Excel workbook.',

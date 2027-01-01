@@ -15,17 +15,24 @@ import 'book.dart';
 import 'epub.dart';
 import 'fb2.dart';
 import 'mobi.dart';
+import 'web_archive.dart';
+import 'xps.dart';
 
 /// The largest book file, much of which is often pictures.
 const bookByteLimit = 128 * 1024 * 1024;
 
 enum BookKind {
-  epub('EPUB'),
-  fb2('FictionBook'),
-  mobi('MOBI');
+  epub('EPUB', 'book'),
+  fb2('FictionBook', 'book'),
+  mobi('MOBI', 'book'),
+  webArchive('Web archive', 'page'),
+  xps('XPS', 'document');
 
-  const BookKind(this.label);
+  const BookKind(this.label, this.noun);
   final String label;
+
+  /// What to call it in a message.
+  final String noun;
 }
 
 // Top level, so that only plain data goes to the other isolate.
@@ -34,6 +41,8 @@ Future<Book> readBook(Uint8List bytes, BookKind kind) => Isolate.run(
     BookKind.epub => readEpub(bytes),
     BookKind.fb2 => readFb2(bytes),
     BookKind.mobi => readMobi(bytes),
+    BookKind.webArchive => readWebArchive(bytes),
+    BookKind.xps => readXps(bytes),
   },
 );
 
@@ -179,16 +188,16 @@ class _BookScreenState extends State<BookScreen> {
             if (snapshot.error case final error?) {
               return ViewerStatus.error(switch (error) {
                 SimpleViewException(problem: SimpleViewProblem.protected) =>
-                  'This book is locked with DRM or a password, so PORTA '
-                      'cannot show it. PORTA does not remove locks.',
+                  'This ${widget.kind.noun} is locked with DRM or a password, '
+                      'so PORTA cannot show it. PORTA does not remove locks.',
                 SimpleViewException() => error.problem.message,
                 FileReadException(failure: FileReadFailure.tooLarge) =>
-                  'This book is larger than PORTA can open (128 MB).',
-                _ => 'PORTA could not read this book.',
+                  'This ${widget.kind.noun} is larger than PORTA can open (128 MB).',
+                _ => 'PORTA could not read this ${widget.kind.noun}.',
               });
             }
             if (book == null) {
-              return const ViewerStatus.loading('Opening book…');
+              return ViewerStatus.loading('Opening ${widget.kind.noun}…');
             }
             return MarkdownView(
               // A part of its own starts at its own top.

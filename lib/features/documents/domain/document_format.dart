@@ -77,6 +77,22 @@ const _book = DocumentFormat(
     'Books locked with DRM cannot be opened. PORTA does not remove locks.',
   ],
 );
+const _webArchive = DocumentFormat(
+  'Web archive',
+  DocumentFamily.web,
+  CapabilityTier.textOnly,
+  viewer: 'PORTA reading view',
+  limits: [
+    'The words of the saved page: no layout or pictures. Scripts are never run.',
+  ],
+);
+const _xps = DocumentFormat(
+  'XPS document',
+  DocumentFamily.other,
+  CapabilityTier.textOnly,
+  viewer: 'PORTA reading view',
+  limits: ['The words of each page: no layout or pictures.'],
+);
 const _word97 = DocumentFormat(
   'Word 97–2003 document',
   DocumentFamily.word,
@@ -370,16 +386,9 @@ final Map<String, DocumentFormat> documentFormats = {
   'epub': _book,
   'fb2': _book,
   for (final extension in const ['mobi', 'azw', 'azw3']) extension: _book,
-  'mhtml': _unsupported(
-    'Web archive',
-    DocumentFamily.web,
-    'Web archives are not opened yet.',
-  ),
-  'mht': _unsupported(
-    'Web archive',
-    DocumentFamily.web,
-    'Web archives are not opened yet.',
-  ),
+  'mhtml': _webArchive,
+  'mht': _webArchive,
+  for (final extension in const ['xps', 'oxps']) extension: _xps,
   for (final extension in const ['xps', 'oxps', 'djvu', 'chm'])
     extension: _unsupported(
       'Document',

@@ -12,6 +12,8 @@ import 'package:porta/features/documents/books/epub.dart';
 import 'package:porta/features/documents/books/fb2.dart';
 import 'package:porta/features/documents/books/html_blocks.dart';
 import 'package:porta/features/documents/books/mobi.dart';
+import 'package:porta/features/documents/books/web_archive.dart';
+import 'package:porta/features/documents/books/xps.dart';
 import 'package:porta/features/documents/data/document_store.dart';
 import 'package:porta/features/documents/document_services.dart';
 import 'package:porta/features/documents/domain/document_item.dart';
@@ -48,7 +50,7 @@ Map<String, String> _epub({String? encryption}) => {
       '<package xmlns:dc="d"><metadata><dc:title>Made</dc:title></metadata>'
       '<manifest>'
       '<item id="t" href="nav/toc.ncx" media-type="application/x-dtbncx+xml"/>'
-      '<item id="a" href="text/one%20a.xhtml"/><item id="b" href="text/b.xhtml"/>'
+      '<item id="a" href="text/one%20a.xhtml"/><item id="b" href="/OPS/text/b.xhtml"/>'
       '</manifest><spine toc="t"><itemref idref="a"/><itemref idref="gone"/>'
       '<itemref idref="b"/></spine></package>',
   'OPS/nav/toc.ncx':
@@ -111,6 +113,67 @@ const _fb2 =
     '</poem></section></body>'
     '<body name="notes"><section><p>A note.</p></section></body>'
     '<binary id="c">AAAA</binary></FictionBook>';
+
+const _mht =
+    'From: <Saved by Blink>\r\n'
+    'Snapshot-Content-Location: https://example.com/\r\n'
+    'MIME-Version: 1.0\r\n'
+    'Content-Type: multipart/related;\r\n'
+    '\ttype="text/html";\r\n'
+    '\tboundary="----mark--"\r\n'
+    '\r\n'
+    '------mark--\r\n'
+    'Content-Type: image/png\r\n'
+    'Content-Transfer-Encoding: base64\r\n'
+    '\r\n'
+    'AAAA\r\n'
+    '------mark--\r\n'
+    'Content-Type: text/html; charset="utf-8"\r\n'
+    'Content-Transfer-Encoding: quoted-printable\r\n'
+    '\r\n'
+    '<html><head><title>T</title></head><body><h1>Saved</h1>'
+    '<p>Caf=C3=A9 one =3D on=\r\ne line</p><script>x()</script></body></html>\r\n'
+    '------mark----\r\n';
+
+const _ns = 'xmlns="http://schemas.microsoft.com/xps/2005/06"';
+
+Uint8List _xpsFile() {
+  final archive = Archive();
+  void add(String name, List<int> bytes) =>
+      archive.addFile(ArchiveFile.bytes(name, Uint8List.fromList(bytes)));
+  void text(String name, String value) => add(name, utf8.encode(value));
+  text(
+    '_rels/.rels',
+    '<Relationships><Relationship Target="/Seq.fdseq" '
+        'Type="http://schemas.microsoft.com/xps/2005/06/fixedrepresentation"/>'
+        '</Relationships>',
+  );
+  text(
+    'Seq.fdseq',
+    '<FixedDocumentSequence $_ns><DocumentReference Source="/Docs/1.fdoc"/>'
+        '</FixedDocumentSequence>',
+  );
+  text(
+    'Docs/1.fdoc',
+    '<FixedDocument $_ns><PageContent Source="P/1.fpage"/>'
+        '<PageContent Source="P/2.fpage"/></FixedDocument>',
+  );
+  text(
+    'Docs/P/1.fpage',
+    '<FixedPage $_ns><Glyphs OriginY="10" UnicodeString="Top"/>'
+        '<Glyphs OriginY="10.5" UnicodeString="line"/>'
+        '<Glyphs OriginY="40" UnicodeString="{}{brace}"/></FixedPage>',
+  );
+  // The second page in UTF-16, as some writers save them.
+  const second =
+      '<FixedPage $_ns><Glyphs OriginY="1" UnicodeString="東京"/></FixedPage>';
+  add('Docs/P/2.fpage', [
+    0xff,
+    0xfe,
+    for (final unit in second.codeUnits) ...[unit & 0xff, unit >> 8],
+  ]);
+  return Uint8List.fromList(ZipEncoder().encodeBytes(archive));
+}
 
 void main() {
   Matcher problem(SimpleViewProblem expected) => throwsA(
@@ -273,9 +336,24 @@ void main() {
     expect(() => BookBuilder().build(), problem(SimpleViewProblem.damaged));
   });
 
+  test('a saved web page gives its words', () {
+    final book = readWebArchive(Uint8List.fromList(ascii.encode(_mht)));
+    expect(book.parts.single.title, 'Saved');
+    expect(_lines(book.parts.single), ['Saved', 'Café one = one line']);
+  });
+
+  test('an XPS gives the words of each page', () {
+    final book = readXps(_xpsFile());
+    expect(book.parts.map((p) => p.title), ['Page 1', 'Page 2']);
+    expect(_lines(book.parts[0]), ['Top line', '{brace}']);
+    expect(_lines(book.parts[1]), ['東京']);
+  });
+
   test('cut and scrambled books fail cleanly', () {
     final readers = <(Uint8List, Book Function(Uint8List))>[
       (_story(), readEpub),
+      (Uint8List.fromList(ascii.encode(_mht)), readWebArchive),
+      (_xpsFile(), readXps),
       (Uint8List.fromList(utf8.encode(_fb2)), readFb2),
       (
         _mobi(['<p>some words to scramble</p>'.codeUnits], packing: 2),
@@ -315,6 +393,15 @@ void main() {
       kind(await route('x.azw3', _mobi(['<p>x</p>'.codeUnits]))),
       BookKind.mobi,
     );
+  });
+
+  test('web pages and XPS are routed to the reader', () async {
+    Future<BookKind> kind(String name, List<int> bytes) async =>
+        (await routeFile(memorySelection(name, bytes)) as BookRoute).kind;
+    expect(await kind('page.mht', ascii.encode(_mht)), BookKind.webArchive);
+    expect(await kind('shared', ascii.encode(_mht)), BookKind.webArchive);
+    expect(await kind('paged.xps', _xpsFile()), BookKind.xps);
+    expect(await kind('paged.oxps', _xpsFile()), BookKind.xps);
   });
 
   testWidgets('parts turn, contents jump, and the place is kept', (
