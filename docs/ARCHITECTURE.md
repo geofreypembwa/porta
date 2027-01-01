@@ -436,6 +436,15 @@ Status: chosen by the owner on 2026-12-26.
 - **To settle when the stage is designed:** which protocols, whether plain HTTP is allowed, and that a stream can itself point the player to other hosts. The player fetches the bytes, so `NetworkGateway` cannot check each request.
 - **Casting converts nothing for now.** A TV gets a file only if it can play it as it is. Converting may be taken up later.
 
+### ADR-020 · Lyrics may be written into a song file
+
+**Status:** 2027-01. The owner's request reached this session through the session coordinating the release.
+
+- **The exception:** "originals are never overwritten" gives way for one action, **Add lyrics to song file**, asked for and confirmed each time. Nothing else writes into a file.
+- **Never in place:** `embedLyrics` builds a hidden copy beside the song, reads it back from disk (the audio byte for byte, every other frame or block, the parsed details, the lyrics), checks the original has not changed meanwhile, and renames the copy over it. Any failure or interruption before the rename leaves the original; at worst a `.porta-lyrics-*.tmp` file stays behind.
+- **Refuse rather than guess:** links, ID3v2.2, unsynchronisation, extended headers, footers, unknown bytes after the frames, odd FLAC blocks and text over 64 KiB are left alone.
+- **Formats:** MP3 (an ID3v1-only file keeps its words by copying them into the new ID3v2 tag) and FLAC. M4A later.
+
 ### ADR-005 · All files access in release builds
 
 **Status:** Accepted on the owner's request, 2026-12-22. Replaces the earlier plan to keep `MANAGE_EXTERNAL_STORAGE` in debug builds only.

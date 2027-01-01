@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -7,6 +8,7 @@ import '../../files/file_access.dart';
 import '../../files/system_file_picker.dart';
 import '../audio_services.dart';
 import '../data/audio_store.dart';
+import '../data/lyrics_embed.dart';
 import '../data/lyrics_file.dart';
 import '../domain/audio_track.dart';
 import '../domain/lyrics.dart';
@@ -58,21 +60,39 @@ Future<Lyrics?> pickAndSaveOfflineLyrics(
   }
 }
 
+/// The times just written into a file already carry the song's timing. Where
+/// PORTA now shows those, or lyrics added in PORTA, it must not apply the
+/// timing a second time.
+Future<void> _timingWritten(AudioStore store, Uri song, String written) async {
+  if (store.lyricsTiming(song).isNone) return;
+  try {
+    final added = store.addedLyricsFor(song);
+    if (added != null) {
+      await store.setAddedLyrics(song, written, sourceName: added.sourceName);
+    }
+    await store.setLyricsTiming(song, LyricsTiming.none);
+  } on AudioStoreFailure {
+    // The file is written; only PORTA's own timing is left to reset by hand.
+  } on AudioStoreLimit {
+    // As above.
+  }
+}
+
 /// "Save lyrics file": writes [lyrics], with the timing set for the song, as a
-/// `.lrc` file beside it. One that is already there is left as it is.
-Future<void> saveLyricsFile(
+/// `.lrc` file beside it. One that is already there is left as it is. True
+/// when the file was written.
+Future<bool> saveLyricsFile(
   BuildContext context,
   AudioTrack track,
   Lyrics lyrics,
 ) async {
-  if (track.reference.scheme != 'file') return;
+  if (track.reference.scheme != 'file') return false;
   final audio = AudioScope.of(context);
   final messages = ScaffoldMessenger.of(context);
-  final result = await saveLyricsBeside(
-    track.reference.toFilePath(),
-    formatLrc(lyrics, audio.store.lyricsTiming(track.reference)),
-  );
+  final written = formatLrc(lyrics, audio.store.lyricsTiming(track.reference));
+  final result = await saveLyricsBeside(track.reference.toFilePath(), written);
   if (result == LyricsFileResult.saved) {
+    await _timingWritten(audio.store, track.reference, written);
     audio.loadedLibrary?.lyricsFileSaved(track);
   }
   messages.say(switch (result) {
@@ -82,11 +102,78 @@ Future<void> saveLyricsFile(
     LyricsFileResult.failed =>
       'PORTA could not write a file in this song’s folder.',
   });
+  return result == LyricsFileResult.saved;
+}
+
+/// "Add lyrics to song file": once the listener agrees, writes [lyrics] into
+/// the MP3 or FLAC file itself. True when the file was changed.
+Future<bool> addLyricsToSong(
+  BuildContext context,
+  AudioTrack track,
+  Lyrics lyrics,
+) async {
+  if (track.reference.scheme != 'file') return false;
+  final audio = AudioScope.of(context);
+  final messages = ScaffoldMessenger.of(context);
+  final agreed = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      key: const Key('lyrics-into-file'),
+      scrollable: true,
+      title: const Text('Add lyrics to the song file?'),
+      content: Text(
+        'This changes the song file itself. PORTA writes a new copy beside it, '
+        'checks that the sound is identical and the lyrics read back, and only '
+        'then puts it in place of the original. Lyrics already in the file are '
+        'replaced.'
+        '${lyrics.synced ? ' Some players show the timestamps as part of the words.' : ''}',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, true),
+          child: const Text('Change the file'),
+        ),
+      ],
+    ),
+  );
+  if (agreed != true) return false;
+  final path = track.reference.toFilePath();
+  final written = formatLrc(lyrics, audio.store.lyricsTiming(track.reference));
+  messages.say('Adding the lyrics…');
+  final result = await embedLyrics(path, written);
+  if (result == EmbedResult.written) {
+    // A lyrics file beside the song is still what PORTA shows, unless lyrics
+    // were added here: its timing then stays.
+    var beside = false;
+    try {
+      beside = await hasLyricsBeside(path);
+    } on FileSystemException {
+      // Taken as none.
+    }
+    if (!beside || audio.store.hasAddedLyrics(track.reference)) {
+      await _timingWritten(audio.store, track.reference, written);
+    }
+    await audio.loadedLibrary?.songRewritten(track);
+  }
+  messages.say(switch (result) {
+    EmbedResult.written => 'Added the lyrics to the song file.',
+    EmbedResult.unsupported =>
+      'PORTA cannot safely change this file, so it was left as it is.',
+    EmbedResult.tooLong => 'These lyrics are too long to add to the file.',
+    EmbedResult.failed =>
+      'The lyrics could not be added. The song file is as it was.',
+  });
+  return result == EmbedResult.written;
 }
 
 /// Offline lyrics from a matching `.lrc` file, embedded tags, or a lyrics file
 /// the listener opens, or, only when the listener asks and has switched it
-/// on, lyrics found online. PORTA never changes the audio file.
+/// on, lyrics found online. The audio file changes only when the listener
+/// asks for "Add lyrics to song file".
 ///
 /// Opened for the playing track, the screen follows track changes. Results
 /// of a lookup that finishes after the track changed are ignored.
@@ -153,7 +240,8 @@ class _LyricsScreenState extends State<LyricsScreen> {
     });
   }
 
-  Future<void> _saveFile() async {
+  /// Saves the lyrics shown to a file, beside the song or [intoSong].
+  Future<void> _saveFile({bool intoSong = false}) async {
     final track = _track;
     final lyrics = await _lyrics;
     if (!mounted) return;
@@ -161,7 +249,12 @@ class _LyricsScreenState extends State<LyricsScreen> {
       showMessage(context, 'There are no lyrics to save yet.');
       return;
     }
-    await saveLyricsFile(context, track, lyrics);
+    final written = await (intoSong ? addLyricsToSong : saveLyricsFile)(
+      context,
+      track,
+      lyrics,
+    );
+    if (written && mounted && track == _track) setState(() => _load(track));
   }
 
   Future<void> _removeAdded() async {
@@ -233,6 +326,8 @@ class _LyricsScreenState extends State<LyricsScreen> {
                   unawaited(_openFile());
                 case 'save':
                   unawaited(_saveFile());
+                case 'embed':
+                  unawaited(_saveFile(intoSong: true));
                 case 'removeAdded':
                   unawaited(_removeAdded());
                 case 'earlier' || 'later' || 'reset':
@@ -281,6 +376,12 @@ class _LyricsScreenState extends State<LyricsScreen> {
                 const PopupMenuItem(
                   value: 'save',
                   child: Text('Save lyrics file'),
+                ),
+              if (_track.reference.scheme == 'file' &&
+                  canEmbedLyrics(_track.reference.path))
+                const PopupMenuItem(
+                  value: 'embed',
+                  child: Text('Add lyrics to song file'),
                 ),
               if (store.hasAddedLyrics(_track.reference))
                 const PopupMenuItem(

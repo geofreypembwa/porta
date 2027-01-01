@@ -82,7 +82,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
   bool _sheetDragging = false;
 
   Uri? _lyricsTrackUri;
-  String? _lyricsRevision;
+  (String?, int?)? _lyricsRevision;
   Future<Lyrics?>? _lyricsFuture;
 
   final ScrollController _scrollController = ScrollController();
@@ -184,12 +184,16 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
   }
 
   void _syncLyricsCache(AudioServices audio, AudioTrack track) {
-    final addedText = audio.store.addedLyricsFor(track.reference)?.text;
-    if (_lyricsTrackUri == track.reference && _lyricsRevision == addedText) {
+    // The lyrics added here, and the count of those written to files.
+    final revision = (
+      audio.store.addedLyricsFor(track.reference)?.text,
+      audio.loadedLibrary?.lyricsRevision,
+    );
+    if (_lyricsTrackUri == track.reference && _lyricsRevision == revision) {
       return;
     }
     _lyricsTrackUri = track.reference;
-    _lyricsRevision = addedText;
+    _lyricsRevision = revision;
     _lyricsFuture = _resolveTrackLyrics(audio, track);
   }
 

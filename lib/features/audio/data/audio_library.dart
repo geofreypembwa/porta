@@ -281,11 +281,35 @@ class AudioLibrary extends ChangeNotifier {
     return const [];
   }
 
+  /// Counts the lyrics written to files, so that whatever holds lines it has
+  /// already read knows to read them again.
+  int get lyricsRevision => _lyricsRevision;
+  int _lyricsRevision = 0;
+
   /// A lyrics file now lies beside [track]: what was read before is stale.
   void lyricsFileSaved(AudioTrack track) {
     _fileLines.remove(track.reference);
     _lyricsAvailable[track.reference] = true;
+    _lyricsRevision++;
     _notify();
+  }
+
+  /// The song file itself was rewritten with lyrics: reads its details again.
+  Future<void> songRewritten(AudioTrack track) async {
+    try {
+      final parsed = await readTags(track.reference.toFilePath());
+      final known = _byReference[track.reference] ?? track;
+      _byReference[track.reference] = known.withTags(
+        parsed.tags,
+        duration: parsed.duration,
+      );
+    } on Exception {
+      // The next scan reads it.
+    }
+    if (_disposed) return;
+    _lyricsAvailable[track.reference] = true;
+    _lyricsRevision++;
+    _publish();
   }
 
   /// Returns the known version of [track], with its tags when available.

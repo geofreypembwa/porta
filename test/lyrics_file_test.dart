@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -147,13 +148,125 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    await store.setLyricsOffset(
+      track.reference,
+      const Duration(milliseconds: 500),
+    );
+    await tester.pumpAndSettle();
     await save();
     expect(find.text('Saved a lyrics file beside the song.'), findsOneWidget);
-    expect(File(path('Song.lrc')).readAsStringSync(), '[00:01.00]Saved line\n');
+    expect(File(path('Song.lrc')).readAsStringSync(), '[00:01.50]Saved line\n');
+    // The shift is in the times now, so PORTA does not add it again.
+    expect(store.lyricsTiming(track.reference).isNone, isTrue);
+    expect(
+      store.addedLyricsFor(track.reference)!.text,
+      '[00:01.50]Saved line\n',
+    );
 
     File(path('Song.lrc')).writeAsStringSync('changed by hand');
     await save();
     expect(find.textContaining('already a lyrics file'), findsOneWidget);
     expect(File(path('Song.lrc')).readAsStringSync(), 'changed by hand');
   });
+
+  testWidgets(
+    'adding to the song file asks first, and keeps the timing right',
+    (tester) async {
+      tester.view.physicalSize = const Size(800, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final store = AudioStore();
+      final audio = AudioServices(
+        store: store,
+        controller: AudioController(
+          store: store,
+          open: (t) async => SelectedFile(
+            details: t.details,
+            access: TestFileAccess(Uint8List(0)),
+            reference: t.reference,
+          ),
+          createPlayer: FakePlayer.new,
+        ),
+      );
+      // MPEG frames, which is all the writer asks of an MP3 without a tag.
+      final sound = [
+        for (var i = 0; i < 200; i++) ...[
+          0xff,
+          0xfb,
+          0x90,
+          0,
+          i & 255,
+          0,
+          0,
+          0,
+        ],
+      ];
+      final song = File(path('Song.mp3'))..writeAsBytesSync(sound);
+      final track = AudioTrack(
+        reference: song.uri,
+        details: FileDetails(name: 'Song.mp3'),
+        folder: folder.path,
+        tags: const AudioTags(title: 'Song'),
+      );
+      await store.addMusicFolder(folder.path);
+      final library = AudioLibrary(
+        store: store,
+        library: LocalLibrary(),
+        source: AudioLibrarySource.musicFolders,
+        readTags: (path, {artwork = false}) async => ParsedAudio.empty,
+        folderExists: (folder) async => true,
+        listFolder: (folder) => Stream.fromIterable([track]),
+      );
+      audio.useLibrary(library);
+      await library.reload();
+      await store.setAddedLyrics(track.reference, '[00:01.00]Added line');
+      await store.setLyricsOffset(track.reference, const Duration(seconds: 2));
+      await tester.pumpWidget(
+        AudioScope(
+          services: audio,
+          child: MaterialApp(
+            theme: portaTheme(Brightness.light),
+            home: LyricsScreen(track: track),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      Future<void> choose(String button) async {
+        await tester.tap(find.byTooltip('Lyrics options'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Add lyrics to song file'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(button));
+        // Writing and checking take many real reads, each needing its turn.
+        final answered = find.textContaining('to the song file.');
+        for (var i = 0; i < (button == 'Cancel' ? 150 : 600); i++) {
+          if (answered.evaluate().isNotEmpty) break;
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 10)),
+          );
+          await tester.pump(const Duration(milliseconds: 20));
+        }
+        await tester.pumpAndSettle();
+      }
+
+      await choose('Cancel');
+      expect(find.text('Adding the lyrics…'), findsNothing);
+      expect(find.textContaining('to the song file.'), findsNothing);
+      expect(song.readAsBytesSync(), sound);
+
+      await choose('Change the file');
+      expect(find.text('Added the lyrics to the song file.'), findsOneWidget);
+      expect(
+        latin1.decode(song.readAsBytesSync()),
+        contains(latin1.decode(sound)),
+      );
+      expect(song.lengthSync(), greaterThan(sound.length));
+      expect(store.lyricsTiming(track.reference).isNone, isTrue);
+      expect(
+        store.addedLyricsFor(track.reference)!.text,
+        '[00:03.00]Added line\n',
+      );
+    },
+  );
 }

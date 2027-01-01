@@ -7,6 +7,8 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 ### Lyrics
 - Audio search finds songs by a line of their lyrics: lyrics added in PORTA, .lrc files beside the songs and lyrics in the files. Nothing is sent anywhere.
 - **Save lyrics file** writes the lyrics as a .lrc file beside the song, with the timing you set. A lyrics file that is already there is left as it is.
+- **Add lyrics to song file** (MP3 and FLAC) writes the lyrics into the song itself, after asking. PORTA makes a new copy, checks that the sound is identical, every other detail is kept and the lyrics read back, and only then replaces the original.
+- A timing correction written into a file is no longer applied a second time when PORTA reads it.
 
 ### Online lyrics
 - **Find lyrics online** now shows the results: look at them, change the title or artist, and pick one. Nothing is saved until you do.

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../audio_services.dart';
+import '../data/lyrics_embed.dart';
 import '../domain/audio_track.dart';
 import '../domain/lyrics.dart';
 import 'audio_common.dart';
@@ -44,6 +45,10 @@ Future<void> showLyricsSettings(
         Navigator.pop(sheet);
         unawaited(saveLyricsFile(context, track, lyrics));
       },
+      onEmbed: (lyrics) {
+        Navigator.pop(sheet);
+        unawaited(addLyricsToSong(context, track, lyrics));
+      },
     ),
   );
 }
@@ -57,6 +62,7 @@ class _LyricsSettings extends StatelessWidget {
     required this.onAdd,
     required this.onRemove,
     required this.onSave,
+    required this.onEmbed,
   });
 
   final AudioTrack track;
@@ -66,6 +72,7 @@ class _LyricsSettings extends StatelessWidget {
   final VoidCallback onAdd;
   final VoidCallback onRemove;
   final ValueChanged<Lyrics> onSave;
+  final ValueChanged<Lyrics> onEmbed;
 
   @override
   Widget build(BuildContext context) {
@@ -295,6 +302,18 @@ class _LyricsSettings extends StatelessWidget {
                           icon: const Icon(Icons.save_outlined, size: 18),
                           label: const Text('Save lyrics file'),
                           onPressed: () => onSave(lyrics),
+                        ),
+                      if (lyrics case final lyrics?
+                          when hasLyrics &&
+                              track.reference.scheme == 'file' &&
+                              canEmbedLyrics(track.reference.path))
+                        FilledButton.tonalIcon(
+                          icon: const Icon(
+                            Icons.library_music_outlined,
+                            size: 18,
+                          ),
+                          label: const Text('Add lyrics to song file'),
+                          onPressed: () => onEmbed(lyrics),
                         ),
                       if (added != null)
                         OutlinedButton(

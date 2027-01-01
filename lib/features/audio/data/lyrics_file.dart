@@ -11,21 +11,27 @@ String lyricsPathBase(String songPath) {
 
 enum LyricsFileResult { saved, exists, failed }
 
+/// Whether there is already a lyrics file, or anything else, under the name
+/// one would have beside [songPath]. A link counts, wherever it points.
+Future<bool> hasLyricsBeside(String songPath) async {
+  final base = lyricsPathBase(songPath);
+  for (final path in ['$base.lrc', '$base.LRC']) {
+    final type = await FileSystemEntity.type(path, followLinks: false);
+    if (type != FileSystemEntityType.notFound) return true;
+  }
+  return false;
+}
+
 /// Writes [text] as a `.lrc` file beside [songPath], under the song's name. A
 /// lyrics file that is already there is left as it is. The song is never
 /// opened or changed.
 Future<LyricsFileResult> saveLyricsBeside(String songPath, String text) async {
-  final base = lyricsPathBase(songPath);
   try {
-    for (final path in ['$base.lrc', '$base.LRC']) {
-      // A link counts as a file that is there, wherever it points.
-      final type = await FileSystemEntity.type(path, followLinks: false);
-      if (type != FileSystemEntityType.notFound) return LyricsFileResult.exists;
-    }
+    if (await hasLyricsBeside(songPath)) return LyricsFileResult.exists;
   } on FileSystemException {
     return LyricsFileResult.failed;
   }
-  final file = File('$base.lrc');
+  final file = File('${lyricsPathBase(songPath)}.lrc');
   try {
     // Fails rather than replaces, if one appeared since the look above.
     await file.create(exclusive: true);
