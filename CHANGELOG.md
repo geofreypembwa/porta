@@ -4,6 +4,9 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 
 ## [Unreleased]
 
+### Settings
+- The main page is shorter: search is a button in the top bar, **Library & storage** is under General and says whether PORTA can see all files, Supported formats is under About, and the Bin is no longer listed (it stays under More and Clean up, and Settings search finds it).
+
 ### Updates
 - **App updates** under Settings → About shows your version and the update controls.
 - The daily check downloads an update only on Wi-Fi. **Download update** still works on mobile data, and says so.

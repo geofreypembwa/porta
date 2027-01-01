@@ -4,10 +4,6 @@
   "@settingsTitle": {
     "description": "Title of the Settings page"
   },
-  "settingsSearch": "Search",
-  "@settingsSearch": {
-    "description": "The search row at the top of Settings"
-  },
   "settingsSearchTooltip": "Search settings",
   "@settingsSearchTooltip": {
     "description": "Tooltip of the search row in Settings"
@@ -18,14 +14,6 @@
   },
   "settingsMedia": "Media",
   "@settingsMedia": {
-    "description": "Settings heading"
-  },
-  "settingsFiles": "Files",
-  "@settingsFiles": {
-    "description": "Settings heading"
-  },
-  "settingsConnections": "Connections",
-  "@settingsConnections": {
     "description": "Settings heading"
   },
   "settingsPrivacy": "Privacy",
@@ -85,9 +73,13 @@
   "@libraryAndStorage": {
     "description": "Settings row: folders and storage access"
   },
-  "bin": "Bin",
-  "@bin": {
-    "description": "Settings row: deleted files"
+  "allFilesOn": "Can see all files",
+  "@allFilesOn": {
+    "description": "Under Library & storage on Android: All files access is granted"
+  },
+  "allFilesOff": "Cannot see all files",
+  "@allFilesOff": {
+    "description": "Under Library & storage on Android: All files access is not granted"
   },
   "supportedFormats": "Supported formats",
   "@supportedFormats": {
@@ -101,38 +93,21 @@
   "@onlineOn": {
     "description": "Online features are switched on"
   },
-  "onlineOff": "Off. Nothing goes online.",
+  "onlineOff": "Off",
   "@onlineOff": {
-    "description": "Online features are switched off"
+    "description": "Under Online features when the switch is off"
   },
   "historyAndData": "History & data",
   "@historyAndData": {
     "description": "Settings row"
   },
-  "historyAndDataSummary": "Clear history and saved places",
-  "@historyAndDataSummary": {
-    "description": "Under History & data"
-  },
   "haven": "Haven",
   "@haven": {
     "description": "Name of the locked place for private files"
   },
-  "havenSummary": "Private files, behind a PIN",
-  "@havenSummary": {
-    "description": "Under Haven"
-  },
   "appUpdates": "App updates",
   "@appUpdates": {
     "description": "Settings row"
-  },
-  "versionSummary": "Version {version}",
-  "@versionSummary": {
-    "description": "Under App updates: the version in use",
-    "placeholders": {
-      "version": {
-        "type": "String"
-      }
-    }
   },
   "aboutPorta": "About PORTA",
   "@aboutPorta": {

@@ -2,13 +2,11 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../app/app_info.dart';
 import '../../app/porta_theme.dart';
 import '../../shared/strings.dart';
-import '../audio/audio_services.dart';
 import '../audio/presentation/audio_settings_screen.dart';
-import '../bin/bin_screen.dart';
 import '../continue/continue_settings_screen.dart';
+import '../device_library/device_library.dart';
 import '../documents/presentation/document_settings_screen.dart';
 import '../haven/haven_scope.dart';
 import '../haven/haven_screen.dart';
@@ -25,9 +23,9 @@ import 'settings_host.dart';
 import 'settings_search_screen.dart';
 import 'supported_formats_screen.dart';
 
-/// Settings: a search, then General, one page for each kind of file, Files,
-/// Connections, Privacy and About. Things changed often stay in the players;
-/// these are the defaults.
+/// Settings: General, one page for each kind of file, Privacy and About, with
+/// search in the top bar. Things changed often stay in the players; these are
+/// the defaults. A line under a row shows only what the user has set.
 class PortaSettingsScreen extends StatelessWidget {
   const PortaSettingsScreen({super.key, required this.host});
 
@@ -59,7 +57,16 @@ class PortaSettingsScreen extends StatelessWidget {
     final haven = HavenScope.of(context);
     final strings = context.strings;
     return Scaffold(
-      appBar: AppBar(title: Text(strings.settingsTitle)),
+      appBar: AppBar(
+        title: Text(strings.settingsTitle),
+        actions: [
+          IconButton(
+            tooltip: strings.settingsSearchTooltip,
+            icon: const Icon(Icons.search),
+            onPressed: () => _open(context, SettingsSearchScreen(host: host)),
+          ),
+        ],
+      ),
       body: ListenableBuilder(
         listenable: library,
         builder: (context, _) => ListView(
@@ -70,16 +77,6 @@ class PortaSettingsScreen extends StatelessWidget {
             24 + MediaQuery.paddingOf(context).bottom,
           ),
           children: [
-            Tooltip(
-              message: strings.settingsSearchTooltip,
-              child: PortaCard(
-                child: ListTile(
-                  leading: const Icon(Icons.search),
-                  title: Text(strings.settingsSearch),
-                  onTap: () => _open(context, SettingsSearchScreen(host: host)),
-                ),
-              ),
-            ),
             _SettingsSection(
               title: strings.settingsGeneral,
               children: [
@@ -98,6 +95,22 @@ class PortaSettingsScreen extends StatelessWidget {
                   icon: Icons.history_toggle_off,
                   title: strings.continueTitle,
                   onTap: () => ContinueSettingsScreen.open(context),
+                ),
+                ListenableBuilder(
+                  listenable: host.device ?? library,
+                  builder: (context, _) => _row(
+                    context,
+                    icon: Icons.folder_open_outlined,
+                    title: strings.libraryAndStorage,
+                    subtitle: switch (host.device?.access) {
+                      DeviceAccess.granted => strings.allFilesOn,
+                      DeviceAccess.limited => strings.allFilesOff,
+                      _ => null,
+                    },
+                    onTap:
+                        host.onDeviceSettings ??
+                        () => _open(context, LibraryFoldersScreen(host: host)),
+                  ),
                 ),
               ],
             ),
@@ -137,34 +150,9 @@ class PortaSettingsScreen extends StatelessWidget {
               ],
             ),
             _SettingsSection(
-              title: strings.settingsFiles,
+              title: strings.settingsPrivacy,
               children: [
-                _row(
-                  context,
-                  icon: Icons.folder_open_outlined,
-                  title: strings.libraryAndStorage,
-                  onTap:
-                      host.onDeviceSettings ??
-                      () => _open(context, LibraryFoldersScreen(host: host)),
-                ),
-                _row(
-                  context,
-                  icon: Icons.delete_outline,
-                  title: strings.bin,
-                  onTap: () => openBin(context, AudioScope.of(context).bin),
-                ),
-                _row(
-                  context,
-                  icon: Icons.fact_check_outlined,
-                  title: strings.supportedFormats,
-                  onTap: () => _open(context, const SupportedFormatsScreen()),
-                ),
-              ],
-            ),
-            if (online != null)
-              _SettingsSection(
-                title: strings.settingsConnections,
-                children: [
+                if (online != null)
                   ListenableBuilder(
                     listenable: online.store,
                     builder: (context, _) => _row(
@@ -178,16 +166,10 @@ class PortaSettingsScreen extends StatelessWidget {
                       onTap: () => _open(context, const OnlineSettingsScreen()),
                     ),
                   ),
-                ],
-              ),
-            _SettingsSection(
-              title: strings.settingsPrivacy,
-              children: [
                 _row(
                   context,
                   icon: Icons.privacy_tip_outlined,
                   title: strings.historyAndData,
-                  subtitle: strings.historyAndDataSummary,
                   onTap: () => _open(context, PrivacyScreen(host: host)),
                 ),
                 if (haven != null)
@@ -195,7 +177,6 @@ class PortaSettingsScreen extends StatelessWidget {
                     context,
                     icon: Icons.lock_outline,
                     title: strings.haven,
-                    subtitle: strings.havenSummary,
                     onTap: () => unawaited(openHaven(context, haven)),
                   ),
               ],
@@ -209,9 +190,14 @@ class PortaSettingsScreen extends StatelessWidget {
                     key: const Key('open-updates'),
                     icon: Icons.system_update_alt,
                     title: strings.appUpdates,
-                    subtitle: strings.versionSummary(portaVersion),
                     onTap: () => _open(context, const AppUpdatesScreen()),
                   ),
+                _row(
+                  context,
+                  icon: Icons.fact_check_outlined,
+                  title: strings.supportedFormats,
+                  onTap: () => _open(context, const SupportedFormatsScreen()),
+                ),
                 _row(
                   context,
                   icon: Icons.info_outline,

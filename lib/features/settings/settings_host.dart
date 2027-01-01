@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../device_library/device_library.dart';
 import '../library/local_library.dart';
 import '../search/search_history.dart';
 
@@ -11,6 +12,7 @@ class SettingsHost {
     this.searchHistory,
     this.onDeviceSettings,
     this.pickFolder,
+    this.device,
   });
 
   final LocalLibrary library;
@@ -20,6 +22,10 @@ class SettingsHost {
 
   /// Opens Library & storage on Android; null elsewhere.
   final VoidCallback? onDeviceSettings;
+
+  /// Android's index of this device, which knows whether PORTA has All files
+  /// access; null elsewhere.
+  final DeviceLibrary? device;
 
   /// Chooses a folder on desktop; null on Android and iOS.
   final Future<String?> Function()? pickFolder;

@@ -22,22 +22,23 @@ import 'privacy_screen.dart';
 import 'settings_host.dart';
 import 'supported_formats_screen.dart';
 
-/// The places a setting can be, in the order of the main page.
+/// The places a setting can be, in the order of the main page. The Bin is not
+/// on it (it is under More and Clean up) but is still found here.
 enum SettingsPage {
   appearance('Appearance'),
   continuing('Continue where you left off'),
+  library('Library & storage'),
   audio('Audio'),
   videos('Videos'),
   images('Images'),
   documents('Documents'),
-  library('Library & storage'),
-  bin('Bin'),
-  formats('Supported formats'),
   online('Online features'),
   privacy('History & data'),
   haven('Haven'),
   updates('App updates'),
-  about('About PORTA');
+  formats('Supported formats'),
+  about('About PORTA'),
+  bin('Bin');
 
   const SettingsPage(this.label);
 

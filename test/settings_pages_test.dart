@@ -1,11 +1,16 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:porta/app/porta_app.dart';
 import 'package:porta/features/audio/audio_services.dart';
 import 'package:porta/features/audio/presentation/audio_settings_screen.dart';
+import 'package:porta/features/device_library/device_library.dart';
 import 'package:porta/features/documents/document_services.dart';
 import 'package:porta/features/documents/presentation/document_settings_screen.dart';
 import 'package:porta/features/images/image_services.dart';
+import 'package:porta/features/library/local_library.dart';
+import 'package:porta/features/settings/settings_host.dart';
+import 'package:porta/features/settings/settings_screen.dart';
 import 'package:porta/features/video/presentation/video_settings_screen.dart';
 import 'package:porta/features/video/video_services.dart';
 import 'package:porta/shared/settings_heading.dart';
@@ -138,14 +143,16 @@ void main() {
     expect(tester.widget<SwitchListTile>(keep).value, isFalse);
   });
 
-  testWidgets('Appearance changes the theme and the Bin is under Files', (
-    tester,
-  ) async {
+  Future<void> openSettings(WidgetTester tester) async {
     tall(tester);
     await tester.pumpWidget(PortaApp(pickFile: () async => null));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Open settings'));
     await tester.pumpAndSettle();
+  }
+
+  testWidgets('Appearance changes the theme and says which', (tester) async {
+    await openSettings(tester);
     expect(find.text('Theme: Follow system'), findsOneWidget);
     await tester.tap(find.text('Appearance'));
     await tester.pumpAndSettle();
@@ -154,9 +161,85 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.text('Theme: Dark'), findsOneWidget);
+  });
 
+  testWidgets('the main page keeps to short rows in four groups', (
+    tester,
+  ) async {
+    await openSettings(tester);
+    double top(Finder what) => tester.getTopLeft(what).dy;
+
+    expect(
+      find.descendant(
+        of: find.byType(AppBar),
+        matching: find.byTooltip('Search settings'),
+      ),
+      findsOneWidget,
+    );
+    for (final gone in ['Search', 'Bin', 'Files', 'Connections']) {
+      expect(find.text(gone), findsNothing, reason: gone);
+    }
+    expect(
+      top(find.text('Library & storage')),
+      lessThan(top(find.text('Media'))),
+    );
+    expect(
+      top(find.text('Online features')),
+      greaterThan(top(find.text('Privacy'))),
+    );
+    expect(
+      top(find.text('Supported formats')),
+      greaterThan(top(find.text('About'))),
+    );
+    String? line(String title) {
+      final row = find.widgetWithText(ListTile, title);
+      return (tester.widget<ListTile>(row).subtitle as Text?)?.data;
+    }
+
+    expect(line('History & data'), isNull);
+    expect(line('App updates'), isNull);
+    expect(line('Online features'), 'Off');
+    expect(line('Library & storage'), isNull);
+  });
+
+  testWidgets('search still finds the Bin', (tester) async {
+    await openSettings(tester);
+    await tester.tap(find.byTooltip('Search settings'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'bin');
+    await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ListTile, 'Bin'));
     await tester.pumpAndSettle();
     expect(find.textContaining('The bin is empty'), findsOneWidget);
+  });
+
+  testWidgets('Library & storage says whether PORTA can see all files', (
+    tester,
+  ) async {
+    const channel = MethodChannel('test/settings-access');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    var access = 'limited';
+    messenger.setMockMethodCallHandler(
+      channel,
+      (call) async => {'access': access},
+    );
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final device = DeviceLibrary(android: true, channel: channel);
+    addTearDown(device.dispose);
+    await device.sync();
+    tall(tester);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PortaSettingsScreen(
+          host: SettingsHost(library: LocalLibrary(), device: device),
+        ),
+      ),
+    );
+    expect(find.text('Cannot see all files'), findsOneWidget);
+    access = 'granted';
+    await device.sync();
+    await tester.pump();
+    expect(find.text('Can see all files'), findsOneWidget);
+    expect(find.text('Cannot see all files'), findsNothing);
   });
 }

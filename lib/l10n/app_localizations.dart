@@ -101,12 +101,6 @@ abstract class AppLocalizations {
   /// **'Settings'**
   String get settingsTitle;
 
-  /// The search row at the top of Settings
-  ///
-  /// In en, this message translates to:
-  /// **'Search'**
-  String get settingsSearch;
-
   /// Tooltip of the search row in Settings
   ///
   /// In en, this message translates to:
@@ -124,18 +118,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Media'**
   String get settingsMedia;
-
-  /// Settings heading
-  ///
-  /// In en, this message translates to:
-  /// **'Files'**
-  String get settingsFiles;
-
-  /// Settings heading
-  ///
-  /// In en, this message translates to:
-  /// **'Connections'**
-  String get settingsConnections;
 
   /// Settings heading
   ///
@@ -215,11 +197,17 @@ abstract class AppLocalizations {
   /// **'Library & storage'**
   String get libraryAndStorage;
 
-  /// Settings row: deleted files
+  /// Under Library & storage on Android: All files access is granted
   ///
   /// In en, this message translates to:
-  /// **'Bin'**
-  String get bin;
+  /// **'Can see all files'**
+  String get allFilesOn;
+
+  /// Under Library & storage on Android: All files access is not granted
+  ///
+  /// In en, this message translates to:
+  /// **'Cannot see all files'**
+  String get allFilesOff;
 
   /// Settings row: what PORTA can open
   ///
@@ -239,10 +227,10 @@ abstract class AppLocalizations {
   /// **'On'**
   String get onlineOn;
 
-  /// Online features are switched off
+  /// Under Online features when the switch is off
   ///
   /// In en, this message translates to:
-  /// **'Off. Nothing goes online.'**
+  /// **'Off'**
   String get onlineOff;
 
   /// Settings row
@@ -251,35 +239,17 @@ abstract class AppLocalizations {
   /// **'History & data'**
   String get historyAndData;
 
-  /// Under History & data
-  ///
-  /// In en, this message translates to:
-  /// **'Clear history and saved places'**
-  String get historyAndDataSummary;
-
   /// Name of the locked place for private files
   ///
   /// In en, this message translates to:
   /// **'Haven'**
   String get haven;
 
-  /// Under Haven
-  ///
-  /// In en, this message translates to:
-  /// **'Private files, behind a PIN'**
-  String get havenSummary;
-
   /// Settings row
   ///
   /// In en, this message translates to:
   /// **'App updates'**
   String get appUpdates;
-
-  /// Under App updates: the version in use
-  ///
-  /// In en, this message translates to:
-  /// **'Version {version}'**
-  String versionSummary(String version);
 
   /// Settings row
   ///

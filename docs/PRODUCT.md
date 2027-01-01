@@ -167,13 +167,13 @@ The same groups, in the same order (Images, Videos, Audio, Documents), wherever 
 | Where | Groups, in order |
 | --- | --- |
 | More (phone) and the desktop sidebar | Find · Library (Gallery and the four kinds) · Your files (Favorites, Collections, Haven) · Storage (Clean up, Bin) · Settings |
-| Settings | Search · General (Appearance, Continue) · Media (Audio, Videos, Images, Documents) · Files (Library & storage, Bin, Supported formats) · Connections (Online features) · Privacy (History & data, Haven) · About |
+| Settings | Search in the top bar · General (Appearance, Continue, Library & storage) · Media (Audio, Videos, Images, Documents) · Privacy (Online features, History & data, Haven) · About (App updates, Supported formats, About PORTA). A line under a row shows only what the user has set |
 | A kind's settings page | Playing or Reading (with Gestures, Subtitles and Decoding for video) · Display · Library, only what belongs to that kind · History, with one link to clear it. Images has only Display and Library |
 | Home | Hero (smaller once there is something to continue) · Search · Continue · Library · Recently opened · Your files (Favorites, Collections) · Storage (volumes, Downloads, Clean up, Bin) |
 
 - Settings search (`settings_search_screen.dart`) lists pages and the rows people are likely to look for, not every row, and opens the page. `settings_search_test.dart` opens each result and looks for its row, so a renamed row fails the test.
 - A dropdown with long options sits under its title, not beside it.
-- Approved by the owner 2027-01: the layout above replaced the first one. Things changed often stay in the players; Settings holds the defaults. Nothing is listed for what is not built, so Connections holds only Online features. The Images section keeps that name, as everywhere in PORTA.
+- Approved by the owner 2027-01: the layout above replaced the first one. Things changed often stay in the players; Settings holds the defaults. Nothing is listed for what is not built, so Privacy holds only Online features for anything that goes online. The Images section keeps that name, as everywhere in PORTA.
 - Not done: search does not scroll to the row.
 
 ### Consistency and finding your way (2027-01)

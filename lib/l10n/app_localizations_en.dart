@@ -15,9 +15,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsTitle => 'Settings';
 
   @override
-  String get settingsSearch => 'Search';
-
-  @override
   String get settingsSearchTooltip => 'Search settings';
 
   @override
@@ -25,12 +22,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsMedia => 'Media';
-
-  @override
-  String get settingsFiles => 'Files';
-
-  @override
-  String get settingsConnections => 'Connections';
 
   @override
   String get settingsPrivacy => 'Privacy';
@@ -74,7 +65,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get libraryAndStorage => 'Library & storage';
 
   @override
-  String get bin => 'Bin';
+  String get allFilesOn => 'Can see all files';
+
+  @override
+  String get allFilesOff => 'Cannot see all files';
 
   @override
   String get supportedFormats => 'Supported formats';
@@ -86,27 +80,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get onlineOn => 'On';
 
   @override
-  String get onlineOff => 'Off. Nothing goes online.';
+  String get onlineOff => 'Off';
 
   @override
   String get historyAndData => 'History & data';
 
   @override
-  String get historyAndDataSummary => 'Clear history and saved places';
-
-  @override
   String get haven => 'Haven';
 
   @override
-  String get havenSummary => 'Private files, behind a PIN';
-
-  @override
   String get appUpdates => 'App updates';
-
-  @override
-  String versionSummary(String version) {
-    return 'Version $version';
-  }
 
   @override
   String get aboutPorta => 'About PORTA';

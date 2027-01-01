@@ -63,19 +63,19 @@ void main() {
     // Tall enough for the whole page at once.
     tester.view.physicalSize = const Size(412, 2400);
     await tester.pumpAndSettle();
-    // General, Media, Files, Connections, Privacy, About, from the top.
+    // General, Media, Privacy, About, from the top.
     final order = [
       'Appearance',
       'Continue where you left off',
+      'Library & storage',
       'Audio',
       'Videos',
       'Images',
       'Documents',
-      'Library & storage',
-      'Bin',
-      'Supported formats',
+      'Online features',
       'History & data',
       'App updates',
+      'Supported formats',
       'About PORTA',
     ];
     var above = tester.getTopLeft(find.byTooltip('Search settings')).dy;

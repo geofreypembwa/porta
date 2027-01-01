@@ -595,6 +595,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     library: widget.library,
     searchHistory: _searchHistory,
     onDeviceSettings: Platform.isAndroid ? _deviceSettings : null,
+    device: Platform.isAndroid ? _deviceLibrary : null,
     pickFolder: Platform.isAndroid || Platform.isIOS ? null : _chooseFolder,
   );
 
