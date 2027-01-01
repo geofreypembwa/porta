@@ -54,6 +54,8 @@ final _catalogue = [
   _song('j.mp3', title: 'Blue Note', artist: 'Kora', genre: 'Jazz'),
 ];
 
+final _lyricsFiles = <String, String>{};
+
 Future<AudioServices> _services() async {
   final store = AudioStore();
   await store.addMusicFolder('/music');
@@ -76,6 +78,8 @@ Future<AudioServices> _services() async {
     readTags: (path, {artwork = false}) async => ParsedAudio.empty,
     folderExists: (folder) async => true,
     listFolder: (folder) => Stream.fromIterable(_catalogue),
+    // No real files here: a lyrics file is whatever the test says it is.
+    readLyrics: (path) async => _lyricsFiles[path],
   );
   audio.useLibrary(library);
   await library.reload();
@@ -114,6 +118,37 @@ double _top(WidgetTester tester, String text) =>
     tester.getTopLeft(find.text(text)).dy;
 
 void main() {
+  testWidgets('a line of the lyrics finds the song', (tester) async {
+    _lyricsFiles['/music/Misc/j.lrc'] =
+        '[00:01.00]Where the river don’t run\n[00:05.00]I will wait for you';
+    addTearDown(_lyricsFiles.clear);
+    final audio = await _services();
+    await audio.store.setAddedLyrics(
+      _catalogue[1].reference,
+      'Nobody waits forever',
+    );
+    await _open(tester, services: audio);
+
+    // Punctuation and capitals do not matter, and a phrase may cross lines.
+    await _search(tester, 'DONT run I will');
+    expect(find.text('Lyrics'), findsOneWidget);
+    expect(find.text('Blue Note'), findsOneWidget);
+    expect(
+      find.textContaining('Where the river don’t run / I will wait for you'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('No audio matches'), findsNothing);
+
+    // Lyrics added in PORTA are searched too.
+    await _search(tester, 'waits forever');
+    expect(find.text('Before Sunrise'), findsOneWidget);
+    expect(find.text('Blue Note'), findsNothing);
+
+    await _search(tester, 'zzzz');
+    expect(find.textContaining('No audio matches'), findsOneWidget);
+    expect(find.text('Lyrics'), findsNothing);
+  });
+
   testWidgets('best matches come first and a hidden match says where it was', (
     tester,
   ) async {

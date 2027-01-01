@@ -113,6 +113,8 @@ Future<AudioServices> _services({List<AudioTrack>? tracks}) async {
     readTags: (path, {artwork = false}) async => ParsedAudio.empty,
     folderExists: (folder) async => true,
     listFolder: (folder) => Stream.fromIterable(tracks ?? _catalogue),
+    // No real files here, so no lyrics file beside any song.
+    readLyrics: (path) async => null,
   );
   audio.useLibrary(library);
   await library.reload();

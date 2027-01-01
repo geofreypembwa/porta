@@ -9,6 +9,7 @@ import '../../../shared/porta_page_route.dart';
 
 import '../audio_services.dart';
 import '../domain/audio_track.dart';
+import '../domain/lyrics_search.dart';
 import '../domain/search_rank.dart';
 import 'audio_common.dart';
 import 'collection_screens.dart';
@@ -22,7 +23,7 @@ Future<void> openAudioSearch(BuildContext context) =>
 
 /// Searches the whole local audio library, not just a loaded page. Matching
 /// is case-insensitive and partial, on titles, filenames, artists, albums,
-/// genres, composers and folders.
+/// genres, composers, folders and lines of lyrics.
 class AudioSearchScreen extends StatefulWidget {
   const AudioSearchScreen({super.key});
 
@@ -39,6 +40,34 @@ class _AudioSearchScreenState extends State<AudioSearchScreen> {
 
   int _shown = 50;
 
+  /// The songs found by their lyrics, and what was searched for them.
+  List<(AudioTrack, String)> _lines = const [];
+  String _linesFor = '';
+  int _lineSearch = 0;
+
+  void _setQuery(String query) {
+    setState(() {
+      _query = query;
+      _shown = 50;
+    });
+    unawaited(_findLines(query));
+  }
+
+  Future<void> _findLines(String query) async {
+    final search = ++_lineSearch;
+    final library = AudioScope.of(context).loadedLibrary;
+    if (library == null) return;
+    final found = await library.searchLyrics(
+      query,
+      cancelled: () => !mounted || search != _lineSearch,
+    );
+    if (!mounted || search != _lineSearch) return;
+    setState(() {
+      _lines = found;
+      _linesFor = query;
+    });
+  }
+
   @override
   void dispose() {
     _debounce?.cancel();
@@ -49,11 +78,7 @@ class _AudioSearchScreenState extends State<AudioSearchScreen> {
   void _changed(String value) {
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 250), () {
-      if (!mounted) return;
-      setState(() {
-        _query = value.trim();
-        _shown = 50;
-      });
+      if (mounted) _setQuery(value.trim());
     });
   }
 
@@ -84,7 +109,7 @@ class _AudioSearchScreenState extends State<AudioSearchScreen> {
           onChanged: _changed,
           onSubmitted: (value) {
             _debounce?.cancel();
-            setState(() => _query = value.trim());
+            _setQuery(value.trim());
             _remember(audio);
           },
         ),
@@ -121,10 +146,7 @@ class _AudioSearchScreenState extends State<AudioSearchScreen> {
       text: search,
       selection: TextSelection.collapsed(offset: search.length),
     );
-    setState(() {
-      _query = search;
-      _shown = 50;
-    });
+    _setQuery(search);
     _remember(audio);
   }
 
@@ -146,8 +168,8 @@ class _AudioSearchScreenState extends State<AudioSearchScreen> {
               ),
               const SizedBox(height: 4),
               Text(
-                'Try a title, artist, album, genre, composer or folder. '
-                'Nothing leaves your device.',
+                'Try a title, artist, album, genre, composer, folder or a '
+                'line of the lyrics. Nothing leaves your device.',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: colors.onSurfaceVariant),
               ),
@@ -239,7 +261,11 @@ class _AudioSearchScreenState extends State<AudioSearchScreen> {
       );
     }
 
+    final current = _linesFor == _query;
+    final lines = current ? _lines : const <(AudioTrack, String)>[];
+    final searchingLines = !current && canSearchLyrics(_query);
     final counts = {
+      _Scope.lyrics: lines.length,
       _Scope.tracks: all.length,
       _Scope.albums: albums.length,
       _Scope.artists: artists.length,
@@ -255,7 +281,11 @@ class _AudioSearchScreenState extends State<AudioSearchScreen> {
     final showTracks = scope == _Scope.all || scope == _Scope.tracks;
     final limit = scope == _Scope.all ? 5 : 200;
     final nothing =
-        all.isEmpty && albums.isEmpty && artists.isEmpty && genres.isEmpty;
+        all.isEmpty &&
+        albums.isEmpty &&
+        artists.isEmpty &&
+        genres.isEmpty &&
+        lines.isEmpty;
 
     Widget more(String label, _Scope target) => Align(
       alignment: Alignment.centerLeft,
@@ -333,7 +363,12 @@ class _AudioSearchScreenState extends State<AudioSearchScreen> {
               ),
             ),
           ),
-        if (nothing)
+        if (nothing && searchingLines)
+          const Padding(
+            padding: EdgeInsets.all(32),
+            child: Text('Searching lyrics…', textAlign: TextAlign.center),
+          ),
+        if (nothing && !searchingLines)
           Padding(
             padding: const EdgeInsets.all(32),
             child: Column(
@@ -469,6 +504,35 @@ class _AudioSearchScreenState extends State<AudioSearchScreen> {
               ),
             ),
         ],
+        if ((scope == _Scope.all || scope == _Scope.lyrics) &&
+            lines.isNotEmpty) ...[
+          _heading(context, 'Lyrics'),
+          for (final (track, line) in lines.take(limit))
+            TrackTile(
+              track: track,
+              detail: '“$line”',
+              highlight: terms,
+              onTap: () {
+                _remember(audio);
+                final found = [for (final (track, _) in lines) track];
+                unawaited(
+                  audio.controller.playTracks(
+                    found,
+                    start: found.indexOf(track),
+                    sourceLabel: 'Search results',
+                  ),
+                );
+              },
+              onMenu: () => showTrackActions(
+                context,
+                track,
+                onOpenAlbum: (track) => openAlbumOf(context, track),
+                onOpenArtist: (track) => openArtistOf(context, track),
+              ),
+            ),
+          if (scope == _Scope.all && lines.length > limit)
+            more('See all ${lines.length} lyric matches', _Scope.lyrics),
+        ],
       ],
     );
   }
@@ -484,7 +548,8 @@ enum _Scope {
   tracks('Tracks'),
   albums('Albums'),
   artists('Artists'),
-  genres('Genres');
+  genres('Genres'),
+  lyrics('Lyrics');
 
   const _Scope(this.label);
   final String label;

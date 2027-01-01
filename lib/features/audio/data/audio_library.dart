@@ -13,6 +13,7 @@ import '../../video/data/mp4_frame.dart';
 import '../domain/audio_groups.dart';
 import '../domain/audio_track.dart';
 import '../domain/lyrics.dart';
+import '../domain/lyrics_search.dart';
 import '../domain/tag_reader.dart';
 import 'audio_store.dart';
 
@@ -41,6 +42,7 @@ class AudioLibrary extends ChangeNotifier {
     this.listFolder = _listMusicFolder,
     this.folderExists = _folderExists,
     this.canPlayAsSong = canBeSong,
+    this.readLyrics = readLyricsFile,
   }) : source =
            source ??
            (device?.android == true
@@ -57,6 +59,9 @@ class AudioLibrary extends ChangeNotifier {
 
   /// Whether a video beside the songs has sound to play.
   final Future<bool> Function(String path) canPlayAsSong;
+
+  /// Reads a lyrics file beside a song.
+  final Future<String?> Function(String path) readLyrics;
 
   /// The answers for videos already looked at, by place and size.
   final _songs = <(Uri, int?), bool>{};
@@ -76,6 +81,10 @@ class AudioLibrary extends ChangeNotifier {
   final _artwork = _ArtworkCache(maxEntries: 48, maxBytes: 48 << 20);
   final _lyricsAvailable = <Uri, bool>{};
   final _lyricsRequested = <Uri>{};
+
+  /// The lines of the lyrics file beside a song, as read for searching. Empty
+  /// when there is none.
+  final _fileLines = <Uri, List<String>>{};
 
   List<AudioTrack> get tracks => _tracks;
   bool get loading => _loading;
@@ -228,6 +237,49 @@ class AudioLibrary extends ChangeNotifier {
     track.folder,
   ].whereType<String>().join(' | ').toLowerCase();
 
+  /// The songs with a lyric line matching [query], each with that line. Only
+  /// what is on the device is read. [cancelled] stops the search early.
+  Future<List<(AudioTrack, String)>> searchLyrics(
+    String query, {
+    bool Function()? cancelled,
+    int limit = 200,
+  }) async {
+    final found = <(AudioTrack, String)>[];
+    if (!canSearchLyrics(query)) return found;
+    for (final track in _tracks) {
+      if (_disposed || (cancelled?.call() ?? false)) break;
+      final line = matchingLyric(await _lyricLines(track), query);
+      if (line != null) found.add((track, line));
+      if (found.length >= limit) break;
+    }
+    return found;
+  }
+
+  /// The lines of the lyrics [lyrics] would show for [track].
+  Future<Iterable<String>> _lyricLines(AudioTrack track) async {
+    Iterable<String> lines(String text) =>
+        parseLyrics(text).lines.map((line) => line.text);
+    if (store.addedLyricsFor(track.reference) case final added?) {
+      return lines(added.text);
+    }
+    final beside =
+        _fileLines[track.reference] ??
+        (_fileLines[track.reference] = await _readLines(track));
+    if (beside.isNotEmpty) return beside;
+    final embedded = resolve(track).tags.lyrics;
+    return embedded == null ? const [] : lines(embedded);
+  }
+
+  Future<List<String>> _readLines(AudioTrack track) async {
+    for (final candidate in _lyricsCandidates(track)) {
+      final text = await readLyrics(candidate);
+      if (text == null) continue;
+      final lines = [for (final line in parseLyrics(text).lines) line.text];
+      if (lines.isNotEmpty) return lines;
+    }
+    return const [];
+  }
+
   /// Returns the known version of [track], with its tags when available.
   AudioTrack resolve(AudioTrack track) =>
       _shown(_byReference[track.reference] ?? track);
@@ -357,6 +409,7 @@ class AudioLibrary extends ChangeNotifier {
     if (generation != _generation || _disposed) return;
     store.markSeen(found.keys);
     final tracks = [for (final track in found.values) _withCachedTags(track)];
+    _fileLines.clear();
     _tracks = List.unmodifiable(tracks.map(_shown));
     _byReference
       ..clear()
@@ -587,7 +640,7 @@ class AudioLibrary extends ChangeNotifier {
 
   Future<bool> _hasLyricsFile(AudioTrack track) async {
     for (final candidate in _lyricsCandidates(track)) {
-      final text = await readLyricsFile(candidate);
+      final text = await readLyrics(candidate);
       if (text == null) continue;
       if (!parseLyrics(text).isEmpty) return true;
     }
@@ -615,7 +668,7 @@ class AudioLibrary extends ChangeNotifier {
       }
     }
     for (final candidate in _lyricsCandidates(track)) {
-      final text = await readLyricsFile(candidate);
+      final text = await readLyrics(candidate);
       if (text != null) {
         final parsed = parseLyrics(text);
         if (!parsed.isEmpty) {

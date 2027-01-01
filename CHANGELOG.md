@@ -4,6 +4,9 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 
 ## [Unreleased]
 
+### Lyrics
+- Audio search finds songs by a line of their lyrics: lyrics added in PORTA, .lrc files beside the songs and lyrics in the files. Nothing is sent anywhere.
+
 ### Online lyrics
 - **Find lyrics online** now shows the results: look at them, change the title or artist, and pick one. Nothing is saved until you do.
 - Timed lyrics are preferred, and notes such as "(Official Video)", "feat." or "Remastered" are left out of the search.
