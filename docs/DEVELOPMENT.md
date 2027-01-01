@@ -88,11 +88,30 @@ Known problems seen or found on Linux:
 
 ### Windows plan (plan only)
 
-- **Build:** Flutter cannot build Windows programs on Linux. Let a GitHub Actions `windows-latest` runner build (free for a public repository, nothing to install here), and try its output in the owner's Windows VM. Building inside the VM instead needs Flutter and Visual Studio Build Tools, several GB.
+- **Build:** Flutter cannot build Windows programs on Linux. `.github/workflows/windows.yml` builds on a GitHub Actions `windows-latest` runner (free for a public repository, nothing to install here); try its output in the owner's Windows VM. Building inside the VM instead needs Flutter and Visual Studio Build Tools, several GB.
 - **Packaging:** a portable ZIP first; then an installer (for file types and a Start menu entry) or MSIX for the Microsoft Store.
 - **Signing:** unsigned downloads show a SmartScreen warning. Options, checked 2027-01-01 by web search and to be confirmed before relying on them: the [Microsoft Store](https://developer.microsoft.com/en-us/store/register) (registration reported free for individuals; Microsoft signs Store apps); [SignPath Foundation](https://signpath.org/terms) (free for open-source projects, by application, releases must be built by CI); [Azure Artifact Signing](https://azure.microsoft.com/en-us/pricing/details/artifact-signing/) (paid monthly; reported closed to individuals outside the US and Canada). A bought certificate is a yearly cost.
 - **Updates:** check and link, as on Linux; the Store updates by itself.
-- **Order:** (1) fix `/`-only paths, with tests, and let only one copy run; (2) CI build and ZIP; (3) test in the VM: playback, thumbnails, folders, bin, drag and drop; (4) choose signing; (5) installer or Store, file types, media controls.
+- **Order:** (1) fix `/`-only paths, with tests (done), and let only one copy run (not built); (2) CI build and ZIP (written, not run); (3) test in the VM: playback, thumbnails, folders, bin, drag and drop; (4) choose signing; (5) installer or Store, file types, media controls.
+
+### Trying the Windows build
+
+`.github/workflows/windows.yml` builds `PORTA-<version>-windows-x64.zip` with Microsoft's C++ runtime inside. It runs after a push that changes `windows/` or the workflow, and from the Actions tab ("Windows build"); the ZIP is on the run's page, under Artifacts. It has never run.
+
+**Needed:** a push; a 64-bit Windows 10 or 11 VM; the ZIP copied into it. Nothing to install there.
+
+**To try**, with made-up files only:
+
+1. It starts from the unpacked folder; what SmartScreen says.
+2. Add folders for videos, music, images and documents. Folder names; hide a folder; Kids view.
+3. Video and audio play, with sound; thumbnails and covers.
+4. Images, PDF, text, CSV, HTML, EPUB and Office files open.
+5. Rename, copy, move, bin, restore and delete, also on a second drive or shared folder.
+6. Drag a video onto the window; `porta.exe <file>`; "Open with".
+7. The update check and its link; an online feature switched on, then off.
+8. Resizing, display scaling at 150% and 200%, the keyboard alone.
+
+**Open before anyone else gets the ZIP:** its `libmpv` is not the Android one. `media_kit_libs_windows_video` 1.0.11 downloads `mpv-dev-x86_64-20230924-git-652a1dd` from media-kit/libmpv-win32-video-build; whether it was built without GPL parts has not been checked, and PORTA's licence screen does not yet name it.
 
 ## Working on a feature
 

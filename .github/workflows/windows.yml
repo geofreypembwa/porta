@@ -1,0 +1,71 @@
+name: Windows build
+
+# Builds the Windows app as a portable ZIP, to try out. It is not part of a
+# release: release.yml is separate, and the ZIP is unsigned and only kept as a
+# download on the run's page. It runs when the Windows runner or this file
+# changes on main, and by hand from the Actions tab.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'windows/**'
+      - '.github/workflows/windows.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # A library PORTA's packages use (jni) is compiled against a JDK.
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          # The same Flutter as release.yml.
+          flutter-version: '3.50.0'
+          cache: true
+
+      - name: Get packages
+        run: flutter pub get
+
+      - name: Build
+        run: >-
+          flutter build windows --release
+          "--build-number=$env:GITHUB_RUN_NUMBER"
+          "--dart-define=PORTA_BUILD=$env:GITHUB_RUN_NUMBER"
+
+      - name: Pack
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = (Select-String -Path pubspec.yaml -Pattern '^version: *([0-9.]+)').Matches[0].Groups[1].Value
+          $folder = "PORTA-$version"
+          Copy-Item -Recurse build\windows\x64\runner\Release $folder
+          Copy-Item LICENSE, windows\README.txt $folder
+          # PORTA needs Microsoft's C++ runtime, which not every PC has.
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $runtime = (Resolve-Path "$vs\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT" | Sort-Object Path | Select-Object -Last 1).Path
+          Copy-Item "$runtime\*.dll" $folder
+          New-Item -ItemType Directory out | Out-Null
+          $zip = "out\PORTA-$version-windows-x64.zip"
+          Compress-Archive -Path $folder -DestinationPath $zip
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          "$hash  PORTA-$version-windows-x64.zip" | Out-File -Encoding ascii out\SHA256SUMS-windows.txt
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: PORTA-windows-x64
+          path: out/*
+          if-no-files-found: error
+
+      # Last, so a failure here still leaves the ZIP to try.
+      - name: Check folder paths on Windows itself
+        run: flutter test --no-pub test/windows_paths_test.dart
