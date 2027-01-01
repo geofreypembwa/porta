@@ -15,6 +15,7 @@ import '../domain/lyrics.dart';
 import '../playback/audio_controller.dart';
 import 'audio_common.dart';
 import 'find_lyrics_online.dart';
+import 'lyrics_stage_screen.dart';
 import 'lyrics_view.dart';
 import '../../../shared/messages.dart';
 
@@ -257,6 +258,17 @@ class _LyricsScreenState extends State<LyricsScreen> {
     if (written && mounted && track == _track) setState(() => _load(track));
   }
 
+  Future<void> _singAlong() async {
+    final track = _track;
+    final lyrics = await _lyrics;
+    if (!mounted || track != _track) return;
+    if (lyrics == null) {
+      showMessage(context, 'There are no lyrics to sing yet.');
+      return;
+    }
+    openLyricsStage(context, track, lyrics);
+  }
+
   Future<void> _removeAdded() async {
     final track = _track;
     final removed = await runAudioAction(
@@ -291,6 +303,11 @@ class _LyricsScreenState extends State<LyricsScreen> {
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: 'Sing along',
+            icon: const Icon(Icons.open_in_full),
+            onPressed: () => unawaited(_singAlong()),
+          ),
           IconButton(
             tooltip: 'Smaller text',
             icon: const Icon(Icons.text_decrease),
