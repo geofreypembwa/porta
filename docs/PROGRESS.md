@@ -41,6 +41,7 @@
 | Area | Status and evidence | Notes |
 | --- | --- | --- |
 | F1: no dead end | Done. Files no viewer claims open on a screen with details and text or bytes (first 256 KB). `any_file_test`, `widget_test`; three deliberate breaks each failed a test. | Not seen on a phone. Full suite not run. Next: F2 containers ([plan](DOCUMENTS.md#every-file-opens-the-formats-plan)). |
+| F2: more containers | Done. AAC, M4B, WMA, AIFF, APE, WavPack, MKA, 3GP, M4V, WMV, FLV, TS/M2TS, MPG, OGV are recognised. `media_routing_test` on ffmpeg-made files (APE by rule only); a deliberate break failed tests. | Routing only: **none of these has been played** on a phone or a computer. Full suite not run. AMR and MIDI later. Next: F3 ([plan](DOCUMENTS.md#every-file-opens-the-formats-plan)). |
 
 ## Phase 1 summary
 

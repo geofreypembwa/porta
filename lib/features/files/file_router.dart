@@ -112,7 +112,10 @@ Future<FileRoute> routeFile(SelectedFile selection) async {
     // The mark FF FE also passes for the start of an MP3 frame, so a file
     // that says it is text and opens with a text mark is read as text.
     if (!(utf16 && (delimited || text != null))) {
-      final media = detectMediaFormat(prefix);
+      final media = detectMediaFormat(
+        prefix,
+        extension: selection.details.extension,
+      );
       if (media != null) return MediaRoute(media);
     }
     // PDF headers contain a version number. The PDF engine validates the rest.
@@ -190,20 +193,6 @@ Future<FileRoute> routeFile(SelectedFile selection) async {
     if (looksLikeSupportedImage) {
       return const MetadataRoute(FileIssue.invalidImage);
     }
-    const supportedMediaExtensions = {
-      'wav',
-      'flac',
-      'mp3',
-      'ogg',
-      'oga',
-      'opus',
-      'm4a',
-      'mp4',
-      'mkv',
-      'webm',
-      'mov',
-      'avi',
-    };
     const supportedMediaMimes = {
       'audio/wav',
       'audio/x-wav',
@@ -217,7 +206,7 @@ Future<FileRoute> routeFile(SelectedFile selection) async {
       'video/quicktime',
       'video/x-msvideo',
     };
-    if (supportedMediaExtensions.contains(selection.details.extension) ||
+    if (mediaExtensions.contains(selection.details.extension) ||
         supportedMediaMimes.contains(mime)) {
       return const MetadataRoute(FileIssue.invalidMedia);
     }

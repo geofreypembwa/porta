@@ -6,6 +6,7 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 
 ### Every file opens
 - A file PORTA has no viewer for now opens on its own screen instead of a message: what it looks like, its size, and its start as text (with search) or as bytes. Open with and Share are there on Android.
+- More sound and video opens in the players: AAC, M4B, WMA, AIFF, Monkey's Audio, WavPack, Matroska audio, 3GP, M4V, WMV, FLV, transport streams (TS, MTS, M2TS), MPEG and Ogg video. Before, they showed only their details.
 
 ### Linux
 - Videos show thumbnails and covers on Linux. They were always blank before.

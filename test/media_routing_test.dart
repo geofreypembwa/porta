@@ -47,6 +47,62 @@ void main() {
     );
   }
 
+  // Made with ffmpeg from a test tone and a blue square.
+  const more = {
+    'tone.aac': MediaFormat.aac,
+    'tone.wma': MediaFormat.wma,
+    'tone.aiff': MediaFormat.aiff,
+    'tone.wv': MediaFormat.wavPack,
+    'tone.mka': MediaFormat.mka,
+    'tone.m4b': MediaFormat.m4a,
+    'video.3gp': MediaFormat.threeGp,
+    'video.m4v': MediaFormat.mp4,
+    'video.wmv': MediaFormat.wmv,
+    'video.flv': MediaFormat.flv,
+    'video.ts': MediaFormat.mpegTs,
+    'video.m2ts': MediaFormat.mpegTs,
+    'video.mpg': MediaFormat.mpegPs,
+    'video.ogv': MediaFormat.ogv,
+  };
+  for (final fixture in more.entries) {
+    test('routes ${fixture.key}', () async {
+      final selection = SelectedFile(
+        details: FileDetails(name: fixture.key),
+        access: LocalFileAccess('test/fixtures/media/${fixture.key}'),
+      );
+      final route = await routeFile(selection);
+      expect((route as MediaRoute).format, fixture.value);
+    });
+  }
+
+  test('a TypeScript file is not a video, and words are not sound', () async {
+    // "G" at the start and again where a second video packet would be.
+    final source = 'G${' ' * 187}G'.codeUnits;
+    expect(
+      await routeFile(memorySelection('app.ts', source)),
+      isA<MediaRoute>(),
+    );
+    expect(
+      await routeFile(memorySelection('app.ts', 'const a = 1;\n'.codeUnits)),
+      isA<TextRoute>(),
+    );
+    expect(await routeFile(memorySelection('a.txt', source)), isA<TextRoute>());
+    for (final words in ['MAC address list\n', 'wvpk is a name\n']) {
+      expect(
+        await routeFile(memorySelection('a.txt', words.codeUnits)),
+        isA<TextRoute>(),
+        reason: words,
+      );
+    }
+  });
+
+  test('a damaged film says so', () async {
+    for (final name in ['a.wmv', 'a.3gp', 'a.flv', 'a.aac']) {
+      final route = await routeFile(memorySelection(name, [1, 2, 3]));
+      expect((route as MetadataRoute).issue, FileIssue.invalidMedia);
+    }
+  });
+
   test('rejects an EBML file with an unknown document type', () async {
     final route = await routeFile(
       memorySelection('unknown.mkv', [0x1a, 0x45, 0xdf, 0xa3, 0x80]),

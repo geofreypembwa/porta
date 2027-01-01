@@ -156,7 +156,7 @@ Code: `domain/shows.dart` (the rules), `domain/details.dart`, `data/film_files.d
 
 ## More containers (plan)
 
-Part of [Every file opens](DOCUMENTS.md#every-file-opens-the-formats-plan) (2027-01-01). M4V, 3GP, WMV and ASF, FLV, MPEG-TS (TS, MTS, M2TS), MPEG-PS (MPG) and OGV are already listed by the libraries; PORTA has to recognise their first bytes to hand them to the player. The engine is the bundled libmpv (its Android build lists their demuxers and video decoders). Effort S. A file the engine cannot decode says so and keeps its details. None of these has been played on a device yet.
+Part of [Every file opens](DOCUMENTS.md#every-file-opens-the-formats-plan) (2027-01-01). M4V, 3GP, WMV and ASF, FLV, MPEG-TS (TS, MTS, M2TS), MPEG-PS (MPG) and OGV are already listed by the libraries; PORTA has to recognise their first bytes to hand them to the player. The engine is the bundled libmpv (its Android build lists their demuxers and video decoders). **Built** (recognised and sent to the player). A file the engine cannot decode says so and keeps its details. None of these has been played on a device yet.
 
 ## Capabilities
 
