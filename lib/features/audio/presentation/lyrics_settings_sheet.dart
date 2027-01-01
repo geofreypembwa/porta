@@ -7,6 +7,7 @@ import '../domain/audio_track.dart';
 import '../domain/lyrics.dart';
 import 'audio_common.dart';
 import 'lyrics_calibration_sheet.dart';
+import 'lyrics_screen.dart';
 import 'lyrics_view.dart';
 
 /// The lyrics settings: how the lines look, how they behave while the song
@@ -38,6 +39,11 @@ Future<void> showLyricsSettings(
         Navigator.pop(sheet);
         onRemove();
       },
+      // The sheet closes first, so the answer can be seen.
+      onSave: (lyrics) {
+        Navigator.pop(sheet);
+        unawaited(saveLyricsFile(context, track, lyrics));
+      },
     ),
   );
 }
@@ -50,6 +56,7 @@ class _LyricsSettings extends StatelessWidget {
     required this.hasLyrics,
     required this.onAdd,
     required this.onRemove,
+    required this.onSave,
   });
 
   final AudioTrack track;
@@ -58,6 +65,7 @@ class _LyricsSettings extends StatelessWidget {
   final bool hasLyrics;
   final VoidCallback onAdd;
   final VoidCallback onRemove;
+  final ValueChanged<Lyrics> onSave;
 
   @override
   Widget build(BuildContext context) {
@@ -281,6 +289,13 @@ class _LyricsSettings extends StatelessWidget {
                         ),
                         onPressed: onAdd,
                       ),
+                      if (lyrics case final lyrics?
+                          when hasLyrics && track.reference.scheme == 'file')
+                        FilledButton.tonalIcon(
+                          icon: const Icon(Icons.save_outlined, size: 18),
+                          label: const Text('Save lyrics file'),
+                          onPressed: () => onSave(lyrics),
+                        ),
                       if (added != null)
                         OutlinedButton(
                           onPressed: onRemove,

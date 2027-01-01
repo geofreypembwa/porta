@@ -36,6 +36,25 @@ class Lyrics {
   }
 }
 
+/// [lyrics] as the text of an `.lrc` file, with [timing] written into the
+/// times, so that other players show the lines when PORTA does.
+String formatLrc(Lyrics lyrics, [LyricsTiming timing = LyricsTiming.none]) {
+  String two(int value) => '$value'.padLeft(2, '0');
+  final text = StringBuffer();
+  for (final line in lyrics.lines) {
+    if (line.time case final time? when lyrics.synced) {
+      final at = _clamp(timing.toAudio(time));
+      final hundredths = (at.inMilliseconds / 10).round();
+      text.write(
+        '[${two(hundredths ~/ 6000)}:${two(hundredths ~/ 100 % 60)}.'
+        '${two(hundredths % 100)}]',
+      );
+    }
+    text.writeln(line.text);
+  }
+  return text.toString();
+}
+
 final _timeTag = RegExp(r'\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]');
 final _offsetTag = RegExp(
   r'^\[offset:\s*([+-]?\d+)\s*\]',

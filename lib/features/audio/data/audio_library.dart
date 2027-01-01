@@ -16,6 +16,7 @@ import '../domain/lyrics.dart';
 import '../domain/lyrics_search.dart';
 import '../domain/tag_reader.dart';
 import 'audio_store.dart';
+import 'lyrics_file.dart';
 
 /// Where the audio library comes from on this platform.
 enum AudioLibrarySource {
@@ -278,6 +279,13 @@ class AudioLibrary extends ChangeNotifier {
       if (lines.isNotEmpty) return lines;
     }
     return const [];
+  }
+
+  /// A lyrics file now lies beside [track]: what was read before is stale.
+  void lyricsFileSaved(AudioTrack track) {
+    _fileLines.remove(track.reference);
+    _lyricsAvailable[track.reference] = true;
+    _notify();
   }
 
   /// Returns the known version of [track], with its tags when available.
@@ -649,9 +657,7 @@ class AudioLibrary extends ChangeNotifier {
 
   static Iterable<String> _lyricsCandidates(AudioTrack track) sync* {
     if (track.reference.scheme != 'file') return;
-    final path = track.reference.toFilePath();
-    final dot = path.lastIndexOf('.');
-    final base = dot > 0 ? path.substring(0, dot) : path;
+    final base = lyricsPathBase(track.reference.toFilePath());
     yield '$base.lrc';
     yield '$base.LRC';
   }

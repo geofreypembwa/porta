@@ -7,6 +7,7 @@ import '../../files/file_access.dart';
 import '../../files/system_file_picker.dart';
 import '../audio_services.dart';
 import '../data/audio_store.dart';
+import '../data/lyrics_file.dart';
 import '../domain/audio_track.dart';
 import '../domain/lyrics.dart';
 import '../playback/audio_controller.dart';
@@ -55,6 +56,32 @@ Future<Lyrics?> pickAndSaveOfflineLyrics(
   } finally {
     await file.releaseSelection?.call();
   }
+}
+
+/// "Save lyrics file": writes [lyrics], with the timing set for the song, as a
+/// `.lrc` file beside it. One that is already there is left as it is.
+Future<void> saveLyricsFile(
+  BuildContext context,
+  AudioTrack track,
+  Lyrics lyrics,
+) async {
+  if (track.reference.scheme != 'file') return;
+  final audio = AudioScope.of(context);
+  final messages = ScaffoldMessenger.of(context);
+  final result = await saveLyricsBeside(
+    track.reference.toFilePath(),
+    formatLrc(lyrics, audio.store.lyricsTiming(track.reference)),
+  );
+  if (result == LyricsFileResult.saved) {
+    audio.loadedLibrary?.lyricsFileSaved(track);
+  }
+  messages.say(switch (result) {
+    LyricsFileResult.saved => 'Saved a lyrics file beside the song.',
+    LyricsFileResult.exists =>
+      'There is already a lyrics file beside this song. It was left as it is.',
+    LyricsFileResult.failed =>
+      'PORTA could not write a file in this song’s folder.',
+  });
 }
 
 /// Offline lyrics from a matching `.lrc` file, embedded tags, or a lyrics file
@@ -126,6 +153,17 @@ class _LyricsScreenState extends State<LyricsScreen> {
     });
   }
 
+  Future<void> _saveFile() async {
+    final track = _track;
+    final lyrics = await _lyrics;
+    if (!mounted) return;
+    if (lyrics == null) {
+      showMessage(context, 'There are no lyrics to save yet.');
+      return;
+    }
+    await saveLyricsFile(context, track, lyrics);
+  }
+
   Future<void> _removeAdded() async {
     final track = _track;
     final removed = await runAudioAction(
@@ -193,6 +231,8 @@ class _LyricsScreenState extends State<LyricsScreen> {
                   );
                 case 'open':
                   unawaited(_openFile());
+                case 'save':
+                  unawaited(_saveFile());
                 case 'removeAdded':
                   unawaited(_removeAdded());
                 case 'earlier' || 'later' || 'reset':
@@ -237,6 +277,11 @@ class _LyricsScreenState extends State<LyricsScreen> {
                 value: 'open',
                 child: Text('Open lyrics file'),
               ),
+              if (_track.reference.scheme == 'file')
+                const PopupMenuItem(
+                  value: 'save',
+                  child: Text('Save lyrics file'),
+                ),
               if (store.hasAddedLyrics(_track.reference))
                 const PopupMenuItem(
                   value: 'removeAdded',
