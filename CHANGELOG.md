@@ -24,6 +24,7 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 ### Fixes
 - A song without tags has its title and artist filled in from its file name when you look for lyrics online. Nothing is sent until you have seen them and searched.
 - Searching Settings for "lyrics" also finds the switch for downloading them.
+- Searching for lyrics online puts the keyboard away, so the results can be seen.
 - During a phone or voice call, Play and the skip buttons on the notification, lock screen or headset no longer play over the call or do nothing silently: the notification says **Can’t play during a call**.
 
 ## [0.0.5] — 2027-01-01

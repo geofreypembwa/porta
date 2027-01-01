@@ -76,6 +76,8 @@ class _LyricsSearchScreenState extends State<LyricsSearchScreen> {
   Future<void> _search() async {
     final online = OnlineScope.read(context);
     if (online == null || !mounted || _title.text.trim().isEmpty) return;
+    // The keyboard would cover half of what is found.
+    FocusManager.instance.primaryFocus?.unfocus();
     final request = ++_request;
     setState(() {
       _busy = true;

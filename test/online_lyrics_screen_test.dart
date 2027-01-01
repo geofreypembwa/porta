@@ -223,6 +223,26 @@ void main() {
     });
   });
 
+  testWidgets('searching puts the keyboard away', (tester) async {
+    await turnOn();
+    await open(tester, track());
+    await tapFind(tester);
+    await settle(tester);
+
+    for (final search in [
+      () => tester.tap(find.text('Search')),
+      () => tester.testTextInput.receiveAction(TextInputAction.search),
+    ]) {
+      await tester.showKeyboard(find.byKey(const Key('lyrics-artist')));
+      expect(tester.testTextInput.isVisible, isTrue);
+      transport.add(jsonAnswer([]));
+      await search();
+      await settle(tester);
+      expect(tester.testTextInput.isVisible, isFalse);
+    }
+    expect(transport.requests, hasLength(2));
+  });
+
   testWidgets('being offline says so and saves nothing', (tester) async {
     await turnOn();
     transport.add(const OnlineFailure(OnlineProblem.offline));
