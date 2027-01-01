@@ -193,6 +193,17 @@ class Worksheet {
   }
 }
 
+/// What the grid and the previews read a workbook through.
+abstract interface class Workbook {
+  List<SheetEntry> get visibleSheets;
+  int get hiddenSheets;
+
+  /// Workbook-wide omissions, for people to read.
+  List<String> get notices;
+
+  Future<Worksheet> readSheet(SheetEntry sheet);
+}
+
 /// One sheet listed in a workbook.
 class SheetEntry {
   const SheetEntry(

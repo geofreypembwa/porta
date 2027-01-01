@@ -12,7 +12,9 @@ import '../../viewers/viewer_chrome.dart';
 import '../domain/document_format.dart';
 import '../domain/document_item.dart';
 import '../reading_tracker.dart';
+import '../legacy/compound_file.dart';
 import 'delimited_reader.dart';
+import 'open_workbook.dart';
 import 'sheet_model.dart';
 import 'spreadsheet_grid.dart';
 import 'xlsx_reader.dart';
@@ -44,7 +46,7 @@ class _SpreadsheetScreenState extends State<SpreadsheetScreen> {
   final _grid = GridController();
   final _focus = FocusNode(debugLabel: 'Spreadsheet');
   ReadingTracker? _tracker;
-  XlsxWorkbook? _workbook;
+  Workbook? _workbook;
   DelimitedTable? _table;
   List<SheetEntry> _sheets = const [];
   int _sheetIndex = 0;
@@ -66,7 +68,7 @@ class _SpreadsheetScreenState extends State<SpreadsheetScreen> {
   String get _format {
     final ext = extensionOf(widget.file.details.name);
     if (widget.delimited) return (ext ?? 'CSV').toUpperCase();
-    if (const {'xlsx', 'xlsm', 'xltx', 'xltm'}.contains(ext)) {
+    if (const {'xlsx', 'xlsm', 'xltx', 'xltm', 'xls', 'xlt'}.contains(ext)) {
       return ext!.toUpperCase();
     }
     return 'XLSX';
@@ -110,7 +112,7 @@ class _SpreadsheetScreenState extends State<SpreadsheetScreen> {
         _offerResume();
         return;
       }
-      final workbook = await XlsxWorkbook.open(bytes);
+      final workbook = await openWorkbook(bytes);
       if (!mounted) return;
       final sheets = workbook.visibleSheets;
       if (sheets.isEmpty) {
@@ -130,6 +132,8 @@ class _SpreadsheetScreenState extends State<SpreadsheetScreen> {
             : 'PORTA could not read this file. Choose it again.',
       );
     } on XlsxException catch (error) {
+      _fail(error.problem.message);
+    } on LegacyFileException catch (error) {
       _fail(error.problem.message);
     } on Object {
       _fail('PORTA could not open this workbook.');

@@ -38,9 +38,6 @@ enum OfficeIssue {
     'This file may be password-protected or in a legacy Office format. Try an unencrypted DOCX, XLSX or PPTX copy.',
   ),
   unsupported('This Office file uses a feature PORTA cannot preview yet.'),
-  legacy(
-    'Preview unavailable for this legacy Office file. Use a DOCX, XLSX or PPTX copy.',
-  ),
   tooLarge('This Office document exceeds PORTA’s preview limits.'),
   worksheetBounds(
     'The worksheet spans too many rows or columns for PORTA. Try a copy containing a smaller range.',

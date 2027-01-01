@@ -16,7 +16,11 @@ enum TextFormat {
   source('Source code'),
   markdown('Markdown'),
   contacts('Contacts'),
-  calendar('Calendar');
+  calendar('Calendar'),
+  // Old binary files, whose words are taken out. No extension leads here:
+  // the router picks these after seeing how the file begins.
+  word97('Word 97–2003'),
+  slides97('PowerPoint 97–2003');
 
   const TextFormat(this.label);
   final String label;

@@ -67,6 +67,15 @@ const _docx = DocumentFormat(
     'Fields show their last saved values.',
   ],
 );
+const _word97 = DocumentFormat(
+  'Word 97–2003 document',
+  DocumentFamily.word,
+  CapabilityTier.textOnly,
+  viewer: _text,
+  limits: [
+    'The words only: no layout, pictures, headers, footers, notes or comments.',
+  ],
+);
 const _xlsx = DocumentFormat(
   'Excel workbook',
   DocumentFamily.spreadsheet,
@@ -252,11 +261,7 @@ final Map<String, DocumentFormat> documentFormats = {
   'html': _html,
   'htm': _html,
   'xhtml': _html,
-  'doc': _unsupported(
-    'Word 97–2003 document',
-    DocumentFamily.word,
-    'Legacy binary Word files need a different engine. Save a DOCX copy to view it.',
-  ),
+  'doc': _word97,
   'docm': _unsupported(
     'Word macro-enabled document',
     DocumentFamily.word,
@@ -277,10 +282,15 @@ final Map<String, DocumentFormat> documentFormats = {
     DocumentFamily.word,
     'RTF is not supported yet.',
   ),
-  'xls': _unsupported(
+  'xls': DocumentFormat(
     'Excel 97–2003 workbook',
     DocumentFamily.spreadsheet,
-    'Legacy binary Excel files need a different engine. Save an XLSX copy.',
+    CapabilityTier.structured,
+    viewer: _grid,
+    limits: [
+      'Values only: formulas, colours, borders and charts are not shown.',
+      'Password-protected workbooks cannot be opened.',
+    ],
   ),
   'xlsb': _unsupported(
     'Excel binary workbook',
@@ -292,15 +302,19 @@ final Map<String, DocumentFormat> documentFormats = {
     DocumentFamily.spreadsheet,
     'OpenDocument spreadsheets are not supported yet.',
   ),
-  'ppt': _unsupported(
+  'ppt': DocumentFormat(
     'PowerPoint 97–2003 presentation',
     DocumentFamily.presentation,
-    'Legacy binary PowerPoint files need a different engine. Save a PPTX copy.',
+    CapabilityTier.textOnly,
+    viewer: _text,
+    limits: ['The words of each slide only: no layout, pictures or notes.'],
   ),
-  'pps': _unsupported(
+  'pps': DocumentFormat(
     'PowerPoint 97–2003 show',
     DocumentFamily.presentation,
-    'Legacy binary PowerPoint files are not supported.',
+    CapabilityTier.textOnly,
+    viewer: _text,
+    limits: ['The words of each slide only: no layout, pictures or notes.'],
   ),
   'ppsx': _unsupported(
     'PowerPoint show',

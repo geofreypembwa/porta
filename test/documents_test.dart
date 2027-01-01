@@ -98,15 +98,11 @@ void main() {
       expect(documentFormatFor('xlsx')!.family, DocumentFamily.spreadsheet);
       expect(documentFormatFor('csv')!.family, DocumentFamily.spreadsheet);
       expect(documentFormatFor('md')!.tier, CapabilityTier.structured);
-      for (final legacy in [
-        'doc',
-        'xls',
-        'ppt',
-        'odt',
-        'epub',
-        'docm',
-        'pptm',
-      ]) {
+      for (final old in ['doc', 'xls', 'ppt', 'pps']) {
+        expect(documentFormatFor(old)!.tier.opens, isTrue, reason: old);
+        expect(documentFormatFor(old)!.limits, isNotEmpty, reason: old);
+      }
+      for (final legacy in ['odt', 'epub', 'docm', 'pptm']) {
         expect(documentFormatFor(legacy)!.tier.opens, isFalse, reason: legacy);
         expect(documentFormatFor(legacy)!.limits, isNotEmpty, reason: legacy);
       }
@@ -994,7 +990,7 @@ void main() {
           'notes.txt',
           'Budget.xlsx',
           'Thesis.pdf',
-          'old.doc',
+          'old.odt',
         ]);
         expect(documents.workspace, DocumentWorkspace.library);
         expect(find.text('4 documents'), findsOneWidget);
@@ -1008,7 +1004,7 @@ void main() {
         expect(
           find.textContaining('Not supported yet'),
           findsOneWidget,
-          reason: 'legacy .doc is labelled honestly',
+          reason: 'an unsupported format is labelled honestly',
         );
 
         await tester.tap(find.text('Explore'));

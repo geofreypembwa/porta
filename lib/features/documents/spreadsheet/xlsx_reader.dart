@@ -59,7 +59,7 @@ class XlsxException implements Exception {
 
 /// Workbook structure: sheets, shared strings and styles. Sheets themselves
 /// are read one at a time with [readSheet].
-class XlsxWorkbook {
+class XlsxWorkbook implements Workbook {
   XlsxWorkbook._(
     this._bytes,
     this.sheets,
@@ -77,14 +77,16 @@ class XlsxWorkbook {
   final bool date1904;
   final XlsxLimits limits;
 
-  /// Workbook-wide omissions, for people to read.
+  @override
   final List<String> notices;
 
+  @override
   List<SheetEntry> get visibleSheets => [
     for (final sheet in sheets)
       if (!sheet.hidden) sheet,
   ];
 
+  @override
   int get hiddenSheets => sheets.where((sheet) => sheet.hidden).length;
 
   /// Reads the workbook structure on a background isolate.
@@ -94,6 +96,7 @@ class XlsxWorkbook {
   }) => Isolate.run(() => _openSync(bytes, limits));
 
   /// Reads one sheet on a background isolate.
+  @override
   Future<Worksheet> readSheet(SheetEntry sheet) {
     if (sheet.chart || sheet.path == null) {
       return Future.value(

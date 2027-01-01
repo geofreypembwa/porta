@@ -10,6 +10,7 @@ import '../files/file_access.dart';
 import 'document_content.dart';
 import 'formats/info_cards_view.dart';
 import 'formats/markdown_view.dart';
+import 'legacy/compound_file.dart';
 import 'domain/document_item.dart';
 import 'reading_tracker.dart';
 import 'static_html_view.dart';
@@ -140,10 +141,15 @@ class _DocumentScreenState extends State<DocumentScreen> {
             body: (context, bars) {
               if (snapshot.hasError) {
                 final message = switch (snapshot.error) {
+                  LegacyFileException(:final problem) => problem.message,
                   FileReadException(failure: FileReadFailure.tooLarge) =>
-                    'This document exceeds the '
-                        '${widget.format == TextFormat.html ? '512 KB' : '4 MB'} '
-                        'text preview limit.',
+                    switch (widget.format) {
+                      TextFormat.html =>
+                        'This document exceeds the 512 KB text preview limit.',
+                      TextFormat.word97 || TextFormat.slides97 =>
+                        'This file is larger than PORTA can open (64 MB).',
+                      _ => 'This document exceeds the 4 MB text preview limit.',
+                    },
                   FormatException() => 'This file contains binary data, so it cannot be shown as text.',
                   _ => 'PORTA could not read the selected document.',
                 };
@@ -158,7 +164,11 @@ class _DocumentScreenState extends State<DocumentScreen> {
                       textSize: _size,
                       wrap: _wrap,
                       showSearch: _search,
-                      monospace: widget.format != TextFormat.plain,
+                      monospace: !const {
+                        TextFormat.plain,
+                        TextFormat.word97,
+                        TextFormat.slides97,
+                      }.contains(widget.format),
                       controller: _reader,
                       onLine: _lineChanged,
                       topInset: bars.top,

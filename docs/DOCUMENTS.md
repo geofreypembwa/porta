@@ -69,7 +69,10 @@ Tiers: **Original layout** (what the file contains, laid out as the file says), 
 | ZIP, TAR, GZ, BZ2, XZ | Preview with limitations | PORTA archive list | Not verified | Not verified | Entries listed and opened one at a time in PORTA's temporary folder, removed on leaving. At most 20,000 entries, 256 MiB an entry, 512 MiB unpacked for compressed files. Names only shown; links, passwords and other packing methods are not opened. |
 | VCF, ICS | Preview with limitations | PORTA cards | Not verified | Not verified | Card pictures and reminders left out; repeats named; named time zones shown as written. |
 | HTML | Preview with limitations | Static HTML preview | Verified earlier | Verified earlier | Scripts, network, forms and remote images are blocked. |
-| DOC, XLS, PPT, PPS, ODT, ODS, ODP, RTF, DOCM, PPTM, XLSB, PPSX, DOTX | Not supported yet | — | — | — | Each says why and suggests a modern copy. |
+| DOC (Word 6–2003) | Text only | PORTA text reader | Not verified | Not verified | Own reader of the compound file format. Words, table cells and field results; no layout, pictures, headers, footers, notes or comments. Up to 64 MiB and 4 million characters. |
+| XLS (Excel 95–2003) | Preview with limitations | PORTA spreadsheet grid | Not verified | Not verified | Values with their number formats, merged cells, column widths; no formulas, colours, borders or charts. Up to 200,000 cells a sheet. |
+| PPT, PPS (PowerPoint 97–2003) | Text only | PORTA text reader | Not verified | Not verified | The words of each slide, in order; no layout, pictures or notes. |
+| ODT, ODS, ODP, RTF, DOCM, PPTM, XLSB, PPSX, DOTX | Not supported yet | — | — | — | Each says why and suggests a modern copy. |
 | EPUB, MOBI, AZW, FB2, MHTML, XPS, DjVu, CHM | Not supported yet | — | — | — | No DRM removal, ever. |
 
 ## Every file opens: the formats plan

@@ -15,7 +15,7 @@ import '../../files/file_access.dart';
 import '../../office/office_package.dart';
 import '../domain/document_item.dart';
 import '../spreadsheet/delimited_reader.dart';
-import '../spreadsheet/xlsx_reader.dart';
+import '../spreadsheet/open_workbook.dart';
 import '../text_format.dart';
 import 'document_preview_cards.dart';
 
@@ -81,7 +81,7 @@ class DocumentThumbnails {
         return PreviewKind.pdf;
       case 'docx' || 'pptx':
         return PreviewKind.office;
-      case 'xlsx' || 'xlsm':
+      case 'xlsx' || 'xlsm' || 'xls':
         return PreviewKind.workbook;
       case 'csv' || 'tsv':
         return PreviewKind.delimited;
@@ -314,10 +314,7 @@ class DocumentThumbnails {
   static Future<ui.Image?> _renderWorkbook(String path, int width) async {
     final bytes = await File(path).readAsBytes();
     // Only the first cells are drawn, so reading stops early.
-    final workbook = await XlsxWorkbook.open(
-      bytes,
-      limits: const XlsxLimits(maxCells: 400),
-    );
+    final workbook = await openWorkbook(bytes, maxCells: 400);
     final sheets = workbook.visibleSheets;
     if (sheets.isEmpty) return null;
     final sheet = await workbook.readSheet(sheets.first);

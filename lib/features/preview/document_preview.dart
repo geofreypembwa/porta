@@ -14,7 +14,7 @@ import '../documents/presentation/document_preview_cards.dart';
 import '../documents/presentation/document_thumbnails.dart';
 import '../documents/spreadsheet/delimited_reader.dart';
 import '../documents/spreadsheet/sheet_model.dart';
-import '../documents/spreadsheet/xlsx_reader.dart';
+import '../documents/spreadsheet/open_workbook.dart';
 import 'preview.dart';
 
 /// Larger files are not read just to be looked at, as for the list's pictures.
@@ -249,7 +249,7 @@ class WorkbookPreview extends PreviewSource {
   WorkbookPreview(this.path);
 
   final String path;
-  XlsxWorkbook? _workbook;
+  Workbook? _workbook;
   final _sheets = <int, Future<Worksheet?>>{};
 
   /// One sheet is read at a time; a sheet passed over is not read.
@@ -281,9 +281,9 @@ class WorkbookPreview extends PreviewSource {
         'This file is too large to preview. Open it instead.',
       );
     }
-    final workbook = await XlsxWorkbook.open(
+    final workbook = await openWorkbook(
       await File(path).readAsBytes(),
-      limits: const XlsxLimits(maxCells: 20000),
+      maxCells: 20000,
     );
     if (workbook.visibleSheets.isEmpty) {
       throw const PreviewUnavailable('There is nothing to show in this file.');

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import '../archives/archive_reader.dart';
+import '../documents/legacy/compound_file.dart';
 import '../documents/text_format.dart';
 import '../images/formats/detect.dart';
 import '../media/media_format.dart';
@@ -189,15 +190,19 @@ Future<FileRoute> routeFile(SelectedFile selection) async {
           ? const MetadataRoute(FileIssue.unsupported)
           : const ArchiveRoute(ArchiveKind.zip);
     }
-    const compoundHeader = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
-    if (prefix.length >= compoundHeader.length &&
-        Iterable<int>.generate(compoundHeader.length)
-            .every((index) => compoundHeader[index] == prefix[index])) {
+    // Word, Excel and PowerPoint before 2007, and encrypted ones after.
+    if (isCompoundFile(prefix)) {
       if (looksLikeOffice) {
         return const OfficeProblemRoute(OfficeIssue.encrypted);
       }
-      if (const {'doc', 'xls', 'ppt'}.contains(selection.details.extension)) {
-        return const OfficeProblemRoute(OfficeIssue.legacy);
+      switch ((selection.details.extension, mime)) {
+        case ('doc' || 'dot', _) || (_, 'application/msword'):
+          return const TextRoute(TextFormat.word97);
+        case ('xls' || 'xlt', _) || (_, 'application/vnd.ms-excel'):
+          return const SpreadsheetRoute();
+        case ('ppt' || 'pps' || 'pot', _) ||
+            (_, 'application/vnd.ms-powerpoint'):
+          return const TextRoute(TextFormat.slides97);
       }
     }
     if (looksLikeOffice) return const OfficeProblemRoute(OfficeIssue.corrupt);
