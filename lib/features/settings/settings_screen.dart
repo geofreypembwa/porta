@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/app_info.dart';
 import '../../app/porta_theme.dart';
 import '../audio/audio_services.dart';
 import '../audio/presentation/audio_settings_screen.dart';
@@ -13,6 +14,7 @@ import '../haven/haven_screen.dart';
 import '../images/presentation/image_settings_screen.dart';
 import '../online/online_services.dart';
 import '../online/presentation/online_settings_screen.dart';
+import '../updates/presentation/app_updates_screen.dart';
 import '../video/presentation/video_settings_screen.dart';
 import 'about_screen.dart';
 import 'appearance_screen.dart';
@@ -197,6 +199,15 @@ class PortaSettingsScreen extends StatelessWidget {
             _SettingsSection(
               title: 'About',
               children: [
+                if (online != null)
+                  _row(
+                    context,
+                    key: const Key('open-updates'),
+                    icon: Icons.system_update_alt,
+                    title: 'App updates',
+                    subtitle: 'Version $portaVersion',
+                    onTap: () => _open(context, const AppUpdatesScreen()),
+                  ),
                 _row(
                   context,
                   icon: Icons.info_outline,

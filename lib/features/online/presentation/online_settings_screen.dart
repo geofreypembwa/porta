@@ -1,19 +1,15 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../app/app_info.dart';
-import '../network_gateway.dart';
 import '../online_feature.dart';
 import '../online_services.dart';
 import '../online_store.dart';
-import '../update_checker.dart';
 import '../../../shared/messages.dart';
-import '../../updates/presentation/update_tile.dart';
 import '../../video/presentation/find_details.dart';
 import '../../video/video_services.dart';
 import '../../../shared/file_labels.dart';
+import '../../updates/presentation/update_controls.dart';
 
 /// Settings → Online features: the master switch, one switch per feature, a
 /// button to check for updates now, and the list of what PORTA sent.
@@ -25,10 +21,6 @@ class OnlineSettingsScreen extends StatefulWidget {
 }
 
 class _OnlineSettingsScreenState extends State<OnlineSettingsScreen> {
-  bool _checking = false;
-  UpdateInfo? _result;
-  String? _problem;
-
   Future<void> _save(Future<void> operation) async {
     try {
       await operation;
@@ -36,22 +28,6 @@ class _OnlineSettingsScreenState extends State<OnlineSettingsScreen> {
       if (mounted) {
         showMessage(context, 'Couldn’t save this setting. Try again.');
       }
-    }
-  }
-
-  Future<void> _check(OnlineServices online) async {
-    setState(() {
-      _checking = true;
-      _problem = null;
-      _result = null;
-    });
-    try {
-      final info = await online.updates.check();
-      if (mounted) setState(() => _result = info);
-    } on OnlineFailure catch (failure) {
-      if (mounted) setState(() => _problem = failure.message);
-    } finally {
-      if (mounted) setState(() => _checking = false);
     }
   }
 
@@ -63,7 +39,7 @@ class _OnlineSettingsScreenState extends State<OnlineSettingsScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Online features')),
       body: ListenableBuilder(
-        listenable: Listenable.merge([store, online.updater]),
+        listenable: store,
         builder: (context, _) => ListView(
           padding: EdgeInsets.only(
             bottom: 24 + MediaQuery.paddingOf(context).bottom,
@@ -90,9 +66,10 @@ class _OnlineSettingsScreenState extends State<OnlineSettingsScreen> {
               onChanged: (value) => _save(store.setEnabled(value)),
             ),
             for (final feature in OnlineFeature.values.where((f) => f.built))
-              if (feature == OnlineFeature.updates)
-                ..._featureTiles(context, online, feature)
-              else if (feature == OnlineFeature.filmDetails)
+              if (feature == OnlineFeature.updates) ...[
+                const _Heading('Updates'),
+                const UpdateControls(),
+              ] else if (feature == OnlineFeature.filmDetails)
                 ..._filmTiles(context, online, feature)
               else
                 ..._simpleTiles(online, feature),
@@ -224,142 +201,6 @@ class _OnlineSettingsScreenState extends State<OnlineSettingsScreen> {
             : null,
       ),
     ];
-  }
-
-  List<Widget> _featureTiles(
-    BuildContext context,
-    OnlineServices online,
-    OnlineFeature feature,
-  ) {
-    final store = online.store;
-    final theme = Theme.of(context);
-    final master = store.enabled;
-    final on = master && store.featureOn(feature);
-    return [
-      const _Heading('Updates'),
-      SwitchListTile(
-        key: const Key('online-updates'),
-        secondary: const Icon(Icons.system_update_alt),
-        title: Text(feature.label),
-        subtitle: Text('${feature.summary} Sends ${feature.sends}.'),
-        value: on,
-        onChanged: master ? (v) => _save(store.setFeature(feature, v)) : null,
-      ),
-      SwitchListTile(
-        key: const Key('online-auto'),
-        secondary: const SizedBox(width: 24),
-        title: const Text('Check once a day when PORTA opens'),
-        // Only where PORTA can install an update does it fetch one.
-        subtitle: online.updater.abi == null
-            ? null
-            : const Text(
-                'Also downloads the update. This may use mobile data.',
-              ),
-        value: on && store.autoCheck,
-        onChanged: on ? (v) => _save(store.setAutoCheck(v)) : null,
-      ),
-      ListTile(
-        key: const Key('online-check-now'),
-        leading: _checking
-            ? const SizedBox(
-                width: 24,
-                height: 24,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
-            : const Icon(Icons.refresh),
-        title: const Text('Check for updates now'),
-        subtitle: Text(_checkSubtitle(store, portaVersion)),
-        enabled: on && !_checking,
-        onTap: on && !_checking ? () => _check(online) : null,
-      ),
-      if (_problem != null)
-        ListTile(
-          leading: Icon(Icons.error_outline, color: theme.colorScheme.error),
-          title: Text(_problem!),
-        ),
-      if (_result case final info?) ..._resultTiles(online, info),
-      // A background download from the daily check, before any tap here.
-      if (_result == null)
-        if (online.updater.plan case final plan?)
-          UpdateTile(
-            updater: online.updater,
-            plan: plan,
-            current: portaVersion,
-          ),
-    ];
-  }
-
-  List<Widget> _resultTiles(OnlineServices online, UpdateInfo info) {
-    if (info.latest == null) {
-      return const [
-        ListTile(
-          leading: Icon(Icons.info_outline),
-          title: Text('No release has been published yet.'),
-        ),
-      ];
-    }
-    if (!info.isNewer) {
-      return [
-        ListTile(
-          leading: const Icon(Icons.check_circle_outline),
-          title: Text('PORTA ${info.current} is up to date.'),
-        ),
-      ];
-    }
-    final plan = online.updater.planFor(info);
-    if (plan != null) {
-      return [
-        UpdateTile(
-          updater: online.updater,
-          plan: plan,
-          current: '${info.current}',
-          notes: info.notes == null ? null : _firstLine(info.notes!),
-        ),
-      ];
-    }
-    final page = info.pageUrl;
-    return [
-      ListTile(
-        key: const Key('online-update-available'),
-        leading: const Icon(Icons.new_releases_outlined),
-        title: Text('PORTA ${info.latest} is available'),
-        subtitle: Text(
-          '${info.notes == null ? '' : '${_firstLine(info.notes!)}\n'}'
-          'You have ${info.current}. Open this page in your browser to download it:\n${page ?? ''}',
-        ),
-        trailing: page == null
-            ? null
-            : IconButton(
-                key: const Key('online-copy-link'),
-                tooltip: 'Copy link',
-                icon: const Icon(Icons.copy),
-                onPressed: () async {
-                  await Clipboard.setData(ClipboardData(text: '$page'));
-                  if (mounted) {
-                    showMessage(context, 'Link copied.');
-                  }
-                },
-              ),
-      ),
-    ];
-  }
-
-  String _checkSubtitle(OnlineStore store, String current) {
-    final last = store.lastCheck;
-    final seen = store.latestVersion;
-    final parts = <String>['You have $current.'];
-    if (last != null) {
-      parts.add(
-        'Last checked ${dateTimeLabel(last)}'
-        '${seen == null ? '' : ', newest release $seen'}.',
-      );
-    }
-    return parts.join(' ');
-  }
-
-  static String _firstLine(String text) {
-    final line = text.trim().split('\n').first.trim();
-    return line.length > 120 ? '${line.substring(0, 120)}…' : line;
   }
 }
 

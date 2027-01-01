@@ -38,6 +38,9 @@ class _Host extends FakeTransport implements DownloadTransport {
 }
 
 class _Installer implements UpdateInstaller {
+  var metered = false;
+  @override
+  Future<bool> onMeteredNetwork() async => metered;
   var allowed = false;
   final installed = <String>[];
   var settingsOpened = 0;
@@ -163,6 +166,39 @@ void main() {
     _foreground(tester);
     await tester.pumpAndSettle();
     expect(installer.installed, isEmpty);
+  });
+
+  testWidgets('Download says when it would use mobile data', (tester) async {
+    Widget tile(AppUpdater updater) => MaterialApp(
+      home: Scaffold(
+        body: UpdateTile(updater: updater, plan: plan, current: '0.0.2'),
+      ),
+    );
+    // Not yet downloaded, so the button is Download.
+    AppUpdater fresh() => AppUpdater(
+      gateway: updater.gateway,
+      installer: installer,
+      abi: 'arm64-v8a',
+      folder: () async => Directory('${folder.path}/none'),
+    );
+    final onWifi = fresh();
+    addTearDown(onWifi.dispose);
+    await tester.pumpWidget(tile(onWifi));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('update-download')), findsOneWidget);
+    expect(find.text('This uses mobile data.'), findsNothing);
+
+    installer.metered = true;
+    _background(tester);
+    _foreground(tester);
+    await tester.pumpAndSettle();
+    expect(find.text('This uses mobile data.'), findsOneWidget);
+    expect(
+      tester
+          .widget<FilledButton>(find.byKey(const Key('update-download')))
+          .onPressed,
+      isNotNull,
+    );
   });
 
   testWidgets('Android not opening the settings says so', (tester) async {

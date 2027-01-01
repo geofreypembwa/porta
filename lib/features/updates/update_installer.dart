@@ -9,6 +9,10 @@ abstract class UpdateInstaller {
   /// Whether the person has allowed PORTA to ask Android to install.
   Future<bool> canInstall();
 
+  /// Whether the connection in use is a metered one, such as mobile data or a
+  /// phone hotspot. True when Android cannot say.
+  Future<bool> onMeteredNetwork();
+
   /// Opens Android's "Install unknown apps" page for PORTA.
   Future<void> openInstallSettings();
 
@@ -29,6 +33,17 @@ class AndroidUpdateInstaller implements UpdateInstaller {
   @override
   Future<bool> canInstall() async =>
       await _channel.invokeMethod<bool>('canInstall') ?? false;
+
+  @override
+  Future<bool> onMeteredNetwork() async {
+    try {
+      return await _channel.invokeMethod<bool>('metered') ?? true;
+    } on PlatformException {
+      return true;
+    } on MissingPluginException {
+      return true;
+    }
+  }
 
   @override
   Future<void> openInstallSettings() =>

@@ -7,6 +7,9 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <!-- Used only by the opt-in Online features, through NetworkGateway. -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Whether the connection is metered, so the daily update check downloads
+         only when it is not. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <!-- Lets PORTA open Android's installer for an update the person asked it
          to download. Android still asks before anything is installed. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>

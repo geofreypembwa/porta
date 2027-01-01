@@ -1,8 +1,8 @@
 import 'dart:io';
 import 'dart:math';
-import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porta/app/app_info.dart';
 import 'package:porta/features/online/network_gateway.dart';
@@ -28,6 +28,9 @@ class _Host extends FakeTransport implements DownloadTransport {
   final downloads = <Uri>[];
   final failures = <OnlineFailure>[];
 
+  /// Called as each request starts, to change the network under it.
+  void Function()? onDownload;
+
   @override
   Future<TransportResponse> download(
     Uri uri, {
@@ -38,6 +41,7 @@ class _Host extends FakeTransport implements DownloadTransport {
     void Function(int received)? onProgress,
   }) async {
     downloads.add(uri);
+    onDownload?.call();
     if (failures.isNotEmpty) throw failures.removeAt(0);
     if (uri.host == 'github.com') {
       return redirectTo('$_storage/${uri.pathSegments.last}');
@@ -54,6 +58,9 @@ class _Host extends FakeTransport implements DownloadTransport {
 }
 
 class _Installer implements UpdateInstaller {
+  var metered = false;
+  @override
+  Future<bool> onMeteredNetwork() async => metered;
   String? apk;
   var allowed = true;
   final installed = <String>[];
@@ -349,6 +356,78 @@ void main() {
     expect(updater.problem, contains('Download it again'));
     await updater.download(plan);
     expect(updater.stage, UpdateStage.ready);
+  });
+
+  test(
+    'the daily check downloads nothing on mobile data and offers it',
+    () async {
+      installer.metered = true;
+      final plan = updater.planFor(await info())!;
+      await updater.download(plan, byItself: true);
+      expect(updater.stage, UpdateStage.idle);
+      expect(updater.plan, same(plan));
+      expect(host.downloads, isEmpty);
+
+      // A tap is the person's own choice.
+      await updater.download(plan);
+      expect(updater.stage, UpdateStage.ready);
+      expect(host.downloads, isNotEmpty);
+    },
+  );
+
+  test('an update already downloaded is ready on mobile data too', () async {
+    final plan = updater.planFor(await info())!;
+    await updater.download(plan);
+    final fetched = host.downloads.length;
+    final later = AppUpdater(
+      gateway: gateway,
+      installer: installer..metered = true,
+      abi: 'arm64-v8a',
+      folder: () async => Directory('${folder.path}/updates'),
+    );
+    addTearDown(later.dispose);
+    await later.download(plan, byItself: true);
+    expect(later.stage, UpdateStage.ready);
+    expect(host.downloads, hasLength(fetched));
+  });
+
+  test('a download nobody tapped is not retried over mobile data', () async {
+    final plan = updater.planFor(await info())!;
+    // Wi-Fi is left behind as the first request drops.
+    host
+      ..failures.add(const OnlineFailure(OnlineProblem.offline))
+      ..onDownload = () => installer.metered = true;
+    await updater.download(plan, byItself: true);
+    expect(updater.stage, UpdateStage.failed);
+    expect(host.downloads, hasLength(1));
+
+    // A tapped one is.
+    host.failures.add(const OnlineFailure(OnlineProblem.offline));
+    await updater.download(plan);
+    expect(updater.stage, UpdateStage.ready);
+  });
+
+  test('a network Android cannot describe counts as metered', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    const channel = MethodChannel('porta/updater');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const android = AndroidUpdateInstaller();
+    // Nothing on the other side, as on a computer.
+    expect(await android.onMeteredNetwork(), isTrue);
+    for (final (answer, metered) in [(false, false), (true, true)]) {
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        expect(call.method, 'metered');
+        return answer;
+      });
+      expect(await android.onMeteredNetwork(), metered);
+    }
+    messenger.setMockMethodCallHandler(
+      channel,
+      (call) async => throw PlatformException(code: 'gone'),
+    );
+    expect(await android.onMeteredNetwork(), isTrue);
+    messenger.setMockMethodCallHandler(channel, null);
   });
 
   test('only PORTA files of this repository on github.com are listed', () {

@@ -79,6 +79,7 @@
 
 | Area | Status and evidence | Notes |
 | --- | --- | --- |
+| App updates row and Wi-Fi-only download (0.0.6) | Settings → About → App updates; the daily check downloads only when unmetered, and Download says when it uses mobile data. New permission: `ACCESS_NETWORK_STATE`. Checked: format, analyze, update, settings and manifest tests, mutation checks, and a debug APK build. | Not tried on a phone. A check made on mobile data downloads at the next day’s check on Wi-Fi, or on a tap. |
 | Pass over updates, Android and Linux code | Fixed: a downloaded update was deleted at the next start; Install failed for good once Android cleared it; printing and video frames could close PORTA; a voice note played over a call. Updater: 44 tests, mutation checked. Android: compiled on a clean copy, failures not reproduced. Linux-only code read, nothing changed. | Not run: full suite, phone. Next, for the owner: the daily check also downloads the update, which its switch does not say. |
 
 ## Casting and other storage

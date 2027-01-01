@@ -4,6 +4,10 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 
 ## [Unreleased]
 
+### Updates
+- **App updates** under Settings → About shows your version and the update controls.
+- The daily check downloads an update only on Wi-Fi. **Download update** still works on mobile data, and says so.
+
 ### Appearance
 - **Themes:** Settings → Appearance now has six accent colours (Ember, Rose, Violet, Blue, Teal, Green) and a black background for the dark theme. The video player follows the accent; Now Playing keeps its cover colours.
 

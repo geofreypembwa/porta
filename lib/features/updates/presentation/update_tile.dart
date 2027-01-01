@@ -38,11 +38,23 @@ class UpdateTile extends StatefulWidget {
 class _UpdateTileState extends State<UpdateTile> {
   late final AppLifecycleListener _lifecycle;
   bool _awaitingSettings = false;
+  bool _metered = false;
 
   @override
   void initState() {
     super.initState();
-    _lifecycle = AppLifecycleListener(onResume: _returnedFromSettings);
+    _lifecycle = AppLifecycleListener(
+      onResume: () {
+        unawaited(_readNetwork());
+        unawaited(_returnedFromSettings());
+      },
+    );
+    unawaited(_readNetwork());
+  }
+
+  Future<void> _readNetwork() async {
+    final metered = await widget.updater.installer.onMeteredNetwork();
+    if (mounted && metered != _metered) setState(() => _metered = metered);
   }
 
   @override
@@ -114,6 +126,7 @@ class _UpdateTileState extends State<UpdateTile> {
                   icon: const Icon(Icons.download),
                   label: const Text('Download update'),
                 ),
+                if (_metered) ..._mobileData,
               ],
               UpdateStage.downloading => [
                 LinearProgressIndicator(value: updater.progress),
@@ -162,6 +175,7 @@ class _UpdateTileState extends State<UpdateTile> {
                     ),
                   ],
                 ),
+                if (_metered) ..._mobileData,
               ],
             },
           ],
@@ -169,6 +183,11 @@ class _UpdateTileState extends State<UpdateTile> {
       );
     },
   );
+
+  static const _mobileData = [
+    SizedBox(height: 4),
+    Text('This uses mobile data.'),
+  ];
 
   Future<void> _install(BuildContext context) async {
     final updater = widget.updater;

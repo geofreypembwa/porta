@@ -3,6 +3,7 @@ package com.brisk.porta
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -24,6 +25,10 @@ class UpdateSupport(private val activity: Activity, messenger: BinaryMessenger) 
                     "installedApk" -> result.success(activity.applicationInfo.sourceDir)
                     "canInstall" -> result.success(
                         Build.VERSION.SDK_INT < 26 || activity.packageManager.canRequestPackageInstalls(),
+                    )
+                    "metered" -> result.success(
+                        activity.getSystemService(ConnectivityManager::class.java)
+                            ?.isActiveNetworkMetered ?: true,
                     )
                     "openInstallSettings" -> {
                         openInstallSettings()

@@ -13,6 +13,7 @@ void main() {
 
   test('the release manifest asks for exactly the permissions PORTA uses', () {
     expect(declared..sort(), [
+      'ACCESS_NETWORK_STATE',
       'FOREGROUND_SERVICE',
       'FOREGROUND_SERVICE_MEDIA_PLAYBACK',
       'INTERNET',

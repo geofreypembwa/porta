@@ -48,6 +48,9 @@ class _Host extends FakeTransport implements DownloadTransport {
 }
 
 class _NoInstaller implements UpdateInstaller {
+  var metered = false;
+  @override
+  Future<bool> onMeteredNetwork() async => metered;
   @override
   Future<String?> installedApk() async => null;
   @override
@@ -134,7 +137,7 @@ void main() {
       expect(online.store.enabled, isTrue);
       // Nothing is downloaded where PORTA cannot install it.
       expect(find.byKey(const Key('online-auto')), findsOneWidget);
-      expect(find.textContaining('mobile data'), findsNothing);
+      expect(find.textContaining('Wi-Fi'), findsNothing);
       await _tapCheck(tester);
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('online-update-available')), findsOneWidget);
@@ -187,7 +190,7 @@ void main() {
       expect(
         find.descendant(
           of: find.byKey(const Key('online-auto')),
-          matching: find.textContaining('may use mobile data'),
+          matching: find.text('Downloads on Wi-Fi only.'),
         ),
         findsOneWidget,
       );
@@ -254,6 +257,62 @@ void main() {
       expect(find.byKey(const Key('update-install')), findsOneWidget);
       expect(find.byKey(const Key('online-update-available')), findsNothing);
       expect(transport.requests, hasLength(1));
+    });
+
+    testWidgets('on mobile data the daily check offers Download instead', (
+      tester,
+    ) async {
+      final transport = _Host(const [])
+        ..add(
+          jsonAnswer({
+            'tag_name': 'v9.0.0',
+            'assets': [
+              {
+                'name': 'PORTA-9.0.0-arm64-v8a.apk',
+                'size': 4096,
+                'digest': 'sha256:${'a' * 64}',
+                'browser_download_url':
+                    'https://github.com/geofreypembwa/porta/releases/download/'
+                    'v9.0.0/PORTA-9.0.0-arm64-v8a.apk',
+              },
+            ],
+          }),
+        );
+      final folder = Directory.systemTemp.createTempSync('porta-screen');
+      final store = OnlineStore();
+      await store.setEnabled(true);
+      await store.setFeature(OnlineFeature.updates, true);
+      await store.setAutoCheck(true);
+      final gateway = NetworkGateway(store: store, transport: transport);
+      final updater = AppUpdater(
+        gateway: gateway,
+        installer: _NoInstaller()..metered = true,
+        abi: 'arm64-v8a',
+        folder: () async => Directory('${folder.path}/updates'),
+      );
+      final online = OnlineServices(
+        store: store,
+        gateway: gateway,
+        updater: updater,
+      );
+      addTearDown(() {
+        online.dispose();
+        folder.deleteSync(recursive: true);
+      });
+      await tester.runAsync(() => online.checkForUpdateIfDue());
+      expect(updater.stage, UpdateStage.idle);
+      // The check itself, and nothing after it.
+      expect(transport.requests, hasLength(1));
+      expect(online.store.activity, hasLength(1));
+      await tester.pumpWidget(_screen(online));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('update-tile')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.byKey(const Key('update-download')), findsOneWidget);
+      expect(find.text('This uses mobile data.'), findsOneWidget);
     });
 
     testWidgets('an offline check shows a calm message', (tester) async {

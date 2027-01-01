@@ -13,6 +13,7 @@ import '../documents/presentation/document_settings_screen.dart';
 import '../images/presentation/image_settings_screen.dart';
 import '../online/online_services.dart';
 import '../online/presentation/online_settings_screen.dart';
+import '../updates/presentation/app_updates_screen.dart';
 import '../video/presentation/video_settings_screen.dart';
 import 'about_screen.dart';
 import 'appearance_screen.dart';
@@ -35,6 +36,7 @@ enum SettingsPage {
   online('Online features'),
   privacy('History & data'),
   haven('Haven'),
+  updates('App updates'),
   about('About PORTA');
 
   const SettingsPage(this.label);
@@ -49,6 +51,11 @@ typedef SettingsEntry = ({String label, SettingsPage page, String words});
 /// Rows every device shows, so a result never leads to a page without it.
 /// `settings_search_test.dart` opens each page and looks for its rows.
 const settingsEntries = <SettingsEntry>[
+  (
+    label: 'Check for updates now',
+    page: SettingsPage.updates,
+    words: 'version upgrade new release',
+  ),
   (label: 'Accent colour', page: SettingsPage.appearance, words: 'theme color'),
   (
     label: 'Black background',
@@ -207,6 +214,7 @@ class _SettingsSearchScreenState extends State<SettingsSearchScreen> {
           ),
           SettingsPage.online => const OnlineSettingsScreen(),
           SettingsPage.privacy => PrivacyScreen(host: host),
+          SettingsPage.updates => const AppUpdatesScreen(),
           // The rest are opened above.
           _ => const AboutScreen(),
         },
@@ -220,7 +228,7 @@ class _SettingsSearchScreenState extends State<SettingsSearchScreen> {
       _query,
       pages: [
         for (final page in SettingsPage.values)
-          if ((page != SettingsPage.online ||
+          if ((page != SettingsPage.online && page != SettingsPage.updates ||
                   OnlineScope.read(context) != null) &&
               (page != SettingsPage.haven || HavenScope.of(context) != null))
             page,

@@ -75,6 +75,7 @@ void main() {
       'Bin',
       'Supported formats',
       'History & data',
+      'App updates',
       'About PORTA',
     ];
     var above = tester.getTopLeft(find.byTooltip('Search settings')).dy;

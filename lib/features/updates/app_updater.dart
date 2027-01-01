@@ -105,8 +105,13 @@ class AppUpdater extends ChangeNotifier {
   }
 
   /// Fetches the update and leaves it ready to install. With [whole] the
-  /// patch is not used.
-  Future<void> download(UpdatePlan plan, {bool whole = false}) async {
+  /// patch is not used. [byItself] is the daily check, with no tap: it fetches
+  /// nothing over a metered connection and leaves the update on offer.
+  Future<void> download(
+    UpdatePlan plan, {
+    bool whole = false,
+    bool byItself = false,
+  }) async {
     if (busy) return;
     final patch = whole ? null : plan.patch;
     _plan = plan;
@@ -127,10 +132,14 @@ class AppUpdater extends ChangeNotifier {
         }
         _set(UpdateStage.downloading);
       }
+      if (byItself && await installer.onMeteredNetwork()) {
+        _set(UpdateStage.idle);
+        return;
+      }
       final folder = await _empty();
       final apk = File('${folder.path}/${plan.whole.name}');
       if (patch == null) {
-        await _fetchWithRetry(plan.whole, apk);
+        await _fetchWithRetry(plan.whole, apk, byItself);
         _set(UpdateStage.preparing);
         if (await _hash(apk.path) != plan.whole.sha256) {
           await apk.delete();
@@ -138,7 +147,7 @@ class AppUpdater extends ChangeNotifier {
         }
       } else {
         final file = File('${folder.path}/${patch.name}');
-        await _fetchWithRetry(patch, file);
+        await _fetchWithRetry(patch, file, byItself);
         _set(UpdateStage.preparing);
         if (await _hash(file.path) != patch.sha256) {
           throw const OnlineFailure(OnlineProblem.badData);
@@ -214,7 +223,13 @@ class AppUpdater extends ChangeNotifier {
 
   /// Fetches [asset], retrying once after [retryDelay] when the connection
   /// dropped or the server took too long. Other failures are shown at once.
-  Future<void> _fetchWithRetry(ReleaseAsset asset, File to) async {
+  /// A download nobody tapped for is not retried once the connection has
+  /// become a metered one, as when Wi-Fi is left behind.
+  Future<void> _fetchWithRetry(
+    ReleaseAsset asset,
+    File to,
+    bool byItself,
+  ) async {
     try {
       await _fetch(asset, to);
     } on OnlineFailure catch (failure) {
@@ -225,6 +240,7 @@ class AppUpdater extends ChangeNotifier {
       _progress = 0;
       _notify();
       await Future<void>.delayed(retryDelay);
+      if (byItself && await installer.onMeteredNetwork()) rethrow;
       await _fetch(asset, to);
     }
   }

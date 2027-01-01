@@ -58,8 +58,9 @@ class OnlineServices {
 
   /// Runs the daily update check when it is allowed and due. When a newer
   /// release has a build for this phone, the update is downloaded in the
-  /// background so the person only has to tap Install. It never throws: a
-  /// failed automatic check or download waits for the next start or a tap.
+  /// background, unless the connection is metered, so the person only has to
+  /// tap Install. It never throws: a failed automatic check or download waits
+  /// for the next start or a tap.
   Future<void> checkForUpdateIfDue() async {
     // The APK of an update that has been installed is only taking room.
     await updater.cleanUp(installed: ReleaseVersion.tryParse(portaVersion));
@@ -67,7 +68,7 @@ class OnlineServices {
     try {
       final info = await updates.check();
       final plan = updater.planFor(info);
-      if (plan != null) await updater.download(plan);
+      if (plan != null) await updater.download(plan, byItself: true);
     } on OnlineFailure {
       // Shown, if at all, in the network activity list.
     }
