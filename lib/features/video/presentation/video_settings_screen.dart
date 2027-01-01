@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../shared/file_labels.dart';
 import '../../settings/privacy_screen.dart';
 import '../data/video_library.dart';
 import '../data/video_store.dart';
@@ -274,7 +275,7 @@ class VideoSettingsScreen extends StatelessWidget {
                 ),
               for (final folder in settings.hiddenFolders)
                 ListTile(
-                  title: Text('Hidden folder: ${folder.split('/').last}'),
+                  title: Text('Hidden folder: ${folderTitle(folder)}'),
                   subtitle: Text(
                     folder,
                     maxLines: 1,

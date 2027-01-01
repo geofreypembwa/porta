@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../shared/file_labels.dart';
 import '../bin/bin.dart';
 import '../images/domain/image_item.dart';
 import '../images/image_services.dart';

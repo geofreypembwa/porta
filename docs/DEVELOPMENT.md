@@ -52,7 +52,7 @@ Compared with Android on 2027-01-01. **Seen** means tried in the running Linux a
 
 | Feature | Linux | Windows (expected, from code) |
 | --- | --- | --- |
-| Libraries for images, videos, audio, documents | Works from folders you choose; no device-wide scan (seen) | Same. Hiding a folder and folder names are **broken**: several places split paths on `/` only |
+| Libraries for images, videos, audio, documents | Works from folders you choose; no device-wide scan (seen) | Same. Hidden folders, Kids view folders and folder names in Videos understand `\` too (tests on Linux only) |
 | Video and audio playback | Works (video seen); needs the system's `libmpv.so.2` | Works; `libmpv` is bundled by `media_kit` |
 | Video thumbnails and covers | Works (seen; was blank until 2027-01-01) | Same code; not run |
 | Hold or Space preview | Works for videos and documents (seen) | Same code; not run |

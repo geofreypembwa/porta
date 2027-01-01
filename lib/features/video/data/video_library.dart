@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
+import '../../../shared/file_labels.dart';
 import '../../device_library/still_on_device.dart';
 import '../../audio/domain/tag_reader.dart';
 import '../../device_library/device_library.dart';
@@ -204,7 +205,7 @@ class VideoLibrary extends ChangeNotifier {
       found.removeWhere((reference, _) {
         if (!reference.isScheme('file')) return false;
         final path = reference.toFilePath();
-        return hidden.any((folder) => path.startsWith('$folder/'));
+        return hidden.any((folder) => isInFolder(path, folder));
       });
     }
     store.markSeen(found.keys);

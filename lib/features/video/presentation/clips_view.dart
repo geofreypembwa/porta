@@ -27,7 +27,7 @@ class _ClipsViewState extends State<ClipsView> {
   /// Each folder's name, with the folder above it where two share a name.
   static Map<String, String> _folderNames(Iterable<String> paths) {
     List<String> parts(String path) =>
-        path.split('/').where((part) => part.isNotEmpty).toList();
+        path.split(RegExp(r'[/\\]')).where((p) => p.isNotEmpty).toList();
     final counts = <String?, int>{};
     for (final path in paths) {
       counts.update(parts(path).lastOrNull, (n) => n + 1, ifAbsent: () => 1);

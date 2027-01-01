@@ -33,12 +33,6 @@ class GalleryItem {
   bool get isClip => clip != null;
 }
 
-/// Whether [folder] is [parent] or lies below it.
-bool isInFolder(String folder, String parent) =>
-    folder == parent ||
-    folder.startsWith('$parent/') ||
-    folder.startsWith('$parent\\');
-
 /// A camera set to keep RAW files writes each shot twice. The RAW is left out
 /// where a photo of the same name lies beside it, unless it is in [keep].
 List<GalleryItem> withoutRawTwins(

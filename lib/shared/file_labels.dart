@@ -47,6 +47,16 @@ String sizeLabel(int? bytes) {
       '${units[unit]}';
 }
 
+/// Whether [path] is [folder] or lies below it. Handles `/` and `\`, so
+/// that Windows paths work like the others.
+bool isInFolder(String path, String folder) {
+  if (path == folder) return true;
+  if (folder.endsWith('/') || folder.endsWith(r'\')) {
+    return path.startsWith(folder);
+  }
+  return path.startsWith('$folder/') || path.startsWith('$folder\\');
+}
+
 /// What a folder is called. A storage's own root has no name of its own, only
 /// a number or a code.
 String folderTitle(String path) {

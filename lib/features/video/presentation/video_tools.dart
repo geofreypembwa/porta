@@ -3,7 +3,8 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
-import '../../../shared/file_labels.dart' show sizeLabel;
+import '../../../shared/file_labels.dart'
+    show folderTitle, isInFolder, sizeLabel;
 import '../../../shared/messages.dart';
 import '../../haven/haven.dart';
 import '../../haven/haven_lock.dart';
@@ -233,7 +234,7 @@ class _VideoCleanupScreenState extends State<VideoCleanupScreen> {
               dense: true,
               leading: const Icon(Icons.folder_outlined),
               title: Text(
-                folder.isEmpty ? 'Saved in PORTA' : folder.split('/').last,
+                folder.isEmpty ? 'Saved in PORTA' : folderTitle(folder),
               ),
               trailing: Text(sizeLabel(bytes)),
             ),
@@ -279,7 +280,7 @@ List<VideoItem> kidsItems(VideoServices video, Iterable<VideoItem> items) {
       if (videos.contains('${item.reference}') ||
           (item.reference.isScheme('file') &&
               folders.any(
-                (folder) => item.reference.toFilePath().startsWith('$folder/'),
+                (folder) => isInFolder(item.reference.toFilePath(), folder),
               )))
         item,
   ];
@@ -313,7 +314,7 @@ class KidsSetupScreen extends StatelessWidget {
           for (final folder in settings.kidsFolders)
             ListTile(
               leading: const Icon(Icons.folder_outlined),
-              title: Text(folder.split('/').last),
+              title: Text(folderTitle(folder)),
               trailing: IconButton(
                 tooltip: 'Take out of Kids view',
                 icon: const Icon(Icons.close),
