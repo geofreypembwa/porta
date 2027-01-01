@@ -7,7 +7,7 @@
 enum OnlineFeature {
   updates(
     label: 'Update check',
-    summary: 'Asks GitHub for the newest PORTA release and downloads it.',
+    summary: 'Gets new PORTA releases from GitHub.',
     sends: 'PORTA’s name and version number only',
     hosts: [
       'api.github.com',
@@ -19,7 +19,7 @@ enum OnlineFeature {
   ),
   lyrics(
     label: 'Lyrics download',
-    summary: 'Finds lyrics for songs, albums and playlists you choose.',
+    summary: 'Looks up lyrics on lrclib.net when you ask.',
     sends: 'the song’s title, artist, album and length',
     hosts: ['lrclib.net'],
     built: true,
@@ -33,7 +33,7 @@ enum OnlineFeature {
   ),
   filmDetails(
     label: 'Film and series details',
-    summary: 'Finds a cover and description for one film or series you choose.',
+    summary: 'Gets a cover and description from TMDB when you ask.',
     sends: 'the title you confirm, with your TMDB key',
     hosts: ['api.themoviedb.org', 'image.tmdb.org'],
     built: true,

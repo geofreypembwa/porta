@@ -254,7 +254,8 @@ class EqSheetBodyState extends State<EqSheetBody> {
       EffectsStatus.applied => 'On. Applied to PORTA’s playback.',
       EffectsStatus.bypassed =>
         'On. Everything is neutral, so nothing changes.',
-      EffectsStatus.unsupported => 'Unavailable here: this audio engine didn’t accept the filters. Your settings are saved.',
+      EffectsStatus.unsupported =>
+        'Not available on this device. Your settings are saved.',
       EffectsStatus.idle => 'On. Applies when a track plays.',
     };
   }
@@ -637,7 +638,7 @@ class EqSheetBodyState extends State<EqSheetBody> {
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 6, 4, 10),
             child: Text(
-              'Double-tap a control’s name to put it back to normal. Crossfade and ReplayGain are in Audio settings.',
+              'Double-tap a name to reset it.',
               style: TextStyle(
                 fontSize: 11.5,
                 height: 1.35,

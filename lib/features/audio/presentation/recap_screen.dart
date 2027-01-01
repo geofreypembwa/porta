@@ -46,15 +46,9 @@ class _RecapScreenState extends State<RecapScreen> {
           appBar: AppBar(title: const Text('Listening recap')),
           body: SafeArea(
             child: !store.countStatistics && years.isEmpty
-                ? const _Note(
-                    'Turn on Count plays in Audio settings and your recap '
-                    'builds up here, on this device only.',
-                  )
+                ? const _Note('Turn on Count plays to build your recap.')
                 : years.isEmpty
-                ? const _Note(
-                    'Nothing yet. Play some music and come back: your recap '
-                    'builds up here, on this device only.',
-                  )
+                ? const _Note('Nothing yet. Play some music.')
                 : _Body(
                     recap: recap,
                     years: years,

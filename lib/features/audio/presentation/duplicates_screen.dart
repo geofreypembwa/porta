@@ -21,45 +21,43 @@ class DuplicatesScreen extends StatelessWidget {
   const DuplicatesScreen({super.key});
 
   @override
-  Widget build(BuildContext context) => libraryBuilder(context, (
-    context,
-    library,
-  ) {
-    final groups = findDuplicateGroups(library.tracks);
-    final theme = Theme.of(context);
-    return AudioPage(
-      title: 'Possible duplicates',
-      body: ListView(
-        padding: EdgeInsets.fromLTRB(
-          16,
-          12,
-          16,
-          24 + bottomOverlayClearance(context),
-        ),
-        children: [
-          Text(
-            'Tracks with the same title and artist and nearly the same length. '
-            'PORTA only lists them; nothing is changed or deleted.',
-            style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
-          ),
-          const SizedBox(height: 12),
-          if (groups.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 48),
-              child: ListNotice('No duplicates found.'),
-            )
-          else ...[
-            Text(
-              countLabel(groups.length, 'duplicate group'),
-              style: theme.textTheme.labelLarge,
+  Widget build(BuildContext context) =>
+      libraryBuilder(context, (context, library) {
+        final groups = findDuplicateGroups(library.tracks);
+        final theme = Theme.of(context);
+        return AudioPage(
+          title: 'Possible duplicates',
+          body: ListView(
+            padding: EdgeInsets.fromLTRB(
+              16,
+              12,
+              16,
+              24 + bottomOverlayClearance(context),
             ),
-            const SizedBox(height: 8),
-            for (final group in groups) _GroupCard(group: group),
-          ],
-        ],
-      ),
-    );
-  });
+            children: [
+              Text(
+                'Same title and artist, nearly the same length. Nothing is '
+                'changed.',
+                style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+              ),
+              const SizedBox(height: 12),
+              if (groups.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 48),
+                  child: ListNotice('No duplicates found.'),
+                )
+              else ...[
+                Text(
+                  countLabel(groups.length, 'duplicate group'),
+                  style: theme.textTheme.labelLarge,
+                ),
+                const SizedBox(height: 8),
+                for (final group in groups) _GroupCard(group: group),
+              ],
+            ],
+          ),
+        );
+      });
 }
 
 class _GroupCard extends StatelessWidget {

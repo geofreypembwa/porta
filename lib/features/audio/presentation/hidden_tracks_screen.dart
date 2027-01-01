@@ -58,7 +58,7 @@ class HiddenTracksScreen extends StatelessWidget {
                       padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
                       child: Text(
                         '${countLabel(hidden.length, 'hidden track')}. '
-                        'They stay on your device and still play from playlists.',
+                        'They still play from playlists.',
                         style: TextStyle(
                           color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),

@@ -197,9 +197,9 @@ class _DeviceLibrarySettingsState extends State<DeviceLibrarySettings>
     final clear = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Clear device library index?'),
+        title: const Text('Clear the scanned list?'),
         content: const Text(
-          'Clears discovered file details. Your original files, Recent, Favorites and collections stay available.',
+          'Your files, Recent, Favorites and collections are kept.',
         ),
         actions: [
           TextButton(
@@ -208,7 +208,7 @@ class _DeviceLibrarySettingsState extends State<DeviceLibrarySettings>
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Clear index'),
+            child: const Text('Clear list'),
           ),
         ],
       ),
@@ -227,9 +227,7 @@ class _DeviceLibrarySettingsState extends State<DeviceLibrarySettings>
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Type the folder’s path. Its files and subfolders leave the library; nothing is deleted.',
-            ),
+            const Text('Type the folder’s path. Nothing is deleted.'),
             const SizedBox(height: 12),
             TextFormField(
               initialValue: typed,
@@ -271,24 +269,20 @@ class _DeviceLibrarySettingsState extends State<DeviceLibrarySettings>
             subtitle: Text(switch (library.access) {
               DeviceAccess.granted => 'Enabled',
               DeviceAccess.limited => 'Limited access',
-              DeviceAccess.unavailable => 'Unavailable in this build',
+              DeviceAccess.unavailable => 'Not available',
             }),
           ),
           if (library.access != DeviceAccess.unavailable)
             ListTile(
               title: const Text('Manage storage access'),
-              subtitle: const Text(
-                'Enable or review All files access in Android Settings.',
-              ),
+              subtitle: const Text('Opens Android settings.'),
               leading: const Icon(Icons.sd_storage_outlined),
               onTap: () => requestDeviceStorage(context, library),
             ),
           ListTile(
             leading: const Icon(Icons.create_new_folder_outlined),
             title: const Text('Grant folder access'),
-            subtitle: const Text(
-              'Authorize a folder once using Android’s folder picker.',
-            ),
+            subtitle: const Text('Let PORTA read a folder you pick.'),
             enabled: !_authorizing,
             onTap: _grantFolder,
           ),
@@ -319,7 +313,7 @@ class _DeviceLibrarySettingsState extends State<DeviceLibrarySettings>
               ),
           ],
           ListTile(
-            title: const Text('Indexing progress'),
+            title: const Text('Scan'),
             subtitle: Text(library.statusMessage),
             trailing: library.running
                 ? TextButton(
@@ -334,10 +328,10 @@ class _DeviceLibrarySettingsState extends State<DeviceLibrarySettings>
                 : null,
           ),
           ListTile(
-            title: const Text('Last successful scan'),
+            title: const Text('Last scan'),
             subtitle: Text(
               library.lastScan == null
-                  ? 'No completed scan'
+                  ? 'Not scanned yet'
                   : dateLabel(library.lastScan!),
             ),
           ),
@@ -351,9 +345,7 @@ class _DeviceLibrarySettingsState extends State<DeviceLibrarySettings>
           ),
           SwitchListTile(
             title: const Text('Include hidden files'),
-            subtitle: const Text(
-              'Includes names starting with a dot and their folders. Changing this rebuilds the index.',
-            ),
+            subtitle: const Text('Names that start with a dot.'),
             value: library.includeHidden,
             onChanged: library.access == DeviceAccess.granted
                 ? library.setHidden
@@ -361,12 +353,7 @@ class _DeviceLibrarySettingsState extends State<DeviceLibrarySettings>
           ),
           const _Heading('Excluded folders'),
           if (library.excluded.isEmpty)
-            const ListTile(
-              title: Text('No folders are excluded'),
-              subtitle: Text(
-                'Excluded folders and the files in them stay out of search, Images, Videos, Audio and Documents.',
-              ),
-            ),
+            const ListTile(title: Text('No folders are excluded')),
           for (final path in library.excluded)
             ListTile(
               leading: const Icon(Icons.folder_off_outlined),
@@ -387,7 +374,7 @@ class _DeviceLibrarySettingsState extends State<DeviceLibrarySettings>
           ),
           const Divider(),
           ListTile(
-            title: const Text('Clear library index'),
+            title: const Text('Clear scanned list'),
             leading: const Icon(Icons.delete_outline),
             onTap: library.access != DeviceAccess.unavailable
                 ? () => _confirmClear(context)

@@ -28,9 +28,6 @@ class ImageSettingsScreen extends StatelessWidget {
             ListTile(
               leading: const Icon(Icons.restart_alt),
               title: const Text('Reset sort and view choices'),
-              subtitle: const Text(
-                'Every image list returns to its default order and thumbnails.',
-              ),
               onTap: () async {
                 await store.resetPreferences();
                 if (context.mounted) {
@@ -67,10 +64,8 @@ class ImageSettingsScreen extends StatelessWidget {
             const Divider(),
             const ListTile(
               leading: Icon(Icons.shield_outlined),
-              title: Text('Your pictures stay unchanged'),
-              subtitle: Text(
-                'Rotating an image only changes how it is shown. PORTA never edits or uploads your pictures.',
-              ),
+              title: Text('Editing a picture saves a copy'),
+              subtitle: Text('The original is not changed.'),
             ),
           ],
         ),

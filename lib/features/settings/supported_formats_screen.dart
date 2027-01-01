@@ -92,27 +92,25 @@ class SupportedFormatsScreen extends StatelessWidget {
             'Images',
             viewable.join(', '),
             note: [
-              'Camera RAW opens the preview the camera stored; Photoshop and '
-                  'Krita files show their flattened picture.',
+              'RAW, Photoshop and Krita files show a flat preview.',
               if (listedOnly.isNotEmpty)
                 'Listed but not opened here: ${listedOnly.join(', ')}.',
-              'Orientation stored in JPEG files is respected.',
             ].join(' '),
           ),
           block(
             'Audio',
             audio.join(', '),
-            note: 'Playback also accepts other common audio files. Tags and artwork are read from MP3, FLAC, Ogg, Opus, M4A, WAV and AIFF.',
+            note: 'Other common audio files may play too.',
           ),
           block(
             'Video',
             video.join(', '),
-            note: 'Playback depends on the codecs inside the file. Embedded subtitles are read; SRT and WebVTT files beside a video are found by name.',
+            note: 'Some videos may not play on every device.',
           ),
           block(
             'Archives',
             'ZIP (also JAR, APK, CBZ), TAR, 7z (also CB7), RAR (also CBR), GZIP, BZIP2, XZ',
-            note: 'PORTA lists what is inside and opens one entry at a time. It does not unpack a whole archive, open password-protected entries.',
+            note: 'Opens one file at a time. Password-protected files can’t be opened.',
           ),
           for (final tier in CapabilityTier.values)
             if (byTier[tier] != null)
@@ -124,9 +122,7 @@ class SupportedFormatsScreen extends StatelessWidget {
                       '${family.label}: ${(names..sort()).join(', ')}',
                 ].join('\n'),
                 note: tier == CapabilityTier.structured
-                    ? 'Previews are simplified. Layout, fonts and some drawings can differ from the original program.'
-                    : tier == CapabilityTier.unsupported
-                    ? 'PORTA lists these files and says so when you open one.'
+                    ? 'Layout and fonts can differ from the original.'
                     : null,
               ),
         ],

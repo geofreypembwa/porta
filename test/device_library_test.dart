@@ -363,10 +363,10 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(home: DeviceLibrarySettings(library: library)),
       );
-      await tester.scrollUntilVisible(find.text('Clear library index'), 300);
-      await tester.tap(find.text('Clear library index'));
+      await tester.scrollUntilVisible(find.text('Clear scanned list'), 300);
+      await tester.tap(find.text('Clear scanned list'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Clear index'));
+      await tester.tap(find.text('Clear list'));
       await tester.pumpAndSettle();
       expect(cleared, isTrue);
       expect(library.count, 0);

@@ -486,7 +486,7 @@ void main() {
       expect(find.textContaining('/music'), findsOneWidget);
       // Only the duplicated recording is listed.
       expect(find.text('Harbor.mp3'), findsNothing);
-      expect(find.textContaining('nothing is changed'), findsOneWidget);
+      expect(find.textContaining('Nothing is changed'), findsOneWidget);
     });
 
     testWidgets('a copy opens the usual track menu', (tester) async {

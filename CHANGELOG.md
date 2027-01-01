@@ -32,6 +32,7 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 
 ### Easier to find your way
 - **Settings has a new layout:** a search at the top, then General, Media, Files, Connections, Privacy and About. The Audio, Videos, Images and Documents settings read in the same order. Recent files is switched on and off under Privacy, and the Bin is under Files.
+- Settings says much less: one short line or none under each setting. Some lines that were not true are gone or corrected.
 - The same actions look and sit the same everywhere, and Recent, Favorites and collections have a Select button.
 - Each list remembers its own sort (earlier choices for Recent, Favorites and collections start fresh).
 - Gallery's Bin, Haven, Clean up pictures and Choose folders are now buttons at the top of Collections.

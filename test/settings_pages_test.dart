@@ -57,13 +57,7 @@ void main() {
     await show(tester, const AudioSettingsScreen());
     expect(headings(tester), ['Playing', 'Display', 'Library', 'History']);
     await show(tester, const VideoSettingsScreen());
-    expect(headings(tester), [
-      'Playing',
-      'Display',
-      'Library',
-      'History',
-      'About playback',
-    ]);
+    expect(headings(tester), ['Playing', 'Display', 'Library', 'History']);
     await show(tester, const DocumentSettingsScreen());
     expect(headings(tester), [
       'Reading',

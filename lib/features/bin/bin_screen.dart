@@ -174,8 +174,7 @@ class _BinScreenState extends State<BinScreen> {
                   ? const Padding(
                       padding: EdgeInsets.all(24),
                       child: Text(
-                        'The bin is empty. Files you delete in PORTA go here '
-                        'first.',
+                        'The bin is empty.',
                         textAlign: TextAlign.center,
                       ),
                     )

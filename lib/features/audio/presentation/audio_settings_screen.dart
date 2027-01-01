@@ -37,7 +37,6 @@ class AudioSettingsScreen extends StatelessWidget {
             const SettingsHeading('Playing'),
             ListTile(
               title: const Text('Default playback speed'),
-              subtitle: const Text('Used when PORTA starts.'),
               trailing: DropdownButton<double>(
                 value: playbackSpeeds.contains(store.defaultSpeed)
                     ? store.defaultSpeed
@@ -79,18 +78,14 @@ class AudioSettingsScreen extends StatelessWidget {
             ),
             SwitchListTile(
               title: const Text('Remember the queue'),
-              subtitle: const Text(
-                'Your queue, song and place are back, paused, when PORTA opens again.',
-              ),
+              subtitle: const Text('Comes back paused next time.'),
               value: store.rememberQueue,
               onChanged: (value) =>
                   runAudioAction(context, () => store.setRememberQueue(value)),
             ),
             SwitchListTile(
               title: const Text('Resume long recordings'),
-              subtitle: const Text(
-                'Audiobooks, lectures and other files of 10 minutes or more continue where you left off.',
-              ),
+              subtitle: const Text('Files of 10 minutes or more.'),
               value: store.resumePositions,
               onChanged: (value) => runAudioAction(
                 context,
@@ -99,7 +94,6 @@ class AudioSettingsScreen extends StatelessWidget {
             ),
             ListTile(
               title: const Text('Crossfade tracks'),
-              subtitle: const Text('Blend the end of one track into the next.'),
               trailing: DropdownButton<int>(
                 value:
                     const [
@@ -132,9 +126,7 @@ class AudioSettingsScreen extends StatelessWidget {
             SwitchListTile(
               key: const ValueKey('gapless-switch'),
               title: const Text('Gapless playback'),
-              subtitle: const Text(
-                'Gets the next track ready early, so albums flow without a pause. Crossfade takes over when it is on.',
-              ),
+              subtitle: const Text('No pause between tracks.'),
               value: store.gapless,
               onChanged: (value) => runAudioAction(
                 context,
@@ -145,7 +137,7 @@ class AudioSettingsScreen extends StatelessWidget {
               key: const ValueKey('mix-switch'),
               title: const Text('Play together with other apps'),
               subtitle: const Text(
-                'PORTA no longer pauses other apps’ audio, and they no longer pause PORTA. Applies from the next track.',
+                'PORTA and other apps don’t pause each other.',
               ),
               value: store.mixWithOthers,
               onChanged: (value) =>
@@ -155,7 +147,7 @@ class AudioSettingsScreen extends StatelessWidget {
               key: const ValueKey('go-on-switch'),
               title: const Text('Continue after other sounds'),
               subtitle: const Text(
-                'When a call or another app’s short sound stops the music, it goes on by itself.',
+                'After a call or another app’s short sound.',
               ),
               value: store.goOnAfterOtherSounds,
               onChanged: (value) => runAudioAction(
@@ -165,9 +157,7 @@ class AudioSettingsScreen extends StatelessWidget {
             ),
             ListTile(
               title: const Text('ReplayGain volume leveling'),
-              subtitle: const Text(
-                'Balances loudness using embedded ReplayGain tags (applies on next track).',
-              ),
+              subtitle: const Text('Only for files with ReplayGain tags.'),
               trailing: DropdownButton<ReplayGainMode>(
                 value: store.replayGain,
                 onChanged: (value) {
@@ -186,7 +176,6 @@ class AudioSettingsScreen extends StatelessWidget {
             if (store.replayGain != ReplayGainMode.off)
               ListTile(
                 title: const Text('ReplayGain preamp'),
-                subtitle: const Text('Extra gain applied to tagged tracks.'),
                 trailing: DropdownButton<double>(
                   value:
                       const [
@@ -217,18 +206,10 @@ class AudioSettingsScreen extends StatelessWidget {
                   ],
                 ),
               ),
-            const ListTile(
-              leading: Icon(Icons.info_outline),
-              title: Text('Audio engine'),
-              subtitle: Text(
-                'Speed changes keep the original pitch. Playback pauses when headphones disconnect.',
-              ),
-            ),
             const Divider(),
             const SettingsHeading('Display'),
             SwitchListTile(
               title: const Text('Compact lists'),
-              subtitle: const Text('Fits more tracks on screen.'),
               value: store.compactList,
               onChanged: (value) =>
                   runAudioAction(context, () => store.setCompactList(value)),
@@ -249,9 +230,6 @@ class AudioSettingsScreen extends StatelessWidget {
             ),
             SwitchListTile(
               title: const Text('Show Continue listening'),
-              subtitle: const Text(
-                'Above your tracks. Home is set in Continue settings.',
-              ),
               value: store.continueRow,
               onChanged: (value) =>
                   runAudioAction(context, () => store.setContinueRow(value)),
@@ -265,7 +243,7 @@ class AudioSettingsScreen extends StatelessWidget {
                 subtitle: Text(
                   library.loading
                       ? 'Refreshing…'
-                      : '${countLabel(library.tracks.length, 'audio file')} known',
+                      : countLabel(library.tracks.length, 'audio file'),
                 ),
                 onTap: library.loading
                     ? null
@@ -278,9 +256,7 @@ class AudioSettingsScreen extends StatelessWidget {
               ),
             SwitchListTile(
               title: const Text('Include music videos in Audio'),
-              subtitle: const Text(
-                'Videos in folders that also contain audio appear as MVs.',
-              ),
+              subtitle: const Text('From folders that also have music.'),
               value: store.includeMusicVideos,
               onChanged: (value) async {
                 final changed = await runAudioAction(
@@ -302,7 +278,7 @@ class AudioSettingsScreen extends StatelessWidget {
                   subtitle:
                       library?.unavailableMusicFolders.contains(folder) == true
                       ? const Text('Unavailable. Reconnect it, then refresh.')
-                      : const Text('Included in music scans'),
+                      : null,
                   trailing: IconButton(
                     tooltip: 'Remove folder from library',
                     icon: const Icon(Icons.remove_circle_outline),
@@ -318,22 +294,18 @@ class AudioSettingsScreen extends StatelessWidget {
               ListTile(
                 leading: const Icon(Icons.create_new_folder_outlined),
                 title: const Text('Add music folder'),
-                subtitle: const Text('Files stay where they are.'),
                 onTap: () => addMusicFolder(context),
               ),
               ListTile(
                 leading: const Icon(Icons.folder_off_outlined),
                 title: const Text('Exclude a subfolder'),
-                subtitle: const Text(
-                  'Ignore downloads, voice notes or duplicate folders during scans.',
-                ),
                 onTap: () => _excludeFolder(context, audio, library),
               ),
               for (final folder in store.excludedMusicFolders)
                 ListTile(
                   leading: const Icon(Icons.folder_off_outlined),
                   title: Text(folder),
-                  subtitle: const Text('Excluded from music scans'),
+                  subtitle: const Text('Excluded'),
                   trailing: IconButton(
                     tooltip: 'Include folder in library',
                     icon: const Icon(Icons.add_circle_outline),
@@ -350,16 +322,16 @@ class AudioSettingsScreen extends StatelessWidget {
             if (library != null) ...[
               ListTile(
                 leading: const Icon(Icons.sell_outlined),
-                title: const Text('Rebuild audio metadata'),
+                title: const Text('Read song details again'),
                 subtitle: const Text(
-                  'Reads tags again from your files. Playlists, Favorites, history and play counts are kept.',
+                  'Playlists, Favorites and history are kept.',
                 ),
                 onTap: () async {
                   if (await confirmAudioAction(
                     context,
-                    title: 'Rebuild audio metadata?',
-                    message: 'PORTA reads tags from every audio file again. This can take a while on large libraries.',
-                    confirm: 'Rebuild',
+                    title: 'Read song details again?',
+                    message: 'This can take a while.',
+                    confirm: 'Read again',
                   )) {
                     await library.rebuildMetadata();
                   }
@@ -368,30 +340,27 @@ class AudioSettingsScreen extends StatelessWidget {
               ListTile(
                 leading: const Icon(Icons.copy_all_outlined),
                 title: const Text('Find duplicate tracks'),
-                subtitle: const Text(
-                  'Lists tracks that look like the same recording. Nothing is changed.',
-                ),
+                subtitle: const Text('Nothing is changed or deleted.'),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => openDuplicates(context),
               ),
               ListTile(
                 leading: const Icon(Icons.visibility_off_outlined),
                 title: const Text('Hidden tracks'),
-                subtitle: Text(
-                  store.hiddenTracks.isEmpty
-                      ? 'Tracks you hide from the library appear here.'
-                      : countLabel(store.hiddenTracks.length, 'hidden track'),
-                ),
+                subtitle: store.hiddenTracks.isEmpty
+                    ? null
+                    : Text(
+                        countLabel(store.hiddenTracks.length, 'hidden track'),
+                      ),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => openHiddenTracks(context),
               ),
               ListTile(
                 leading: const Icon(Icons.image_not_supported_outlined),
-                title: const Text('Clear artwork cache'),
-                subtitle: const Text('Covers are read again when shown.'),
+                title: const Text('Clear saved cover art'),
                 onTap: () {
                   library.clearArtworkCache();
-                  showMessage(context, 'Artwork cache cleared.');
+                  showMessage(context, 'Saved cover art cleared.');
                 },
               ),
             ],
@@ -399,9 +368,6 @@ class AudioSettingsScreen extends StatelessWidget {
             const SettingsHeading('History'),
             SwitchListTile(
               title: const Text('Remember listening history'),
-              subtitle: const Text(
-                'Recently played. Stored only on this device.',
-              ),
               value: store.rememberHistory,
               onChanged: (value) => runAudioAction(
                 context,
@@ -410,9 +376,7 @@ class AudioSettingsScreen extends StatelessWidget {
             ),
             SwitchListTile(
               title: const Text('Count plays'),
-              subtitle: const Text(
-                'Most played. A play counts after 30 seconds, or half of a shorter track.',
-              ),
+              subtitle: const Text('For Most played and your recap.'),
               value: store.countStatistics,
               onChanged: (value) => runAudioAction(
                 context,
@@ -423,11 +387,9 @@ class AudioSettingsScreen extends StatelessWidget {
               key: const ValueKey('open-recap'),
               leading: const Icon(Icons.insights_outlined),
               title: const Text('Listening recap'),
-              subtitle: Text(
-                store.recapYears.isEmpty && !store.countStatistics
-                    ? 'Turn on Count plays to build your recap.'
-                    : 'Your year in music, kept on this device.',
-              ),
+              subtitle: store.recapYears.isEmpty && !store.countStatistics
+                  ? const Text('Turn on Count plays to build your recap.')
+                  : null,
               trailing: const Icon(Icons.chevron_right),
               onTap: () => openRecap(context),
             ),

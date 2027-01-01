@@ -210,15 +210,15 @@ class DeviceLibrary extends ChangeNotifier {
 
   String get statusMessage {
     if (access == DeviceAccess.unavailable) {
-      return 'Device indexing is unavailable in this build.';
+      return 'Scanning is not available.';
     }
     if (access == DeviceAccess.limited) {
-      return 'Enable shared storage access to search your device library.';
+      return 'Allow file access to search this device.';
     }
     if (failed) return 'Library refresh failed. Try refreshing again.';
     if (running) return 'Finding files on your device… $count found';
     if (paused) {
-      return 'Device library indexing is paused. Resume to continue.';
+      return 'Scanning is paused.';
     }
     if (volumes.isEmpty) return 'No shared storage volumes are available.';
     if (incomplete) return 'The library is incomplete. Refresh to continue.';

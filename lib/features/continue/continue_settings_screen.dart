@@ -84,7 +84,7 @@ class ContinueSettingsScreen extends StatelessWidget {
             children: [
               SwitchListTile(
                 title: const Text('Show Continue'),
-                subtitle: const Text('Everywhere, all three at once.'),
+                subtitle: const Text('All three at once.'),
                 value:
                     audio.continueHome ||
                     audio.continueRow ||
@@ -133,10 +133,7 @@ class ContinueSettingsScreen extends StatelessWidget {
               ),
               const Padding(
                 padding: EdgeInsets.all(16),
-                child: Text(
-                  'Choose where each kind appears. Turning one off keeps your '
-                  'places. Opening a file still follows the Resume settings.',
-                ),
+                child: Text('Turning one off keeps your places.'),
               ),
             ],
           );

@@ -427,6 +427,8 @@ void main() {
         300,
         scrollable: find.byType(Scrollable).first,
       );
+      await tester.ensureVisible(find.text('Refresh library'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Refresh library'));
       await tester.pumpAndSettle();
       expect(index.scans, 1);

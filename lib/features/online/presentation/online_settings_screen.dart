@@ -71,9 +71,10 @@ class _OnlineSettingsScreenState extends State<OnlineSettingsScreen> {
           children: [
             const ListTile(
               leading: Icon(Icons.shield_outlined),
-              title: Text('PORTA is offline unless you say otherwise'),
+              title: Text('Off until you turn it on'),
               subtitle: Text(
-                'Nothing here runs until you turn it on. When it does, PORTA talks only to the hosts named below, over HTTPS, sends no account, device or location details, and never sends file names or paths. The one exception is Film and series details: if you turn it on, your own TMDB key goes with each search. Previewing a file never uses the network.',
+                'Each switch says what it sends. File paths and device details '
+                'are never sent.',
               ),
             ),
             SwitchListTile(
@@ -82,9 +83,8 @@ class _OnlineSettingsScreenState extends State<OnlineSettingsScreen> {
               title: const Text('Allow online features'),
               subtitle: Text(
                 store.enabled
-                    ? 'On. Each feature below still has its own switch.'
-                    : 'Off. PORTA makes no network requests. Each feature '
-                          'also has its own switch, which starts off.',
+                    ? 'On. Each feature also has its own switch.'
+                    : 'Off. PORTA makes no network requests.',
               ),
               value: store.enabled,
               onChanged: (value) => _save(store.setEnabled(value)),
@@ -102,7 +102,7 @@ class _OnlineSettingsScreenState extends State<OnlineSettingsScreen> {
               subtitle: Text(
                 store.activity.isEmpty
                     ? 'Nothing has been sent.'
-                    : 'The last ${store.activity.length} requests, newest first.',
+                    : 'Newest first.',
               ),
               trailing: store.activity.isEmpty
                   ? null
@@ -144,11 +144,7 @@ class _OnlineSettingsScreenState extends State<OnlineSettingsScreen> {
         key: Key('online-${feature.name}'),
         secondary: const Icon(Icons.movie_filter_outlined),
         title: Text(feature.label),
-        subtitle: Text(
-          '${feature.summary} Only when you tap “Find details”. Talks to '
-          '${feature.hosts.join(', ')}. Sends ${feature.sends}, no file names '
-          'or paths. What it sends back is kept for up to six months.',
-        ),
+        subtitle: Text('${feature.summary} Sends ${feature.sends}.'),
         value: master && store.featureOn(feature),
         onChanged: master ? (v) => _save(store.setFeature(feature, v)) : null,
       ),
@@ -158,10 +154,9 @@ class _OnlineSettingsScreenState extends State<OnlineSettingsScreen> {
         title: const Text('Your TMDB key'),
         subtitle: Text(
           store.tmdbKey == null
-              ? 'Paste the “API Read Access Token” from your account at '
-                    'themoviedb.org. It is kept on this device and sent only '
-                    'to TMDB, with each search.'
-              : 'Saved on this device and sent only to TMDB. Tap to replace it.',
+              ? 'Paste the “API Read Access Token” from themoviedb.org. '
+                    'Sent only to TMDB.'
+              : 'Saved. Sent only to TMDB. Tap to replace it.',
         ),
         onTap: () => unawaited(_enterKey(context, store)),
         trailing: store.tmdbKey == null
@@ -222,11 +217,7 @@ class _OnlineSettingsScreenState extends State<OnlineSettingsScreen> {
           _ => Icons.cloud_outlined,
         }),
         title: Text(feature.label),
-        subtitle: Text(
-          '${feature.summary} Only when you ask, from a song’s lyrics page. '
-          'Talks to ${feature.hosts.join(', ')}. Sends ${feature.sends}, '
-          'never a file name.',
-        ),
+        subtitle: Text('${feature.summary} Sends ${feature.sends}.'),
         value: store.enabled && store.featureOn(feature),
         onChanged: store.enabled
             ? (v) => _save(store.setFeature(feature, v))
@@ -250,9 +241,7 @@ class _OnlineSettingsScreenState extends State<OnlineSettingsScreen> {
         key: const Key('online-updates'),
         secondary: const Icon(Icons.system_update_alt),
         title: Text(feature.label),
-        subtitle: Text(
-          '${feature.summary} Talks to ${feature.hosts.join(', ')}. Sends ${feature.sends}.',
-        ),
+        subtitle: Text('${feature.summary} Sends ${feature.sends}.'),
         value: on,
         onChanged: master ? (v) => _save(store.setFeature(feature, v)) : null,
       ),
@@ -264,8 +253,7 @@ class _OnlineSettingsScreenState extends State<OnlineSettingsScreen> {
         subtitle: online.updater.abi == null
             ? null
             : const Text(
-                'Also downloads a newer release by itself. This may use '
-                'mobile data.',
+                'Also downloads the update. This may use mobile data.',
               ),
         value: on && store.autoCheck,
         onChanged: on ? (v) => _save(store.setAutoCheck(v)) : null,

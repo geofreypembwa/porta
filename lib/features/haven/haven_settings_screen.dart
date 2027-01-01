@@ -134,8 +134,8 @@ class _HavenSettingsScreenState extends State<HavenSettingsScreen> {
                       title: const Text('Open with a fingerprint'),
                       subtitle: Text(
                         _lock.fingerprintStale
-                            ? 'Turned off because the fingerprints on this phone '
-                                  'changed. Any saved fingerprint will open Haven.'
+                            ? 'Off: this phone’s fingerprints changed. Any saved '
+                                  'fingerprint will open Haven.'
                             : _lock.fingerprintOffered || _lock.fingerprintOn
                             ? 'Any fingerprint saved on this phone will open '
                                   'Haven.'

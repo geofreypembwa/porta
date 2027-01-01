@@ -97,7 +97,10 @@ void main() {
       final tile = find.byKey(const Key('online-lyrics'));
       await tester.scrollUntilVisible(tile, 200);
       expect(find.textContaining('lrclib.net'), findsOneWidget);
-      expect(find.textContaining('never a file name'), findsOneWidget);
+      expect(
+        find.textContaining('title, artist, album and length'),
+        findsOneWidget,
+      );
       expect(tester.widget<SwitchListTile>(tile).onChanged, isNull);
       await online.store.setEnabled(true);
       await tester.pump();
@@ -111,7 +114,7 @@ void main() {
       final online = OnlineServices.inMemory();
       addTearDown(online.dispose);
       await tester.pumpWidget(_screen(online));
-      expect(find.textContaining('api.github.com'), findsOneWidget);
+      expect(find.textContaining('from GitHub'), findsOneWidget);
       expect(
         find.textContaining('PORTA’s name and version number only'),
         findsOneWidget,

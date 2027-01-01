@@ -193,29 +193,20 @@ class _LyricsSettings extends StatelessWidget {
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
                       title: const Text('Follow the song'),
-                      subtitle: const Text(
-                        'Scroll to the line being sung. Scrolling by hand '
-                        'pauses it until you return.',
-                      ),
+                      subtitle: const Text('Scrolls with the singing.'),
                       value: store.lyricsFollow,
                       onChanged: (value) => unawaited(save(follow: value)),
                     ),
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
                       title: const Text('Highlight sweep'),
-                      subtitle: const Text(
-                        'A bright fill runs across the current line.',
-                      ),
+                      subtitle: const Text('Fills the line as it’s sung.'),
                       value: store.lyricsSweep,
                       onChanged: (value) => unawaited(save(sweep: value)),
                     ),
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
                       title: const Text('Blur distant lines'),
-                      subtitle: const Text(
-                        'Lines blur more the further they are from the current '
-                        'one.',
-                      ),
                       value: store.lyricsBlur,
                       onChanged: (value) => unawaited(save(blur: value)),
                     ),
@@ -280,7 +271,6 @@ class _LyricsSettings extends StatelessWidget {
                     ],
                     const SizedBox(height: 4),
                     Text(
-                      'Earlier shows each line sooner; later shows it after. '
                       'Saved for this song only.',
                       style: TextStyle(
                         fontSize: 12,

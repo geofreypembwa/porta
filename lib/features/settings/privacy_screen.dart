@@ -91,9 +91,9 @@ class PrivacyScreen extends StatelessWidget {
               if (library != null) ...[
                 const ListTile(
                   leading: Icon(Icons.shield_outlined),
-                  title: Text('Everything stays on this device'),
+                  title: Text('No account, ads or analytics'),
                   subtitle: Text(
-                    'PORTA has no account, ads or analytics, and previews local files without using the network. Online features, such as looking up lyrics, are off unless you turn them on in Settings. All files access, if you allow it in Android, is used only to find and open your files on this device. Clearing data here never deletes your original files, Favorites, collections or playlists.',
+                    'Clearing here keeps your files, Favorites, collections and playlists.',
                   ),
                 ),
                 if (HavenScope.of(context) case final haven?)
@@ -102,25 +102,18 @@ class PrivacyScreen extends StatelessWidget {
                     title: const Text('Files in Haven'),
                     subtitle: Text(
                       haven.lock.onComputer
-                          ? 'Haven keeps files encrypted in PORTA’s own storage, '
-                                'behind your Haven PIN. If you lose both the PIN '
-                                'and the recovery code they are lost. PORTA’s '
-                                'Favorites and history may still name a file you '
-                                'moved in. They are never backed up. Nothing on '
-                                'this page changes them.'
-                          : 'Haven keeps files in PORTA’s own storage, behind your '
-                                'Haven PIN. Other apps cannot open them on a normal phone. '
-                                'They are not encrypted: someone with root access could '
-                                'read them. They are never backed up, and uninstalling '
-                                'PORTA or clearing its data in Android deletes them. '
-                                'Nothing on this page changes them.',
+                          ? 'Encrypted, and never backed up. Lose both your PIN and '
+                                'recovery code and they are gone. Favorites and history '
+                                'may still show their names.'
+                          : 'Not encrypted, and never backed up. Uninstalling PORTA '
+                                'or clearing its data deletes them.',
                     ),
                   ),
                 const _Section('Recent files'),
                 SwitchListTile(
                   title: const Text('Keep recent files'),
                   subtitle: const Text(
-                    'Turning this off also clears recent history.',
+                    'Turning this off also clears the list.',
                   ),
                   value: library.rememberRecent,
                   onChanged: (value) async {
@@ -140,8 +133,7 @@ class PrivacyScreen extends StatelessWidget {
                   title: 'Clear recent files',
                   detail: '${library.recent.length} files',
                   empty: library.recent.isEmpty,
-                  message:
-                      'The Recent list is emptied. Files stay where they are.',
+                  message: 'Your files stay.',
                   run: () => library.clearRecent(),
                 ),
               ] else
@@ -188,9 +180,9 @@ class PrivacyScreen extends StatelessWidget {
                   run: audio.store.clearBookmarks,
                 ),
                 _Item(
-                  title: 'Clear artwork cache',
-                  detail: 'Re-read when needed',
-                  message: 'Cover art is read again from your files.',
+                  title: 'Clear saved cover art',
+                  detail: 'Read again when needed',
+                  message: 'It is read again from your files.',
                   run: () async => audio.loadedLibrary?.clearArtworkCache(),
                 ),
                 _Item(
@@ -256,7 +248,7 @@ class PrivacyScreen extends StatelessWidget {
                 _Item(
                   title: 'Clear thumbnails',
                   detail: 'Made again when needed',
-                  message: 'Cached video thumbnails are deleted.',
+                  message: 'Video thumbnails are deleted.',
                   run: () => video.platform.clearThumbnails(),
                 ),
                 if (kind == HistoryKind.video)

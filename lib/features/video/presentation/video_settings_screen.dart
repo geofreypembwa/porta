@@ -98,19 +98,20 @@ class VideoSettingsScreen extends StatelessWidget {
                 'countdown',
                 'Countdown before the next video',
                 settings.countdown,
-                subtitle: 'In the full player, 5 seconds you can cancel.',
+                subtitle: '5 seconds in the full player. You can cancel.',
               ),
               toggle(
                 'autoplay',
                 'Play the next video automatically',
                 settings.autoplay,
-                subtitle: 'Playlists, Play all and Shuffle always continue. With this off, a single video stops at the end.',
+                subtitle: 'Playlists, Play all and Shuffle always continue.',
               ),
               toggle(
                 'skipIntro',
                 'Offer to skip intros',
                 settings.skipIntro,
-                subtitle: 'In series. Mark where a season’s intro starts and ends in the player’s More panel; a chapter named Intro works by itself.',
+                subtitle:
+                    'For series. Mark the intro from the player’s More menu.',
               ),
               choice<int>('Skip back', settings.seekBack, [
                 for (final s in const [5, 10, 15, 30]) (s, '$s s'),
@@ -185,15 +186,13 @@ class VideoSettingsScreen extends StatelessWidget {
                   'brightnessGesture',
                   'Swipe for brightness',
                   settings.brightnessGesture,
-                  subtitle:
-                      'Changes the screen brightness for the player only.',
+                  subtitle: 'In the player only.',
                 ),
               toggle(
                 'volumeGesture',
                 'Swipe for volume',
                 settings.volumeGesture,
-                subtitle:
-                    'Changes PORTA’s volume, never above your system volume.',
+                subtitle: 'PORTA’s own volume, not the phone’s.',
               ),
               toggle('pinchZoom', 'Pinch to zoom', settings.pinchZoom),
               const SettingsHeading('Subtitles and audio', minor: true),
@@ -201,7 +200,7 @@ class VideoSettingsScreen extends StatelessWidget {
                 'autoSubtitles',
                 'Load matching subtitle files',
                 settings.autoSubtitles,
-                subtitle: 'Uses an .srt, .vtt, .ass or .ssa file named like the video in the same folder.',
+                subtitle: 'With the video’s name, in the same folder.',
               ),
               ListTile(
                 title: const Text('Preferred subtitle language'),
@@ -235,7 +234,6 @@ class VideoSettingsScreen extends StatelessWidget {
                 'resumeAudioAfterVideo',
                 'Resume music after a video',
                 settings.resumeAudioAfterVideo,
-                subtitle: 'When a video paused Audio, Audio continues after the video closes.',
               ),
               const SettingsHeading('Decoding', minor: true),
               choice<DecoderMode>('Video decoding', settings.decoder, [
@@ -244,7 +242,8 @@ class VideoSettingsScreen extends StatelessWidget {
               const ListTile(
                 dense: true,
                 title: Text(
-                  'Automatic uses hardware when the engine considers it safe. If hardware decoding fails, PORTA tries software once and tells you. Software decoding can use more battery. Changes apply to the next video.',
+                  'Keep Automatic unless a video plays badly. Changes apply to the '
+                  'next video.',
                 ),
               ),
               const SettingsHeading('Display'),
@@ -252,7 +251,7 @@ class VideoSettingsScreen extends StatelessWidget {
                 'miniFloating',
                 'Floating video window',
                 settings.miniFloating,
-                subtitle: 'Drag it anywhere in PORTA and pinch to resize. Off: a bar at the bottom.',
+                subtitle: 'Off: a bar at the bottom.',
               ),
               if (video.platform.thumbnailsSupported)
                 toggle('thumbnails', 'Show thumbnails', settings.thumbnails),
@@ -260,8 +259,6 @@ class VideoSettingsScreen extends StatelessWidget {
                 'continueRow',
                 'Show Continue watching',
                 settings.continueRow,
-                subtitle:
-                    'Above the lists here. Home is set in Continue settings.',
               ),
               const SettingsHeading('Library'),
               if (library != null)
@@ -271,7 +268,7 @@ class VideoSettingsScreen extends StatelessWidget {
                   subtitle: Text(
                     library.loading
                         ? 'Refreshing…'
-                        : '${plural(library.items.length, 'video')} known',
+                        : plural(library.items.length, 'video'),
                   ),
                   onTap: library.loading ? null : library.refresh,
                 ),
@@ -320,18 +317,13 @@ class VideoSettingsScreen extends StatelessWidget {
                 ListTile(
                   leading: const Icon(Icons.info_outline),
                   title: const Text('Refresh video details'),
-                  subtitle: const Text(
-                    'Reads durations and resolutions again. Keeps history, titles and bookmarks.',
-                  ),
+                  subtitle: const Text('History and bookmarks are kept.'),
                   onTap: library.refreshMetadata,
                 ),
               if (video.platform.thumbnailsSupported) ...[
                 ListTile(
                   leading: const Icon(Icons.image_not_supported_outlined),
                   title: const Text('Clear thumbnails'),
-                  subtitle: const Text(
-                    'They are made again when shown. Videos are not changed.',
-                  ),
                   onTap: () async {
                     await video.platform.clearThumbnails();
                     if (context.mounted) {
@@ -345,22 +337,15 @@ class VideoSettingsScreen extends StatelessWidget {
                 'recordHistory',
                 'Record watch history and views',
                 settings.recordHistory,
-                subtitle: 'Recently watched and Most watched. Stored only on this device.',
+                subtitle: 'For Recently watched and Most watched.',
               ),
               toggle(
                 'savePositions',
                 'Remember where videos were left',
                 settings.savePositions,
-                subtitle: 'Continue watching and resume. Separate from watch history.',
+                subtitle: 'For resume and Continue watching.',
               ),
               const ClearHistoryTile(HistoryKind.video),
-              const SettingsHeading('About playback'),
-              const Padding(
-                padding: EdgeInsets.fromLTRB(20, 0, 20, 0),
-                child: Text(
-                  'PORTA plays video with the libmpv engine. What plays depends on the codec and your device, not just the file extension. Subtitles: SRT and WebVTT files, and text subtitle tracks inside videos. Styled ASS/SSA tracks show as plain text; image-based subtitles (PGS, VobSub) are not shown. Full container metadata is read on Android (MP4 and MOV duration is also read on desktop); offline thumbnails work on Android and desktop.',
-                ),
-              ),
             ],
           );
         },

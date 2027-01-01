@@ -180,9 +180,8 @@ class _UpdateTileState extends State<UpdateTile> {
           scrollable: true,
           title: const Text('Allow PORTA to install updates'),
           content: const Text(
-            'Android asks for this once. On the next screen turn on “Allow '
-            'from this source”, then come back. PORTA will open the '
-            'installer.',
+            'Turn on “Allow from this source” on the next screen, then '
+            'come back.',
           ),
           actions: [
             TextButton(

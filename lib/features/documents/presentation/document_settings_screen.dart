@@ -36,9 +36,6 @@ class DocumentSettingsScreen extends StatelessWidget {
             ),
             SwitchListTile(
               title: const Text('Keep screen on'),
-              subtitle: const Text(
-                'The screen does not sleep while a document is open.',
-              ),
               value: store.keepScreenOn,
               onChanged: store.setKeepScreenOn,
             ),
@@ -46,19 +43,12 @@ class DocumentSettingsScreen extends StatelessWidget {
             const SettingsHeading('Display'),
             SwitchListTile(
               title: const Text('Show Continue reading on Documents'),
-              subtitle: const Text(
-                'Above your documents. Home is set in Continue settings.',
-              ),
               value: store.resumeCard,
               onChanged: (value) =>
                   _run(context, () => store.setResumeCard(value)),
             ),
             SwitchListTile(
               title: const Text('Show previews'),
-              subtitle: const Text(
-                'A picture of the first page, cells or lines of each document '
-                'in lists. Drawn on this device and never saved or sent.',
-              ),
               value: store.previews,
               onChanged: (value) =>
                   _run(context, () => store.setPreviews(value)),
@@ -101,7 +91,6 @@ class DocumentSettingsScreen extends StatelessWidget {
                 ListTile(
                   leading: const Icon(Icons.create_new_folder_outlined),
                   title: const Text('Add a folder'),
-                  subtitle: const Text('Files stay where they are.'),
                   onTap: () async {
                     final folder = await pickFolder!();
                     if (folder == null || !context.mounted) return;
@@ -114,18 +103,13 @@ class DocumentSettingsScreen extends StatelessWidget {
             const SettingsHeading('History'),
             SwitchListTile(
               title: const Text('Remember reading history'),
-              subtitle: const Text(
-                'Recently opened in Documents. Separate from PORTA Recent.',
-              ),
+              subtitle: const Text('PORTA’s Recent is separate.'),
               value: store.rememberHistory,
               onChanged: (value) =>
                   _run(context, () => store.setRememberHistory(value)),
             ),
             SwitchListTile(
               title: const Text('Save reading positions'),
-              subtitle: const Text(
-                'Pages, lines and sheets, stored only on this device.',
-              ),
               value: store.savePositions,
               onChanged: (value) =>
                   _run(context, () => store.setSavePositions(value)),

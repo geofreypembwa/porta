@@ -219,7 +219,7 @@ void main() {
       for (final entry in ['Refresh library', 'Add music folder']) {
         await tester.scrollUntilVisible(
           find.text(entry),
-          300,
+          100,
           scrollable: find.byType(Scrollable).first,
         );
         expect(find.text(entry), findsOneWidget);

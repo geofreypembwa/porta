@@ -79,9 +79,7 @@ class LibraryFoldersScreen extends StatelessWidget {
               const ListTile(
                 leading: Icon(Icons.info_outline),
                 title: Text('Choose where PORTA looks'),
-                subtitle: Text(
-                  'PORTA lists files from the folders below and from files you open. It scans only on this device, never reads inside files to list them, and never changes them. Remove a folder to stop listing its files.',
-                ),
+                subtitle: Text('Removing a folder never deletes its files.'),
               ),
               for (final (label, folders, add, remove, reload) in groups) ...[
                 Padding(
