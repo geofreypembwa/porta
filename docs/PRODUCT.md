@@ -196,7 +196,9 @@ Kept on purpose: holding a picture selects in Images and Gallery (holding other 
 
 ### Casting and other storage (plan, 2027-01-01)
 
-Asked for by the owner. **A plan only: nothing here is approved or built, and no package is added.** Each feature that uses the network needs its own approved stage ([rules](../AGENTS.md#product-and-architecture)). Effort is relative: **S** no new network code, **M** one protocol with its screens and tests, **L** that plus native libraries, accounts or outside review.
+Asked for by the owner. **Owner's answer (2027-01-01):** all four kinds of storage are wanted (USB, SD card, home network and cloud). Casting should reach many kinds of devices; which ones has not been looked into, so the plan aims for broad coverage. The [decisions](#decisions-for-the-owner) below are still open.
+
+**A plan only: nothing here is approved or built, and no package is added.** Each feature that uses the network needs its own approved stage ([rules](../AGENTS.md#product-and-architecture)). Effort is relative: **S** no new network code, **M** one protocol with its screens and tests, **L** that plus native libraries, accounts or outside review.
 
 #### Casting to a TV
 
@@ -205,7 +207,19 @@ Asked for by the owner. **A plan only: nothing here is approved or built, and no
 | **Screen mirroring** or a cable | Android: a button that opens the system's cast panel (not every phone has one). Windows: Win+K. Linux: a separate app such as GNOME Network Displays. | None. No network code in PORTA. | S |
 | **DLNA/UPnP** (most smart TVs) | All three. | A small client of our own (SSDP and SOAP; `xml` is already a dependency), or [`dart_cast`](https://pub.dev/packages/dart_cast) (MIT, young: 0.8.1, 4 likes). | M |
 | **Chromecast** | All three. | Google's Cast SDK is proprietary, needs Google Play services and is Android only, so not for a free app. The open way speaks the protocol directly, as VLC does; it is unofficial and can break. Own code or `dart_cast`. | M to L |
-| **AirPlay** | No Apple sender library for these systems. | `dart_cast` has video by address only; AirPlay 2 unverified, never tried on an Apple TV. | L, no test hardware. Leave out. |
+| **AirPlay** | No Apple sender library for these systems. | The protocol is reverse-engineered. `dart_cast` sends video by address only; its AirPlay 2 is unverified and never tried on an Apple TV. | L. Last; needs a device to test on. |
+
+**Which devices each reaches.** No one method reaches everything, so broad coverage means one "Cast to" list fed by several methods, each behind the same interface. This table is mostly from third-party pages, not maker specifications; check a real model before promising it.
+
+| Device | Mirroring | DLNA | Chromecast | AirPlay |
+| --- | --- | --- | --- | --- |
+| Chromecast, Google TV, TVs with Google Cast | Depends on the phone; not Win+K | Usually only with an app | Yes | Some |
+| Samsung and LG TVs | Yes | Many; check the model | Some newer models | From about 2018 |
+| Roku | Many models | Not confirmed | No | Many models |
+| Fire TV | Most | Not confirmed | No | TVs with Fire TV built in, not the sticks |
+| Apple TV | No | No | No | Yes |
+
+Fire TV also has Amazon's Matter Casting, not looked into here. Speakers that take DLNA or Chromecast come with the same work.
 
 **What a TV plays.** PORTA converts nothing, and converting would be a large feature of its own.
 
@@ -258,21 +272,24 @@ Opening local files stays offline and unchanged.
 
 #### Recommended order
 
-1. Try SD card and USB on hardware, and add the button to the system's cast panel (S, no rule changes).
-2. DLNA: it builds the gate and the file server.
-3. Chromecast, on the same server.
-4. WebDAV and Nextcloud, then SMB, then SFTP.
-5. Cloud accounts last: the system picker and sync folders cover much of it already.
+Casting and storage can run side by side, apart from the gate both need.
+
+| Step | Casting | Storage |
+| --- | --- | --- |
+| 1 | The button to the system's cast panel (S, no rule changes). | Try SD card and USB on hardware, and cloud apps in the system picker (no new network code). |
+| 2 | DLNA: it builds the gate and the file server. | WebDAV and Nextcloud, through the same kind of gate. |
+| 3 | Chromecast, on the same server. | SMB, then SFTP. |
+| 4 | AirPlay, once there is a device to test with. It adds mainly Apple TV, and Roku without mirroring. | Direct Dropbox, OneDrive and Google Drive sign-in, if the picker and sync folders are not enough. |
 
 #### Decisions for the owner
 
-1. May PORTA talk to devices on the home network, with the rule changes above?
-2. Chromecast through the unofficial open protocol, or no Chromecast?
+1. May PORTA talk to devices on the home network, with the rule changes above? Both casting and home-network storage need it.
+2. Chromecast through the unofficial open protocol, or no Chromecast? Without it, Google TVs get only mirroring or DLNA through an app.
 3. Is unencrypted streaming at home acceptable, with a warning?
 4. Write our own DLNA and Chromecast code (recommended: less to trust), or add `dart_cast`?
 5. Which share protocols, and read-only at first (recommended)?
-6. Direct cloud sign-in at all? If so, who holds the developer accounts?
-7. Which TV, Chromecast or network share can be used for testing?
+6. Cloud: are the system picker and sync folders enough, or is direct sign-in wanted too? If so, for which services, and who holds the developer accounts?
+7. Which TVs, sticks or network shares can be used for testing?
 
 Facts checked online 2027-01-01; check them again when a stage is approved.
 
