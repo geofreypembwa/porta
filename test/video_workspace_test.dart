@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -160,9 +161,13 @@ void main() {
     final sessions = <FakeVideoSession>[];
     final video = fakeVideo(sessions: sessions);
     await tester.pumpWidget(PortaApp(pickFile: () async => null, video: video));
-    unawaited(
-      video.playback.playSelection(memorySelection('Lecture.mp4', const [])),
+    final lecture = SelectedFile(
+      details: const FileDetails(name: 'Lecture.mp4'),
+      access: TestFileAccess(Uint8List(0)),
+      // Not a file: path, so nothing is looked for on the real disk.
+      reference: Uri.parse('content://test/Lecture.mp4'),
     );
+    unawaited(video.playback.playSelection(lecture));
     await pumpPlayback(tester);
     expect(find.byType(VideoMiniPlayer), findsOneWidget);
     expect(find.text('Lecture'), findsOneWidget);
@@ -179,11 +184,83 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(video.playback.playing, isTrue);
+
+    // Opening a finished video plays it again, not a black picture.
+    sessions.single.finish();
+    await pumpPlayback(tester);
+    expect(video.playback.ended, isTrue);
+    await tester.tap(find.text('Lecture'));
+    await pumpPlayback(tester);
+    expect(video.playback.playing, isTrue);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    // So does opening the same file again from Browse or Recent.
+    sessions.single.finish();
+    await pumpPlayback(tester);
+    unawaited(video.playback.playSelection(lecture));
+    await pumpPlayback(tester);
+    expect(video.playback.playing, isTrue);
+    expect(sessions, hasLength(1));
+
     await tester.tap(find.byTooltip('Close video'));
     await tester.pumpAndSettle();
     expect(video.playback.active, isFalse);
     expect(sessions.single.disposed, isTrue);
     expect(find.text('Lecture'), findsNothing);
+  });
+
+  testWidgets('a screen reader finds the bar and can open the player', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final video = fakeVideo();
+    await tester.pumpWidget(PortaApp(pickFile: () async => null, video: video));
+    unawaited(
+      video.playback.playSelection(memorySelection('Lecture.mp4', const [])),
+    );
+    await pumpPlayback(tester);
+
+    final bar = tester.getSemantics(
+      find.bySemanticsLabel('Video: Lecture. Open player.'),
+    );
+    // Only the bar, not the screen it lies on, and it can be activated.
+    expect(bar.rect.height, lessThan(100));
+    expect(bar.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+    for (final name in ['Pause video', 'Close video']) {
+      expect(
+        tester.getSemantics(find.byTooltip(name)).rect.size,
+        const Size(48, 48),
+        reason: name,
+      );
+    }
+    await video.playback.stop();
+    await tester.pumpAndSettle();
+    semantics.dispose();
+  });
+
+  testWidgets('the note about software decoding goes by itself', (
+    tester,
+  ) async {
+    final video = VideoServices.inMemory(
+      createSession: (file, decoder) => FakeVideoSession(
+        file,
+        decoder,
+        failToDecode: decoder != DecoderMode.software,
+      ),
+    );
+    await tester.pumpWidget(PortaApp(pickFile: () async => null, video: video));
+    unawaited(
+      video.playback.playSelection(memorySelection('Old.avi', const [])),
+    );
+    await pumpPlayback(tester);
+    expect(video.playback.message, contains('software decoding'));
+
+    await tester.pump(VideoPlayback.noticeShownFor);
+    await tester.pumpAndSettle();
+    expect(video.playback.message, isNull);
+    await video.playback.stop();
+    await tester.pumpAndSettle();
   });
 
   testWidgets('the full player counts down to the next video', (tester) async {

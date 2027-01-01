@@ -4,6 +4,12 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 
 ## [Unreleased]
 
+### Video
+- The note about switching to software decoding goes away after a few seconds. It stayed over the rotate and speed buttons.
+- A video that needs software decoding now plays when it is opened from another app or from Haven. It said the video was no longer available.
+- Opening a finished video again plays it, instead of showing a black picture.
+- A screen reader now reads the small video bar as one button that opens the player. It named the whole screen before.
+
 ### Gallery and Images
 - The memory offered after another now comes only from the folders Gallery shows.
 - With the camera switched off and nothing else to show, Gallery says so.
@@ -71,7 +77,9 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 - OpenDocument (ODT, ODS, ODP), RTF and macro-enabled or template Word and PowerPoint files open in a simple view. Macros are never read.
 - eBooks open in a reader with chapters, contents and your place: EPUB, FB2, MOBI and AZW3. Books locked with DRM are not opened.
 - Saved web pages (MHTML) and XPS documents open as their words.
-- AMR voice notes, 3GA and MIDI files play on Android.
+- AMR voice notes, 3GA and MIDI files play on Android, and are listed in Audio.
+- Books keep the text size you choose, and each part ends with a button to the next.
+- With large text on a narrow phone, the bar over Videos, Documents, Images and Audio no longer runs off the screen.
 
 ### Linux
 - Videos show thumbnails and covers on Linux. They were always blank before.

@@ -50,9 +50,13 @@ class VideoMiniPlayer extends StatelessWidget {
                         child: Row(
                           children: [
                             Expanded(
+                              // Its own node: merged upwards, it would name
+                              // the whole screen.
                               child: Semantics(
+                                container: true,
                                 button: true,
                                 label: 'Video: ${item.title}. Open player.',
+                                onTap: () => openVideoPlayer(context),
                                 excludeSemantics: true,
                                 child: InkWell(
                                   onTap: () => openVideoPlayer(context),
@@ -168,6 +172,9 @@ class _PullUpState extends State<_PullUp> {
 
   @override
   Widget build(BuildContext context) => GestureDetector(
+    // For a screen reader the bar itself opens the player; a drag would only
+    // offer to scroll it.
+    excludeFromSemantics: true,
     onVerticalDragStart: (_) => _up = 0,
     onVerticalDragUpdate: (details) {
       final up = _up;

@@ -25,8 +25,12 @@ import 'video_sheets.dart';
 import '../../../shared/messages.dart';
 
 /// Opens the player for the current video session. Never starts a new one.
-Future<void> openVideoPlayer(BuildContext context) =>
-    Navigator.of(context).push<void>(videoPlayerRoute());
+Future<void> openVideoPlayer(BuildContext context) {
+  // A video that has finished would show black, so opening it plays it again.
+  final playback = VideoScope.of(context).playback;
+  if (playback.ended && playback.upNext == null) unawaited(playback.play());
+  return Navigator.of(context).push<void>(videoPlayerRoute());
+}
 
 Route<void> videoPlayerRoute() =>
     MaterialPageRoute(builder: (_) => const VideoPlayerScreen());

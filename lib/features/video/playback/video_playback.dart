@@ -156,6 +156,21 @@ class VideoPlayback extends ChangeNotifier {
   /// A message about the last failure or a decoder change.
   String? message;
 
+  /// How long a passing notice, unlike a failure, stays over the picture.
+  static const noticeShownFor = Duration(seconds: 6);
+  Timer? _noticeEnd;
+
+  /// Says [text] for a while; it covers buttons.
+  void _notice(String text) {
+    message = text;
+    _noticeEnd?.cancel();
+    _noticeEnd = Timer(noticeShownFor, () {
+      if (message != text) return;
+      message = null;
+      _notify();
+    });
+  }
+
   // State ------------------------------------------------------------------
 
   VideoSession? get session => _session;
@@ -331,6 +346,8 @@ class VideoPlayback extends ChangeNotifier {
       final asked = _resumeRequest == reference;
       _resumeRequest = null;
       if (asked && pendingResume != null) await resumeSaved();
+      // Finished: opened again, it plays again.
+      if (ended && upNext == null) await play();
       return;
     }
     _handedOver[reference] = selection;
@@ -1242,9 +1259,15 @@ class VideoPlayback extends ChangeNotifier {
       final token = ++_token;
       final position = _lastPosition;
       final wasPlaying = _playWhenReady || failed.state.playing;
+      final handed = _ownsSelection ? null : _selection;
       await _release(keepAccounting: true);
       if (token != _token) return;
-      message = 'Hardware decoding failed, so PORTA is using software decoding. This can use more battery.';
+      // A file from another app or from Haven cannot be opened again by
+      // its reference, so the retry gets the same one.
+      if (handed != null) _handedOver[entry.track.reference] = handed;
+      _notice(
+        'Hardware decoding failed, so PORTA is using software decoding. This can use more battery.',
+      );
       _startAt = position;
       _playWhenReady = wasPlaying;
       _reportedDuration = null;
@@ -1462,6 +1485,7 @@ class VideoPlayback extends ChangeNotifier {
     _token++;
     _sleepTimer?.cancel();
     _countdownTimer?.cancel();
+    _noticeEnd?.cancel();
     _backgroundPause?.cancel();
     unawaited(_pipChanges?.cancel());
     unawaited(_release());
