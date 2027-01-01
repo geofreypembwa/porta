@@ -65,7 +65,8 @@ Tiers: **Original layout** (what the file contains, laid out as the file says), 
 | PPTX | Preview with limitations | `office_viewer_engine_dart` 0.1.1 | Previous builds opened files | Not verified | Embedded media, chart data and fonts are omitted with a notice instead of refusing the file. Slideshow and speaker notes; no animation or transitions. |
 | CSV, TSV | Original layout | PORTA spreadsheet grid | Not verified | Not verified | Exact values; separator and encoding detected. |
 | TXT, LOG, code, JSON, XML, YAML, INI | Original layout | PORTA text reader | TXT verified earlier | Not verified | Limited to 512 KiB. UTF-8, UTF-16 (with a byte-order mark), Latin-1 fallback. Go to line, positions. |
-| Markdown | Text only | PORTA text reader | — | — | No formatted preview. |
+| Markdown | Preview with limitations | PORTA Markdown view | Not verified | Not verified | Headings, lists, quotes, code, tables, emphasis. HTML stays as text; links and pictures are named, never fetched. Source view. 4 MiB. |
+| VCF, ICS | Preview with limitations | PORTA cards | Not verified | Not verified | Card pictures and reminders left out; repeats named; named time zones shown as written. |
 | HTML | Preview with limitations | Static HTML preview | Verified earlier | Verified earlier | Scripts, network, forms and remote images are blocked. |
 | DOC, XLS, PPT, PPS, ODT, ODS, ODP, RTF, DOCM, PPTM, XLSB, PPSX, DOTX | Not supported yet | — | — | — | Each says why and suggests a modern copy. |
 | EPUB, MOBI, AZW, FB2, MHTML, XPS, DjVu, CHM | Not supported yet | — | — | — | No DRM removal, ever. |

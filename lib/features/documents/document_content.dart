@@ -2,6 +2,8 @@ import 'dart:isolate';
 import 'dart:math' as math;
 
 import '../files/file_access.dart';
+import 'formats/info_cards.dart';
+import 'formats/markdown.dart';
 import 'spreadsheet/delimited_reader.dart' show decodeText;
 import 'static_html.dart';
 import 'text_format.dart';
@@ -67,8 +69,16 @@ class DocumentContent {
     required this.text,
     required this.tokens,
     this.preview,
+    this.blocks = const [],
+    this.cards = const [],
     this.encoding = 'UTF-8',
   });
+
+  /// A Markdown file's blocks.
+  final List<Block> blocks;
+
+  /// The contacts or events of a vCard or calendar file.
+  final List<InfoCard> cards;
 
   final String text;
 
@@ -101,6 +111,12 @@ class DocumentContent {
         text: text,
         tokens: _tokenize(text, format, extension),
         preview: format == TextFormat.html ? parseStaticHtml(text) : null,
+        blocks: format == TextFormat.markdown ? parseMarkdown(text) : const [],
+        cards: switch (format) {
+          TextFormat.contacts => parseContacts(text),
+          TextFormat.calendar => parseCalendar(text),
+          _ => const [],
+        },
         encoding: decoded.encoding,
       );
     });
@@ -136,7 +152,8 @@ const _tokenLimit = 15000;
 
 List<TextToken> _tokenize(String text, TextFormat format, String? extension) {
   final rules = switch (format) {
-    TextFormat.plain => null,
+    TextFormat.plain || TextFormat.contacts || TextFormat.calendar => null,
+    TextFormat.markdown => _markdownRules,
     TextFormat.html || TextFormat.xml => _markupRules,
     TextFormat.json => _jsonRules,
     TextFormat.source => switch (extension) {
@@ -148,7 +165,6 @@ List<TextToken> _tokenize(String text, TextFormat format, String? extension) {
       'yaml' || 'yml' => _yamlRules,
       'toml' => _tomlRules,
       'ini' || 'conf' || 'cfg' || 'properties' => _iniRules,
-      'md' || 'markdown' => _markdownRules,
       'rs' => _rustRules,
       _ => _cRules,
     },

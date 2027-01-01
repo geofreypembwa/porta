@@ -118,9 +118,31 @@ const _code = DocumentFormat(
 const _markdown = DocumentFormat(
   'Markdown',
   DocumentFamily.text,
-  CapabilityTier.textOnly,
-  viewer: _text,
-  limits: ['Shown as text. Formatted Markdown preview is not available yet.'],
+  CapabilityTier.structured,
+  viewer: 'PORTA Markdown view',
+  limits: [
+    'Raw HTML stays as text; pictures and links are named, never fetched or opened.',
+    'Files larger than 4 MB cannot be opened yet.',
+  ],
+);
+const _contacts = DocumentFormat(
+  'Contacts',
+  DocumentFamily.other,
+  CapabilityTier.structured,
+  viewer: 'PORTA contact cards',
+  limits: [
+    'Pictures in a card are not shown. Nothing is dialled, sent or added to your contacts.',
+  ],
+);
+const _calendar = DocumentFormat(
+  'Calendar',
+  DocumentFamily.other,
+  CapabilityTier.structured,
+  viewer: 'PORTA event cards',
+  limits: [
+    'Repeats are named, not listed, and reminders are left out.',
+    'A time in a named zone is shown as written.',
+  ],
 );
 const _html = DocumentFormat(
   'Web page',
@@ -211,8 +233,22 @@ final Map<String, DocumentFormat> documentFormats = {
     'bash',
     'css',
     'sql',
+    'php',
+    'lua',
+    'r',
+    'pl',
+    'ps1',
+    'gradle',
+    'diff',
+    'patch',
+    'tex',
+    'scss',
+    'vue',
+    'scala',
   ])
     extension: _code,
+  'vcf': _contacts,
+  'ics': _calendar,
   'html': _html,
   'htm': _html,
   'xhtml': _html,

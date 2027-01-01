@@ -97,7 +97,7 @@ void main() {
       expect(documentFormatFor('DOCX')!.tier, CapabilityTier.structured);
       expect(documentFormatFor('xlsx')!.family, DocumentFamily.spreadsheet);
       expect(documentFormatFor('csv')!.family, DocumentFamily.spreadsheet);
-      expect(documentFormatFor('md')!.tier, CapabilityTier.textOnly);
+      expect(documentFormatFor('md')!.tier, CapabilityTier.structured);
       for (final legacy in [
         'doc',
         'xls',

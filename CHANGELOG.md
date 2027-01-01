@@ -15,11 +15,17 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 ### Every file opens
 - A file PORTA has no viewer for now opens on its own screen instead of a message: what it looks like, its size, and its start as text (with search) or as bytes. Open with and Share are there on Android.
 - More sound and video opens in the players: AAC, M4B, WMA, AIFF, Monkey's Audio, WavPack, Matroska audio, 3GP, M4V, WMV, FLV, transport streams (TS, MTS, M2TS), MPEG and Ogg video. Before, they showed only their details.
+- Markdown opens formatted, contact (.vcf) and calendar (.ics) files open as cards, each with **View source**. Subtitles, lyrics, playlists and more kinds of code open as text.
 
 ### Linux
 - Videos show thumbnails and covers on Linux. They were always blank before.
 - Holding a video (or pressing Space on it) opens its preview on Linux. It failed after a fresh start.
 - A video preview on a computer now reads local files only, like the player: a file made to point at the internet is not followed.
+- PORTA opens files from your file manager's **Open with** and from `porta <file>` in a terminal.
+- Opening PORTA a second time shows the window already open. Two copies could overwrite each other's favorites, playlists and places.
+- Without a sound server, playing a video or a song no longer closes PORTA after about half a minute.
+- A right-click opens the same menu as the ⋮ button on songs, documents and files in a folder.
+- With large text, names in the sidebar and video sections stay whole, and videos in a grid have room for their details.
 
 ## [0.0.4] — 2026-12-28
 

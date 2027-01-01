@@ -534,6 +534,7 @@ internal class DeviceIndex private constructor(context: Context) {
             "json", "xml", "html", "htm", "xhtml", "odt", "ods", "odp", "log", "dart", "py", "java", "kt", "css", "js",
             "tsv", "tab", "xlsm", "xlsb", "docm", "dotx", "pptm", "pps", "ppsx", "markdown", "text", "jsonl", "yaml", "yml",
             "toml", "ini", "conf", "cfg", "properties", "sql", "sh", "c", "h", "cpp", "go", "rs", "swift",
+            "php", "lua", "r", "pl", "ps1", "gradle", "diff", "patch", "tex", "scss", "vue", "scala", "vcf", "ics",
             "epub", "mobi", "azw", "azw3", "fb2", "mhtml", "mht", "xps", "oxps", "djvu", "chm")
         @Volatile private var instance: DeviceIndex? = null
 

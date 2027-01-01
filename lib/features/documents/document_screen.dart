@@ -8,6 +8,8 @@ import '../viewers/viewer_chrome.dart';
 import '../../shared/text_prompt_dialog.dart';
 import '../files/file_access.dart';
 import 'document_content.dart';
+import 'formats/info_cards_view.dart';
+import 'formats/markdown_view.dart';
 import 'domain/document_item.dart';
 import 'reading_tracker.dart';
 import 'static_html_view.dart';
@@ -36,6 +38,14 @@ class _DocumentScreenState extends State<DocumentScreen> {
   bool _search = false;
   double _size = 16;
 
+  /// Whether the format has its own view beside the words it is written in.
+  bool get _hasView => const {
+    TextFormat.html,
+    TextFormat.markdown,
+    TextFormat.contacts,
+    TextFormat.calendar,
+  }.contains(widget.format);
+
   @override
   void initState() {
     super.initState();
@@ -43,7 +53,8 @@ class _DocumentScreenState extends State<DocumentScreen> {
     _content.then((content) {
       if (!mounted) return;
       setState(() => _lines = content.lineCount);
-      if (widget.format == TextFormat.html) return;
+      // The formatted views have no lines to return to.
+      if (_hasView) return;
       _tracker?.offerResume(context, (position) {
         if (position.unit == PositionUnit.line && mounted) {
           _reader.goToLine(position.index);
@@ -82,13 +93,19 @@ class _DocumentScreenState extends State<DocumentScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isHtml = widget.format == TextFormat.html;
-    final textMode = !isHtml || _source;
     return Scaffold(
       body: FutureBuilder(
         future: _content,
         builder: (context, snapshot) {
           final content = snapshot.data;
+          // A file with nothing to make a view of shows its words.
+          final hasView =
+              _hasView &&
+              (content == null ||
+                  content.preview != null ||
+                  content.blocks.isNotEmpty ||
+                  content.cards.isNotEmpty);
+          final textMode = !hasView || _source;
           return ReaderShell(
             pinned: content == null || _search,
             badge: content != null && textMode
@@ -119,7 +136,7 @@ class _DocumentScreenState extends State<DocumentScreen> {
                       textAlign: TextAlign.center,
                     ),
                   ),
-            bottom: content == null ? null : _bottomBar(isHtml, textMode),
+            bottom: content == null ? null : _bottomBar(hasView, textMode),
             body: (context, bars) {
               if (snapshot.hasError) {
                 final message = switch (snapshot.error) {
@@ -146,13 +163,29 @@ class _DocumentScreenState extends State<DocumentScreen> {
                       onLine: _lineChanged,
                       topInset: bars.top,
                     )
-                  : Padding(
-                      padding: EdgeInsets.only(top: bars.top),
-                      child: StaticHtmlView(
-                        document: content.preview!,
+                  : switch (widget.format) {
+                      TextFormat.markdown => MarkdownView(
+                        blocks: content.blocks,
                         textSize: _size,
+                        topInset: bars.top,
                       ),
-                    );
+                      TextFormat.contacts ||
+                      TextFormat.calendar => InfoCardsView(
+                        cards: content.cards,
+                        icon: widget.format == TextFormat.contacts
+                            ? Icons.person_outline
+                            : Icons.event_outlined,
+                        textSize: _size,
+                        topInset: bars.top,
+                      ),
+                      _ => Padding(
+                        padding: EdgeInsets.only(top: bars.top),
+                        child: StaticHtmlView(
+                          document: content.preview!,
+                          textSize: _size,
+                        ),
+                      ),
+                    };
             },
           );
         },
@@ -183,7 +216,7 @@ class _DocumentScreenState extends State<DocumentScreen> {
     ],
   );
 
-  Widget _bottomBar(bool isHtml, bool textMode) => Padding(
+  Widget _bottomBar(bool hasView, bool textMode) => Padding(
     padding: const EdgeInsets.fromLTRB(8, 4, 8, 6),
     child: Wrap(
       spacing: 4,
@@ -219,7 +252,7 @@ class _DocumentScreenState extends State<DocumentScreen> {
             child: Text('Line ${_line + 1} of $_lines'),
           ),
         ],
-        if (isHtml)
+        if (hasView)
           TextButton.icon(
             onPressed: () => setState(() => _source = !_source),
             icon: Icon(_source ? Icons.article_outlined : Icons.code),
