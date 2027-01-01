@@ -71,6 +71,12 @@
 | --- | --- | --- |
 | Music did not come back after another app’s sound | Fixed. Cause: a permanent focus loss (short videos ask for one) is never followed by a gain. 446 audio, media and settings tests pass; four breakages each fail one. On the A202SH (Android 14), with a sound-making test app and a copy of PORTA: resumed after 6 s and 40 s takeovers and after a short one; stayed stopped when paused first and with the switch off; **Play together** kept both playing, whichever started first. | Not tried: WhatsApp and reels by hand (owner), calls, headphones, screen off, the 10-minute limit on a phone, Android 15 or newer. Full suite not run. |
 
+## Updates and Android fixes
+
+| Area | Status and evidence | Notes |
+| --- | --- | --- |
+| Pass over updates, Android and Linux code | Fixed: a downloaded update was deleted at the next start; Install failed for good once Android cleared it; printing and video frames could close PORTA; a voice note played over a call. Updater: 44 tests, mutation checked. Android: compiled on a clean copy, failures not reproduced. Linux-only code read, nothing changed. | Not run: full suite, phone. Next, for the owner: the daily check also downloads the update, which its switch does not say. |
+
 ## Casting and other storage
 
 | Area | Status and evidence | Notes |
