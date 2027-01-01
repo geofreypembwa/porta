@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
+import '../media/local_player.dart';
 import '../media/media_format.dart';
 import '../video/data/video_platform.dart';
 import '../video/domain/video_item.dart';
@@ -149,11 +150,14 @@ class PlayerPreview extends _Timeline {
 
   @override
   Future<void> load() async {
-    final player = Player();
-    _player = player;
+    final player = _player = newLocalPlayer();
+    await keepToLocalFiles(player);
+    if (_disposed) return;
     _surface = VideoController(player);
-    await player.setVolume(0);
-    await player.open(Media(reference.toString()), play: false);
+    // A preview is silent, so it never asks for a sound device.
+    await (player.platform as NativePlayer).setProperty('aid', 'no');
+    await player.pause();
+    await openLocalFile(player, reference);
     _length = player.state.duration > Duration.zero
         ? player.state.duration
         : await player.stream.duration

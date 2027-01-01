@@ -9,6 +9,8 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 
 ### Linux
 - Videos show thumbnails and covers on Linux. They were always blank before.
+- Holding a video (or pressing Space on it) opens its preview on Linux. It failed after a fresh start.
+- A video preview on a computer now reads local files only, like the player: a file made to point at the internet is not followed.
 
 ## [0.0.4] — 2026-12-28
 

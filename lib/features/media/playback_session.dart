@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:media_kit/media_kit.dart';
 
 import '../files/file_access.dart';
+import 'local_player.dart';
 import 'local_subtitles.dart';
 
 enum PlaybackStatus { loading, ready, ended, failed }
@@ -94,21 +95,9 @@ class PlaybackSession extends ChangeNotifier implements TrackPlayer {
   Future<void> open({Future<void> Function(Player)? prepare}) =>
       _queue(() async {
         try {
-          MediaKit.ensureInitialized();
-          final player = _player = Player(
-            configuration: const PlayerConfiguration(
-              title: 'PORTA',
-              protocolWhitelist: ['file', 'fd', 'pipe'],
-            ),
-          );
+          final player = _player = newLocalPlayer();
+          await keepToLocalFiles(player);
           final native = player.platform as NativePlayer;
-          await native.setProperty('access-references', 'no');
-          await native.setProperty('autoload-files', 'no');
-          await native.setProperty('load-scripts', 'no');
-          await native.setProperty('ytdl', 'no');
-          await native.setProperty('sub-auto', 'no');
-          await native.setProperty('audio-file-auto', 'no');
-          await native.setProperty('cache-on-disk', 'no');
           final initial = initialProperties?.call();
           if (initial != null) {
             for (final MapEntry(:key, :value) in initial.entries) {
@@ -232,16 +221,8 @@ class PlaybackSession extends ChangeNotifier implements TrackPlayer {
       () => unawaited(_queue(_decodeFailed)),
     );
     final player = _player!;
-    final native = player.platform as NativePlayer;
-    final uri = Uri.parse(_lease!.uri);
-    // media_kit's convenience open on desktop builds a temporary playlist.
-    // Load the single selected file explicitly while references are disabled.
     await player.pause();
-    await native.command([
-      'loadfile',
-      uri.isScheme('file') ? uri.toFilePath() : _lease!.uri,
-      'replace',
-    ]);
+    await openLocalFile(player, Uri.parse(_lease!.uri));
   }
 
   bool get _videoDecoderFailed =>
