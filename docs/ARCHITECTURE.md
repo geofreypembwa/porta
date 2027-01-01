@@ -419,7 +419,7 @@ Status: chosen by the owner on 2026-12-26.
 
 ### ADR-020 · PORTA may talk to devices on the home network
 
-**Status:** 2027-01-01. Approved by the owner ("yes i agree to home network features"), passed on by the session coordinating the release. Nothing is built, and the online rule in `AGENTS.md` is not yet changed. The plan is in [Product](PRODUCT.md#casting-and-other-storage-plan-2027-01-01).
+**Status:** 2027-01-01. Approved by the owner ("yes i agree to home network features"), passed on by the session coordinating the release. Nothing is built. The owner confirmed the matching rule in `AGENTS.md` directly. The plan is in [Product](PRODUCT.md#casting-and-other-storage-plan-2027-01-01).
 
 - **Opt-in.** Off until the person switches it on, like every online feature.
 - **A second gate** in `lib/features/online/`, beside `NetworkGateway`: it lets PORTA reach only a device or server on the local network that the person chose (found there, or typed in), and what it did is listed in network activity. `NetworkGateway` keeps its HTTPS and listed-hosts rule for the internet.
@@ -429,7 +429,7 @@ Status: chosen by the owner on 2026-12-26.
 
 ### ADR-021 · Typed stream addresses yes, conversion while casting not yet
 
-**Status:** 2027-01-01. Both answered by the owner ("yes I agree to both"), passed on by the session coordinating the release. Nothing is built, and the online rule in `AGENTS.md` is not yet changed.
+**Status:** 2027-01-01. Both answered by the owner ("yes I agree to both"), passed on by the session coordinating the release. Nothing is built. The owner confirmed the matching rule in `AGENTS.md` directly.
 
 - **PORTA may open a stream address the person types,** on the home network or the internet, only while that feature is switched on.
 - **Only typed addresses.** A playlist or any other local file never makes PORTA fetch anything on its own.
