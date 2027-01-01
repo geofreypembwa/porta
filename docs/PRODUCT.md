@@ -319,6 +319,30 @@ Casting and storage can run side by side, apart from the gate both need. Followi
 
 Facts checked online 2027-01-01; check them again when a stage is approved.
 
+### Themes and languages (future, plan)
+
+Asked for by the owner (2027-01-01) "just for future". **Not approved or scheduled; nothing is built.** Themes are the smaller of the two and come first. Counts below are from the code on 2027-01-01 by text search, so rough.
+
+#### Themes
+
+A person picks one of a few defined themes with an accent colour, beside today's System, Light and Dark.
+
+- **Today:** one palette in light and dark (`PortaPalette` in `app/porta_theme.dart`), Ember as the accent.
+- **Change:** `portaTheme` takes the chosen theme, each theme is a full light and dark pair, and the choice is saved with the appearance setting.
+- **Hard-coded colours to move or keep on purpose:** about 210 colour values in 31 files (84 in Now Playing's cover palette, 23 are the theme itself) and about 120 lines using `Colors.…` in 33 files. The video player names `portaEmber` directly, so it would ignore a new accent. Screens that are always dark (viewer, picture editor, lyrics, video) need the chosen theme's dark half.
+- **Contrast:** `theme_test.dart` checks text and accent contrast; run it over every theme in light and dark. So offer a fixed set, not a free colour picker, which cannot promise readable text.
+- **Effort:** M. No new package.
+- **To decide:** which themes and accents; a pure black dark option; whether the video player and Now Playing follow the accent.
+
+#### Languages
+
+- **Today:** English only, written into the code: at least about 1,800 pieces of text in 155 of 376 files, and 35 hand-made plurals. Messages built without a screen (errors), Android's notification and app names, and the Linux desktop entry count too.
+- **Change:** Flutter's [localization](https://docs.flutter.dev/ui/internationalization) with one text file per language. `material_ui` and `cupertino_ui` bring their own translated labels and delegates, which are the ones to use, and already depend on `flutter_localizations` and `intl`. Dates and sizes are in one place (`shared/file_labels.dart`). Tests can stay in English.
+- **Right-to-left** (Arabic, Hebrew and others): standard widgets turn around by themselves, but about 290 spots position things by left and right and need direction-aware forms, against 19 that already mention direction. Seek bars and playback buttons stay left to right. How a document's own text reads is a separate matter.
+- **Fonts:** the bundled Inter and Plus Jakarta Sans do not cover every script; check how the system's fallback fonts fit.
+- **Effort:** L, and M more for right-to-left. It touches most screens, so do it when little else is changing; from then on all new text goes into the language files.
+- **To decide:** which languages first; right-to-left in the first round or later; who checks each translation (a person who reads the language should, before it ships); follow the phone's language, with a choice in Settings.
+
 ### Future modules (the digital workspace)
 
 The next release work belongs to the universal viewer. Fix or formally scope Android video on physical hardware, write a supported-format and platform matrix, complete notices and signing, and verify native memory and 16 KiB compatibility. The BRISK workspace roadmap follows those gates.
