@@ -3,9 +3,11 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
-import 'package:archive/archive.dart';
+import 'package:archive/archive.dart' show Archive, ArchiveFile, ZipEncoder;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:porta/features/documents/document_content.dart';
+import 'package:porta/features/documents/document_screen.dart';
 import 'package:porta/features/documents/simple/compound_file.dart';
 import 'package:porta/features/documents/simple/ods_reader.dart';
 import 'package:porta/features/documents/simple/package_text.dart';
@@ -207,6 +209,34 @@ void main() {
         'shared string number $i ${word * (1 + i % 7)}',
       );
     }
+  });
+
+  test('number and date columns are wide enough to be read', () async {
+    for (final name in ['book.xls', 'book.ods']) {
+      final workbook = await openWorkbook(_file(name));
+      final sheet = await workbook.readSheet(workbook.visibleSheets.first);
+      // "01/01/2025" and "1,234.50 EUR" stand in the second column.
+      expect(sheet.columnWidths[1], greaterThanOrEqualTo(12 * 8), reason: name);
+    }
+  });
+
+  testWidgets('a taken-out text says that it is a simple view', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DocumentScreen(
+          file: memorySelection('letter.doc', _letter()),
+          format: TextFormat.word97,
+        ),
+      ),
+    );
+    for (var i = 0; i < 10; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.textContaining('Simple view'), findsOneWidget);
+    await tester.pumpAndSettle(const Duration(seconds: 10));
   });
 
   test('a cell limit shows the first cells and says so', () async {

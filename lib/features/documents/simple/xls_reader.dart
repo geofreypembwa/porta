@@ -423,7 +423,7 @@ Worksheet _readCells(_Book book, SheetEntry sheet, int maxCells) {
     name: sheet.name,
     cells: cells,
     styles: book.styles,
-    columnWidths: widths,
+    columnWidths: fitNumberWidths(cells, widths),
     hiddenColumns: hiddenColumns,
     hiddenRows: hiddenRows,
     merges: merges,

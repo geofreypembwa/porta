@@ -3,6 +3,8 @@
 /// XFD1048576 costs one entry, not a dense matrix.
 library;
 
+import 'dart:math' as math;
+
 const maxColumns = 16384;
 const maxRows = 1048576;
 
@@ -191,6 +193,25 @@ class Worksheet {
     }
     return null;
   }
+}
+
+/// [widths] widened so that numbers and dates are not drawn as "####", for
+/// files whose own widths were made for another program's font.
+Map<int, double> fitNumberWidths(
+  Map<int, SheetCell> cells,
+  Map<int, double> widths,
+) {
+  final fitted = Map.of(widths);
+  for (final MapEntry(:key, value: cell) in cells.entries) {
+    if (cell.kind != CellKind.number && cell.kind != CellKind.date) continue;
+    // About the width of a digit in the grid's own font.
+    final needed = math.min(240.0, cell.text.length * 8.0 + 12);
+    final column = keyColumn(key);
+    if (needed > (fitted[column] ?? defaultColumnWidth)) {
+      fitted[column] = needed;
+    }
+  }
+  return fitted;
 }
 
 /// What the grid and the previews read a workbook through.

@@ -70,6 +70,15 @@ class _DocumentScreenState extends State<DocumentScreen> {
     super.dispose();
   }
 
+  /// What to say about how the words are shown, if anything.
+  String? _note(DocumentContent? content) {
+    if (content == null) return null;
+    if (widget.format.extracted) {
+      return 'Simple view: the words only, without layout or pictures.';
+    }
+    return content.encoding == 'UTF-8' ? null : 'Read as ${content.encoding}';
+  }
+
   void _lineChanged(int line) {
     if (line != _line) setState(() => _line = line);
     _tracker?.update(PositionUnit.line, line, total: _lines);
@@ -128,15 +137,13 @@ class _DocumentScreenState extends State<DocumentScreen> {
                 _menu(content),
               ],
             ),
-            under: content == null || content.encoding == 'UTF-8'
-                ? null
-                : Padding(
-                    padding: const EdgeInsets.all(6),
-                    child: Text(
-                      'Read as ${content.encoding}',
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
+            under: switch (_note(content)) {
+              final note? => Padding(
+                padding: const EdgeInsets.all(6),
+                child: Text(note, textAlign: TextAlign.center),
+              ),
+              null => null,
+            },
             bottom: content == null ? null : _bottomBar(hasView, textMode),
             body: (context, bars) {
               if (snapshot.hasError) {

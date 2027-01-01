@@ -55,6 +55,25 @@ class SelectedFile {
   final Uri? reference;
   final Future<void> Function()? releaseSelection;
 
+  /// The whole file, up to [maxBytes]. Android hands over only 24 MB of
+  /// another app's file at once, so a larger one is read from a private copy.
+  Future<Uint8List> readWhole({required int maxBytes}) async {
+    try {
+      return await access.readAll(maxBytes: maxBytes);
+    } on FileReadException catch (error) {
+      if (error.failure != FileReadFailure.tooLarge ||
+          access is! DocumentPathAccess) {
+        rethrow;
+      }
+    }
+    final lease = await openDocumentPath();
+    try {
+      return await LocalFileAccess(lease.path).readAll(maxBytes: maxBytes);
+    } finally {
+      await lease.release?.call();
+    }
+  }
+
   Future<DocumentPathLease> openDocumentPath() async {
     final source = access;
     if (source is DocumentPathAccess) {

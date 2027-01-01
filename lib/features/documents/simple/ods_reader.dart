@@ -200,6 +200,7 @@ class OdsWorkbook implements Workbook {
       name: sheet.name,
       cells: sheet.cells,
       styles: const [],
+      columnWidths: fitNumberWidths(sheet.cells, const {}),
       merges: sheet.merges,
       partial: sheet.partial,
       notices: [

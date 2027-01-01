@@ -66,7 +66,7 @@ class _BookScreenState extends State<BookScreen> {
   double _size = 18;
 
   Future<Book> _load() async {
-    final bytes = await widget.file.access.readAll(maxBytes: bookByteLimit);
+    final bytes = await widget.file.readWhole(maxBytes: bookByteLimit);
     return readBook(bytes, widget.kind);
   }
 

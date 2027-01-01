@@ -110,7 +110,7 @@ class DocumentContent {
     if (length != null && length > limit) {
       throw const FileReadException(FileReadFailure.tooLarge);
     }
-    final bytes = await file.access.readAll(maxBytes: limit);
+    final bytes = await file.readWhole(maxBytes: limit);
     final extension = file.details.extension;
     return Isolate.run(() {
       if (format.extracted) {

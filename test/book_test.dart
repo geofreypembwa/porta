@@ -3,7 +3,7 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
-import 'package:archive/archive.dart';
+import 'package:archive/archive.dart' show Archive, ArchiveFile, ZipEncoder;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:porta/features/documents/books/book.dart';
@@ -173,6 +173,26 @@ Uint8List _xpsFile() {
     for (final unit in second.codeUnits) ...[unit & 0xff, unit >> 8],
   ]);
   return Uint8List.fromList(ZipEncoder().encodeBytes(archive));
+}
+
+/// As Android gives another app's file: too large to hand over at once.
+class _Capped implements FileAccess, DocumentPathAccess {
+  _Capped(this.path, this.onRelease);
+
+  final String path;
+  final void Function() onRelease;
+
+  @override
+  Future<Uint8List> readPrefix(int length) =>
+      LocalFileAccess(path).readPrefix(length);
+
+  @override
+  Future<Uint8List> readAll({required int maxBytes}) async =>
+      throw const FileReadException(FileReadFailure.tooLarge);
+
+  @override
+  Future<DocumentPathLease> openDocumentPath() async =>
+      DocumentPathLease(path, release: () async => onRelease());
 }
 
 void main() {
@@ -402,6 +422,24 @@ void main() {
     expect(await kind('shared', ascii.encode(_mht)), BookKind.webArchive);
     expect(await kind('paged.xps', _xpsFile()), BookKind.xps);
     expect(await kind('paged.oxps', _xpsFile()), BookKind.xps);
+  });
+
+  test('another app\'s large file is read from a private copy', () async {
+    var released = false;
+    final access = _Capped('test/fixtures/books/story.epub', () {
+      released = true;
+    });
+    final file = SelectedFile(
+      details: const FileDetails(name: 'story.epub'),
+      access: access,
+    );
+    final bytes = await file.readWhole(maxBytes: bookByteLimit);
+    expect(bytes, _story());
+    expect(released, isTrue);
+    await expectLater(
+      file.readWhole(maxBytes: 100),
+      throwsA(isA<FileReadException>()),
+    );
   });
 
   testWidgets('parts turn, contents jump, and the place is kept', (

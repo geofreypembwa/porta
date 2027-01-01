@@ -102,7 +102,7 @@ class _SpreadsheetScreenState extends State<SpreadsheetScreen> {
 
   Future<void> _load() async {
     try {
-      final bytes = await widget.file.access.readAll(
+      final bytes = await widget.file.readWhole(
         maxBytes: widget.delimited ? delimitedMaxBytes : workbookMaxBytes,
       );
       if (!mounted) return;
