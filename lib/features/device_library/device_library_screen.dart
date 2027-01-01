@@ -858,7 +858,20 @@ class _Heading extends StatelessWidget {
 
 /// File formats offered by the search filter, for a category or for all files.
 List<String> searchFormats(String? kind) => switch (kind) {
-  'images' => const ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'heic', 'svg'],
+  'images' => const [
+    'jpg',
+    'jpeg',
+    'png',
+    'gif',
+    'webp',
+    'bmp',
+    'heic',
+    'svg',
+    'tiff',
+    'psd',
+    'dng',
+    'ico',
+  ],
   'videos' => const ['mp4', 'mkv', 'webm', 'mov', 'avi', '3gp', 'm4v'],
   'audio' => const ['mp3', 'm4a', 'flac', 'ogg', 'opus', 'wav', 'aac'],
   'documents' => const [

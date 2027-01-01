@@ -15,6 +15,7 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 - Audio search remembers how you sorted it.
 
 ### Every file opens
+- Many more pictures open: SVG, TIFF, icons (ICO, CUR, ICNS), TGA, PPM and its relatives, QOI, PCX, EXR, Photoshop (PSD, PSB), Krita and OpenRaster, and camera RAW files, which show the preview the camera stored. Before, they were listed as damaged or not opened. Moving WebP and PNG pictures no longer offer Edit, which would have kept one frame. Gallery shows a RAW file and its photo once.
 - A file PORTA has no viewer for now opens on its own screen instead of a message: what it looks like, its size, and its start as text (with search) or as bytes. Open with and Share are there on Android.
 - More sound and video opens in the players: AAC, M4B, WMA, AIFF, Monkey's Audio, WavPack, Matroska audio, 3GP, M4V, WMV, FLV, transport streams (TS, MTS, M2TS), MPEG and Ogg video. Before, they showed only their details.
 - Markdown opens formatted, contact (.vcf) and calendar (.ics) files open as cards, each with **View source**. Subtitles, lyrics, playlists and more kinds of code open as text.

@@ -107,8 +107,17 @@ mixin _GalleryPage<T extends StatefulWidget> on State<T> {
   }
 
   /// Everything Images and Videos know, newest first.
-  List<GalleryItem> get known =>
-      _known ??= newestFirst(GalleryServices.known(images, video, images.bin));
+  /// A RAW file that is a favorite or in an album stays beside its photo.
+  List<GalleryItem> get known => _known ??= newestFirst(
+    withoutRawTwins(
+      GalleryServices.known(images, video, images.bin).toList(),
+      keep: {
+        for (final file in host.library.favorites) file.reference,
+        for (final name in host.library.collections)
+          for (final file in host.library.members(name)) file.reference,
+      },
+    ),
+  );
 
   bool get loading =>
       host.device.running ||

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../documents/domain/document_format.dart';
 import '../files/file_router.dart';
 import '../images/domain/image_item.dart';
+import '../images/formats/detect.dart';
 import '../images/viewer_image.dart';
 import '../media/media_format.dart';
 
@@ -38,6 +39,7 @@ class SupportedFormatsScreen extends StatelessWidget {
           'gif',
           'webp',
           'bmp',
+          ...pictureExtensions,
           if (systemPicturesSupported) ...['heic', 'heif', 'avif'],
         }.contains(extension))
           extension.toUpperCase(),
@@ -89,9 +91,13 @@ class SupportedFormatsScreen extends StatelessWidget {
           block(
             'Images',
             viewable.join(', '),
-            note: listedOnly.isEmpty
-                ? null
-                : 'Listed but not opened yet: ${listedOnly.join(', ')}. Orientation stored in JPEG files is respected.',
+            note: [
+              'Camera RAW opens the preview the camera stored; Photoshop and '
+                  'Krita files show their flattened picture.',
+              if (listedOnly.isNotEmpty)
+                'Listed but not opened here: ${listedOnly.join(', ')}.',
+              'Orientation stored in JPEG files is respected.',
+            ].join(' '),
           ),
           block(
             'Audio',

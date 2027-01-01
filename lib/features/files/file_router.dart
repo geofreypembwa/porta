@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import '../documents/text_format.dart';
+import '../images/formats/detect.dart';
 import '../media/media_format.dart';
 import '../office/office_package.dart';
 import 'file_access.dart';
@@ -19,7 +20,24 @@ enum ImageFormat {
 
   /// AVIF pictures. The system decodes these too: Android 12 and later, iOS
   /// 16 and macOS 13.
-  avif('AVIF');
+  avif('AVIF'),
+
+  /// An icon or cursor; the engine reads its largest size.
+  ico('Icon'),
+  wbmp('WBMP'),
+
+  // The rest PORTA reads itself: see `images/formats/`.
+  tiff('TIFF'),
+  tga('TGA'),
+  pnm('Netpbm'),
+  qoi('QOI'),
+  pcx('PCX'),
+  exr('EXR'),
+  psd('Photoshop'),
+  layered('Krita or OpenRaster'),
+  icns('Apple icon'),
+  raw('Camera RAW'),
+  svg('SVG');
 
   const ImageFormat(this.label);
   final String label;
@@ -94,7 +112,10 @@ Future<FileRoute> routeFile(SelectedFile selection) async {
   try {
     final prefix = await selection.access.readPrefix(256);
     if (prefix.isEmpty) return const MetadataRoute(FileIssue.empty);
-    final format = detectImageFormat(prefix);
+    final format = detectImageFormat(
+      prefix,
+      extension: selection.details.extension,
+    );
     if (format != null) return ImageRoute(format);
     final mime = selection.details.mimeType
         ?.split(';')
@@ -189,7 +210,8 @@ Future<FileRoute> routeFile(SelectedFile selection) async {
           'heic',
           'heif',
           'avif',
-        }.contains(selection.details.extension);
+        }.contains(selection.details.extension) ||
+        pictureExtensions.contains(selection.details.extension);
     if (looksLikeSupportedImage) {
       return const MetadataRoute(FileIssue.invalidImage);
     }
@@ -220,7 +242,9 @@ Future<FileRoute> routeFile(SelectedFile selection) async {
   }
 }
 
-ImageFormat? detectImageFormat(Uint8List bytes) {
+/// [extension] helps with the formats that have no mark of their own, and
+/// tells a camera's RAW file from the TIFF it is built like.
+ImageFormat? detectImageFormat(Uint8List bytes, {String? extension}) {
   bool matches(int offset, List<int> signature) {
     if (bytes.length < offset + signature.length) return false;
     for (var i = 0; i < signature.length; i++) {
@@ -253,7 +277,7 @@ ImageFormat? detectImageFormat(Uint8List bytes) {
       return ImageFormat.bmp;
     }
   }
-  return _stillPicture(bytes);
+  return _stillPicture(bytes) ?? detectOtherPicture(bytes, extension);
 }
 
 /// HEIC or AVIF, told apart by the brands of an ISO media file: AVIF's are

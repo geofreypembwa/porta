@@ -7,9 +7,12 @@ import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:material_ui/material_ui.dart';
 
 import '../../shared/load_gate.dart';
+import '../files/file_router.dart';
 import '../files/system_file_picker.dart';
 import '../library/local_library.dart';
 import 'data/image_platform.dart';
+import 'formats/convert.dart';
+import 'formats/detect.dart';
 import 'image_services.dart';
 import 'viewer_image.dart' show maxImageBytes, maxImagePixels;
 import '../../shared/porta_motion.dart';
@@ -50,15 +53,28 @@ class ThumbnailImage extends ImageProvider<ThumbnailImage> {
   Future<ui.Image> _load() async {
     if (platform.android) {
       final path = await platform.thumbnail(file.reference, size: size);
-      if (path == null) throw const _NoThumbnail();
-      final buffer = await ui.ImmutableBuffer.fromFilePath(File(path).path);
-      return _decode(buffer);
+      if (path != null) {
+        final buffer = await ui.ImmutableBuffer.fromFilePath(File(path).path);
+        return _decode(buffer);
+      }
+      // Android cannot read these itself, so PORTA does.
+      if (!pictureExtensions.contains(file.details.extension)) {
+        throw const _NoThumbnail();
+      }
     }
     final selected = await reopenFile(file.reference, file.details);
     if (selected == null) throw const _NoThumbnail();
     try {
-      final bytes = await selected.access.readAll(maxBytes: maxImageBytes);
+      var bytes = await selected.access.readAll(maxBytes: maxImageBytes);
       if (bytes.isEmpty) throw const _NoThumbnail();
+      final format = detectImageFormat(
+        bytes,
+        extension: file.details.extension,
+      );
+      if (format != null && formatsPortaReads.contains(format)) {
+        // A drawing is only drawn as large as the tile needs.
+        bytes = (await convertPicture(format, bytes, edge: size * 2)).bytes;
+      }
       return await _decode(await ui.ImmutableBuffer.fromUint8List(bytes));
     } finally {
       await selected.releaseSelection?.call();

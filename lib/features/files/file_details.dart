@@ -21,8 +21,40 @@ enum FileCategory {
     'webp' ||
     'bmp' ||
     'svg' ||
+    'svgz' ||
     'heic' ||
-    'heif' => images,
+    'heif' ||
+    'avif' ||
+    'ico' ||
+    'cur' ||
+    'wbmp' ||
+    'tif' ||
+    'tiff' ||
+    'tga' ||
+    'pbm' ||
+    'pgm' ||
+    'ppm' ||
+    'pnm' ||
+    'qoi' ||
+    'pcx' ||
+    'exr' ||
+    'psd' ||
+    'psb' ||
+    'kra' ||
+    'ora' ||
+    'icns' ||
+    'dng' ||
+    'cr2' ||
+    'cr3' ||
+    'nef' ||
+    'nrw' ||
+    'arw' ||
+    'sr2' ||
+    'orf' ||
+    'rw2' ||
+    'raf' ||
+    'pef' ||
+    'srw' => images,
     'mp4' ||
     'm4v' ||
     'mkv' ||

@@ -42,6 +42,7 @@ Future<Uri> saveEdited({
       ImageFormat.jpeg,
       ImageFormat.heic,
       ImageFormat.avif,
+      ImageFormat.raw,
     }.contains(format);
     Uint8List? encoded;
     if (photo && platform.android) {

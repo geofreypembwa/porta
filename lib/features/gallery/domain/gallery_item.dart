@@ -1,6 +1,7 @@
 import '../../../shared/file_labels.dart';
 import '../../../shared/picture_timeline.dart' show PictureSection;
 import '../../images/domain/image_item.dart';
+import '../../images/formats/detect.dart';
 import '../../images/exif_info.dart' show dateFromName;
 import '../../library/local_library.dart';
 import '../../video/domain/video_item.dart';
@@ -37,6 +38,34 @@ bool isInFolder(String folder, String parent) =>
     folder == parent ||
     folder.startsWith('$parent/') ||
     folder.startsWith('$parent\\');
+
+/// A camera set to keep RAW files writes each shot twice. The RAW is left out
+/// where a photo of the same name lies beside it, unless it is in [keep].
+List<GalleryItem> withoutRawTwins(
+  List<GalleryItem> items, {
+  Set<Uri> keep = const {},
+}) {
+  bool isRaw(GalleryItem item) => rawExtensions.contains(item.photo?.extension);
+  String shot(GalleryItem item) {
+    final name = item.file.details.name.toLowerCase();
+    // Pixel phones write PXL_1.RAW-01.COVER.jpg and PXL_1.RAW-02.ORIGINAL.dng.
+    var end = name.indexOf('.raw-');
+    if (end < 0) end = name.lastIndexOf('.');
+    return '${item.folder}/${end < 0 ? name : name.substring(0, end)}';
+  }
+
+  final developed = {
+    for (final item in items)
+      if (item.photo != null && item.folder != null && !isRaw(item)) shot(item),
+  };
+  return [
+    for (final item in items)
+      if (!isRaw(item) ||
+          keep.contains(item.reference) ||
+          !developed.contains(shot(item)))
+        item,
+  ];
+}
 
 /// Newest first. What has no date comes last.
 List<GalleryItem> newestFirst(Iterable<GalleryItem> items) =>

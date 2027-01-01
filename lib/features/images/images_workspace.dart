@@ -21,6 +21,7 @@ import '../library/local_library.dart';
 import 'data/image_library.dart';
 import 'domain/image_groups.dart';
 import 'domain/image_item.dart';
+import 'formats/detect.dart';
 import 'image_services.dart';
 import 'image_thumbnail.dart';
 import 'tools/clean_up_screen.dart';
@@ -262,8 +263,19 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
 
   /// The formats among the pictures, so no chip leads to an empty list.
   Set<String> get _formats => {
-    for (final item in _images)
-      item.extension == 'jpg' ? 'jpeg' : item.extension ?? '',
+    for (final item in _images) _formatName(item.extension),
+  };
+
+  /// One name for the ways a format is written, and one for all camera RAW.
+  static String _formatName(String? extension) => switch (extension) {
+    'jpg' => 'jpeg',
+    'tif' => 'tiff',
+    'heif' => 'heic',
+    'svgz' => 'svg',
+    'psb' => 'psd',
+    'cur' => 'ico',
+    final other? when rawExtensions.contains(other) => 'raw',
+    final other => other ?? '',
   };
 
   /// The filters that would show something.
@@ -322,9 +334,7 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
             (!_favorites || widget.library.isFavorite(item.file)) &&
             (_kind?.includes(item) ?? true) &&
             (_folder == null || item.folder == _folder) &&
-            (_format == null ||
-                (item.extension == 'jpg' ? 'jpeg' : item.extension) ==
-                    _format) &&
+            (_format == null || _formatName(item.extension) == _format) &&
             (query.isEmpty || matchesWords(query, [item.name, item.folder])),
       ),
       sort,
@@ -561,6 +571,11 @@ class _ImagesWorkspaceState extends State<ImagesWorkspace>
                   'bmp',
                   'heic',
                   'avif',
+                  'svg',
+                  'tiff',
+                  'psd',
+                  'ico',
+                  'raw',
                 ])
                   if (format == _format || _formats.contains(format)) format,
               ])

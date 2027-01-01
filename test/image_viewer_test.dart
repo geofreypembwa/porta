@@ -86,7 +86,7 @@ void main() {
         tester.widget<Text>(find.textContaining(pattern).first).data!;
     expect(text('JPEG'), isNot(contains('AVIF')));
     expect(text('JPEG'), isNot(contains('HEIC')));
-    expect(text(RegExp('SVG')), contains('AVIF'));
+    expect(text(RegExp('Listed but not opened')), contains('AVIF'));
   }, skip: systemPicturesSupported);
 
   test(

@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../files/file_access.dart';
 import '../files/file_router.dart';
 import 'exif_info.dart';
+import 'formats/convert.dart';
 
 enum ImageOpenProblem implements Exception {
   empty('This image file is empty.'),
@@ -23,6 +24,14 @@ enum ImageOpenProblem implements Exception {
     'This AVIF picture can’t be shown here. It is damaged, or this system has '
     'no AVIF support (Android needs version 12 or later).',
   ),
+  notRead(
+    'PORTA can’t read the way this picture is packed yet. The file is not '
+    'changed.',
+  ),
+  noPreview(
+    'This file holds no picture that PORTA can show. It may need the app that '
+    'made it.',
+  ),
   corrupt('This image is damaged or could not be decoded.');
 
   const ImageOpenProblem(this.message);
@@ -37,6 +46,8 @@ class ViewerImage {
     ImageProvider? preview,
     this.exif = ExifInfo.empty,
     this.reduced = false,
+    this.animated = false,
+    this.note,
   }) : preview = preview ?? provider;
 
   final ImageProvider provider;
@@ -49,6 +60,12 @@ class ViewerImage {
 
   /// True when the picture is shown at a lower resolution than the file's.
   final bool reduced;
+
+  /// True for a picture that moves. A saved copy would hold one frame of it.
+  final bool animated;
+
+  /// Says when what is shown is not the whole of what the file holds.
+  final String? note;
 }
 
 /// Limits for untrusted image files. Large pictures are decoded at reduced
@@ -88,26 +105,57 @@ Future<ViewerImage> loadViewerImage(
   }
 
   if (bytes.isEmpty) throw ImageOpenProblem.empty;
-  if (detectImageFormat(bytes) != format) throw ImageOpenProblem.changed;
+  if (detectImageFormat(bytes, extension: file.details.extension) != format) {
+    throw ImageOpenProblem.changed;
+  }
 
-  final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+  // What the engine is given: the file itself, or PORTA's reading of it.
+  var shown = bytes;
+  String? note;
+  if (formatsPortaReads.contains(format)) {
+    try {
+      final converted = await convertPicture(format, bytes);
+      shown = converted.bytes;
+      note = converted.note;
+    } on PictureError catch (error) {
+      throw switch (error.trouble) {
+        PictureTrouble.damaged => ImageOpenProblem.corrupt,
+        PictureTrouble.tooLarge => ImageOpenProblem.tooLarge,
+        PictureTrouble.notRead => ImageOpenProblem.notRead,
+        PictureTrouble.noPreview => ImageOpenProblem.noPreview,
+      };
+    }
+  }
+  final jpeg = detectImageFormat(shown) == ImageFormat.jpeg;
+
+  final buffer = await ui.ImmutableBuffer.fromUint8List(shown);
   try {
     final descriptor = await ui.ImageDescriptor.encoded(buffer);
     try {
       final width = descriptor.width;
       final height = descriptor.height;
       if (width <= 0 || height <= 0) throw ImageOpenProblem.corrupt;
-      final pixelLimit = format == ImageFormat.jpeg
-          ? maxImagePixels
-          : _maxOtherPixels;
+      final pixelLimit = jpeg ? maxImagePixels : _maxOtherPixels;
       if (width > _maxImageEdge ||
           height > _maxImageEdge ||
           width * height > pixelLimit) {
         throw ImageOpenProblem.tooLarge;
       }
 
+      // Only these three can move; asking reads the frames, not their pixels.
+      var animated = false;
+      if (const {
+        ImageFormat.gif,
+        ImageFormat.png,
+        ImageFormat.webp,
+      }.contains(format)) {
+        final codec = await descriptor.instantiateCodec();
+        animated = codec.frameCount > 1;
+        codec.dispose();
+      }
+
       final largest = math.max(width, height);
-      final source = MemoryImage(bytes);
+      final source = MemoryImage(shown);
       ImageProvider<Object> within(int edge) => largest <= edge
           ? source
           : ResizeImage(
@@ -120,8 +168,11 @@ Future<ViewerImage> loadViewerImage(
         width,
         height,
         preview: within(_maxPreviewEdge),
-        exif: format == ImageFormat.jpeg ? readExif(bytes) : ExifInfo.empty,
+        // A camera's preview carries the facts of the picture too.
+        exif: jpeg ? readExif(shown) : ExifInfo.empty,
         reduced: largest > _maxDecodeEdge,
+        animated: animated,
+        note: note,
       );
     } finally {
       descriptor.dispose();

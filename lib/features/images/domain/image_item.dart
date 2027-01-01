@@ -1,9 +1,10 @@
 import '../../files/file_details.dart';
 import '../../library/local_library.dart';
 import '../exif_info.dart';
+import '../formats/detect.dart';
 
-/// Extensions PORTA lists as images. Some are listed but not yet viewable;
-/// the viewer says so when one is opened.
+/// Extensions PORTA lists as images. HEIC and AVIF open only where the system
+/// can decode them; the viewer says so elsewhere.
 const imageExtensions = {
   'jpg',
   'jpeg',
@@ -11,12 +12,10 @@ const imageExtensions = {
   'gif',
   'webp',
   'bmp',
-  'svg',
   'heic',
   'heif',
   'avif',
-  'tif',
-  'tiff',
+  ...pictureExtensions,
 };
 
 bool isImageName(String name) {

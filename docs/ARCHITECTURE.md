@@ -408,6 +408,15 @@ Status: chosen by the owner on 2026-12-26.
 - **Media keys:** PORTA's own MPRIS service over `dbus` (already in the app through `wakelock_plus`).
 - **Haven on Linux encrypts its files** with `cryptography`, because Linux keeps no app-private storage to lock them in. The PIN is protected through the system keyring over `dbus`; there is no fingerprint. Losing both PIN and recovery code loses the files, and PORTA says so before anything is moved in. The original stays until the encrypted copy is verified. Measure large files before relying on it. The first Linux release does not wait for Haven.
 
+### ADR-019 · Almost every picture opens
+
+**Status:** 2027-01-01. The owner's request and approval of the two packages reached this session through the session coordinating the release.
+
+- **One path to the screen.** A format the engine cannot read is turned into one it can (BMP, or a JPEG or PNG found inside the file) in `images/formats/`, so the viewer, thumbnails, editor and memories need no case of their own.
+- **Packages:** `flutter_svg` 2.6.0 (MIT) with `vector_graphics`, `vector_graphics_codec`, `vector_graphics_compiler` and `path_parsing`, for SVG; `image` 4.13.1 (MIT, already in the build through `media_kit` and `pdfrx`), for EXR and the TIFF files PORTA's own reader leaves. Both versions are pinned. `flutter_svg` depends on `http`, which the build already held; PORTA loads SVG from text only.
+- **Own readers first** where they are small (TGA, Netpbm, QOI, PCX, PSD, KRA/ORA, ICNS, RAW previews) or do better (TIFF: `image` does not turn a rotated scan and fails on small palettes).
+- **SVG is hostile input:** no external loading, no scripts, a limit on the text and on embedded pictures; the compiler itself stops circular and over-expanding `<use>`.
+
 ### ADR-005 · All files access in release builds
 
 **Status:** Accepted on the owner's request, 2026-12-22. Replaces the earlier plan to keep `MANAGE_EXTERNAL_STORAGE` in debug builds only.

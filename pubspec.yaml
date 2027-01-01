@@ -53,6 +53,8 @@ dependencies:
   desktop_drop: ^0.8.0
   # SHA-256 of an update before it is installed (dart.dev, pure Dart).
   crypto: ^3.0.6
+  flutter_svg: 2.6.0
+  image: 4.13.1
 
 dev_dependencies:
   flutter_test:

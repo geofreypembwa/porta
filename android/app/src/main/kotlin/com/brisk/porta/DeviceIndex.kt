@@ -527,7 +527,10 @@ internal class DeviceIndex private constructor(context: Context) {
         private const val PAGE_SIZE = 60
         private const val MAX_PAGE_SIZE = 500
         private const val MAX_SAME_SIZE = 4000
-        private val images = setOf("jpg", "jpeg", "png", "gif", "webp", "bmp", "svg", "heic", "heif", "avif", "tiff", "tif")
+        // The same as `imageExtensions` in `image_item.dart`.
+        private val images = setOf("jpg", "jpeg", "png", "gif", "webp", "bmp", "svg", "svgz", "heic", "heif", "avif",
+            "tiff", "tif", "ico", "cur", "wbmp", "tga", "pbm", "pgm", "ppm", "pnm", "qoi", "pcx", "exr", "psd", "psb",
+            "kra", "ora", "icns", "dng", "cr2", "cr3", "nef", "nrw", "arw", "sr2", "orf", "rw2", "raf", "pef", "srw")
         private val video = setOf("mp4", "mov", "m4v", "mkv", "avi", "webm", "3gp", "mpeg", "mpg", "ts", "mts", "m2ts", "flv", "wmv", "asf", "ogv")
         private val audio = setOf("wav", "mp3", "aac", "ogg", "oga", "opus", "flac", "m4a", "m4b", "wma", "aiff", "aif", "aifc", "amr", "3ga", "mka", "wv", "ape")
         private val documents = setOf("pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "md", "rtf", "csv",

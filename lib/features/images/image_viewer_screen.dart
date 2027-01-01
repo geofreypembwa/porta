@@ -20,6 +20,7 @@ import '../library/local_library.dart';
 import '../viewers/viewer_chrome.dart';
 import 'domain/image_item.dart';
 import 'edit/image_editor_screen.dart';
+import 'formats/convert.dart';
 import 'exif_info.dart';
 import 'image_services.dart';
 import 'image_thumbnail.dart';
@@ -376,6 +377,10 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
     null => null,
   };
 
+  /// A copy or an edit of a moving picture would keep one frame of it.
+  bool _moves(_Entry entry) =>
+      entry.format == ImageFormat.gif || (entry.loaded?.animated ?? false);
+
   /// Opens the editor. What it saves is a new file, which becomes the next
   /// page and is shown.
   Future<void> _edit(ImageServices images, _Entry entry) async {
@@ -436,6 +441,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
           if (entry.loaded case final image?) ...[
             ('Dimensions', '${image.width} × ${image.height} pixels'),
             if (image.reduced) ('Display', 'Shown at reduced resolution'),
+            if (image.note case final note?) ('Shown', note),
             if (image.exif.orientationLabel case final label?)
               ('Orientation', '$label (EXIF, shown upright)'),
             if (image.exif.dateLabel case final date?)
@@ -583,6 +589,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
                           if (_entries.length > 1)
                             '${_index + 1} of ${_entries.length}',
                           ?entry.format?.label,
+                          if (entry.loaded?.note != null) 'Preview',
                           if (entry.loaded case final image?)
                             '${image.width} × ${image.height}',
                           if (entry.details.byteLength != null)
@@ -631,7 +638,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
         picture &&
         file != null &&
         FileOperations.canModify(file.reference) &&
-        entry.format != ImageFormat.gif;
+        !_moves(entry);
     // Built when the menu opens, so it knows whether the picture has loaded.
     List<PopupMenuEntry<VoidCallback>> extras() => [
       if (saved)
@@ -640,7 +647,10 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
           value: () => unawaited(_saveCopy(images, entry)),
           child: const Text('Save a copy…'),
         ),
-      if (picture && images.platform.android && file != null)
+      if (picture &&
+          images.platform.android &&
+          file != null &&
+          !formatsPortaReads.contains(entry.format))
         PopupMenuItem<VoidCallback>(
           value: () => unawaited(_wallpaper(images, entry)),
           child: const Text('Set as wallpaper'),
@@ -734,7 +744,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
                 if (picture &&
                     file != null &&
                     FileOperations.canModify(file.reference) &&
-                    entry.format != ImageFormat.gif)
+                    !_moves(entry))
                   IconButton(
                     tooltip: 'Edit',
                     icon: const Icon(Icons.edit_outlined),

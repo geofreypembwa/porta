@@ -69,37 +69,28 @@ Code: `lib/features/images/edit/`. **Edit** is in the viewer's bar, for pictures
 
 ## Formats and limits
 
-| Format | Android | Linux and Windows | iOS and macOS |
-| --- | --- | --- | --- |
-| JPEG, PNG, GIF, WebP, BMP | Opens | Opens | Opens |
-| HEIC, HEIF | Android 9 and later | A message says it cannot be shown | Expected, not verified |
-| AVIF | Android 12 and later | A message says it cannot be shown | Expected, not verified |
-| TIFF, SVG | Listed, not opened | Listed, not opened | Listed, not opened |
+| Format | What the person sees | Read by |
+| --- | --- | --- |
+| JPEG, PNG, GIF, WebP, BMP | The picture; GIF, WebP and APNG move | Flutter |
+| HEIC, HEIF | The picture on Android 9 and later (expected on iOS and macOS, not verified). Linux and Windows say it cannot be shown | The system |
+| AVIF | The picture on Android 12 and later (expected on iOS and macOS, not verified). Linux and Windows say it cannot be shown | The system |
+| ICO, CUR, WBMP | The picture, the largest size in an icon | Flutter |
+| SVG, SVGZ | The drawing, drawn once with 3072 pixels on its longest side, nothing behind it | `flutter_svg` |
+| TIFF | The first page: uncompressed, PackBits, LZW, Deflate and fax; 2 to 16 bit, palette, grey, RGB and CMYK, turned as the file says. BigTIFF and most JPEG-packed files say they cannot be read | PORTA, then `image` |
+| TGA, PBM/PGM/PPM, QOI, PCX | The picture | PORTA |
+| EXR | The picture brought down to screen colours: ZIP and PIZ packed. Unpacked and run length files say they cannot be read | `image` |
+| PSD, PSB | The flattened picture saved in the file, else its small preview | PORTA |
+| KRA, ORA, ICNS | The flattened picture, or the largest PNG icon | PORTA |
+| Camera RAW: DNG, CR2, CR3, NEF, NRW, ARW, SR2, ORF, RW2, RAF, PEF, SRW | The largest JPEG the camera stored inside, marked as a preview. PORTA does not develop RAW | PORTA |
+| JPEG XL, JPEG 2000, HDR, DDS | Not listed yet | |
 
-Files up to 64 MB (24 MB when opened on Android), 120 million pixels for JPEG and 50 million for the others. The original is never changed; an edit is a new file.
+Code: `lib/features/images/formats/`. The engine is given either the file itself or PORTA's reading of it (a BMP, or the JPEG or PNG found inside), so zoom, thumbnails, editing and Gallery's memories work the same for every format.
 
-### Opening almost every picture (plan, 2027-01-01)
-
-Owner request, 2027-01-01: "almost all file types, everything within your reach". Rules: offline, no file is changed, every file is untrusted and size limited, and a new package needs the owner's approval. What was checked on this PC's engine: it reads ICO, CUR and WBMP and plays animated GIF, WebP and APNG; it does not read TIFF, PSD, TGA, PNM, QOI, PCX or AVIF.
-
-| Order | Format | What the person sees | Engine | Package | Effort |
-| --- | --- | --- | --- | --- | --- |
-| 1 | ICO, CUR, WBMP | The picture (the largest size in an icon) | Flutter | None | Small |
-| 1 | Animated GIF, WebP, APNG | Plays. Edit is not offered, as it would keep one frame | Flutter | None | Small |
-| 2 | TGA, PBM/PGM/PPM, QOI, PCX | The picture | PORTA's own readers | None | Small |
-| 3 | PSD, PSB | The flattened picture saved in the file, else its small preview | PORTA's own reader | None | Medium |
-| 3 | KRA, ORA, ICNS | The flattened picture or largest icon inside | PORTA's own reader, `archive` | None | Small |
-| 4 | Camera RAW: DNG, CR2, CR3, NEF, ARW, ORF, RW2, RAF, PEF, SRW | The JPEG the camera stored inside, marked as a preview. PORTA does not develop RAW | PORTA's own reader | None | Medium |
-| 5 | TIFF | The first page: uncompressed, PackBits, LZW or Deflate; 8 and 16 bit, palette and black and white. Fax and JPEG compression say they cannot be shown | PORTA's own reader | None | Medium |
-| 6 | SVG, SVGZ | The drawing, zoomable. Nothing outside the file is loaded and no script runs | `flutter_svg` | **Needs approval** | Small |
-| 6 | EXR, fax and JPEG TIFF | The picture | `image` | **Needs approval** | Small |
-| Phone | HEIC, AVIF | Verify on a phone with test files. HEIC needs a sample this PC cannot make | Android | None | Small |
-| Later | JPEG XL, JPEG 2000, HDR, DDS; AVIF and HEIC on Linux | Listed, not opened. Whether the libmpv PORTA already bundles can decode them is to be tried | To be decided | Maybe none | Unknown |
-
-Packages to approve:
-
-- **`flutter_svg`** (MIT, flutter.dev) with `vector_graphics`, `vector_graphics_codec`, `vector_graphics_compiler` and `path_parsing`. New downloads. Its compiler takes `<image>` only from `data:` addresses and ignores `<script>` (read in its parser's source). It depends on `http`, which PORTA's build already holds; PORTA would call only the string loader, and `online_boundary_test.dart` still guards the app's own code. Their licences are to be read when added.
-- **`image`** (MIT), optional. Already in the build through `media_kit` and `pdfrx`, so nothing new is downloaded; it would become a direct dependency.
+- **Limits:** files up to 64 MB (24 MB when opened on Android), 120 million pixels for JPEG and 50 million for the others (16 million for EXR). A reader checks the size before it asks for memory, runs away from the screen's thread, two at a time, and reports anything wrong in a file as damaged.
+- **SVG:** nothing outside the file is loaded and no script runs. Embedded pictures come from `data:` addresses only and count against the pixel limit; the text is at most 8 MB.
+- **Original files** are never changed. An edit or **Save a copy** writes a new JPEG or PNG beside them, which is also how a TIFF or PSD becomes one.
+- **Not offered:** Edit and Save a copy for a moving picture (they would keep one frame), and Set as wallpaper for the formats PORTA reads itself.
+- **Gallery** shows a RAW file and the photo of the same name beside it once, unless the RAW is a favorite or in an album. Images lists both.
 
 ## Gallery
 
