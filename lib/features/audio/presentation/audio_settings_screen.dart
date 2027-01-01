@@ -5,7 +5,7 @@ import '../data/audio_library.dart';
 import '../data/audio_store.dart';
 import '../playback/audio_controller.dart';
 import 'audio_common.dart';
-import '../../bin/bin_screen.dart';
+import '../../settings/privacy_screen.dart';
 import 'duplicates_screen.dart';
 import 'hidden_tracks_screen.dart';
 import 'recap_screen.dart';
@@ -16,12 +16,9 @@ import 'package:file_selector/file_selector.dart';
 import '../../../shared/messages.dart';
 import '../../../shared/settings_heading.dart';
 
-/// Audio settings. Every option here changes real behavior; clearing data
-/// never deletes original files or PORTA's other history and collections.
+/// Audio settings. Every option here changes real behavior.
 class AudioSettingsScreen extends StatelessWidget {
-  const AudioSettingsScreen({super.key, this.onDeviceSettings});
-
-  final VoidCallback? onDeviceSettings;
+  const AudioSettingsScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -31,13 +28,13 @@ class AudioSettingsScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Audio settings')),
       body: ListenableBuilder(
-        listenable: Listenable.merge([store, audio.bin, ?library]),
+        listenable: Listenable.merge([store, ?library]),
         builder: (context, _) => ListView(
           padding: EdgeInsets.only(
             bottom: 32 + MediaQuery.paddingOf(context).bottom,
           ),
           children: [
-            const SettingsHeading('Playback'),
+            const SettingsHeading('Playing'),
             ListTile(
               title: const Text('Default playback speed'),
               subtitle: const Text('Used when PORTA starts.'),
@@ -88,15 +85,6 @@ class AudioSettingsScreen extends StatelessWidget {
               value: store.rememberQueue,
               onChanged: (value) =>
                   runAudioAction(context, () => store.setRememberQueue(value)),
-            ),
-            SwitchListTile(
-              title: const Text('Show Continue listening'),
-              subtitle: const Text(
-                'Above your tracks. Home is set in Continue settings.',
-              ),
-              value: store.continueRow,
-              onChanged: (value) =>
-                  runAudioAction(context, () => store.setContinueRow(value)),
             ),
             SwitchListTile(
               title: const Text('Resume long recordings'),
@@ -237,7 +225,7 @@ class AudioSettingsScreen extends StatelessWidget {
               ),
             ),
             const Divider(),
-            const SettingsHeading('Appearance'),
+            const SettingsHeading('Display'),
             SwitchListTile(
               title: const Text('Compact lists'),
               subtitle: const Text('Fits more tracks on screen.'),
@@ -258,6 +246,15 @@ class AudioSettingsScreen extends StatelessWidget {
                 ),
                 child: const Text('Reset'),
               ),
+            ),
+            SwitchListTile(
+              title: const Text('Show Continue listening'),
+              subtitle: const Text(
+                'Above your tracks. Home is set in Continue settings.',
+              ),
+              value: store.continueRow,
+              onChanged: (value) =>
+                  runAudioAction(context, () => store.setContinueRow(value)),
             ),
             const Divider(),
             const SettingsHeading('Library'),
@@ -350,16 +347,6 @@ class AudioSettingsScreen extends StatelessWidget {
                   ),
                 ),
             ],
-            if (onDeviceSettings != null)
-              ListTile(
-                leading: const Icon(Icons.folder_open_outlined),
-                title: const Text('Library & storage'),
-                subtitle: const Text(
-                  'Storage access, scanning, hidden files and the device index.',
-                ),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: onDeviceSettings,
-              ),
             if (library != null) ...[
               ListTile(
                 leading: const Icon(Icons.sell_outlined),
@@ -399,17 +386,6 @@ class AudioSettingsScreen extends StatelessWidget {
                 onTap: () => openHiddenTracks(context),
               ),
               ListTile(
-                leading: const Icon(Icons.delete_outline),
-                title: const Text('Bin'),
-                subtitle: Text(
-                  audio.bin.items.isEmpty
-                      ? 'Files you delete wait here before they are removed.'
-                      : '${countLabel(audio.bin.items.length, 'file')} in the bin',
-                ),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => openBin(context, audio.bin),
-              ),
-              ListTile(
                 leading: const Icon(Icons.image_not_supported_outlined),
                 title: const Text('Clear artwork cache'),
                 subtitle: const Text('Covers are read again when shown.'),
@@ -420,7 +396,7 @@ class AudioSettingsScreen extends StatelessWidget {
               ),
             ],
             const Divider(),
-            const SettingsHeading('Privacy and data'),
+            const SettingsHeading('History'),
             SwitchListTile(
               title: const Text('Remember listening history'),
               subtitle: const Text(
@@ -455,98 +431,11 @@ class AudioSettingsScreen extends StatelessWidget {
               trailing: const Icon(Icons.chevron_right),
               onTap: () => openRecap(context),
             ),
-            ListTile(
-              leading: const Icon(Icons.history),
-              title: const Text('Clear listening history'),
-              subtitle: const Text('Keeps PORTA’s Recent files.'),
-              onTap: () => _confirmed(
-                context,
-                'Clear listening history?',
-                'Recently played in Audio is cleared.',
-                store.clearHistory,
-              ),
-            ),
-            ListTile(
-              leading: const Icon(Icons.bar_chart),
-              title: const Text('Clear playback statistics'),
-              subtitle: const Text(
-                'Resets Most played and the listening recap.',
-              ),
-              onTap: () => _confirmed(
-                context,
-                'Clear playback statistics?',
-                'All play counts and the listening recap are reset.',
-                () async => store.clearStatistics(),
-              ),
-            ),
-            ListTile(
-              leading: const Icon(Icons.delete_sweep_outlined),
-              title: const Text('Clear history and statistics'),
-              subtitle: const Text(
-                'Empties Recently played and resets Most played.',
-              ),
-              onTap: () => _confirmed(context, 'Clear history and statistics?', 'Recently played is emptied and every play count is reset. Audio files, playlists and Favorites are kept.', () async {
-                await store.clearHistory();
-                store.clearStatistics();
-              }),
-            ),
-            if (store.overrideCount > 0)
-              ListTile(
-                leading: const Icon(Icons.edit_off_outlined),
-                title: const Text('Reset edited track details'),
-                subtitle: Text(
-                  '${countLabel(store.overrideCount, 'track')} edited in PORTA. Files were never changed.',
-                ),
-                onTap: () => _confirmed(
-                  context,
-                  'Reset edited track details?',
-                  'Every track shows the details from its file again.',
-                  () async {
-                    await store.clearOverrides();
-                    library?.refreshOverrides();
-                  },
-                ),
-              ),
-            ListTile(
-              leading: const Icon(Icons.bookmark_remove_outlined),
-              title: const Text('Clear saved positions'),
-              subtitle: Text(
-                '${countLabel(store.savedPositionCount, 'recording')} with a saved position.',
-              ),
-              onTap: () => _confirmed(
-                context,
-                'Clear saved positions?',
-                'Long recordings will start from the beginning.',
-                store.clearPositions,
-              ),
-            ),
-            const Padding(
-              padding: EdgeInsets.fromLTRB(20, 16, 20, 0),
-              child: Text(
-                'Clearing data here never deletes audio files, playlists, Favorites or collections.',
-              ),
-            ),
+            const ClearHistoryTile(HistoryKind.audio),
           ],
         ),
       ),
     );
-  }
-
-  Future<void> _confirmed(
-    BuildContext context,
-    String title,
-    String message,
-    Future<void> Function() action,
-  ) async {
-    if (await confirmAudioAction(
-          context,
-          title: title,
-          message: message,
-          confirm: 'Clear',
-        ) &&
-        context.mounted) {
-      await runAudioAction(context, action, success: 'Cleared.');
-    }
   }
 
   Future<void> _excludeFolder(

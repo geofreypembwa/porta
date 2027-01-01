@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../settings/privacy_screen.dart';
 import '../data/document_library.dart';
 import '../data/document_store.dart';
 import '../document_services.dart';
@@ -7,16 +8,10 @@ import '../domain/document_format.dart';
 import '../../../shared/messages.dart';
 import '../../../shared/settings_heading.dart';
 
-/// Document settings. Every option changes real behavior; clearing data
-/// never deletes files, Favorites, collections or PORTA Recent.
+/// Document settings. Every option changes real behavior.
 class DocumentSettingsScreen extends StatelessWidget {
-  const DocumentSettingsScreen({
-    super.key,
-    this.onDeviceSettings,
-    this.pickFolder,
-  });
+  const DocumentSettingsScreen({super.key, this.pickFolder});
 
-  final VoidCallback? onDeviceSettings;
   final Future<String?> Function()? pickFolder;
 
   @override
@@ -38,15 +33,6 @@ class DocumentSettingsScreen extends StatelessWidget {
               title: const Text('When a document has a saved position'),
               subtitle: Text(store.resume.label),
               onTap: () => _chooseResume(context, store),
-            ),
-            SwitchListTile(
-              title: const Text('Save reading positions'),
-              subtitle: const Text(
-                'Pages, lines and sheets, stored only on this device.',
-              ),
-              value: store.savePositions,
-              onChanged: (value) =>
-                  _run(context, () => store.setSavePositions(value)),
             ),
             SwitchListTile(
               title: const Text('Keep screen on'),
@@ -124,18 +110,8 @@ class DocumentSettingsScreen extends StatelessWidget {
                   },
                 ),
             ],
-            if (onDeviceSettings != null)
-              ListTile(
-                leading: const Icon(Icons.folder_open_outlined),
-                title: const Text('Library & storage'),
-                subtitle: const Text(
-                  'Storage access, scanning and the device index.',
-                ),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: onDeviceSettings,
-              ),
             const Divider(),
-            const SettingsHeading('Privacy and data'),
+            const SettingsHeading('History'),
             SwitchListTile(
               title: const Text('Remember reading history'),
               subtitle: const Text(
@@ -145,49 +121,16 @@ class DocumentSettingsScreen extends StatelessWidget {
               onChanged: (value) =>
                   _run(context, () => store.setRememberHistory(value)),
             ),
-            ListTile(
-              leading: const Icon(Icons.history),
-              title: const Text('Clear reading history'),
-              subtitle: Text(
-                '${store.history.length} documents in Recently opened.',
+            SwitchListTile(
+              title: const Text('Save reading positions'),
+              subtitle: const Text(
+                'Pages, lines and sheets, stored only on this device.',
               ),
-              onTap: () => _confirm(
-                context,
-                'Clear reading history?',
-                'Recently opened is cleared. Saved positions and bookmarks stay.',
-                store.clearHistory,
-              ),
+              value: store.savePositions,
+              onChanged: (value) =>
+                  _run(context, () => store.setSavePositions(value)),
             ),
-            ListTile(
-              leading: const Icon(Icons.bookmark_remove_outlined),
-              title: const Text('Clear saved positions'),
-              subtitle: Text(
-                '${store.positionCount} saved. Continue reading is emptied.',
-              ),
-              onTap: () => _confirm(
-                context,
-                'Clear saved positions?',
-                'Documents will open at the beginning.',
-                store.clearPositions,
-              ),
-            ),
-            ListTile(
-              leading: const Icon(Icons.bookmarks_outlined),
-              title: const Text('Clear bookmarks'),
-              subtitle: Text('${store.bookmarkCount} bookmarks.'),
-              onTap: () => _confirm(
-                context,
-                'Clear all bookmarks?',
-                'Every bookmark in every document is removed. This cannot be undone.',
-                store.clearBookmarks,
-              ),
-            ),
-            const Padding(
-              padding: EdgeInsets.fromLTRB(20, 16, 20, 0),
-              child: Text(
-                'Clearing data here never deletes documents, Favorites, collections or PORTA Recent. Documents are read offline and nothing is uploaded.',
-              ),
-            ),
+            const ClearHistoryTile(HistoryKind.documents),
             const Divider(),
             const SettingsHeading('What PORTA can show'),
             for (final family in DocumentFamily.values)
@@ -250,35 +193,6 @@ class DocumentSettingsScreen extends StatelessWidget {
     );
     if (chosen != null && context.mounted) {
       await _run(context, () => store.setResume(chosen));
-    }
-  }
-
-  Future<void> _confirm(
-    BuildContext context,
-    String title,
-    String message,
-    Future<void> Function() action,
-  ) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: Text(title),
-        content: Text(message),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialog, true),
-            child: const Text('Clear'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed == true && context.mounted) {
-      await _run(context, action);
-      if (context.mounted) showMessage(context, 'Cleared.');
     }
   }
 }

@@ -338,7 +338,7 @@ Test files: `video_test.dart` (domain, store, controller, coordination) and `vid
 | VID-38 | Multiple selection | Implemented | Long-press, count, Select all / Select none, cancel, Back cancels. Play, shuffle, play next, queue, playlist, Favorites, mark watched or unwatched. | — | — |
 | VID-39 | File actions | Implemented, tested | Resume, Start over, Play next, Add to queue, watched state, Continue watching removal, display title, then the shared file actions (ADR-010). | — | — |
 | VID-40 | Watch history | Implemented | Separate switches for history and positions; clear history, views and positions. | — | Store tests |
-| VID-41 | Settings | Implemented | Playback, Player, Decoding, Subtitles and audio, Library, Privacy, About. Also reachable from PORTA Settings → Video. | Failed saves reported | — |
+| VID-41 | Settings | Implemented | Playing (with Gestures and controls, Subtitles and audio, Decoding), Display, Library, History with one link to the clearing page for Video, About playback. Also reachable from PORTA Settings → Videos. | Failed saves reported | `settings_pages_test.dart` |
 | VID-42 | Library management | Partial | Refresh, desktop folders, Library & storage link, refresh details, thumbnails. No excluded folders. | Status banner | — |
 | VID-43 | Empty and error states | Implemented | The states listed in each row. Decoder failure falls back once to software. | — | Fallback tests |
 | VID-45 | Clips | Implemented, tested | A tab of short upright videos and a full-screen feed, see [Clips](#clips). | No clips, with how one is recognised | `clips_test.dart` |

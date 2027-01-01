@@ -83,6 +83,8 @@ void main() {
       );
       await tester.tap(find.byTooltip('Open settings'));
       await tester.pumpAndSettle();
+      await tester.tap(find.text('Appearance'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Dark'));
       await tester.pumpAndSettle();
       await tester.pageBack();

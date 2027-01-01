@@ -235,8 +235,8 @@ void main() {
     await tester.tap(find.text('Settings').last);
     await tester.pumpAndSettle();
     expect(find.text('Appearance'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('Privacy & data'), 200);
-    expect(find.text('Privacy & data'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('History & data'), 200);
+    expect(find.text('History & data'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -253,12 +253,16 @@ void main() {
     expect(find.text('Explore your library'), findsOneWidget);
     await tester.tap(find.text('Settings'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Appearance'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Dark'));
     await tester.pumpAndSettle();
     expect(
       Theme.of(tester.element(find.text('Appearance'))).brightness,
       Brightness.dark,
     );
+    await tester.tap(find.text('Appearance'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Light'));
     await tester.pumpAndSettle();
     expect(

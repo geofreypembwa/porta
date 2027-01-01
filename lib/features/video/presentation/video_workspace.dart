@@ -159,11 +159,7 @@ class _VideoWorkspaceScreenState extends State<VideoWorkspaceScreen>
                     : VideoWorkspace.player,
               ),
               onSettings: () => Navigator.of(context).push<void>(
-                MaterialPageRoute(
-                  builder: (_) => VideoSettingsScreen(
-                    onDeviceSettings: widget.onDeviceSettings,
-                  ),
-                ),
+                MaterialPageRoute(builder: (_) => const VideoSettingsScreen()),
               ),
               actions: [
                 PopupMenuButton<String>(

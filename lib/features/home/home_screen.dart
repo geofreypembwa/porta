@@ -591,10 +591,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final settings = _settingsHost;
     Navigator.of(context).push<void>(
       MaterialPageRoute(
-        builder: (_) => ImageSettingsScreen(
-          onDeviceSettings: settings.onDeviceSettings,
-          pickFolder: settings.pickFolder,
-        ),
+        builder: (_) => ImageSettingsScreen(pickFolder: settings.pickFolder),
       ),
     );
   }

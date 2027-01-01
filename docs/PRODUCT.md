@@ -91,6 +91,7 @@ Each approved Phase 2 milestone receives its own focused report under [Milestone
 | Haven (was Audio round 8, Safe folder) | A place behind its own PIN for private files of every type, left out of the gallery, search, Recent and every library, with Move to Haven and Move out ([ADR-008](ARCHITECTURE.md#adr-008--haven-a-locked-place-for-private-files)). Android first. | Built: the lock, files, and the option in every file menu but the image viewer's. Locked, not encrypted, and the app says so. Left: the image viewer's menu. Encryption would be its own approved stage. |
 | Release | Signed APK on GitHub Releases built from a version tag ([Releasing](DEVELOPMENT.md#releasing)) | Real signing key created and backed up, secrets added, workflow run once on a tag, and an over-install test on a phone with real data. |
 | Online foundation | Opt-in gateway, per-feature switches, a network activity list and the first-launch question, with the update check as the first user ([Architecture](ARCHITECTURE.md#online-access)) | Done in code and tests. From 0.0.2 the update check can download and install a newer release on Android ([ADR-016](ARCHITECTURE.md#adr-016--updates-install-from-inside-porta)); with the daily check on, the download runs in the background. Left: the install step of the update over 0.0.2 (find and download verified on a phone against the published 0.0.3; the actual install was dismissed because Android showed its Open-with chooser instead of the package installer), the background daily download (needs a later release), and an "open the release page" button (needs a safe way to open a link). |
+| Download updates over Wi-Fi only | An option so the daily check does not use mobile data for the download. Suggested for 0.0.6 | Not started. |
 | Online lyrics (built), covers and subtitles | Each is its own stage on the same gateway: lyrics from LRCLIB (done: search and pick for one song, and whole albums and playlists), covers from MusicBrainz and the Cover Art Archive, subtitles later (needs an API key). Each saves its result in PORTA's own storage so it works offline afterwards | Per feature: approved hosts and data sent, a switch, fake-transport tests, a phone check, and the Product and changelog lines. |
 | Film and series details | TMDB, one film or series at a time, with the user’s own key; off until switched on by itself. Sends the title the user confirms and nothing else about their files. Kept for six months at most. | Done in code and fake-transport tests. Left: a check with a real key and on a phone. |
 | Audio track extras (remainder) | Launcher shortcut for a song or playlist and Set as ringtone | Each needs a check on a phone that can be changed (home screen, ringtone); Set as ringtone also needs the "Modify system settings" permission. |
@@ -166,13 +167,14 @@ The same groups, in the same order (Images, Videos, Audio, Documents), wherever 
 | Where | Groups, in order |
 | --- | --- |
 | More (phone) and the desktop sidebar | Find · Library (Gallery and the four kinds) · Your files (Favorites, Collections, Haven) · Storage (Clean up, Bin) · Settings |
-| Settings | Appearance · Library (one page per kind) · Storage (Library & storage, Supported formats) · Home (Continue) · Online · Privacy · About, with a search button over all of them |
-| A kind's settings page | Playback or reading · Player, subtitles and decoding where it has them · Display · Library · Privacy and data |
+| Settings | Search · General (Appearance, Continue) · Media (Audio, Videos, Images, Documents) · Files (Library & storage, Bin, Supported formats) · Connections (Online features) · Privacy (History & data, Haven) · About |
+| A kind's settings page | Playing or Reading (with Gestures, Subtitles and Decoding for video) · Display · Library, only what belongs to that kind · History, with one link to clear it. Images has only Display and Library |
 | Home | Hero (smaller once there is something to continue) · Search · Continue · Library · Recently opened · Your files (Favorites, Collections) · Storage (volumes, Downloads, Clean up, Bin) |
 
 - Settings search (`settings_search_screen.dart`) lists pages and the rows people are likely to look for, not every row, and opens the page. `settings_search_test.dart` opens each result and looks for its row, so a renamed row fails the test.
 - A dropdown with long options sits under its title, not beside it.
-- Not done: search does not scroll to the row, and Audio keeps its older order within Library.
+- Approved by the owner 2027-01: the layout above replaced the first one. Things changed often stay in the players; Settings holds the defaults. Nothing is listed for what is not built, so Connections holds only Online features. The Images section keeps that name, as everywhere in PORTA.
+- Not done: search does not scroll to the row.
 
 ### Consistency and finding your way (2027-01)
 

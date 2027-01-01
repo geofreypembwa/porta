@@ -260,6 +260,13 @@ class _OnlineSettingsScreenState extends State<OnlineSettingsScreen> {
         key: const Key('online-auto'),
         secondary: const SizedBox(width: 24),
         title: const Text('Check once a day when PORTA opens'),
+        // Only where PORTA can install an update does it fetch one.
+        subtitle: online.updater.abi == null
+            ? null
+            : const Text(
+                'Also downloads a newer release by itself. This may use '
+                'mobile data.',
+              ),
         value: on && store.autoCheck,
         onChanged: on ? (v) => _save(store.setAutoCheck(v)) : null,
       ),

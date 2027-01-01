@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../settings/privacy_screen.dart';
 import '../data/video_library.dart';
 import '../data/video_store.dart';
 import '../video_services.dart';
@@ -11,12 +12,9 @@ import 'video_workspace.dart' show addVideoFolder;
 import '../../../shared/messages.dart';
 import '../../../shared/settings_heading.dart';
 
-/// Video settings. Every option changes real behavior, and clearing data
-/// never deletes videos, Favorites, playlists or PORTA's Recent files.
+/// Video settings. Every option changes real behavior.
 class VideoSettingsScreen extends StatelessWidget {
-  const VideoSettingsScreen({super.key, this.onDeviceSettings});
-
-  final VoidCallback? onDeviceSettings;
+  const VideoSettingsScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -77,7 +75,7 @@ class VideoSettingsScreen extends StatelessWidget {
               bottom: 32 + MediaQuery.paddingOf(context).bottom,
             ),
             children: [
-              const SettingsHeading('Playback'),
+              const SettingsHeading('Playing'),
               choice<ResumeMode>(
                 'When a video was left part-way',
                 settings.resume,
@@ -109,33 +107,11 @@ class VideoSettingsScreen extends StatelessWidget {
                 subtitle: 'Playlists, Play all and Shuffle always continue. With this off, a single video stops at the end.',
               ),
               toggle(
-                'miniFloating',
-                'Floating video window',
-                settings.miniFloating,
-                subtitle: 'Drag it anywhere in PORTA and pinch to resize. Off: a bar at the bottom.',
-              ),
-              toggle(
                 'skipIntro',
                 'Offer to skip intros',
                 settings.skipIntro,
                 subtitle: 'In series. Mark where a season’s intro starts and ends in the player’s More panel; a chapter named Intro works by itself.',
               ),
-              for (final folder in settings.hiddenFolders)
-                ListTile(
-                  title: Text('Hidden folder: ${folder.split('/').last}'),
-                  subtitle: Text(
-                    folder,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  trailing: TextButton(
-                    onPressed: () => unawaited(() async {
-                      await video.store.setFolderHidden(folder, false);
-                      await video.loadedLibrary?.reload();
-                    }()),
-                    child: const Text('Show'),
-                  ),
-                ),
               choice<int>('Skip back', settings.seekBack, [
                 for (final s in const [5, 10, 15, 30]) (s, '$s s'),
               ], (value) => set('seekBack', value)),
@@ -169,7 +145,7 @@ class VideoSettingsScreen extends StatelessWidget {
                   ),
                 ),
               ),
-              const SettingsHeading('Player'),
+              const SettingsHeading('Gestures and controls', minor: true),
               choice<int>('Hide controls after', settings.controlsTimeout, [
                 (0, 'Never'),
                 (3, '3 s'),
@@ -220,7 +196,7 @@ class VideoSettingsScreen extends StatelessWidget {
                     'Changes PORTA’s volume, never above your system volume.',
               ),
               toggle('pinchZoom', 'Pinch to zoom', settings.pinchZoom),
-              const SettingsHeading('Subtitles and audio'),
+              const SettingsHeading('Subtitles and audio', minor: true),
               toggle(
                 'autoSubtitles',
                 'Load matching subtitle files',
@@ -261,7 +237,7 @@ class VideoSettingsScreen extends StatelessWidget {
                 settings.resumeAudioAfterVideo,
                 subtitle: 'When a video paused Audio, Audio continues after the video closes.',
               ),
-              const SettingsHeading('Decoding'),
+              const SettingsHeading('Decoding', minor: true),
               choice<DecoderMode>('Video decoding', settings.decoder, [
                 for (final mode in DecoderMode.values) (mode, mode.label),
               ], (mode) => set('decoder', mode.name)),
@@ -270,6 +246,22 @@ class VideoSettingsScreen extends StatelessWidget {
                 title: Text(
                   'Automatic uses hardware when the engine considers it safe. If hardware decoding fails, PORTA tries software once and tells you. Software decoding can use more battery. Changes apply to the next video.',
                 ),
+              ),
+              const SettingsHeading('Display'),
+              toggle(
+                'miniFloating',
+                'Floating video window',
+                settings.miniFloating,
+                subtitle: 'Drag it anywhere in PORTA and pinch to resize. Off: a bar at the bottom.',
+              ),
+              if (video.platform.thumbnailsSupported)
+                toggle('thumbnails', 'Show thumbnails', settings.thumbnails),
+              toggle(
+                'continueRow',
+                'Show Continue watching',
+                settings.continueRow,
+                subtitle:
+                    'Above the lists here. Home is set in Continue settings.',
               ),
               const SettingsHeading('Library'),
               if (library != null)
@@ -282,6 +274,22 @@ class VideoSettingsScreen extends StatelessWidget {
                         : '${plural(library.items.length, 'video')} known',
                   ),
                   onTap: library.loading ? null : library.refresh,
+                ),
+              for (final folder in settings.hiddenFolders)
+                ListTile(
+                  title: Text('Hidden folder: ${folder.split('/').last}'),
+                  subtitle: Text(
+                    folder,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  trailing: TextButton(
+                    onPressed: () => unawaited(() async {
+                      await video.store.setFolderHidden(folder, false);
+                      await video.loadedLibrary?.reload();
+                    }()),
+                    child: const Text('Show'),
+                  ),
                 ),
               if (library?.source == VideoLibrarySource.videoFolders) ...[
                 for (final folder in store.videoFolders)
@@ -308,16 +316,6 @@ class VideoSettingsScreen extends StatelessWidget {
                   onTap: () => addVideoFolder(context),
                 ),
               ],
-              if (onDeviceSettings != null)
-                ListTile(
-                  leading: const Icon(Icons.folder_open_outlined),
-                  title: const Text('Library & storage'),
-                  subtitle: const Text(
-                    'Storage access, scanning, hidden files and the device index.',
-                  ),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: onDeviceSettings,
-                ),
               if (library != null)
                 ListTile(
                   leading: const Icon(Icons.info_outline),
@@ -328,7 +326,6 @@ class VideoSettingsScreen extends StatelessWidget {
                   onTap: library.refreshMetadata,
                 ),
               if (video.platform.thumbnailsSupported) ...[
-                toggle('thumbnails', 'Show thumbnails', settings.thumbnails),
                 ListTile(
                   leading: const Icon(Icons.image_not_supported_outlined),
                   title: const Text('Clear thumbnails'),
@@ -343,7 +340,7 @@ class VideoSettingsScreen extends StatelessWidget {
                   },
                 ),
               ],
-              const SettingsHeading('Privacy and data'),
+              const SettingsHeading('History'),
               toggle(
                 'recordHistory',
                 'Record watch history and views',
@@ -351,50 +348,12 @@ class VideoSettingsScreen extends StatelessWidget {
                 subtitle: 'Recently watched and Most watched. Stored only on this device.',
               ),
               toggle(
-                'continueRow',
-                'Show Continue watching',
-                settings.continueRow,
-                subtitle:
-                    'Above the lists here. Home is set in Continue settings.',
-              ),
-              toggle(
                 'savePositions',
                 'Remember where videos were left',
                 settings.savePositions,
                 subtitle: 'Continue watching and resume. Separate from watch history.',
               ),
-              _clear(
-                context,
-                'Clear watch history',
-                'Recently watched is cleared.',
-                store.clearHistory,
-              ),
-              _clear(
-                context,
-                'Clear view counts',
-                'Most watched starts again.',
-                () async => store.clearViewCounts(),
-              ),
-              _clear(
-                context,
-                'Clear saved positions',
-                'Continue watching is emptied.',
-                store.clearPositions,
-              ),
-              ListTile(
-                leading: const Icon(Icons.search_off),
-                title: const Text('Clear search history'),
-                onTap: () {
-                  video.recentSearches.clear();
-                  showMessage(context, 'Search history cleared.');
-                },
-              ),
-              const Padding(
-                padding: EdgeInsets.fromLTRB(20, 12, 20, 0),
-                child: Text(
-                  'Clearing data here never deletes videos, Favorites, playlists, bookmarks or PORTA’s Recent files.',
-                ),
-              ),
+              const ClearHistoryTile(HistoryKind.video),
               const SettingsHeading('About playback'),
               const Padding(
                 padding: EdgeInsets.fromLTRB(20, 0, 20, 0),
@@ -408,27 +367,6 @@ class VideoSettingsScreen extends StatelessWidget {
       ),
     );
   }
-
-  Widget _clear(
-    BuildContext context,
-    String title,
-    String message,
-    Future<void> Function() action,
-  ) => ListTile(
-    leading: const Icon(Icons.delete_sweep_outlined),
-    title: Text(title),
-    onTap: () async {
-      if (await confirmVideoAction(
-            context,
-            title: '$title?',
-            message: message,
-            confirm: 'Clear',
-          ) &&
-          context.mounted) {
-        await runVideoAction(context, action, success: 'Cleared.');
-      }
-    },
-  );
 
   Future<void> _language(
     BuildContext context,

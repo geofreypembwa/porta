@@ -196,7 +196,7 @@ void main() {
         ),
         offered: offered,
       );
-      expect(find.text('Privacy & data'), findsOneWidget);
+      expect(find.text('History & data'), findsOneWidget);
       expect(
         find.textContaining('They are not encrypted'),
         offered ? findsOneWidget : findsNothing,

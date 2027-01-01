@@ -18,6 +18,7 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 ### Updates
 - A downloaded update is kept until you install it, instead of being downloaded again the next time PORTA opens.
 - If Android cleared the download, PORTA says so and fetches it again.
+- The daily update check now says that it also downloads a newer release, possibly over mobile data.
 
 ### Music and other apps
 - Music comes back by itself after another app’s short sound, such as a status video or a short clip. It stays stopped after 10 minutes, after you pause, or when headphones were pulled out. **Continue after other sounds** in Audio settings turns this off.
@@ -39,6 +40,7 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 - Albums and playlists have **Find lyrics for all songs**: PORTA shows what it will look up, asks one song at a time, can be stopped, skips songs that have lyrics, and leaves doubtful matches for you to check.
 
 ### Finding your way
+- **Settings has a new layout:** a search at the top, then General, Media, Files, Connections, Privacy and About. Audio, Videos, Images and Documents settings all read in the same order: playing or reading, Display, Library, History, with one link to clear what is remembered. Recent files is switched on and off under Privacy, History & data, and the Bin is under Files.
 - Gallery's Bin, Haven, Clean up pictures and Choose folders are buttons at the top of Collections, not rows under the last album.
 - The pictures clean-up is called "Clean up pictures" in both Images and Gallery.
 - Recent, Favorites and collections each keep their own sort. Sorting one no longer reorders the others (earlier choices for these lists start fresh).

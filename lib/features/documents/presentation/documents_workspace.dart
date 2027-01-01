@@ -356,10 +356,8 @@ class _DocumentsWorkspaceScreenState extends State<DocumentsWorkspaceScreen>
       case 'settings':
         await Navigator.of(context).push(
           MaterialPageRoute<void>(
-            builder: (_) => DocumentSettingsScreen(
-              onDeviceSettings: widget.onDeviceSettings,
-              pickFolder: widget.pickFolder,
-            ),
+            builder: (_) =>
+                DocumentSettingsScreen(pickFolder: widget.pickFolder),
           ),
         );
     }

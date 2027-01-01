@@ -56,11 +56,28 @@ void main() {
 
   testWidgets('Settings groups follow the rest of PORTA', (tester) async {
     await _openSettings(tester);
-    double top(String text) => tester.getTopLeft(find.text(text)).dy;
-    expect(top('Images'), lessThan(top('Videos')));
-    expect(top('Videos'), lessThan(top('Audio')));
-    expect(top('Audio'), lessThan(top('Documents')));
-    await tester.scrollUntilVisible(find.text('About PORTA'), 200);
-    expect(find.text('About'), findsOneWidget);
+    // Tall enough for the whole page at once.
+    tester.view.physicalSize = const Size(412, 2400);
+    await tester.pumpAndSettle();
+    // General, Media, Files, Connections, Privacy, About, from the top.
+    final order = [
+      'Appearance',
+      'Continue where you left off',
+      'Audio',
+      'Videos',
+      'Images',
+      'Documents',
+      'Library & storage',
+      'Bin',
+      'Supported formats',
+      'History & data',
+      'About PORTA',
+    ];
+    var above = tester.getTopLeft(find.byTooltip('Search settings')).dy;
+    for (final label in order) {
+      final here = tester.getTopLeft(find.text(label).last).dy;
+      expect(here, greaterThan(above), reason: label);
+      above = here;
+    }
   });
 }

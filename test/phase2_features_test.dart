@@ -396,6 +396,8 @@ void main() {
         );
         final choice = find.text('When you leave PORTA');
         await tester.scrollUntilVisible(choice, 200);
+        await tester.ensureVisible(choice);
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Pause').last);
         await tester.pumpAndSettle();
         await tester.tap(find.text('Audio only').last);

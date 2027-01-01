@@ -1,4 +1,11 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
+
+import '../audio/audio_services.dart';
+import '../bin/bin_screen.dart';
+import '../haven/haven_scope.dart';
+import '../haven/haven_screen.dart';
 
 import '../audio/presentation/audio_settings_screen.dart';
 import '../continue/continue_settings_screen.dart';
@@ -11,19 +18,23 @@ import 'about_screen.dart';
 import 'library_folders_screen.dart';
 import 'privacy_screen.dart';
 import 'settings_host.dart';
+import 'settings_screen.dart' show chooseTheme;
 import 'supported_formats_screen.dart';
 
-/// The pages a setting can be on.
+/// The places a setting can be, in the order of the main page.
 enum SettingsPage {
-  library('Library & storage'),
-  formats('Supported formats'),
-  images('Images'),
-  videos('Videos'),
-  audio('Audio'),
-  documents('Documents'),
+  appearance('Appearance'),
   continuing('Continue where you left off'),
+  audio('Audio'),
+  videos('Videos'),
+  images('Images'),
+  documents('Documents'),
+  library('Library & storage'),
+  bin('Bin'),
+  formats('Supported formats'),
   online('Online features'),
-  privacy('Privacy & data'),
+  privacy('History & data'),
+  haven('Haven'),
   about('About PORTA');
 
   const SettingsPage(this.label);
@@ -95,8 +106,23 @@ const settingsEntries = <SettingsEntry>[
     words: 'thumbnails first page',
   ),
   (
-    label: 'Clear bookmarks',
-    page: SettingsPage.documents,
+    label: 'Keep recent files',
+    page: SettingsPage.privacy,
+    words: 'history privacy',
+  ),
+  (
+    label: 'Clear listening history',
+    page: SettingsPage.privacy,
+    words: 'audio music delete data',
+  ),
+  (
+    label: 'Clear watch history',
+    page: SettingsPage.privacy,
+    words: 'videos delete data',
+  ),
+  (
+    label: 'Clear document bookmarks',
+    page: SettingsPage.privacy,
     words: 'delete data',
   ),
 ];
@@ -137,13 +163,25 @@ class _SettingsSearchScreenState extends State<SettingsSearchScreen> {
 
   void _open(SettingsPage page) {
     final host = widget.host;
-    if (page == SettingsPage.library && host.onDeviceSettings != null) {
-      host.onDeviceSettings!();
-      return;
-    }
-    if (page == SettingsPage.continuing) {
-      ContinueSettingsScreen.open(context);
-      return;
+    switch (page) {
+      case SettingsPage.appearance:
+        unawaited(chooseTheme(context, host.library));
+        return;
+      case SettingsPage.library when host.onDeviceSettings != null:
+        host.onDeviceSettings!();
+        return;
+      case SettingsPage.continuing:
+        ContinueSettingsScreen.open(context);
+        return;
+      case SettingsPage.bin:
+        openBin(context, AudioScope.of(context).bin);
+        return;
+      case SettingsPage.haven:
+        if (HavenScope.of(context) case final haven?) {
+          unawaited(openHaven(context, haven));
+        }
+        return;
+      default:
     }
     Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -151,22 +189,17 @@ class _SettingsSearchScreenState extends State<SettingsSearchScreen> {
           SettingsPage.library => LibraryFoldersScreen(host: host),
           SettingsPage.formats => const SupportedFormatsScreen(),
           SettingsPage.images => ImageSettingsScreen(
-            onDeviceSettings: host.onDeviceSettings,
             pickFolder: host.pickFolder,
           ),
-          SettingsPage.videos => VideoSettingsScreen(
-            onDeviceSettings: host.onDeviceSettings,
-          ),
-          SettingsPage.audio => AudioSettingsScreen(
-            onDeviceSettings: host.onDeviceSettings,
-          ),
+          SettingsPage.videos => const VideoSettingsScreen(),
+          SettingsPage.audio => const AudioSettingsScreen(),
           SettingsPage.documents => DocumentSettingsScreen(
-            onDeviceSettings: host.onDeviceSettings,
             pickFolder: host.pickFolder,
           ),
           SettingsPage.online => const OnlineSettingsScreen(),
           SettingsPage.privacy => PrivacyScreen(host: host),
-          SettingsPage.continuing || SettingsPage.about => const AboutScreen(),
+          // The rest are opened above.
+          _ => const AboutScreen(),
         },
       ),
     );
@@ -178,7 +211,9 @@ class _SettingsSearchScreenState extends State<SettingsSearchScreen> {
       _query,
       pages: [
         for (final page in SettingsPage.values)
-          if (page != SettingsPage.online || OnlineScope.read(context) != null)
+          if ((page != SettingsPage.online ||
+                  OnlineScope.read(context) != null) &&
+              (page != SettingsPage.haven || HavenScope.of(context) != null))
             page,
       ],
     );

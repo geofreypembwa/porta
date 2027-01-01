@@ -129,6 +129,9 @@ void main() {
       await tester.tap(find.byKey(const Key('online-master')));
       await tester.pump();
       expect(online.store.enabled, isTrue);
+      // Nothing is downloaded where PORTA cannot install it.
+      expect(find.byKey(const Key('online-auto')), findsOneWidget);
+      expect(find.textContaining('mobile data'), findsNothing);
       await _tapCheck(tester);
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('online-update-available')), findsOneWidget);
@@ -178,6 +181,13 @@ void main() {
       );
       addTearDown(online.dispose);
       await tester.pumpWidget(_screen(online));
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('online-auto')),
+          matching: find.textContaining('may use mobile data'),
+        ),
+        findsOneWidget,
+      );
       await _tapCheck(tester);
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('update-tile')), findsOneWidget);

@@ -7,13 +7,8 @@ import '../../../shared/messages.dart';
 import '../../../shared/settings_heading.dart';
 
 class ImageSettingsScreen extends StatelessWidget {
-  const ImageSettingsScreen({
-    super.key,
-    this.onDeviceSettings,
-    this.pickFolder,
-  });
+  const ImageSettingsScreen({super.key, this.pickFolder});
 
-  final VoidCallback? onDeviceSettings;
   final Future<String?> Function()? pickFolder;
 
   @override
@@ -29,20 +24,22 @@ class ImageSettingsScreen extends StatelessWidget {
             bottom: 24 + MediaQuery.paddingOf(context).bottom,
           ),
           children: [
-            if (onDeviceSettings != null || pickFolder != null)
-              const SettingsHeading('Library'),
-            if (onDeviceSettings != null)
-              ListTile(
-                leading: const Icon(Icons.folder_open_outlined),
-                title: const Text('Library & storage'),
-                subtitle: const Text(
-                  'Allow shared storage access, scan and exclude folders.',
-                ),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: onDeviceSettings,
+            const SettingsHeading('Display'),
+            ListTile(
+              leading: const Icon(Icons.restart_alt),
+              title: const Text('Reset sort and view choices'),
+              subtitle: const Text(
+                'Every image list returns to its default order and thumbnails.',
               ),
+              onTap: () async {
+                await store.resetPreferences();
+                if (context.mounted) {
+                  showMessage(context, 'Image lists reset.');
+                }
+              },
+            ),
             if (pickFolder != null) ...[
-              const SettingsHeading('Picture folders'),
+              const SettingsHeading('Library'),
               for (final folder in store.folders)
                 ListTile(
                   leading: const Icon(Icons.folder_outlined),
@@ -67,21 +64,7 @@ class ImageSettingsScreen extends StatelessWidget {
                 },
               ),
             ],
-            const SettingsHeading('Display'),
-            ListTile(
-              leading: const Icon(Icons.restart_alt),
-              title: const Text('Reset sort and view choices'),
-              subtitle: const Text(
-                'Every image list returns to its default order and thumbnails.',
-              ),
-              onTap: () async {
-                await store.resetPreferences();
-                if (context.mounted) {
-                  showMessage(context, 'Image lists reset.');
-                }
-              },
-            ),
-            const SettingsHeading('Privacy and data'),
+            const Divider(),
             const ListTile(
               leading: Icon(Icons.shield_outlined),
               title: Text('Your pictures stay unchanged'),

@@ -25,7 +25,7 @@ lib/
     office/                 Office archive admission & OfficeScreen (backed by third_party/office_viewer_engine_dart)
     pdf/                    PdfScreen backed by pdfrx/PDFium and bounded path leases
     media/                  Shared MediaCoordinator, PlaybackSession, PlayQueue, MediaFormat/playbackTime, FolderTree, LocalSubtitles
-    settings/               Grouped Settings, Privacy & data clearing, Supported formats, Library folders, About
+    settings/               Grouped Settings, History & data clearing, Supported formats, Library folders, About
 android/app/src/main/kotlin/com/brisk/porta/
   MainActivity.kt           SAF picker/trees, FileProvider sharing, media descriptors, lifecycle hooks
   DocumentReader.kt         Bounded prefix reads & 24 MiB / PDF staging cache with orphan cleanup

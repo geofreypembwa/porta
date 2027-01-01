@@ -274,13 +274,8 @@ class _AudioWorkspaceScreenState extends State<AudioWorkspaceScreen>
     );
   }
 
-  Future<void> _openSettings(BuildContext context) =>
-      Navigator.of(context).push<void>(
-        PortaPageRoute(
-          builder: (_) =>
-              AudioSettingsScreen(onDeviceSettings: widget.onDeviceSettings),
-        ),
-      );
+  Future<void> _openSettings(BuildContext context) => Navigator.of(context)
+      .push<void>(PortaPageRoute(builder: (_) => const AudioSettingsScreen()));
 }
 
 /// Asks for a folder to include in the desktop audio library.
