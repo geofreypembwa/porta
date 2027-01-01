@@ -93,7 +93,7 @@ Limits as elsewhere in this document: sizes are checked before reading, expanded
 
 | Formats | Choice | Licence | Notes |
 | --- | --- | --- | --- |
-| 7z, RAR (recommended) | `koni_sevenz`, `koni_rar` and their core package, pure Dart | MIT; the RAR page says clean-room, no UnRAR or GPL source | Young: version 0.9.0, unverified publisher, few users. No native code to crash on hostile input. Not reviewed yet |
+| 7z, RAR (recommended) | `koni_sevenz`, `koni_rar` and their two support packages, pure Dart | MIT; the RAR page says clean-room, no UnRAR or GPL source | Reviewed: hostile files get past their limits, so not added ([ADR-017](ARCHITECTURE.md#adr-017--almost-every-file-opens-7z-and-rar-wait)) |
 | 7z, RAR (other) | `libarchive`, built for Android and called through FFI | BSD-2-Clause style | Mature; also ISO and CAB; not every RAR5 variant. Native C build, larger APK, effort L |
 
 RARLAB's UnRAR source is **not** used: its terms restrict what may be done with it, so it is not a free licence in the sense PORTA needs.
