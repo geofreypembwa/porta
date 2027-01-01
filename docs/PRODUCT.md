@@ -196,7 +196,7 @@ Kept on purpose: holding a picture selects in Images and Gallery (holding other 
 
 ### Casting and other storage (plan, 2027-01-01)
 
-Asked for by the owner. **Owner's answer (2027-01-01):** all four kinds of storage are wanted (USB, SD card, home network and cloud). Casting should reach many kinds of devices; which ones has not been looked into, so the plan aims for broad coverage. The [decisions](#decisions-for-the-owner) below are still open.
+Asked for by the owner. **Owner's answer (2027-01-01):** all four kinds of storage are wanted (USB, SD card, home network and cloud). Casting should reach many kinds of devices; which ones has not been looked into, so the plan aims for broad coverage. The owner also said "like VLC", so VLC is the [reference](#compared-with-vlc). The [decisions](#decisions-for-the-owner) below are open except where marked.
 
 **A plan only: nothing here is approved or built, and no package is added.** Each feature that uses the network needs its own approved stage ([rules](../AGENTS.md#product-and-architecture)). Effort is relative: **S** no new network code, **M** one protocol with its screens and tests, **L** that plus native libraries, accounts or outside review.
 
@@ -221,7 +221,7 @@ Asked for by the owner. **Owner's answer (2027-01-01):** all four kinds of stora
 
 Fire TV also has Amazon's Matter Casting, not looked into here. Speakers that take DLNA or Chromecast come with the same work.
 
-**What a TV plays.** PORTA converts nothing, and converting would be a large feature of its own.
+**What a TV plays.** PORTA converts nothing today; VLC does while casting (see below).
 
 - **Chromecast** [documents](https://developers.google.com/cast/docs/media) MP4, WebM, MP2T, MP3, OGG and WAV. **No MKV, AVI or MOV.** H.264 on every model; HEVC, VP9 and AV1 only on some. Photos show at 720p at most. Subtitles must be WebVTT or TTML, so SRT needs converting and ASS loses its styling.
 - **DLNA** differs from TV to TV. Ask the TV what it accepts and say plainly when it will not play a file.
@@ -251,12 +251,35 @@ The stream is **not encrypted** (a TV will not accept a certificate PORTA makes 
 | **WebDAV, Nextcloud** | HTTPS. Nextcloud's [login flow](https://docs.nextcloud.com/server/latest/developer_manual/client_apis/LoginFlow) gives an app password; no registration. | Own client, or [`webdav_client`](https://pub.dev/packages/webdav_client) (BSD-3, no release in about two years). | M |
 | **SMB** (routers, NAS, Windows shares) | Android needs it most; desktops mount shares themselves. | [`dart_smb2`](https://pub.dev/packages/dart_smb2) (BSD-3; uses libsmb2, LGPL-2.1, fetched at first build; SMB 2 and 3). | L |
 | **SFTP** | Must check and remember the server's key: the package accepts any key unless told. | [`dartssh2`](https://pub.dev/packages/dartssh2) (MIT). | M |
-| **FTP** | Plain FTP sends the password unprotected. | [`ftpconnect`](https://pub.dev/packages/ftpconnect) (MIT, also FTPS). | Leave out, or FTPS only. |
+| **FTP** | Plain FTP sends the password unprotected, so warn; VLC offers it. | [`ftpconnect`](https://pub.dev/packages/ftpconnect) (MIT, also FTPS). | S to M |
 | **Google Drive** | A Google Cloud project, a privacy policy page and Google's review. With `drive.file` PORTA sees only files the person picks; browsing all of Drive needs a [restricted scope](https://developers.google.com/identity/protocols/oauth2/production-readiness/restricted-scope-verification): stricter review, and a yearly security assessment if the data passes through a server (PORTA has none). | REST over HTTPS. | L |
 | **Dropbox** | App registration; sign-in with PKCE. Starts limited; after 50 linked users there are two weeks to [apply for production](https://www.dropbox.com/developers/reference/developer-guide). | REST over HTTPS. | M |
 | **OneDrive** | Microsoft app registration. Personal accounts can consent; verifying the publisher needs a work or school account. | REST over HTTPS. | M |
 
 Saved passwords and tokens go only into the system's protected storage (Android Keystore, the Linux keyring, Windows Credential Manager), never into settings or logs. Remote places start read-only, with no syncing.
+
+#### Compared with VLC
+
+VLC 3.0 is the released line; 4.0 is not released. Read from VLC's [release notes](https://www.videolan.org/vlc/releases/3.0.0.html) and its source ([3.0](https://github.com/videolan/vlc-3.0), [development](https://github.com/videolan/vlc)), not tried here. It is a reference for what to offer; its code is not copied (PORTA is MIT).
+
+| VLC 3.0 | PORTA today | In the plan |
+| --- | --- | --- |
+| Casts to Chromecast only, and converts what the TV cannot play | No casting | Chromecast step 2, conversion step 4 |
+| Casting to DLNA TVs is only in the unreleased 4.0 code | No | Step 3; needed to reach most Samsung and LG sets |
+| No AirPlay casting of its own | No | Step 5 |
+| Browses SMB, FTP, SFTP and NFS shares | Only what the system mounts or a picker app offers | SMB step 2; SFTP and FTP step 3; NFS only if asked |
+| Browses UPnP/DLNA media servers | No | **Added**, step 2 |
+| Plays a network stream address (web, HLS, RTSP, FTP and more) | No | **Added**, step 1; needs its own approval |
+
+What PORTA's engine can already do on Android, from its [build settings](https://github.com/media-kit/libmpv-android-video-build/blob/v1.1.7/buildscripts/flavors/default.sh) (not tried on a phone):
+
+- **Streams:** HTTP, HTTPS, HLS, RTSP, RTMP, RTP, SRT and FTP addresses play with no new package. So does a file on a DLNA server, which is served over HTTP. On Linux it depends on the system's FFmpeg.
+- **No SMB or SFTP.** PORTA would fetch the bytes itself and hand them to the player through a server on the phone that only the phone can reach.
+- **No conversion.** It has no video or audio encoders and writes no containers. Converting as VLC does means Android's own encoders (for example [Media3 Transformer](https://developer.android.com/media/media3/transformer/supported-formats); whether it can feed a TV while converting is not established) or our own engine build, and FFmpeg on a computer. A large stage of its own; without it a TV plays only what it already understands.
+
+A stream address reaches the internet, so it is an online feature outside [ADR-020](ARCHITECTURE.md#adr-020--porta-may-talk-to-devices-on-the-home-network): the person types it, it is opt-in, and a playlist file must never make PORTA fetch anything on its own.
+
+NFS has one young package, [`flutter_nfs`](https://pub.dev/packages/flutter_nfs) (Android and macOS only; its licence needs checking, as libnfs is LGPL).
 
 #### Rules these would change
 
@@ -272,24 +295,27 @@ Opening local files stays offline and unchanged.
 
 #### Recommended order
 
-Casting and storage can run side by side, apart from the gate both need.
+Casting and storage can run side by side, apart from the gate both need. Following VLC moves Chromecast ahead of DLNA casting and SMB ahead of WebDAV.
 
-| Step | Casting | Storage |
+| Step | Casting | Network places and storage |
 | --- | --- | --- |
-| 1 | The button to the system's cast panel (S, no rule changes). | Try SD card and USB on hardware, and cloud apps in the system picker (no new network code). |
-| 2 | DLNA: it builds the gate and the file server. | WebDAV and Nextcloud, through the same kind of gate. |
-| 3 | Chromecast, on the same server. | SMB, then SFTP. |
-| 4 | AirPlay, once there is a device to test with. It adds mainly Apple TV, and Roku without mirroring. | Direct Dropbox, OneDrive and Google Drive sign-in, if the picker and sync folders are not enough. |
+| 1 | The button to the system's cast panel (S, no rule changes). | Try SD card and USB on hardware, and cloud apps in the system picker (no new network code). Open a network stream address (S, after decision 8). |
+| 2 | Chromecast, with the gate and the file server (direct play only). | Browse DLNA media servers (M), then SMB (L). |
+| 3 | DLNA casting, sharing the discovery code. | SFTP and FTP; WebDAV and Nextcloud. |
+| 4 | Conversion for what a TV cannot play (L). | Direct Dropbox, OneDrive and Google Drive sign-in, if the picker and sync folders are not enough. |
+| 5 | AirPlay, once there is a device to test with. It adds mainly Apple TV, and Roku without mirroring. | NFS, only if asked for. |
 
 #### Decisions for the owner
 
-1. May PORTA talk to devices on the home network, with the rule changes above? Both casting and home-network storage need it.
+1. ~~May PORTA talk to devices on the home network?~~ **Yes** (2027-01-01, [ADR-020](ARCHITECTURE.md#adr-020--porta-may-talk-to-devices-on-the-home-network)): opt-in, through a second gate.
 2. Chromecast through the unofficial open protocol, or no Chromecast? Without it, Google TVs get only mirroring or DLNA through an app.
 3. Is unencrypted streaming at home acceptable, with a warning?
 4. Write our own DLNA and Chromecast code (recommended: less to trust), or add `dart_cast`?
 5. Which share protocols, and read-only at first (recommended)?
 6. Cloud: are the system picker and sync folders enough, or is direct sign-in wanted too? If so, for which services, and who holds the developer accounts?
 7. Which TVs, sticks or network shares can be used for testing?
+8. May PORTA open a stream address the person types, including on the internet?
+9. Is conversion for casting wanted, knowing its size?
 
 Facts checked online 2027-01-01; check them again when a stage is approved.
 

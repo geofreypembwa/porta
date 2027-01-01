@@ -417,6 +417,16 @@ Status: chosen by the owner on 2026-12-26.
 - **Own readers first** where they are small (TGA, Netpbm, QOI, PCX, PSD, KRA/ORA, ICNS, RAW previews) or do better (TIFF: `image` does not turn a rotated scan and fails on small palettes).
 - **SVG is hostile input:** no external loading, no scripts, a limit on the text and on embedded pictures; the compiler itself stops circular and over-expanding `<use>`.
 
+### ADR-020 · PORTA may talk to devices on the home network
+
+**Status:** 2027-01-01. Approved by the owner ("yes i agree to home network features"), passed on by the session coordinating the release. Nothing is built, and the online rule in `AGENTS.md` is not yet changed. The plan is in [Product](PRODUCT.md#casting-and-other-storage-plan-2027-01-01).
+
+- **Opt-in.** Off until the person switches it on, like every online feature.
+- **A second gate** in `lib/features/online/`, beside `NetworkGateway`: it lets PORTA reach only a device or server on the local network that the person chose (found there, or typed in), and what it did is listed in network activity. `NetworkGateway` keeps its HTTPS and listed-hosts rule for the internet.
+- **Protocols other than HTTPS** are allowed through that gate (DLNA, Chromecast, SMB, SFTP).
+- **What leaves the phone:** a path goes only to the server it came from, with the sign-in typed for that server; a TV gets the file being cast and, if wanted, its title. PORTA answers requests only while casting.
+- **Not covered:** cloud accounts, internet stream addresses, and the choices still open in the plan (the Chromecast protocol, an unencrypted media stream, new packages, which share protocols). Each feature still needs its own approved stage.
+
 ### ADR-005 · All files access in release builds
 
 **Status:** Accepted on the owner's request, 2026-12-22. Replaces the earlier plan to keep `MANAGE_EXTERNAL_STORAGE` in debug builds only.

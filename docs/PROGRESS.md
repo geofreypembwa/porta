@@ -67,7 +67,7 @@
 
 | Area | Status and evidence | Notes |
 | --- | --- | --- |
-| Plan | Written: [Product](PRODUCT.md#casting-and-other-storage-plan-2027-01-01). Facts checked online. | No code or packages. Waits for the owner's decisions listed there. |
+| Plan | Written: [Product](PRODUCT.md#casting-and-other-storage-plan-2027-01-01), with a VLC comparison. Facts checked online. | No code or packages. Home-network features approved ([ADR-020](ARCHITECTURE.md#adr-020--porta-may-talk-to-devices-on-the-home-network)); `AGENTS.md` not yet changed. Other decisions and the SD and USB hardware checks are open. |
 
 ## Phase 2: consistency and finding your way
 
