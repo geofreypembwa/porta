@@ -266,6 +266,7 @@ class AudioStore extends ChangeNotifier {
   bool _gapless = true;
   final _recap = <String, RecapMonth>{};
   bool _mixWithOthers = false;
+  bool _goOnAfterOtherSounds = true;
 
   /// True when the last read or write failed. The previous state is kept.
   bool storageFailed = false;
@@ -489,6 +490,9 @@ class AudioStore extends ChangeNotifier {
   /// Whether PORTA plays without taking audio focus, so other apps keep
   /// playing at the same time.
   bool get mixWithOthers => _mixWithOthers;
+
+  /// True while music goes on by itself after another app's short sound.
+  bool get goOnAfterOtherSounds => _goOnAfterOtherSounds;
   CatalogEntry? entry(Uri reference) => _entries[reference];
   Duration? position(Uri reference) => _positions[reference];
   List<Bookmark> bookmarks(Uri reference) =>
@@ -675,6 +679,7 @@ class AudioStore extends ChangeNotifier {
     };
     _gapless = data['gapless'] != false;
     _mixWithOthers = data['mixWithOthers'] == true;
+    _goOnAfterOtherSounds = data['goOnAfterOtherSounds'] != false;
     if (data['playlists'] case final List playlists) {
       _playlists
         ..clear()
@@ -792,6 +797,7 @@ class AudioStore extends ChangeNotifier {
     if (_volumeBoost != 100) 'volumeBoost': _volumeBoost,
     if (!_gapless) 'gapless': false,
     if (_mixWithOthers) 'mixWithOthers': true,
+    if (!_goOnAfterOtherSounds) 'goOnAfterOtherSounds': false,
     'playlists': _playlists.map((playlist) => playlist.toJson()).toList(),
     'played': [
       for (final entry in _history)
@@ -1202,6 +1208,9 @@ class AudioStore extends ChangeNotifier {
 
   Future<void> setMixWithOthers(bool value) =>
       _save(() => _mixWithOthers = value);
+
+  Future<void> setGoOnAfterOtherSounds(bool value) =>
+      _save(() => _goOnAfterOtherSounds = value);
 
   Future<void> setVolumeBoost(int percent) =>
       _save(() => _volumeBoost = percent.clamp(100, maxVolumeBoost));

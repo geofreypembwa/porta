@@ -4,6 +4,10 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 
 ## [Unreleased]
 
+### Music and other apps
+- Music comes back by itself after another app’s short sound, such as a status video or a short clip. It stays stopped after 10 minutes, after you pause, or when headphones were pulled out. **Continue after other sounds** in Audio settings turns this off.
+- Playing again after another app had taken the sound now takes it back properly, so the two no longer play over each other.
+
 ### Lyrics
 - Audio search finds songs by a line of their lyrics: lyrics added in PORTA, .lrc files beside the songs and lyrics in the files. Nothing is sent anywhere.
 - **Save lyrics file** writes the lyrics as a .lrc file beside the song, with the timing you set. A lyrics file that is already there is left as it is.

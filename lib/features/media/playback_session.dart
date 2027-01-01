@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:media_kit/media_kit.dart';
 
 import '../files/file_access.dart';
+import 'interruptions.dart';
 import 'local_player.dart';
 import 'local_subtitles.dart';
 
@@ -47,6 +48,7 @@ class PlaybackSession extends ChangeNotifier implements TrackPlayer {
     this.backgroundAudio = false,
     this.initialProperties,
     this.shareAudioFocus,
+    this.goOnAfterOthers,
   });
 
   final SelectedFile file;
@@ -57,7 +59,20 @@ class PlaybackSession extends ChangeNotifier implements TrackPlayer {
   /// Asked each time playback starts. When true, this session plays without
   /// taking audio focus, so other apps keep playing.
   final bool Function()? shareAudioFocus;
-  bool _resumeAfterInterruption = false;
+
+  /// Music passes the person's setting: whether it goes on by itself after
+  /// another app's sound, also when that app took the sound for good.
+  final bool Function()? goOnAfterOthers;
+
+  late final _interruptions = Interruptions(
+    playing: () => state.playing,
+    pause: () async => _player?.pause(),
+    lost: _releaseFocus,
+    resume: () => _play(asked: false),
+    resumeLater: _playLater,
+    background: backgroundAudio,
+    goOn: goOnAfterOthers,
+  );
   final _subscriptions = <StreamSubscription<dynamic>>[];
   Player? _player;
   MediaLease? _lease;
@@ -131,21 +146,7 @@ class PlaybackSession extends ChangeNotifier implements TrackPlayer {
     await session.configure(const AudioSessionConfiguration.music());
     _subscriptions.addAll([
       session.interruptionEventStream.listen((event) {
-        unawaited(
-          _queue(() async {
-            if (event.begin) {
-              _resumeAfterInterruption =
-                  backgroundAudio &&
-                  state.playing &&
-                  event.type != AudioInterruptionType.unknown;
-              if (state.playing) await _player?.pause();
-            } else if (_resumeAfterInterruption &&
-                event.type != AudioInterruptionType.unknown) {
-              _resumeAfterInterruption = false;
-              await _play();
-            }
-          }),
-        );
+        unawaited(_queue(() => _interruptions.handle(event)));
       }),
       session.becomingNoisyEventStream.listen((_) => unawaited(pause())),
     ]);
@@ -239,22 +240,38 @@ class PlaybackSession extends ChangeNotifier implements TrackPlayer {
   @override
   Future<void> togglePlay() => _queue(() async {
     if (state.playing) {
-      _resumeAfterInterruption = false;
+      _interruptions.cancel();
       await _pause();
     } else {
+      Interruptions.somethingStarted();
       await _play();
     }
   });
 
   @override
-  Future<void> play() => _queue(_play);
+  Future<void> play() {
+    Interruptions.somethingStarted();
+    return _queue(_play);
+  }
 
-  Future<void> _play() async {
-    if (!_foreground || state.playing) return;
+  /// Goes on after another app's sound; false when it is not free yet.
+  Future<bool> _playLater() async {
+    var went = false;
+    await _queue(() async {
+      // The person may have paused while this waited its turn.
+      if (_interruptions.waiting) went = await _play(asked: false);
+    });
+    return went;
+  }
+
+  /// [asked] is false when PORTA plays again by itself, which is no moment to
+  /// show that the sound is taken.
+  Future<bool> _play({bool asked = true}) async {
+    if (!_foreground || state.playing) return false;
     if (status == PlaybackStatus.ended) {
       await _load();
     } else if (status != PlaybackStatus.ready) {
-      return;
+      return false;
     }
     final session = _audioSession;
     if (session != null && !_hasFocus && shareAudioFocus?.call() != true) {
@@ -262,28 +279,33 @@ class PlaybackSession extends ChangeNotifier implements TrackPlayer {
       _hasFocus = acquired;
       if (acquired) _activeFocusCount++;
       if (!_hasFocus) {
-        error = 'Audio is in use by another app. Try again.';
+        if (asked) error = 'Audio is in use by another app. Try again.';
         _refresh();
-        return;
+        return false;
       }
     }
     if (!_foreground || _closed) {
       await _releaseFocus();
-      return;
+      return false;
     }
     error = null;
     await _player?.play();
     _refresh();
+    return true;
   }
 
   @override
-  Future<void> pause() => _queue(() async {
-    _resumeAfterInterruption = false;
-    await _pause();
-  });
+  Future<void> pause() {
+    _interruptions.cancel();
+    return _queue(() async {
+      // Again: an interruption handled in between must not outlast a pause.
+      _interruptions.cancel();
+      await _pause();
+    });
+  }
 
   Future<void> stop() => _queue(() async {
-    _resumeAfterInterruption = false;
+    _interruptions.cancel();
     _finishedDuration = state.duration;
     status = PlaybackStatus.ended;
     await _stopAndRelease();
@@ -505,6 +527,7 @@ class PlaybackSession extends ChangeNotifier implements TrackPlayer {
     _closed = true;
     _foreground = false;
     _loadTimer?.cancel();
+    _interruptions.cancel();
     _operations = _operations
         .then((_) async {
           try {

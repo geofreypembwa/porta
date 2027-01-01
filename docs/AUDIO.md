@@ -113,6 +113,7 @@ Music videos are decoded by the same libmpv/FFmpeg engine, so their container an
 | Jump to time, A-B repeat | Implemented | Implemented | Implemented | Now Playing menu. Setting B seeks back to A so the loop is heard at once. Tested by `audio_jump_loop_test.dart`. |
 | Stop after this track | Implemented | Implemented | Implemented | Any queue track can carry the stop. Independent of the sleep timer. |
 | Play together with other apps | Implemented | n/a | n/a | Off by default. When on, PORTA does not request Android audio focus. |
+| Continue after other sounds | Implemented | n/a | n/a | On by default. See Android background behavior. |
 | Listening recap | Implemented | Implemented | Implemented | Month-by-month time and plays, top tracks and artists, per year, stored on the device only and only while Count plays is on. Cleared with the statistics. |
 | Share track info | Implemented | Implemented | Implemented | Sends title, artist, album, length and format as text, never the file location. |
 | Copy to, Move to | Implemented | Implemented | Implemented | Folders PORTA can write to. Never overwrites. Playlists, favorites, bookmarks and the queue follow a moved file. |
@@ -123,7 +124,7 @@ Music videos are decoded by the same libmpv/FFmpeg engine, so their container an
 
 ### Android background behavior
 
-Audio continues when PORTA is minimized, another app opens, the screen locks, or another PORTA viewer opens. It pauses on interruptions from other apps, as Android requests through audio focus, and when headphones disconnect. When the task is swiped away while paused, the session ends. While playing, the foreground service keeps it alive. **Force stop** from Android Settings ends the process and its playback. PORTA cannot and does not try to prevent that.
+Audio continues when PORTA is minimized, another app opens, the screen locks, or another PORTA viewer opens. It pauses on interruptions from other apps, as Android requests through audio focus, and when headphones disconnect. After a short interruption, such as a call, Android says when to go on. An app that takes the sound for good, as short videos do, never does, so with **Continue after other sounds** PORTA looks once a second whether anything still sounds, and goes on after 3 quiet seconds (10 if the other app never made a sound). It gives up after 10 minutes, when you press pause or start something else in PORTA, or when headphones were pulled out, and waits through calls and recording. It cannot tell a short video from another music app: if that one stops within 10 minutes, PORTA goes on. When the task is swiped away while paused, the session ends. While playing, the foreground service keeps it alive. **Force stop** from Android Settings ends the process and its playback. PORTA cannot and does not try to prevent that.
 
 ## More containers (plan)
 

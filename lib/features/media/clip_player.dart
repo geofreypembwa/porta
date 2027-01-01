@@ -4,6 +4,7 @@ library;
 import 'package:flutter/services.dart';
 
 import '../files/file_details.dart';
+import 'interruptions.dart';
 
 enum ClipKind {
   amr('AMR voice recording'),
@@ -45,7 +46,11 @@ class AndroidClipPlayer implements ClipPlayer {
   );
 
   @override
-  Future<void> play() => _channel.invokeMethod('play');
+  Future<void> play() {
+    // Music waiting for another app's sound must not come back over this one.
+    Interruptions.somethingStarted();
+    return _channel.invokeMethod('play');
+  }
 
   @override
   Future<void> pause() => _channel.invokeMethod('pause');

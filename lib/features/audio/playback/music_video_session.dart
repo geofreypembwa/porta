@@ -8,8 +8,13 @@ import '../../media/video_surface.dart';
 
 /// Audio playback with an inline video surface for a music video.
 class MusicVideoSession implements TrackPlayer, VideoSurfaceSource {
-  MusicVideoSession(SelectedFile file)
-    : _session = PlaybackSession(file, video: true, backgroundAudio: true);
+  MusicVideoSession(SelectedFile file, {bool Function()? goOnAfterOthers})
+    : _session = PlaybackSession(
+        file,
+        video: true,
+        backgroundAudio: true,
+        goOnAfterOthers: goOnAfterOthers,
+      );
 
   final PlaybackSession _session;
   VideoController? _surface;

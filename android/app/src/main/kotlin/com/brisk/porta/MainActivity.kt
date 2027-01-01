@@ -70,6 +70,7 @@ class MainActivity : AudioServiceActivity() {
         havenKeys = HavenKeys(this, flutterEngine.dartExecutor.binaryMessenger)
         updateSupport = UpdateSupport(this, flutterEngine.dartExecutor.binaryMessenger)
         clipSupport = ClipSupport(this, flutterEngine.dartExecutor.binaryMessenger)
+        SoundState.register(appContext, flutterEngine.dartExecutor.binaryMessenger)
         if (Build.VERSION.SDK_INT >= 30 && volumeCallback == null) {
             val callback = object : StorageManager.StorageVolumeCallback() {
                 override fun onStateChanged(volume: StorageVolume) {

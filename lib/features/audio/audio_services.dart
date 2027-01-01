@@ -79,11 +79,15 @@ class AudioServices {
       store: store,
       open: (track) => reopenFile(track.reference, track.details),
       createPlayer: (file) => file.details.category == FileCategory.videos
-          ? MusicVideoSession(file)
+          ? MusicVideoSession(
+              file,
+              goOnAfterOthers: () => store.goOnAfterOtherSounds,
+            )
           : PlaybackSession(
               file,
               backgroundAudio: background,
               shareAudioFocus: () => store.mixWithOthers,
+              goOnAfterOthers: () => store.goOnAfterOtherSounds,
               initialProperties: () => {
                 'replaygain': store.replayGain.mpvValue,
                 'replaygain-preamp': store.replayGainPreampDb.toStringAsFixed(

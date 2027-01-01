@@ -163,6 +163,18 @@ class AudioSettingsScreen extends StatelessWidget {
               onChanged: (value) =>
                   runAudioAction(context, () => store.setMixWithOthers(value)),
             ),
+            SwitchListTile(
+              key: const ValueKey('go-on-switch'),
+              title: const Text('Continue after other sounds'),
+              subtitle: const Text(
+                'When a call or another app’s short sound stops the music, it goes on by itself.',
+              ),
+              value: store.goOnAfterOtherSounds,
+              onChanged: (value) => runAudioAction(
+                context,
+                () => store.setGoOnAfterOtherSounds(value),
+              ),
+            ),
             ListTile(
               title: const Text('ReplayGain volume leveling'),
               subtitle: const Text(
