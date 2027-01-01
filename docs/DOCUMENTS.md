@@ -70,6 +70,38 @@ Tiers: **Original layout** (what the file contains, laid out as the file says), 
 | DOC, XLS, PPT, PPS, ODT, ODS, ODP, RTF, DOCM, PPTM, XLSB, PPSX, DOTX | Not supported yet | — | — | — | Each says why and suggests a modern copy. |
 | EPUB, MOBI, AZW, FB2, MHTML, XPS, DjVu, CHM | Not supported yet | — | — | — | No DRM removal, ever. |
 
+## Every file opens: the formats plan
+
+The owner's request (2027-01-01): almost every file type, "everything within your reach". **Full** means PORTA shows the file as it is meant to be seen. **Simple view** means its words, cells or entries without the original layout, and the screen says so. Nothing is converted online, nothing in a file is run, and originals are never changed. Effort: S under a day, M a few days, L longer. Media containers are in [Audio](AUDIO.md#more-containers-plan) and [Video](VIDEO.md#more-containers-plan).
+
+### Built without a new package, in this order
+
+| Step | Formats | What the person sees | Engine and licence | Effort |
+| --- | --- | --- | --- | --- |
+| F1 | Anything no viewer claims | A file screen: what it looks like from its first bytes, details, **Text** when it reads as text, **Hex** otherwise (the first 256 KiB), Open with and Share | Own code | S |
+| F2 | More audio and video containers | Full (the player) | libmpv, already bundled | S |
+| F3 | Rendered Markdown; vCard, iCalendar; subtitles and lyrics; more code and text types | Markdown formatted (full for headings, lists, code, tables, quotes, links shown not followed); contacts and events as cards; the rest as text | Own code | M |
+| F4 | ZIP, TAR, GZ, BZ2, XZ (also JAR, APK, CBZ as ZIP) | The list of entries and folders; tap one to view it in PORTA | `archive` 4.7.1 (MIT), already used | M |
+| F5 | DOC, XLS, PPT, PPS | Simple view: text, sheets in the grid, slide text | Own reader of the compound file format | L |
+| F6 | RTF, ODT, ODS, ODP; DOCM, PPTM, PPSX, DOTX | Simple view: headings, lists and tables; ODS in the grid; only text parts are read from macro files | `archive`, `xml` (MIT) | M |
+| F7 | EPUB, FB2, MOBI, AZW3 without DRM | Full reading for text books: chapters, contents, saved place. Fixed layout and fonts are simplified | `archive`, `xml`, `html` (MIT, BSD-3), own reader | L |
+| F8 | MHTML, XPS | Static web preview; XPS as text | Own code with `archive`, `xml` | S |
+
+Limits as elsewhere in this document: sizes are checked before reading, expanded size and compression ratio before inflating, entry names never become paths, and an archive entry is written only to PORTA's private cache, removed on leaving.
+
+### Needs the owner's approval
+
+| Formats | Choice | Licence | Notes |
+| --- | --- | --- | --- |
+| 7z, RAR (recommended) | `koni_sevenz`, `koni_rar` and their core package, pure Dart | MIT; the RAR page says clean-room, no UnRAR or GPL source | Young: version 0.9.0, unverified publisher, few users. No native code to crash on hostile input. Not reviewed yet |
+| 7z, RAR (other) | `libarchive`, built for Android and called through FFI | BSD-2-Clause style | Mature; also ISO and CAB; not every RAR5 variant. Native C build, larger APK, effort L |
+
+RARLAB's UnRAR source is **not** used: its terms restrict what may be done with it, so it is not a free licence in the sense PORTA needs.
+
+### Left as details only
+
+Password-protected or DRM files (no DRM removal, ever), DjVu (the usual engine is GPL), CHM (LGPL native engine), fonts, databases and programs. F1 still shows each of them.
+
 ## Office fidelity findings
 
 No reference renders or authoring application were available, so **no comparison with Word or PowerPoint was made**. These findings come from reading the engine and measuring its output:

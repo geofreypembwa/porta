@@ -125,6 +125,16 @@ Music videos are decoded by the same libmpv/FFmpeg engine, so their container an
 
 Audio continues when PORTA is minimized, another app opens, the screen locks, or another PORTA viewer opens. It pauses on interruptions from other apps, as Android requests through audio focus, and when headphones disconnect. When the task is swiped away while paused, the session ends. While playing, the foreground service keeps it alive. **Force stop** from Android Settings ends the process and its playback. PORTA cannot and does not try to prevent that.
 
+## More containers (plan)
+
+Part of [Every file opens](DOCUMENTS.md#every-file-opens-the-formats-plan) (2027-01-01). The libraries already list these; today many of them only show their details because PORTA does not recognise their first bytes.
+
+| Formats | What the person gets | Engine | Effort |
+| --- | --- | --- | --- |
+| AAC, M4B, M4A with other brands, MKA, WMA, AIFF, APE, WavPack | The audio player | libmpv as bundled (its Android build lists these decoders) | S |
+| AMR, 3GA (voice notes) | A small player on Android. The bundled libmpv has no AMR demuxer | Android's `MediaPlayer`, no package | M |
+| MIDI | The same small player on Android; details only elsewhere | Android's `MediaPlayer`; a computer would need a synthesizer and a sound bank, not proposed | M |
+
 ## Privacy
 
 Everything above works offline. Today PORTA does not fetch artwork, lyrics, artist information or playlist URLs. Lyrics and cover downloads are planned as opt-in Online features through the gateway described in [Architecture](ARCHITECTURE.md#online-access); remote playlist entries stay skipped. Music videos and their thumbnails stay local; a thumbnail is only loaded from the Video thumbnail cache when the music file has no embedded artwork. Library data, playlists, history and positions stay in app-private storage, which is excluded from Android backup by the existing data-extraction rules. Metadata, artwork, playlist and lyric files are treated as untrusted. Reads are bounded: tags up to 16 MiB, artwork 8 MiB, lyrics files 512 KiB, playlists 4 MiB. Malformed structures produce empty fields rather than errors. Original files are never modified.

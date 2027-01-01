@@ -154,6 +154,10 @@ Code: `domain/shows.dart` (the rules), `domain/details.dart`, `data/film_files.d
 - **Countdown:** when playback would move on by itself and the full player is showing, a card gives 5 seconds, with Cancel and Play now. Seeking, pausing, Play or leaving calls it off. With the mini player, pop-up or background playback, and in Clips and repeat one, the next video starts at once. The setting is `VideoSettings.countdown`, on by default.
 - **Files beside a film** are untrusted: `<name>.jpg` or `<name>-poster.jpg` (8 MiB at most) and `<name>.nfo` (64 KiB; title, year, plot and genre only, no XML parser). `poster.jpg`, `folder.jpg` and `movie.nfo` count only when the folder holds one video. Links are not followed.
 
+## More containers (plan)
+
+Part of [Every file opens](DOCUMENTS.md#every-file-opens-the-formats-plan) (2027-01-01). M4V, 3GP, WMV and ASF, FLV, MPEG-TS (TS, MTS, M2TS), MPEG-PS (MPG) and OGV are already listed by the libraries; PORTA has to recognise their first bytes to hand them to the player. The engine is the bundled libmpv (its Android build lists their demuxers and video decoders). Effort S. A file the engine cannot decode says so and keeps its details. None of these has been played on a device yet.
+
 ## Capabilities
 
 **Key:** **Implemented** means wired to real engine or platform behavior with automated tests where noted. **Not verified on device** means it has not yet been observed on a phone or desktop build. **Not implemented** means no control is shown. **Blocked** means it waits on an agreed shared change.
