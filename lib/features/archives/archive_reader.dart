@@ -54,7 +54,7 @@ enum ArchiveProblem {
   damaged('This archive is damaged or not what its name says.'),
   tooLarge('This is larger than PORTA opens from an archive.'),
   encrypted('This is protected by a password.'),
-  unsupported('This entry is packed in a way PORTA cannot read.'),
+  unsupported('This is packed in a way PORTA cannot read.'),
   slow('This took too long to unpack, so PORTA stopped.');
 
   const ArchiveProblem(this.message);

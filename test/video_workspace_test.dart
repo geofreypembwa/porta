@@ -23,6 +23,7 @@ import 'package:porta/features/video/domain/video_item.dart';
 import 'package:porta/features/video/playback/video_playback.dart';
 
 import 'package:porta/features/video/presentation/video_common.dart';
+import 'package:porta/shared/brisk_library.dart';
 
 import 'support/fake_audio.dart';
 import 'support/fake_video.dart';
@@ -72,6 +73,37 @@ Future<void> openVideos(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('the library bar fits a narrow phone with large text', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(320, 640)
+      ..devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            appBar: briskLibraryBar(
+              context,
+              title: 'Documents',
+              exploring: false,
+              onSearch: () {},
+              onSwitch: () {},
+              onSettings: () {},
+              actions: [
+                IconButton(onPressed: () {}, icon: const Icon(Icons.more_vert)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a started video says how much of it was watched', (
     tester,
   ) async {

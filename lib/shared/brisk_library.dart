@@ -44,12 +44,17 @@ AppBar briskLibraryBar(
           icon: const Icon(Icons.search),
         ),
       const SizedBox(width: 4),
-      OutlinedButton(
-        onPressed: onSwitch,
-        style: OutlinedButton.styleFrom(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+      // At the largest text sizes this word would push the icons off a narrow
+      // phone, so it stops growing where the bar's title does.
+      MediaQuery.withClampedTextScaling(
+        maxScaleFactor: 1.34,
+        child: OutlinedButton(
+          onPressed: onSwitch,
+          style: OutlinedButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+          ),
+          child: Text(exploring ? 'Library' : 'Explore'),
         ),
-        child: Text(exploring ? 'Library' : 'Explore'),
       ),
       IconButton(
         onPressed: onSettings,
