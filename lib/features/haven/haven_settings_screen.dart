@@ -65,6 +65,7 @@ class _HavenSettingsScreenState extends State<HavenSettingsScreen> {
           appBar: AppBar(title: const Text('Change PIN')),
           body: SafeArea(
             child: ChoosePin(
+              computer: _lock.onComputer,
               title: 'Choose a new PIN',
               onChosen: (pin) async {
                 await _lock.changePin(pin);
@@ -100,7 +101,9 @@ class _HavenSettingsScreenState extends State<HavenSettingsScreen> {
     if (sure != true || !mounted) return;
     await _change(() async {
       final code = await _lock.renewCode();
-      if (mounted) await showNewCode(context, code);
+      if (mounted) {
+        await showNewCode(context, code, computer: _lock.onComputer);
+      }
     });
   }
 
@@ -125,25 +128,26 @@ class _HavenSettingsScreenState extends State<HavenSettingsScreen> {
                     title: const Text('Change PIN'),
                     onTap: _busy ? null : _changePin,
                   ),
-                  SwitchListTile(
-                    secondary: const Icon(Icons.fingerprint),
-                    title: const Text('Open with a fingerprint'),
-                    subtitle: Text(
-                      _lock.fingerprintStale
-                          ? 'Turned off because the fingerprints on this phone '
-                                'changed. Any saved fingerprint will open Haven.'
-                          : _lock.fingerprintOffered || _lock.fingerprintOn
-                          ? 'Any fingerprint saved on this phone will open '
-                                'Haven.'
-                          : 'This phone has no fingerprint ready to use.',
+                  if (!_lock.onComputer)
+                    SwitchListTile(
+                      secondary: const Icon(Icons.fingerprint),
+                      title: const Text('Open with a fingerprint'),
+                      subtitle: Text(
+                        _lock.fingerprintStale
+                            ? 'Turned off because the fingerprints on this phone '
+                                  'changed. Any saved fingerprint will open Haven.'
+                            : _lock.fingerprintOffered || _lock.fingerprintOn
+                            ? 'Any fingerprint saved on this phone will open '
+                                  'Haven.'
+                            : 'This phone has no fingerprint ready to use.',
+                      ),
+                      value: _lock.fingerprintOn,
+                      onChanged:
+                          _busy ||
+                              !(_lock.fingerprintOffered || _lock.fingerprintOn)
+                          ? null
+                          : (on) => _change(() => _lock.setFingerprint(on)),
                     ),
-                    value: _lock.fingerprintOn,
-                    onChanged:
-                        _busy ||
-                            !(_lock.fingerprintOffered || _lock.fingerprintOn)
-                        ? null
-                        : (on) => _change(() => _lock.setFingerprint(on)),
-                  ),
                   ListTile(
                     leading: const Icon(Icons.key_outlined),
                     title: const Text('New recovery code'),

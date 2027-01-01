@@ -15,6 +15,7 @@ import 'features/bin/bin.dart';
 import 'features/documents/document_services.dart';
 import 'features/gallery/gallery_services.dart';
 import 'features/haven/haven.dart';
+import 'features/haven/linux/linux_haven.dart';
 import 'features/images/image_services.dart';
 import 'features/media/media_coordinator.dart';
 import 'features/online/online_services.dart';
@@ -42,8 +43,7 @@ Future<void> main([List<String> arguments = const []]) async {
   ]);
   // One coordinator decides whether Audio or Video may be heard.
   final coordinator = MediaCoordinator();
-  // Each reads its own files. Haven needs Android's key store; other platforms
-  // do not offer it yet.
+  // Each reads its own files. Haven is on Android and Linux.
   final (audio, video, documents, images, gallery, online, haven) = await (
     AudioServices.start(coordinator: coordinator, bin: bin),
     VideoServices.start(coordinator: coordinator, bin: bin),
@@ -51,7 +51,11 @@ Future<void> main([List<String> arguments = const []]) async {
     ImageServices.start(bin: bin),
     GalleryServices.start(),
     OnlineServices.start(),
-    Platform.isAndroid ? Haven.start(bin: bin) : Future<Haven?>.value(),
+    Platform.isAndroid
+        ? Haven.start(bin: bin)
+        : Platform.isLinux
+        ? startLinuxHaven(bin: bin)
+        : Future<Haven?>.value(),
   ).wait;
   audio.videoThumbnail = (track) => video.store.settings.thumbnails
       ? video.platform.thumbnail(track.reference, width: 320)

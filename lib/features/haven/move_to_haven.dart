@@ -102,7 +102,10 @@ Future<bool> moveToHaven(
       content: Text(
         '${single ? '“${files.single.details.name}” leaves' : 'They leave'} '
         'this folder and every list, and ${single ? 'opens' : 'open'} only in '
-        'Haven, behind your PIN. Uninstalling PORTA deletes what is in Haven.',
+        'Haven, behind your PIN. '
+        '${haven.lock.onComputer ? '${single ? 'It is' : 'They are'} encrypted: '
+                  'if you lose both your PIN and your recovery code, '
+                  '${single ? 'it' : 'they'} cannot be opened again.' : 'Uninstalling PORTA deletes what is in Haven.'}',
       ),
       actions: [
         TextButton(

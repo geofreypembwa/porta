@@ -24,6 +24,8 @@ class FakePhoneStorage implements HavenPhoneStorage {
   final changed = <String>[];
 
   @override
+  Future<String?> downloads() async => '/storage/emulated/0/Download';
+  @override
   Future<int?> freeBytes() async => free;
   @override
   Future<void> forgetThumbnails() async => thumbnailsForgotten++;

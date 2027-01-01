@@ -15,7 +15,7 @@ class DesktopThumbnails {
     Future<Directory> Function()? cacheDirectory,
     DesktopFrameCapture? capture,
     this.maxCacheBytes = 150 * 1024 * 1024,
-  }) : _cacheDirectory = cacheDirectory ?? _defaultCacheDirectory,
+  }) : _cacheDirectory = cacheDirectory ?? defaultCacheDirectory,
        _capture = capture ?? _captureWithLibmpv;
 
   final Future<Directory> Function() _cacheDirectory;
@@ -26,8 +26,10 @@ class DesktopThumbnails {
   Future<void> _serial = Future<void>.value();
   bool _disposed = false;
 
-  static Future<Directory> _defaultCacheDirectory() async {
-    final base = await getTemporaryDirectory();
+  /// Under the user's own cache: a computer's /tmp is shared with every
+  /// account, and a frame of a video is as private as the video.
+  static Future<Directory> defaultCacheDirectory() async {
+    final base = await getApplicationCacheDirectory();
     final dir = Directory('${base.path}/porta-video-thumbnails');
     await dir.create(recursive: true);
     return dir;

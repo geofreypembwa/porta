@@ -86,6 +86,10 @@ abstract interface class HavenKeys {
   Future<void> secure(bool on);
 }
 
+/// Keys on a computer, where files are encrypted and there is no fingerprint
+/// or screen lock. Screens and messages say so.
+abstract interface class HavenComputerKeys implements HavenKeys {}
+
 class AndroidHavenKeys implements HavenKeys {
   const AndroidHavenKeys();
 

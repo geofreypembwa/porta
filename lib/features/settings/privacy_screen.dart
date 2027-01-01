@@ -55,17 +55,24 @@ class PrivacyScreen extends StatelessWidget {
                   'PORTA has no account, ads or analytics, and previews local files without using the network. Online features, such as looking up lyrics, are off unless you turn them on in Settings. All files access, if you allow it in Android, is used only to find and open your files on this device. Clearing data here never deletes your original files, Favorites, collections or playlists.',
                 ),
               ),
-              if (HavenScope.of(context) != null)
-                const ListTile(
-                  leading: Icon(Icons.lock_outline),
-                  title: Text('Files in Haven'),
+              if (HavenScope.of(context) case final haven?)
+                ListTile(
+                  leading: const Icon(Icons.lock_outline),
+                  title: const Text('Files in Haven'),
                   subtitle: Text(
-                    'Haven keeps files in PORTA’s own storage, behind your '
-                    'Haven PIN. Other apps cannot open them on a normal phone. '
-                    'They are not encrypted: someone with root access could '
-                    'read them. They are never backed up, and uninstalling '
-                    'PORTA or clearing its data in Android deletes them. '
-                    'Nothing on this page changes them.',
+                    haven.lock.onComputer
+                        ? 'Haven keeps files encrypted in PORTA’s own storage, '
+                              'behind your Haven PIN. If you lose both the PIN '
+                              'and the recovery code they are lost. PORTA’s '
+                              'Favorites and history may still name a file you '
+                              'moved in. They are never backed up. Nothing on '
+                              'this page changes them.'
+                        : 'Haven keeps files in PORTA’s own storage, behind your '
+                              'Haven PIN. Other apps cannot open them on a normal phone. '
+                              'They are not encrypted: someone with root access could '
+                              'read them. They are never backed up, and uninstalling '
+                              'PORTA or clearing its data in Android deletes them. '
+                              'Nothing on this page changes them.',
                   ),
                 ),
               const _Section('Recent files'),

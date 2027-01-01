@@ -17,6 +17,9 @@ class HavenPhoneStorage {
 
   static const _channel = MethodChannel('porta/haven');
 
+  /// Where a file can go when its old folder is gone.
+  Future<String?> downloads() async => '/storage/emulated/0/Download';
+
   /// Free space where Haven keeps its files, or null when it is not known.
   Future<int?> freeBytes() async {
     try {
@@ -67,11 +70,88 @@ class HavenMoveFailure implements Exception {
 /// Lets the person stop a copy.
 class HavenCancel {
   bool _cancelled = false;
+  bool get cancelled => _cancelled;
   void cancel() => _cancelled = true;
 }
 
 class HavenCancelled implements Exception {
   const HavenCancelled();
+}
+
+/// How Haven keeps a file's bytes and its record. Android keeps other apps out
+/// of PORTA's storage, so the bytes stay as they are ([PlainVault]). A computer
+/// has no such storage, so there they are encrypted.
+abstract class HavenVault {
+  const HavenVault();
+
+  /// Whether records can be read and files moved now.
+  bool get open => true;
+
+  /// Writes the file [source] into Haven as [data], and reads both again to
+  /// see that every byte is there.
+  Future<void> store(
+    File source,
+    File data,
+    int size,
+    void Function(double done)? onProgress,
+    HavenCancel? cancel,
+  );
+
+  /// Writes the file kept as [data] back out as [target], checked the same way.
+  Future<void> fetch(
+    File data,
+    File target,
+    int size,
+    void Function(double done)? onProgress,
+    HavenCancel? cancel,
+  );
+
+  /// The size of the file kept as [data].
+  Future<int> length(File data) async => (await data.stat()).size;
+
+  String writeRecord(HavenItem item) => jsonEncode(item.toJson());
+
+  HavenItem readRecord(String id, String text) {
+    final map = jsonDecode(text);
+    if (map is Map<String, dynamic>) return HavenItem.decode(id, map);
+    throw const FormatException('Damaged Haven record');
+  }
+
+  /// A mark that says a file came from [original] without saying what
+  /// [original] is. Null when records can always be read.
+  String? mark(Uri original) => null;
+
+  /// The mark in a record, read without opening it.
+  String? markIn(String text) => null;
+
+  /// A file the viewers can read, made in [folder] if the kept one is not it.
+  Future<File> view(HavenItem item, File data, Directory folder) async => data;
+
+  /// Removes what [view] made in [folder].
+  Future<void> closeViews(Directory folder) async {}
+}
+
+/// Files kept as they are.
+class PlainVault extends HavenVault {
+  const PlainVault();
+
+  @override
+  Future<void> store(
+    File source,
+    File data,
+    int size,
+    void Function(double done)? onProgress,
+    HavenCancel? cancel,
+  ) => HavenFiles._copy(source, data, size, onProgress, cancel);
+
+  @override
+  Future<void> fetch(
+    File data,
+    File target,
+    int size,
+    void Function(double done)? onProgress,
+    HavenCancel? cancel,
+  ) => HavenFiles._copy(data, target, size, onProgress, cancel);
 }
 
 /// Haven's files, in PORTA's own storage where other apps cannot look.
@@ -85,10 +165,17 @@ class HavenFiles extends ChangeNotifier {
     required this.bin,
     Future<Directory> Function()? folder,
     this.phone = const HavenPhoneStorage(),
+    this.vault = const PlainVault(),
     Random? random,
   }) : _folder = folder ?? _supportFolder,
        _random = random ?? Random.secure() {
-    bin.isElsewhere = _away.contains;
+    bin.isElsewhere = _isAway;
+  }
+
+  bool _isAway(Uri original) {
+    if (_away.contains(original)) return true;
+    final mark = vault.mark(original);
+    return mark != null && _marks.contains(mark);
   }
 
   static Future<Directory> _supportFolder() async => Directory.fromUri(
@@ -102,11 +189,13 @@ class HavenFiles extends ChangeNotifier {
   /// Its followers keep what PORTA knows about a file while it is away.
   final Bin bin;
   final HavenPhoneStorage phone;
+  final HavenVault vault;
   final Future<Directory> Function() _folder;
   final Random _random;
 
   var _items = <HavenItem>[];
   final _away = <Uri>{};
+  final _marks = <String>{};
   Future<void> _pending = Future.value();
   bool _loaded = false;
   bool _disposed = false;
@@ -119,6 +208,7 @@ class HavenFiles extends ChangeNotifier {
   Future<void> load() => _queued(() async {
     final folder = await _folder();
     final found = <HavenItem>[];
+    _marks.clear();
     if (await folder.exists()) {
       final names = {
         await for (final entry in folder.list(followLinks: false))
@@ -135,7 +225,12 @@ class HavenFiles extends ChangeNotifier {
           case '.json' when !names.contains('$id.data'):
             await _tidy(_file(folder, id, 'json'));
           case '.data':
-            found.add(await _read(folder, id));
+            // Records that cannot be read yet are read when Haven opens.
+            if (vault.open) {
+              found.add(await _read(folder, id));
+            } else if (await _markIn(folder, id) case final mark?) {
+              _marks.add(mark);
+            }
         }
       }
     }
@@ -153,16 +248,50 @@ class HavenFiles extends ChangeNotifier {
         _away.add(original);
       }
     }
-    _loaded = true;
+    _loaded = vault.open;
     _notify();
   });
+
+  Future<String?> _markIn(Directory folder, String id) async {
+    try {
+      return vault.markIn(await _file(folder, id, 'json').readAsString());
+    } on Exception {
+      return null;
+    }
+  }
+
+  /// Forgets the names read from Haven and removes what viewers were given.
+  /// Called when it locks; only a [vault] that encrypts needs it.
+  Future<void> close() {
+    if (vault.open) return Future.value();
+    return _queued(() async {
+      for (final item in _items) {
+        final original = item.original;
+        final mark = original == null ? null : vault.mark(original);
+        if (mark != null && _away.contains(original)) _marks.add(mark);
+      }
+      _items = [];
+      _away.clear();
+      _loaded = false;
+      await vault.closeViews(await _views());
+      _notify();
+    });
+  }
+
+  Future<Directory> _views() async =>
+      Directory.fromUri((await _folder()).uri.resolve('open/'));
+
+  /// Removes what viewers were given, also what a crash left behind.
+  Future<void> closeViews() =>
+      _queued(() async => vault.closeViews(await _views()));
 
   Future<HavenItem> _read(Directory folder, String id) async {
     final data = _file(folder, id, 'data');
     try {
-      final text = await _file(folder, id, 'json').readAsString();
-      final map = jsonDecode(text);
-      if (map is Map<String, dynamic>) return HavenItem.decode(id, map);
+      return vault.readRecord(
+        id,
+        await _file(folder, id, 'json').readAsString(),
+      );
     } on Exception {
       // The bytes are what matters: list them without their record.
     }
@@ -171,7 +300,7 @@ class HavenFiles extends ChangeNotifier {
       id: id,
       name: 'Recovered file ${id.substring(0, 6)}',
       addedAt: stat.modified,
-      bytes: stat.size,
+      bytes: await vault.length(data),
     );
   }
 
@@ -209,7 +338,7 @@ class HavenFiles extends ChangeNotifier {
       final data = _file(folder, item.id, 'data');
       final record = _file(folder, item.id, 'json');
       try {
-        await _copy(source, part, before.size, onProgress, cancel);
+        await vault.store(source, part, before.size, onProgress, cancel);
         final after = await _stat(source);
         if (after.size != before.size || after.modified != before.modified) {
           throw const HavenMoveFailure(
@@ -217,7 +346,7 @@ class HavenFiles extends ChangeNotifier {
           );
         }
         await _guard(() async {
-          await record.writeAsString(jsonEncode(item.toJson()), flush: true);
+          await record.writeAsString(vault.writeRecord(item), flush: true);
           await part.rename(data.path);
         });
         await _guard(source.delete, denied: true);
@@ -252,7 +381,8 @@ class HavenFiles extends ChangeNotifier {
     final landed = await _queued(() async {
       final home = await _folder();
       final data = _file(home, item.id, 'data');
-      final size = (await _stat(data)).size;
+      await _stat(data);
+      final size = await vault.length(data);
       final original = item.original;
       final target =
           folder ??
@@ -282,7 +412,7 @@ class HavenFiles extends ChangeNotifier {
       final place = await _reserve(target, item.name);
       final part = _outgoing(target, item);
       try {
-        await _copy(data, part, size, onProgress, cancel);
+        await vault.fetch(data, part, size, onProgress, cancel);
         await _guard(() async {
           if (item.modified case final modified?) {
             try {
@@ -331,7 +461,7 @@ class HavenFiles extends ChangeNotifier {
     final home = await _folder();
     await _guard(() async {
       final part = _file(home, item.id, 'part');
-      await part.writeAsString(jsonEncode(next.toJson()), flush: true);
+      await part.writeAsString(vault.writeRecord(next), flush: true);
       await part.rename(_file(home, item.id, 'json').path);
     });
     _items = [for (final one in _items) one.id == item.id ? next : one];
@@ -340,11 +470,16 @@ class HavenFiles extends ChangeNotifier {
 
   /// [item] for the viewers: with no address, so nothing about it is saved,
   /// and marked private for the players.
-  Future<SelectedFile> open(HavenItem item) async => SelectedFile(
-    details: item.details,
-    access: LocalFileAccess(_file(await _folder(), item.id, 'data').path),
-    private: true,
-  );
+  Future<SelectedFile> open(HavenItem item) => _queued(() async {
+    final data = _file(await _folder(), item.id, 'data');
+    return SelectedFile(
+      details: item.details,
+      access: LocalFileAccess(
+        (await vault.view(item, data, await _views())).path,
+      ),
+      private: true,
+    );
+  });
 
   // Helpers ------------------------------------------------------------------
 
@@ -369,7 +504,12 @@ class HavenFiles extends ChangeNotifier {
       for (final one in _items)
         if (one.id != item.id) one,
     ];
-    _away.remove(item.original);
+    final original = item.original;
+    _away.remove(original);
+    if (original != null) {
+      final mark = vault.mark(original);
+      if (mark != null) _marks.remove(mark);
+    }
     _notify();
   }
 
@@ -396,7 +536,7 @@ class HavenFiles extends ChangeNotifier {
     final total = max(1, size * 2);
     var done = 0;
     void step(int bytes) {
-      if (cancel?._cancelled ?? false) throw const HavenCancelled();
+      if (cancel?.cancelled ?? false) throw const HavenCancelled();
       done += bytes;
       onProgress?.call(min(1, done / total));
     }

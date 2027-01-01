@@ -19,7 +19,7 @@ import 'libcrypto.dart';
 ///
 /// Every PIN set gets a secret of its own, so a lost keyring does not stop a
 /// new PIN, and a change that is not saved leaves the old PIN working.
-class LinuxHavenKeys implements HavenKeys {
+class LinuxHavenKeys implements HavenComputerKeys {
   LinuxHavenKeys({
     required this.cipher,
     required this.keyring,

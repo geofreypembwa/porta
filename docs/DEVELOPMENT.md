@@ -70,7 +70,7 @@ Compared with Android on 2027-01-01. **Seen** means tried in the running Linux a
 | Share, print | **Missing** (Android only) | **Missing** |
 | Make a PDF, compress a PDF, trim a video | **Missing** (Android only) | **Missing** |
 | Preview picture while seeking | **Missing** (Android only) | **Missing** |
-| Haven | **Missing**; planned with encryption, may follow the first release | **Missing** |
+| Haven | Encrypted, with PIN and recovery code (seen with a stand-in keyring) | **Missing** |
 | Picture-in-picture | Not planned; the floating mini player covers it | Same |
 | Wallpaper, brightness and volume swipes, permissions | Android only by nature | Same |
 

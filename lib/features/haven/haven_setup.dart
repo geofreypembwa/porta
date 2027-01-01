@@ -36,6 +36,40 @@ const havenFacts = [
   ),
 ];
 
+/// The same on a computer, where the files are encrypted instead.
+const havenComputerFacts = [
+  (
+    Icons.visibility_off_outlined,
+    'Out of sight',
+    'Files in Haven leave your folders, the gallery, PORTA’s lists and '
+        'search.',
+  ),
+  (
+    Icons.enhanced_encryption_outlined,
+    'Encrypted',
+    'They are encrypted on this computer. Your PIN works with this '
+        'computer’s keyring; the recovery code works without it.',
+  ),
+  (
+    Icons.warning_amber_outlined,
+    'Lose both and they are lost',
+    'If you lose both your PIN and your recovery code, nobody can get the '
+        'files back.',
+  ),
+  (
+    Icons.info_outline,
+    'While a file is open',
+    'PORTA keeps an unlocked copy until you close it. Other programs you run '
+        'could read it then.',
+  ),
+  (
+    Icons.copy_all_outlined,
+    'Older copies stay',
+    'Copies you made before, and traces a moved file leaves on the disk, are '
+        'not wiped. Deleting PORTA’s data deletes everything in Haven.',
+  ),
+];
+
 class HavenSetup extends StatefulWidget {
   const HavenSetup({super.key, required this.lock});
 
@@ -54,6 +88,7 @@ class _HavenSetupState extends State<HavenSetup> {
     if (code != null) return _ConfirmCode(lock: widget.lock, code: code);
     if (_choosing) {
       return ChoosePin(
+        computer: widget.lock.onComputer,
         title: 'Choose a Haven PIN',
         onChosen: widget.lock.begin,
       );
@@ -70,7 +105,8 @@ class _HavenSetupState extends State<HavenSetup> {
               style: theme.textTheme.headlineSmall,
             ),
             const SizedBox(height: 8),
-            for (final (icon, title, text) in havenFacts)
+            for (final (icon, title, text)
+                in widget.lock.onComputer ? havenComputerFacts : havenFacts)
               ListTile(
                 contentPadding: const EdgeInsets.symmetric(vertical: 4),
                 leading: Icon(icon, color: PortaPalette.of(context).accent),
@@ -91,8 +127,14 @@ class _HavenSetupState extends State<HavenSetup> {
 
 /// Asks for a new PIN twice.
 class ChoosePin extends StatefulWidget {
-  const ChoosePin({super.key, required this.title, required this.onChosen});
+  const ChoosePin({
+    super.key,
+    required this.title,
+    required this.onChosen,
+    this.computer = false,
+  });
 
+  final bool computer;
   final String title;
   final Future<void> Function(String pin) onChosen;
 
@@ -139,7 +181,9 @@ class _ChoosePinState extends State<ChoosePin> {
     message:
         _problem ??
         (_first == null
-            ? 'Six digits or more is best. Do not use your phone’s PIN.'
+            ? 'Six digits or more is best. Do not use your '
+                  '${widget.computer ? 'computer’s password or ' : ''}'
+                  'phone’s PIN.'
             : null),
     problem: _problem != null,
     onSubmit: _submit,
@@ -180,13 +224,18 @@ class RecoveryCode extends StatelessWidget {
   );
 }
 
-const _codeAdvice =
+String _codeAdvice(bool computer) =>
     'If you forget your PIN, this code opens Haven at once. Write it down or '
-    'keep it in a password manager, away from this phone. PORTA does not keep '
-    'it and cannot show it again.';
+    'keep it in a password manager, away from this '
+    '${computer ? 'computer' : 'phone'}. PORTA does not keep it and cannot '
+    'show it again.';
 
 /// Shows a code that replaced the old one.
-Future<void> showNewCode(BuildContext context, String code) => showDialog<void>(
+Future<void> showNewCode(
+  BuildContext context,
+  String code, {
+  bool computer = false,
+}) => showDialog<void>(
   context: context,
   barrierDismissible: false,
   builder: (dialog) => AlertDialog(
@@ -198,7 +247,7 @@ Future<void> showNewCode(BuildContext context, String code) => showDialog<void>(
         children: [
           RecoveryCode(code),
           const SizedBox(height: 16),
-          const Text('$_codeAdvice\n\nYour old code no longer works.'),
+          Text('${_codeAdvice(computer)}\n\nYour old code no longer works.'),
         ],
       ),
     ),
@@ -275,7 +324,7 @@ class _ConfirmCodeState extends State<_ConfirmCode> {
           if (!_typing) ...[
             RecoveryCode(widget.code),
             const SizedBox(height: 16),
-            const Text(_codeAdvice),
+            Text(_codeAdvice(widget.lock.onComputer)),
             const SizedBox(height: 24),
             FilledButton(
               onPressed: () => setState(() => _typing = true),

@@ -106,6 +106,7 @@ class _HavenListState extends State<HavenList> {
       await navigator.push(page);
       // It plays only while its own screen is open.
       await stopPrivatePlayback(audio, video);
+      await _files.closeViews();
     } on Exception {
       _say('PORTA could not open this file.');
     } finally {
@@ -184,21 +185,21 @@ class _HavenListState extends State<HavenList> {
       ),
     );
     if (yes != true || !mounted) return;
+    final downloads = await _files.phone.downloads();
+    if (downloads == null || !mounted) return;
     final second = await runWithProgress(
       context,
       title: 'Moving out of Haven…',
       items: items,
       each: (item, progress, cancel) => _files.moveOut(
         item,
-        folder: _downloads,
+        folder: downloads,
         onProgress: progress,
         cancel: cancel,
       ),
     );
     if (mounted) _tellMoved(second, single: items.length == 1);
   }
-
-  static const _downloads = '/storage/emulated/0/Download';
 
   Future<void> _delete(List<HavenItem> items) async {
     final sure = await confirmRemoval(

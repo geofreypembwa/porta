@@ -104,6 +104,9 @@ class HavenLock extends ChangeNotifier {
   Timer? _leaving;
   Future<void> _turn = Future.value();
 
+  /// Whether Haven is on a computer rather than a phone.
+  bool get onComputer => keys is HavenComputerKeys;
+
   HavenState get state => _state;
   bool get isOpen => _state == HavenState.open;
   bool get exists => _saved != null;
@@ -514,7 +517,11 @@ class HavenLock extends ChangeNotifier {
     if (problem != null) throw HavenFailure(problem);
   }
 
-  static String _words(HavenKeyProblem problem) => switch (problem) {
+  String _words(HavenKeyProblem problem) => switch (problem) {
+    HavenKeyProblem.keystore || HavenKeyProblem.unavailable when onComputer =>
+      'PORTA could not use this computer’s keyring. Unlock it, or set up '
+          'GNOME Keyring or KWallet, then try again. If you already have a '
+          'Haven, your recovery code opens it without the keyring.',
     HavenKeyProblem.cancelled => 'Cancelled.',
     HavenKeyProblem.stale =>
       'The fingerprints on this phone changed. Use your PIN.',

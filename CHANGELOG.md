@@ -29,6 +29,7 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 - Holding a video (or pressing Space on it) opens its preview on Linux. It failed after a fresh start.
 - A video preview on a computer now reads local files only, like the player: a file made to point at the internet is not followed.
 - The keyboard's media keys, the desktop's player in the panel or lock screen, and tools such as `playerctl` control what PORTA plays.
+- **Haven** works on Linux. Files are encrypted and open with a PIN or a recovery code; lose both and they are gone. It needs the desktop’s keyring (GNOME Keyring or KWallet).
 - PORTA opens files from your file manager's **Open with** and from `porta <file>` in a terminal.
 - Opening PORTA a second time shows the window already open. Two copies could overwrite each other's favorites, playlists and places.
 - Without a sound server, playing a video or a song no longer closes PORTA after about half a minute.

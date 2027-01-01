@@ -278,7 +278,7 @@ Status: proposed, approved as a design on 2026-12-26; R1 to R4 are built ([Produ
 
 ### ADR-008 · Haven: a locked place for private files
 
-Status: accepted on 2026-12-24. Android only.
+Status: accepted on 2026-12-24. Android; on Linux since 2027-01-01 with encrypted files ([ADR-018](#adr-018--porta-on-linux)).
 
 #### Decisions
 

@@ -4,6 +4,9 @@ Needs GTK 3 and libmpv:
   Fedora:          sudo dnf install gtk3 mpv-libs
   Ubuntu, Debian:  sudo apt install libgtk-3-0 libmpv2
 
+Haven also needs OpenSSL (installed on these already) and a keyring, which
+GNOME and KDE provide.
+
 Start it from this folder:
   ./porta
   ./porta some-file.pdf

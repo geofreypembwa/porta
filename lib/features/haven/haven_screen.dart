@@ -246,10 +246,13 @@ class _LockedState extends State<_Locked> {
         scrollable: true,
         title: const Text('Forgot your PIN?'),
         content: Text(
-          'Your recovery code opens Haven at once.\n\n${_lock.screenLockCanReset ? 'Without it, confirm this phone’s screen lock and wait 24 hours. '
-                    'Then you can choose a new PIN. Entering the right PIN '
-                    'cancels the reset.' : 'This phone’s screen lock is not set up to reset Haven, so the '
-                    'recovery code is the only way.'}',
+          _lock.onComputer
+              ? 'Your recovery code opens Haven at once. Without your PIN it '
+                    'is the only way in.'
+              : 'Your recovery code opens Haven at once.\n\n${_lock.screenLockCanReset ? 'Without it, confirm this phone’s screen lock and wait 24 hours. '
+                          'Then you can choose a new PIN. Entering the right PIN '
+                          'cancels the reset.' : 'This phone’s screen lock is not set up to reset Haven, so the '
+                          'recovery code is the only way.'}',
         ),
         actions: [
           TextButton(
@@ -398,6 +401,7 @@ class _NewPin extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ChoosePin(
+    computer: lock.onComputer,
     title: 'Choose a new PIN',
     onChosen: (pin) async {
       final navigator = Navigator.of(context);
