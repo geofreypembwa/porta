@@ -69,7 +69,7 @@
 
 | Area | Status and evidence | Notes |
 | --- | --- | --- |
-| Music did not come back after another app’s sound | Fixed. Cause: a permanent focus loss (short videos ask for one) is never followed by a gain. 446 audio, media and settings tests pass; four breakages each fail one. On the A202SH (Android 14), with a sound-making test app and a copy of PORTA: resumed after 6 s and 40 s takeovers and after a short one; stayed stopped when paused first and with the switch off; **Play together** kept both playing, whichever started first. | Not tried: WhatsApp and reels by hand (owner), calls, headphones, screen off, the 10-minute limit on a phone, Android 15 or newer. Full suite not run. |
+| Music did not come back after another app’s sound | Fixed. Cause: a permanent focus loss (short videos ask for one) is never followed by a gain. 446 audio, media and settings tests pass; four breakages each fail one. On the A202SH (Android 14), with a sound-making test app and a copy of PORTA: resumed after 6 s and 40 s takeovers and after a short one; stayed stopped when paused first and with the switch off; **Play together** kept both playing, whichever started first. | The owner then tried a test copy (2054e24) and said “it works”; which apps they used was not said. Not tried: calls, headphones, screen off, the 10-minute limit on a phone, Android 15 or newer. Full suite not run. |
 
 ## Updates and Android fixes
 
