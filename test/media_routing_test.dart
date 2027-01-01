@@ -1,7 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porta/features/documents/document_content.dart';
+import 'package:porta/features/documents/document_screen.dart';
+import 'package:porta/features/documents/text_format.dart';
 import 'package:porta/features/files/file_access.dart';
 import 'package:porta/features/files/file_details.dart';
 import 'package:porta/features/files/file_router.dart';
+import 'package:porta/features/files/viewer_for.dart';
 import 'package:porta/features/media/media_format.dart';
 
 import 'support/test_file_access.dart';
@@ -110,14 +114,32 @@ void main() {
     expect((route as MetadataRoute).issue, FileIssue.invalidMedia);
   });
 
-  test('rejects a fake MP3 and does not route an external playlist', () async {
+  test('rejects a fake MP3', () async {
     final fake = await routeFile(
       memorySelection('sound.mp3', '%PDF'.codeUnits),
     );
-    final playlist = await routeFile(
-      memorySelection('music.m3u', 'https://example.com/audio.mp3'.codeUnits),
-    );
     expect((fake as MetadataRoute).issue, FileIssue.invalidMedia);
-    expect((playlist as MetadataRoute).issue, FileIssue.unsupported);
+  });
+
+  test('a playlist is shown as its words, never played or followed', () async {
+    // What a player would go and fetch, or open on this device.
+    for (final body in [
+      'https://example.com/audio.mp3',
+      '#EXTM3U\n#EXTINF:1,a\nhttps://example.com/live.m3u8\n',
+      '#EXTM3U\nfile:///etc/passwd\n../outside.mp3\n',
+    ]) {
+      for (final name in ['music.m3u', 'music.m3u8']) {
+        final file = memorySelection(name, body.codeUnits);
+        final route = await routeFile(file);
+        expect((route as TextRoute).format, TextFormat.plain, reason: name);
+        // The text reader, not a player; and no web page made of it.
+        final viewer = viewerFor(route, file, () async => null);
+        expect(viewer, isA<DocumentScreen>());
+        final content = await DocumentContent.load(file, route.format);
+        expect(content.text, body);
+        expect(content.preview, isNull);
+        expect(content.tokens, isEmpty);
+      }
+    }
   });
 }
