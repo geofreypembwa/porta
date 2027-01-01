@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import '../archives/archive_reader.dart';
+import '../documents/books/book_screen.dart' show BookKind;
+import '../documents/books/mobi.dart' show isPalmBook;
 import '../documents/simple/compound_file.dart';
 import '../documents/text_format.dart';
 import '../images/formats/detect.dart';
@@ -74,7 +76,7 @@ class ArchiveRoute extends FileRoute {
 
 /// ZIP files that are documents, which wait for readers of their own rather
 /// than being shown as a list of parts.
-const _documentArchives = {'epub', 'xps', 'oxps'};
+const _documentArchives = {'xps', 'oxps'};
 
 /// ZIP documents shown in a simple view: their words, or their sheets.
 const FileRoute _words = TextRoute(TextFormat.wordPackage);
@@ -97,6 +99,12 @@ const _simpleByMime = {
   'application/vnd.oasis.opendocument.presentation': _openSlides,
   'application/vnd.oasis.opendocument.spreadsheet': _sheets,
 };
+
+/// An eBook, shown a part at a time.
+class BookRoute extends FileRoute {
+  const BookRoute(this.kind);
+  final BookKind kind;
+}
 
 class PdfRoute extends FileRoute {
   const PdfRoute();
@@ -176,6 +184,19 @@ Future<FileRoute> routeFile(SelectedFile selection) async {
     // PDF headers contain a version number. The PDF engine validates the rest.
     if (_pdfHeader.hasMatch(latin1.decode(prefix))) {
       return const PdfRoute();
+    }
+    if (isPalmBook(prefix)) return const BookRoute(BookKind.mobi);
+    // An EPUB says what it is in the first file of its ZIP.
+    final start = latin1.decode(prefix);
+    if (hasOfficeZipHeader(prefix) &&
+        (selection.details.extension == 'epub' ||
+            mime == 'application/epub+zip' ||
+            start.contains('mimetypeapplication/epub+zip'))) {
+      return const BookRoute(BookKind.epub);
+    }
+    if (start.contains('<FictionBook') ||
+        selection.details.extension == 'fb2' && start.contains('<?xml')) {
+      return const BookRoute(BookKind.fb2);
     }
     if (latin1.decode(prefix).startsWith(r'{\rtf')) {
       return const TextRoute(TextFormat.rich);

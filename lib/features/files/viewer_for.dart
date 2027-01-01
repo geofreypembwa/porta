@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../archives/archive_screen.dart';
+import '../documents/books/book_screen.dart';
 import '../documents/document_screen.dart';
 import '../documents/spreadsheet/spreadsheet_screen.dart';
 import '../images/image_viewer_screen.dart';
@@ -33,6 +34,7 @@ Widget? viewerFor(
     format: format,
   ),
   PdfRoute() => PdfScreen(file: selected),
+  BookRoute(:final kind) => BookScreen(file: selected, kind: kind),
   ArchiveRoute(:final kind) => ArchiveScreen(file: selected, kind: kind),
   SpreadsheetRoute(:final delimited) => SpreadsheetScreen(
     file: selected,

@@ -26,6 +26,7 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 - ZIP, TAR, GZ, BZ2 and XZ files open as a list of folders and files; tap one to view it. The archive is only read.
 - Old Office files open in a simple view: DOC and PPT as their words, XLS in the spreadsheet grid.
 - OpenDocument (ODT, ODS, ODP), RTF and macro-enabled or template Word and PowerPoint files open in a simple view. Macros are never read.
+- eBooks open in a reader with chapters, contents and your place: EPUB, FB2, MOBI and AZW3. Books locked with DRM are not opened.
 
 ### Linux
 - Videos show thumbnails and covers on Linux. They were always blank before.

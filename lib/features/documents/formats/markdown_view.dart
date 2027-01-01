@@ -9,7 +9,10 @@ class MarkdownView extends StatelessWidget {
     required this.blocks,
     required this.textSize,
     this.topInset = 0,
+    this.controller,
   });
+
+  final ScrollController? controller;
 
   final List<Block> blocks;
   final double textSize;
@@ -152,6 +155,7 @@ class MarkdownView extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SelectionArea(
     child: ListView.builder(
+      controller: controller,
       padding: EdgeInsets.fromLTRB(16, topInset + 12, 16, 24),
       itemCount: blocks.length,
       itemBuilder: (context, index) => Padding(

@@ -76,7 +76,8 @@ Tiers: **Original layout** (what the file contains, laid out as the file says), 
 | ODS | Preview with limitations | PORTA spreadsheet grid | Not verified | Not verified | Saved values and merged cells; no colours, sizes or charts. Up to 200,000 cells. |
 | DOCM, DOTX, PPTM, PPSX (and DOTM, PPSM, POTX, POTM, OTT, OTP, OTS) | Text only | PORTA text reader or grid | Not verified | Not verified | Only XML text parts are read; macros are never opened. |
 | XLSB | Not supported yet | — | — | — | Each says why and suggests a modern copy. |
-| EPUB, MOBI, AZW, FB2, MHTML, XPS, DjVu, CHM | Not supported yet | — | — | — | No DRM removal, ever. |
+| EPUB, FB2, MOBI, AZW, AZW3 | Preview with limitations | PORTA book reader | Not verified | Not verified | Chapters, contents and saved place; no pictures, fonts or page layout. DRM-locked books are refused; nothing is unlocked. MOBI packed with HUFF/CDIC is not read yet. Up to 128 MiB and 8 million characters. |
+| MHTML, XPS, DjVu, CHM | Not supported yet | — | — | — | Says why. |
 
 ## Every file opens: the formats plan
 
@@ -212,7 +213,7 @@ Status words ([Phase 1 baseline](MILESTONES.md#phase-1-baseline)): **Implemented
 | DOC-33 | JSON and XML tree | Not implemented | Raw view only. | — |
 | DOC-34 | CSV/TSV table | Implemented, tested | The spreadsheet grid. "Read as UTF-8, separated by commas. Values are shown exactly as written." | `documents_test.dart` |
 | DOC-35 | HTML and Markdown | Partial | HTML static preview as before. Markdown as text only. | Earlier tests |
-| DOC-36 | eBooks | Not implemented | Listed as not supported. | — |
+| DOC-36 | eBooks | Implemented, tested | EPUB, FB2, MOBI and AZW3 without DRM, in the book reader. Not seen on a phone. | `book_test.dart` |
 | DOC-37 | Bookmarks | Partial | PDF pages, and Office pages and slides. Settings → Clear bookmarks. | Store: `documents_test.dart` |
 | DOC-38 | Notes and highlights | Partial | PDF only (DOC-17). Not for Word, slides or text. | See DOC-17 |
 | DOC-39 | In-document search | Partial | PDF, text and spreadsheet each have their own. No shared pattern yet. | — |
@@ -296,7 +297,7 @@ Audio is the pattern for a library workspace. Where Documents differs on purpose
 The section now covers reading, finding, organising and making new files from PDFs, Word, spreadsheets, slides and text. What is left is refinement and checking:
 
 - **Check on a phone** (first): the grid and thumbnails, the selection bar and a real text selection to a saved mark, Extract / Rotate / Delete / Merge on real files, the reader view, a slideshow in landscape, Warm and Dim tones, a protected PDF, TalkBack and large text.
-- **Needs a decision or a vetted piece first:** turning pages with the volume keys (native key handling); read aloud (an offline speech engine); EPUB and other eBooks.
+- **Needs a decision or a vetted piece first:** turning pages with the volume keys (native key handling); read aloud (an offline speech engine).
 - **Page tools:** a flattened copy that contains the marks; adding pictures to a PDF outside Android (it needs a JPEG writer).
 - **Marks:** marks for Word, slides and text; marks follow the file's path, not its content.
 - **Slides and sheets:** a slide overview with thumbnails, transitions, a bottom formula bar in the spreadsheet.

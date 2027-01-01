@@ -103,7 +103,7 @@ void main() {
         expect(documentFormatFor(old)!.tier.opens, isTrue, reason: old);
         expect(documentFormatFor(old)!.limits, isNotEmpty, reason: old);
       }
-      for (final legacy in ['xlsb', 'epub', 'mobi']) {
+      for (final legacy in ['xlsb', 'mht', 'mhtml']) {
         expect(documentFormatFor(legacy)!.tier.opens, isFalse, reason: legacy);
         expect(documentFormatFor(legacy)!.limits, isNotEmpty, reason: legacy);
       }

@@ -10,6 +10,7 @@ enum SimpleViewProblem {
   damaged('This file is damaged or incomplete.'),
   protected('This file is password-protected, so PORTA cannot show it.'),
   tooOld('This file is in a format too old for PORTA to read.'),
+  unsupported('This file is packed in a way PORTA cannot read yet.'),
   tooLarge('This file holds more than PORTA can show safely.');
 
   const SimpleViewProblem(this.message);

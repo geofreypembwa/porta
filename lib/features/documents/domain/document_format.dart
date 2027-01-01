@@ -67,6 +67,16 @@ const _docx = DocumentFormat(
     'Fields show their last saved values.',
   ],
 );
+const _book = DocumentFormat(
+  'eBook',
+  DocumentFamily.other,
+  CapabilityTier.structured,
+  viewer: 'PORTA book reader',
+  limits: [
+    'Chapters, contents and your place are kept; pictures, fonts and page layout are not shown.',
+    'Books locked with DRM cannot be opened. PORTA does not remove locks.',
+  ],
+);
 const _word97 = DocumentFormat(
   'Word 97–2003 document',
   DocumentFamily.word,
@@ -357,17 +367,9 @@ final Map<String, DocumentFormat> documentFormats = {
     viewer: _text,
     limits: ['The words of each slide only: no layout, pictures or notes.'],
   ),
-  'epub': _unsupported(
-    'EPUB eBook',
-    DocumentFamily.other,
-    'An eBook reader is not available yet.',
-  ),
-  for (final extension in const ['mobi', 'azw', 'azw3', 'fb2'])
-    extension: _unsupported(
-      'eBook',
-      DocumentFamily.other,
-      'This eBook format is not supported. PORTA never removes DRM.',
-    ),
+  'epub': _book,
+  'fb2': _book,
+  for (final extension in const ['mobi', 'azw', 'azw3']) extension: _book,
   'mhtml': _unsupported(
     'Web archive',
     DocumentFamily.web,

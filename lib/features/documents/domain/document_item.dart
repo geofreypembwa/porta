@@ -54,7 +54,8 @@ enum PositionUnit {
   page('Page'),
   line('Line'),
   sheet('Sheet'),
-  slide('Slide');
+  slide('Slide'),
+  part('Part');
 
   const PositionUnit(this.label);
   final String label;
