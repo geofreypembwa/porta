@@ -3,6 +3,9 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../preview/file_preview.dart';
+import '../../shared/selection_bar.dart';
+import '../../shared/back_steps.dart';
 import '../library/browse_preferences.dart';
 import '../../shared/grid_toggle.dart';
 import '../library/folder_browser.dart';
@@ -407,6 +410,7 @@ class DeviceLibraryScreen extends StatefulWidget {
     this.kind,
     this.search = false,
     this.history,
+    this.onBatch,
   });
 
   final String title;
@@ -417,6 +421,9 @@ class DeviceLibraryScreen extends StatefulWidget {
   final VoidCallback onSaved;
   final String? kind;
   final bool search;
+
+  /// What can be done with several files; without it none can be selected.
+  final Future<bool> Function(List<LibraryFile>)? onBatch;
 
   @override
   State<DeviceLibraryScreen> createState() => _DeviceLibraryScreenState();
@@ -435,6 +442,56 @@ class _DeviceLibraryScreenState extends State<DeviceLibraryScreen> {
   late String _order = _savedOrder();
   String _query = '';
   bool get _grid => BrowsePreferences.shared.listGrid;
+
+  /// Kept while the search changes, so files can be gathered from several.
+  final _selected = <Uri, LibraryFile>{};
+
+  /// Set by the Select button, before anything is chosen.
+  bool _picking = false;
+  bool _updating = false;
+  bool get _choosing => _picking || _selected.isNotEmpty;
+
+  void _endChoosing() => setState(() {
+    _picking = false;
+    _selected.clear();
+  });
+
+  void _toggle(LibraryFile file) {
+    if (_updating) return;
+    setState(() {
+      if (_selected.remove(file.reference) == null) {
+        _selected[file.reference] = file;
+      }
+    });
+  }
+
+  Future<void> _apply() async {
+    setState(() => _updating = true);
+    try {
+      if (await widget.onBatch!(_selected.values.toList()) && mounted) {
+        _endChoosing();
+      }
+    } finally {
+      if (mounted) setState(() => _updating = false);
+    }
+  }
+
+  void _open(LibraryFile file) {
+    widget.history?.record(_query);
+    widget.onOpen(file);
+  }
+
+  void _preview(LibraryFile file) {
+    final files = [for (final entry in _results.values) entry.file];
+    previewFiles(
+      context,
+      files: files,
+      index: files.indexOf(file),
+      open: _open,
+      select: widget.onBatch == null ? null : _toggle,
+      menu: widget.onMenu,
+    );
+  }
 
   static String _savedOrder() {
     final saved = BrowsePreferences.shared.orderFor('device')?.$1;
@@ -563,11 +620,13 @@ class _DeviceLibraryScreenState extends State<DeviceLibraryScreen> {
 
   Widget _row(DeviceFile entry) => LibraryRow(
     file: entry.file,
-    onOpen: () {
-      widget.history?.record(_query);
-      widget.onOpen(entry.file);
-    },
+    onOpen: _choosing ? () => _toggle(entry.file) : () => _open(entry.file),
     onMenu: () => widget.onMenu(entry.file),
+    onSelect: widget.onBatch == null ? null : () => _toggle(entry.file),
+    // Holding looks inside, as in the other lists; while selecting it picks.
+    onHold: () => _choosing ? _toggle(entry.file) : _preview(entry.file),
+    choosing: _choosing,
+    selected: _selected.containsKey(entry.file.reference),
     location: [
       entry.volume,
       entry.parent.split('/').last,
@@ -590,6 +649,14 @@ class _DeviceLibraryScreenState extends State<DeviceLibraryScreen> {
                 unawaited(_remember(saving));
               },
             ),
+          if (library.access == DeviceAccess.granted && widget.onBatch != null)
+            IconButton(
+              tooltip: 'Select files',
+              icon: const Icon(Icons.checklist),
+              onPressed: _choosing
+                  ? null
+                  : () => setState(() => _picking = true),
+            ),
           IconButton(
             onPressed: () => Navigator.of(context).push<void>(
               MaterialPageRoute(
@@ -603,7 +670,7 @@ class _DeviceLibraryScreenState extends State<DeviceLibraryScreen> {
       ),
       body: SafeArea(
         child: library.access == DeviceAccess.granted
-            ? _indexedFiles()
+            ? _selectable()
             : ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
@@ -664,6 +731,44 @@ class _DeviceLibraryScreenState extends State<DeviceLibraryScreen> {
       );
     },
   );
+
+  /// The list under its selection bar, which stays while the list scrolls.
+  Widget _selectable() {
+    final shown = [for (final entry in _results.values) entry.file];
+    final all =
+        shown.isNotEmpty &&
+        shown.every((file) => _selected.containsKey(file.reference));
+    return BackHold(
+      active: _choosing,
+      child: PopScope(
+        canPop: !_choosing,
+        onPopInvokedWithResult: (popped, _) {
+          if (!popped && _choosing && !_updating) _endChoosing();
+        },
+        child: Column(
+          children: [
+            if (_choosing)
+              SelectionBar(
+                count: _selected.length,
+                allSelected: all,
+                onCancel: _updating ? null : _endChoosing,
+                onToggleAll: _updating
+                    ? null
+                    : () => setState(() {
+                        for (final file in shown) {
+                          all
+                              ? _selected.remove(file.reference)
+                              : _selected[file.reference] = file;
+                        }
+                      }),
+                onActions: _updating || _selected.isEmpty ? null : _apply,
+              ),
+            Expanded(child: _indexedFiles()),
+          ],
+        ),
+      ),
+    );
+  }
 
   Widget _indexedFiles() {
     final library = widget.library;

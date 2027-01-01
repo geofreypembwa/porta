@@ -100,6 +100,11 @@ void main() {
     expect(find.byTooltip('More options for Sub'), findsNothing);
     await tester.tap(find.byTooltip('More options for a.txt'));
     expect(asked, ['a.txt']);
+    // The grid has the menu too.
+    await tester.tap(find.byTooltip('Show as grid'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('More options for a.txt'));
+    expect(asked, ['a.txt', 'a.txt']);
   });
 
   testWidgets('Browse shows boxes only while choosing, and Back ends it', (

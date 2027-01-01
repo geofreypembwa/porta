@@ -16,6 +16,7 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 - Browse has a Select button and shows checkboxes only while you are choosing; its folder search now matches several words in any order.
 - The search under More remembers its sort and grid, and calls the sorts Date modified and Size like everywhere else.
 - Images puts Sort, View and Select in the same order as the other sections.
+- The search under More can select several files, and holding a result previews it, as other lists do. Browse's grid has the More options button.
 
 ### Every file opens
 - Many more pictures open: SVG, TIFF, icons (ICO, CUR, ICNS), TGA, PPM and its relatives, QOI, PCX, EXR, Photoshop (PSD, PSB), Krita and OpenRaster, and camera RAW files, which show the preview the camera stored. Before, they were listed as damaged or not opened. Moving WebP and PNG pictures no longer offer Edit, which would have kept one frame. Gallery shows a RAW file and its photo once.

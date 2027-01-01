@@ -709,6 +709,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             onOpen: _openSaved,
             onMenu: _fileMenu,
             onSaved: saved,
+            onBatch: _batchActions,
           ),
         ),
       ),

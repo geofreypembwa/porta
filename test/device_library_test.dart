@@ -105,6 +105,76 @@ void main() {
     expect(library.appMedia, isTrue);
   });
 
+  testWidgets('search results can be selected, and Back ends it', (
+    tester,
+  ) async {
+    await BrowsePreferences.shared.reset();
+    addTearDown(BrowsePreferences.shared.reset);
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'deviceIndexStatus') {
+        return {
+          'access': 'granted',
+          'last': 1700000000000,
+          'volumes': <Object>[],
+        };
+      }
+      if (call.method != 'deviceIndexPage') return null;
+      return {
+        'hasMore': false,
+        'pageSize': 2,
+        'items': [
+          for (final name in ['a.txt', 'b.txt'])
+            {
+              'name': name,
+              'uri': 'file:///storage/shared/$name',
+              'parent': '/storage/shared',
+              'volume': 'Shared',
+            },
+        ],
+      };
+    });
+    final library = DeviceLibrary(android: true, channel: channel);
+    addTearDown(library.dispose);
+    await library.sync();
+    final opened = <LibraryFile>[];
+    final acted = <LibraryFile>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DeviceLibraryScreen(
+          title: 'Search',
+          library: library,
+          onOpen: opened.add,
+          onMenu: (_) {},
+          onSaved: () {},
+          onBatch: (files) async {
+            acted.addAll(files);
+            return true;
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final boxes = find.byIcon(Icons.check_box_outline_blank);
+    expect(boxes, findsNothing);
+    await tester.tap(find.byTooltip('Select files'));
+    await tester.pumpAndSettle();
+    expect(boxes, findsNWidgets(2));
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(boxes, findsNothing);
+
+    await tester.tap(find.byTooltip('Select files'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('a.txt'));
+    await tester.pumpAndSettle();
+    expect(opened, isEmpty);
+    expect(find.text('1 selected'), findsOneWidget);
+    await tester.tap(find.text('Actions'));
+    await tester.pumpAndSettle();
+    expect([for (final file in acted) file.details.name], ['a.txt']);
+    expect(find.text('1 selected'), findsNothing);
+  });
+
   testWidgets('the order and grid of a search are kept for the next one', (
     tester,
   ) async {

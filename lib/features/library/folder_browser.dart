@@ -817,9 +817,7 @@ class _BrowserFolderPageState extends State<BrowserFolderPage>
                               : Icons.check_box_outline_blank,
                         ),
                       ),
-                    if (!_grid &&
-                        !_selecting &&
-                        BrowserFolderPage.fileMenu != null)
+                    if (!_selecting && BrowserFolderPage.fileMenu != null)
                       IconButton(
                         tooltip: 'More options for ${file.details.name}',
                         onPressed: () => _menu(file),

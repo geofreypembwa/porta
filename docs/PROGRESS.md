@@ -65,6 +65,7 @@
 | Batch 1: items 1–5, 7, 8 of the [audit](PRODUCT.md#consistency-and-finding-your-way-2027-01) | Done. Five new or changed tests failed with their fix removed; the changed screens' test files pass. | Not seen on a phone. Full suite not run. Left: search controls (6), Browse and Recent checkboxes (9), one file-information sheet, "couldn’t" and "could not". |
 | Batch 2: parts of items 6 and 9 | Done. Audio search keeps its sort; Recent, Favorites and collections get a Select button. Each new check failed with its change removed. | Not seen on a phone. Full suite not run. Left: device search and Browse (another session was editing those files). |
 | Batch 3: the rest of items 3, 6 and 9 | Done. Browse gets a Select button, device search keeps its sort and grid, Images' toolbar is reordered. Each new test failed with its change removed. | Not seen on a phone. Full suite not run. |
+| Batch 4: selecting and previewing in the search under More; the menu in Browse's grid | Done. Each new check failed with its change removed. | Not seen on a phone. Full suite not run. |
 
 ## Phase 1 summary
 

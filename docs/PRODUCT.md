@@ -190,7 +190,7 @@ Audit of every screen, from the code (owner's request, 2027-01-01). Ranked by ho
 | 8 | Many pushed screens show a bare line of text when empty. | The shared empty design. |
 | 9 | Browse and Recent show a checkbox on every row; the sections use a Select button. | A Select button, checkboxes only while selecting. |
 
-Built (2027-01-01), except: Recent and Favorites' selection bar still scrolls with the list, "File information" still has more than one shape, and the search under More cannot reverse a sort (the phone's index takes only the order's name).
+Built (2027-01-01), except: Recent and Favorites' selection bar still scrolls with the list, "File information" still has more than one shape, and the search under More cannot reverse a sort (the phone's index takes only the order's name). It can now select and preview.
 
 Kept on purpose: holding a picture selects in Images and Gallery (holding other files previews), and Gallery has no sort because it is by date.
 
