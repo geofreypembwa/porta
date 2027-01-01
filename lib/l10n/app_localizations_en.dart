@@ -92,5 +92,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get appUpdates => 'App updates';
 
   @override
+  String versionSummary(String version) {
+    return 'Version $version';
+  }
+
+  @override
   String get aboutPorta => 'About PORTA';
 }

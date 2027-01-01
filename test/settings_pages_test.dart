@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:porta/app/app_info.dart';
 import 'package:porta/app/porta_app.dart';
 import 'package:porta/features/audio/audio_services.dart';
 import 'package:porta/features/audio/presentation/audio_settings_screen.dart';
@@ -197,7 +198,7 @@ void main() {
     }
 
     expect(line('History & data'), isNull);
-    expect(line('App updates'), isNull);
+    expect(line('App updates'), 'Version $portaVersion');
     expect(line('Online features'), 'Off');
     expect(line('Library & storage'), isNull);
   });

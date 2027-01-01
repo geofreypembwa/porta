@@ -109,6 +109,15 @@
   "@appUpdates": {
     "description": "Settings row"
   },
+  "versionSummary": "Version {version}",
+  "@versionSummary": {
+    "description": "Under App updates: the version in use",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
   "aboutPorta": "About PORTA",
   "@aboutPorta": {
     "description": "Settings row"

@@ -167,7 +167,7 @@ The same groups, in the same order (Images, Videos, Audio, Documents), wherever 
 | Where | Groups, in order |
 | --- | --- |
 | More (phone) and the desktop sidebar | Find · Library (Gallery and the four kinds) · Your files (Favorites, Collections, Haven) · Storage (Clean up, Bin) · Settings |
-| Settings | Search in the top bar · General (Appearance, Continue, Library & storage) · Media (Audio, Videos, Images, Documents) · Privacy (Online features, History & data, Haven) · About (App updates, Supported formats, About PORTA). A line under a row shows only what the user has set |
+| Settings | Search in the top bar · General (Appearance, Continue, Library & storage) · Media (Audio, Videos, Images, Documents) · Privacy (Online features, History & data, Haven) · About (App updates, Supported formats, About PORTA). A line under a row shows what the user has set; App updates shows the version |
 | A kind's settings page | Playing or Reading (with Gestures, Subtitles and Decoding for video) · Display · Library, only what belongs to that kind · History, with one link to clear it. Images has only Display and Library |
 | Home | Hero (smaller once there is something to continue) · Search · Continue · Library · Recently opened · Your files (Favorites, Collections) · Storage (volumes, Downloads, Clean up, Bin) |
 

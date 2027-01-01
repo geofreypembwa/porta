@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:porta/app/app_info.dart';
 import 'package:porta/app/porta_app.dart';
 import 'package:porta/features/online/online_feature.dart';
 import 'package:porta/features/online/online_services.dart';
@@ -25,6 +26,7 @@ void main() {
     await tester.tap(find.text('Settings').last);
     await tester.pumpAndSettle();
 
+    expect(find.text('Version $portaVersion'), findsOneWidget);
     await tester.tap(find.byKey(const Key('open-updates')));
     await tester.pumpAndSettle();
 

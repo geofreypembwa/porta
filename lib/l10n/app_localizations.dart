@@ -251,6 +251,12 @@ abstract class AppLocalizations {
   /// **'App updates'**
   String get appUpdates;
 
+  /// Under App updates: the version in use
+  ///
+  /// In en, this message translates to:
+  /// **'Version {version}'**
+  String versionSummary(String version);
+
   /// Settings row
   ///
   /// In en, this message translates to:

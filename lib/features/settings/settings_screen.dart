@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/app_info.dart';
 import '../../app/porta_theme.dart';
 import '../../shared/strings.dart';
 import '../audio/presentation/audio_settings_screen.dart';
@@ -25,7 +26,8 @@ import 'supported_formats_screen.dart';
 
 /// Settings: General, one page for each kind of file, Privacy and About, with
 /// search in the top bar. Things changed often stay in the players; these are
-/// the defaults. A line under a row shows only what the user has set.
+/// the defaults. A line under a row shows what the user has set, and App updates
+/// the version in use.
 class PortaSettingsScreen extends StatelessWidget {
   const PortaSettingsScreen({super.key, required this.host});
 
@@ -190,6 +192,7 @@ class PortaSettingsScreen extends StatelessWidget {
                     key: const Key('open-updates'),
                     icon: Icons.system_update_alt,
                     title: strings.appUpdates,
+                    subtitle: strings.versionSummary(portaVersion),
                     onTap: () => _open(context, const AppUpdatesScreen()),
                   ),
                 _row(
