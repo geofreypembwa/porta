@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_info.dart';
 import '../../app/porta_theme.dart';
+import '../../shared/strings.dart';
 import '../audio/audio_services.dart';
 import '../audio/presentation/audio_settings_screen.dart';
 import '../bin/bin_screen.dart';
@@ -56,8 +57,9 @@ class PortaSettingsScreen extends StatelessWidget {
     final library = host.library;
     final online = OnlineScope.read(context);
     final haven = HavenScope.of(context);
+    final strings = context.strings;
     return Scaffold(
-      appBar: AppBar(title: const Text('Settings')),
+      appBar: AppBar(title: Text(strings.settingsTitle)),
       body: ListenableBuilder(
         listenable: library,
         builder: (context, _) => ListView(
@@ -69,53 +71,55 @@ class PortaSettingsScreen extends StatelessWidget {
           ),
           children: [
             Tooltip(
-              message: 'Search settings',
+              message: strings.settingsSearchTooltip,
               child: PortaCard(
                 child: ListTile(
                   leading: const Icon(Icons.search),
-                  title: const Text('Search'),
+                  title: Text(strings.settingsSearch),
                   onTap: () => _open(context, SettingsSearchScreen(host: host)),
                 ),
               ),
             ),
             _SettingsSection(
-              title: 'General',
+              title: strings.settingsGeneral,
               children: [
                 _row(
                   context,
                   icon: Icons.palette_outlined,
-                  title: 'Appearance',
-                  subtitle: 'Theme: ${themeNames[library.mode]}',
+                  title: strings.appearance,
+                  subtitle: strings.themeSummary(
+                    themeName(strings, library.mode),
+                  ),
                   onTap: () =>
                       _open(context, AppearanceScreen(library: library)),
                 ),
                 _row(
                   context,
                   icon: Icons.history_toggle_off,
-                  title: 'Continue where you left off',
+                  title: strings.continueTitle,
                   onTap: () => ContinueSettingsScreen.open(context),
                 ),
               ],
             ),
             _SettingsSection(
-              title: 'Media',
+              title: strings.settingsMedia,
               children: [
                 _row(
                   context,
                   icon: Icons.music_note_outlined,
-                  title: 'Audio',
+                  title: strings.audio,
                   onTap: () => _open(context, const AudioSettingsScreen()),
                 ),
                 _row(
                   context,
                   icon: Icons.movie_outlined,
-                  title: 'Videos',
+                  title: strings.videos,
                   onTap: () => _open(context, const VideoSettingsScreen()),
                 ),
                 _row(
                   context,
                   icon: Icons.image_outlined,
-                  title: 'Images',
+                  title: strings.images,
                   onTap: () => _open(
                     context,
                     ImageSettingsScreen(pickFolder: host.pickFolder),
@@ -124,7 +128,7 @@ class PortaSettingsScreen extends StatelessWidget {
                 _row(
                   context,
                   icon: Icons.description_outlined,
-                  title: 'Documents',
+                  title: strings.documents,
                   onTap: () => _open(
                     context,
                     DocumentSettingsScreen(pickFolder: host.pickFolder),
@@ -133,12 +137,12 @@ class PortaSettingsScreen extends StatelessWidget {
               ],
             ),
             _SettingsSection(
-              title: 'Files',
+              title: strings.settingsFiles,
               children: [
                 _row(
                   context,
                   icon: Icons.folder_open_outlined,
-                  title: 'Library & storage',
+                  title: strings.libraryAndStorage,
                   onTap:
                       host.onDeviceSettings ??
                       () => _open(context, LibraryFoldersScreen(host: host)),
@@ -146,20 +150,20 @@ class PortaSettingsScreen extends StatelessWidget {
                 _row(
                   context,
                   icon: Icons.delete_outline,
-                  title: 'Bin',
+                  title: strings.bin,
                   onTap: () => openBin(context, AudioScope.of(context).bin),
                 ),
                 _row(
                   context,
                   icon: Icons.fact_check_outlined,
-                  title: 'Supported formats',
+                  title: strings.supportedFormats,
                   onTap: () => _open(context, const SupportedFormatsScreen()),
                 ),
               ],
             ),
             if (online != null)
               _SettingsSection(
-                title: 'Connections',
+                title: strings.settingsConnections,
                 children: [
                   ListenableBuilder(
                     listenable: online.store,
@@ -167,51 +171,51 @@ class PortaSettingsScreen extends StatelessWidget {
                       context,
                       key: const Key('open-online'),
                       icon: Icons.public,
-                      title: 'Online features',
+                      title: strings.onlineFeatures,
                       subtitle: online.store.enabled
-                          ? 'On'
-                          : 'Off. Nothing goes online.',
+                          ? strings.onlineOn
+                          : strings.onlineOff,
                       onTap: () => _open(context, const OnlineSettingsScreen()),
                     ),
                   ),
                 ],
               ),
             _SettingsSection(
-              title: 'Privacy',
+              title: strings.settingsPrivacy,
               children: [
                 _row(
                   context,
                   icon: Icons.privacy_tip_outlined,
-                  title: 'History & data',
-                  subtitle: 'Clear history and saved places',
+                  title: strings.historyAndData,
+                  subtitle: strings.historyAndDataSummary,
                   onTap: () => _open(context, PrivacyScreen(host: host)),
                 ),
                 if (haven != null)
                   _row(
                     context,
                     icon: Icons.lock_outline,
-                    title: 'Haven',
-                    subtitle: 'Private files, behind a PIN',
+                    title: strings.haven,
+                    subtitle: strings.havenSummary,
                     onTap: () => unawaited(openHaven(context, haven)),
                   ),
               ],
             ),
             _SettingsSection(
-              title: 'About',
+              title: strings.settingsAbout,
               children: [
                 if (online != null)
                   _row(
                     context,
                     key: const Key('open-updates'),
                     icon: Icons.system_update_alt,
-                    title: 'App updates',
-                    subtitle: 'Version $portaVersion',
+                    title: strings.appUpdates,
+                    subtitle: strings.versionSummary(portaVersion),
                     onTap: () => _open(context, const AppUpdatesScreen()),
                   ),
                 _row(
                   context,
                   icon: Icons.info_outline,
-                  title: 'About PORTA',
+                  title: strings.aboutPorta,
                   onTap: () => _open(context, const AboutScreen()),
                 ),
               ],

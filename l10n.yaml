@@ -1,0 +1,9 @@
+# Settings for `flutter gen-l10n`. See docs/DEVELOPMENT.md, "Words and languages".
+arb-dir: lib/l10n
+template-arb-file: app_en.arb
+output-localization-file: app_localizations.dart
+output-class: AppLocalizations
+nullable-getter: false
+# The generated class also lists Flutter's own delegates, which are deprecated
+# in favour of material_ui's. PORTA lists material_ui's itself (porta_app.dart).
+header: "// ignore_for_file: deprecated_member_use"

@@ -102,6 +102,18 @@ Known problems seen or found on Linux:
 4. Run formatting, static analysis, and automated tests after edits, and distinguish automated test results from native builds and device checks.
 5. Check `git status` and `git diff` before staging or committing; keep secrets, signing material, and disposable caches out of Git.
 
+## Words and languages
+
+PORTA is in English only. The base for more languages is Flutter's localization; so far only the main Settings page (`settings_screen.dart`) and the theme names use it. Everything else is still written into the code, and stays that way until the owner asks for a language.
+
+**Add a string:**
+
+1. Add it to `lib/l10n/app_en.arb` with an `@key` entry that says where it is shown. For a value inside a sentence, use `{name}` and list it under `placeholders` (see `themeSummary`).
+2. Run `flutter gen-l10n` (`flutter pub get`, build, run and test do it too) and commit the regenerated `app_localizations*.dart`.
+3. Read it as `context.strings.yourKey` (`lib/shared/strings.dart`). Do not edit the generated files.
+
+**Add a language:** copy `app_en.arb` to `app_<code>.arb` (`app_sw.arb` for Swahili), translate the values, keep the keys and placeholders, and run `flutter gen-l10n`. The app then offers it by the device's language; `material_ui` translates its own buttons and dialogs. Before shipping one, also decide: a language choice in Settings, the words still written into the code, Settings search (its labels are in `settings_search_screen.dart`) and fonts for the script. [Product](PRODUCT.md#themes-and-languages) has the larger plan.
+
 ## Several sessions at once
 
 More than one assistant (or person) may work on PORTA at the same time, each in its own terminal. They share the files, git and these documents, but not their conversations, so everything a newcomer needs must be written down here and in [Progress](PROGRESS.md).

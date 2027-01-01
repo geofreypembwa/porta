@@ -1,13 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../shared/messages.dart';
+import '../../shared/strings.dart';
 import '../library/local_library.dart';
 import '../../app/porta_theme.dart';
 
-const themeNames = {
-  ThemeMode.system: 'Follow system',
-  ThemeMode.light: 'Light',
-  ThemeMode.dark: 'Dark',
+String themeName(AppLocalizations strings, ThemeMode mode) => switch (mode) {
+  ThemeMode.system => strings.themeSystem,
+  ThemeMode.light => strings.themeLight,
+  ThemeMode.dark => strings.themeDark,
 };
 
 /// Settings → Appearance: light or dark, a black background for dark, and the
@@ -47,8 +48,11 @@ class AppearanceScreen extends StatelessWidget {
               },
               child: Column(
                 children: [
-                  for (final MapEntry(:key, :value) in themeNames.entries)
-                    RadioListTile<ThemeMode>(value: key, title: Text(value)),
+                  for (final mode in ThemeMode.values)
+                    RadioListTile<ThemeMode>(
+                      value: mode,
+                      title: Text(themeName(context.strings, mode)),
+                    ),
                 ],
               ),
             ),

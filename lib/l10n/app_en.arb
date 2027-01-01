@@ -1,0 +1,141 @@
+{
+  "@@locale": "en",
+  "settingsTitle": "Settings",
+  "@settingsTitle": {
+    "description": "Title of the Settings page"
+  },
+  "settingsSearch": "Search",
+  "@settingsSearch": {
+    "description": "The search row at the top of Settings"
+  },
+  "settingsSearchTooltip": "Search settings",
+  "@settingsSearchTooltip": {
+    "description": "Tooltip of the search row in Settings"
+  },
+  "settingsGeneral": "General",
+  "@settingsGeneral": {
+    "description": "Settings heading"
+  },
+  "settingsMedia": "Media",
+  "@settingsMedia": {
+    "description": "Settings heading"
+  },
+  "settingsFiles": "Files",
+  "@settingsFiles": {
+    "description": "Settings heading"
+  },
+  "settingsConnections": "Connections",
+  "@settingsConnections": {
+    "description": "Settings heading"
+  },
+  "settingsPrivacy": "Privacy",
+  "@settingsPrivacy": {
+    "description": "Settings heading"
+  },
+  "settingsAbout": "About",
+  "@settingsAbout": {
+    "description": "Settings heading"
+  },
+  "appearance": "Appearance",
+  "@appearance": {
+    "description": "Settings row: theme and colours"
+  },
+  "themeSummary": "Theme: {theme}",
+  "@themeSummary": {
+    "description": "Under Appearance: the theme in use",
+    "placeholders": {
+      "theme": {
+        "type": "String"
+      }
+    }
+  },
+  "themeSystem": "Follow system",
+  "@themeSystem": {
+    "description": "Theme that follows the device"
+  },
+  "themeLight": "Light",
+  "@themeLight": {
+    "description": "Light theme"
+  },
+  "themeDark": "Dark",
+  "@themeDark": {
+    "description": "Dark theme"
+  },
+  "continueTitle": "Continue where you left off",
+  "@continueTitle": {
+    "description": "Settings row"
+  },
+  "audio": "Audio",
+  "@audio": {
+    "description": "Settings row for sound files"
+  },
+  "videos": "Videos",
+  "@videos": {
+    "description": "Settings row for videos"
+  },
+  "images": "Images",
+  "@images": {
+    "description": "Settings row for pictures"
+  },
+  "documents": "Documents",
+  "@documents": {
+    "description": "Settings row for documents"
+  },
+  "libraryAndStorage": "Library & storage",
+  "@libraryAndStorage": {
+    "description": "Settings row: folders and storage access"
+  },
+  "bin": "Bin",
+  "@bin": {
+    "description": "Settings row: deleted files"
+  },
+  "supportedFormats": "Supported formats",
+  "@supportedFormats": {
+    "description": "Settings row: what PORTA can open"
+  },
+  "onlineFeatures": "Online features",
+  "@onlineFeatures": {
+    "description": "Settings row"
+  },
+  "onlineOn": "On",
+  "@onlineOn": {
+    "description": "Online features are switched on"
+  },
+  "onlineOff": "Off. Nothing goes online.",
+  "@onlineOff": {
+    "description": "Online features are switched off"
+  },
+  "historyAndData": "History & data",
+  "@historyAndData": {
+    "description": "Settings row"
+  },
+  "historyAndDataSummary": "Clear history and saved places",
+  "@historyAndDataSummary": {
+    "description": "Under History & data"
+  },
+  "haven": "Haven",
+  "@haven": {
+    "description": "Name of the locked place for private files"
+  },
+  "havenSummary": "Private files, behind a PIN",
+  "@havenSummary": {
+    "description": "Under Haven"
+  },
+  "appUpdates": "App updates",
+  "@appUpdates": {
+    "description": "Settings row"
+  },
+  "versionSummary": "Version {version}",
+  "@versionSummary": {
+    "description": "Under App updates: the version in use",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "aboutPorta": "About PORTA",
+  "@aboutPorta": {
+    "description": "Settings row"
+  }
+}

@@ -23,6 +23,7 @@ import '../features/online/online_services.dart';
 import '../features/video/presentation/video_mini_player.dart';
 import '../features/video/video_services.dart';
 import 'playback_tap.dart';
+import '../shared/strings.dart';
 import 'porta_theme.dart';
 import 'welcome_screen.dart';
 
@@ -197,6 +198,12 @@ class _PortaAppState extends State<PortaApp> with WidgetsBindingObserver {
       theme: portaTheme(Brightness.light, _library.look),
       darkTheme: portaTheme(Brightness.dark, _library.look),
       themeMode: _library.mode,
+      // PORTA's words, and Flutter's own button and dialog labels.
+      localizationsDelegates: const [
+        AppLocalizations.delegate,
+        ...GlobalMaterialLocalizations.delegates,
+      ],
+      supportedLocales: AppLocalizations.supportedLocales,
       // Restated below the theme so the system bars stay transparent, with
       // icons that suit the theme actually in use, on every screen.
       builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
