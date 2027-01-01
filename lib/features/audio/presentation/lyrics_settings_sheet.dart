@@ -9,6 +9,7 @@ import '../domain/lyrics.dart';
 import 'audio_common.dart';
 import 'lyrics_calibration_sheet.dart';
 import 'lyrics_screen.dart';
+import 'lyrics_sync_screen.dart';
 import 'lyrics_view.dart';
 
 /// The lyrics settings: how the lines look, how they behave while the song
@@ -45,6 +46,10 @@ Future<void> showLyricsSettings(
         Navigator.pop(sheet);
         unawaited(saveLyricsFile(context, track, lyrics));
       },
+      onSync: (lyrics) {
+        Navigator.pop(sheet);
+        unawaited(openLyricsSync(context, track, lyrics));
+      },
       onEmbed: (lyrics) {
         Navigator.pop(sheet);
         unawaited(addLyricsToSong(context, track, lyrics));
@@ -63,6 +68,7 @@ class _LyricsSettings extends StatelessWidget {
     required this.onRemove,
     required this.onSave,
     required this.onEmbed,
+    required this.onSync,
   });
 
   final AudioTrack track;
@@ -73,6 +79,7 @@ class _LyricsSettings extends StatelessWidget {
   final VoidCallback onRemove;
   final ValueChanged<Lyrics> onSave;
   final ValueChanged<Lyrics> onEmbed;
+  final ValueChanged<Lyrics> onSync;
 
   @override
   Widget build(BuildContext context) {
@@ -296,6 +303,12 @@ class _LyricsSettings extends StatelessWidget {
                         ),
                         onPressed: onAdd,
                       ),
+                      if (lyrics case final lyrics? when hasLyrics && !synced)
+                        FilledButton.tonalIcon(
+                          icon: const Icon(Icons.touch_app_outlined, size: 18),
+                          label: const Text('Sync these lyrics'),
+                          onPressed: () => onSync(lyrics),
+                        ),
                       if (lyrics case final lyrics?
                           when hasLyrics && track.reference.scheme == 'file')
                         FilledButton.tonalIcon(

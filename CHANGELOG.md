@@ -10,6 +10,7 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 - **Add lyrics to song file** (MP3 and FLAC) writes the lyrics into the song itself, after asking. PORTA makes a new copy, checks that the sound is identical, every other detail is kept and the lyrics read back, and only then replaces the original.
 - A timing correction written into a file is no longer applied a second time when PORTA reads it.
 - **Sing along:** the Lyrics screen opens to a full screen over the blurred cover, with the line being sung large and the ones around it. Tap a line to jump to it. The controls fade while the song plays and the screen stays on.
+- **Sync these lyrics:** play the song and tap as each line begins, with undo and back 5 seconds, then check and correct the times and save them in PORTA.
 
 ### Online lyrics
 - **Find lyrics online** now shows the results: look at them, change the title or artist, and pick one. Nothing is saved until you do.

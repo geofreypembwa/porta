@@ -16,6 +16,7 @@ import '../playback/audio_controller.dart';
 import 'audio_common.dart';
 import 'find_lyrics_online.dart';
 import 'lyrics_stage_screen.dart';
+import 'lyrics_sync_screen.dart';
 import 'lyrics_view.dart';
 import '../../../shared/messages.dart';
 
@@ -269,6 +270,20 @@ class _LyricsScreenState extends State<LyricsScreen> {
     openLyricsStage(context, track, lyrics);
   }
 
+  Future<void> _sync() async {
+    final track = _track;
+    final lyrics = await _lyrics;
+    if (!mounted || track != _track) return;
+    if (lyrics == null) {
+      showMessage(context, 'There are no lyrics to sync yet.');
+      return;
+    }
+    final timed = await openLyricsSync(context, track, lyrics);
+    if (timed != null && mounted && track == _track) {
+      setState(() => _load(track));
+    }
+  }
+
   Future<void> _removeAdded() async {
     final track = _track;
     final removed = await runAudioAction(
@@ -341,6 +356,8 @@ class _LyricsScreenState extends State<LyricsScreen> {
                   );
                 case 'open':
                   unawaited(_openFile());
+                case 'sync':
+                  unawaited(_sync());
                 case 'save':
                   unawaited(_saveFile());
                 case 'embed':
@@ -388,6 +405,10 @@ class _LyricsScreenState extends State<LyricsScreen> {
               const PopupMenuItem(
                 value: 'open',
                 child: Text('Open lyrics file'),
+              ),
+              const PopupMenuItem(
+                value: 'sync',
+                child: Text('Sync these lyrics'),
               ),
               if (_track.reference.scheme == 'file')
                 const PopupMenuItem(
