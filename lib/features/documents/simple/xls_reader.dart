@@ -63,7 +63,7 @@ _Record? _recordAt(Uint8List stream, int at) {
   final head = ByteData.sublistView(stream, at, at + 4);
   final length = head.getUint16(2, Endian.little);
   final end = at + 4 + length;
-  if (end > stream.length) failLegacy();
+  if (end > stream.length) failSimple();
   return _Record(
     head.getUint16(0, Endian.little),
     Uint8List.sublistView(stream, at + 4, end),
@@ -112,7 +112,7 @@ class _Parts {
   bool get _atEnd => _at >= parts[_part].length;
 
   void _nextPart() {
-    if (++_part >= parts.length) failLegacy();
+    if (++_part >= parts.length) failSimple();
     _at = 0;
   }
 
@@ -171,11 +171,11 @@ class _Book {
 
 _Book _readBook(Uint8List bytes) {
   final file = CompoundFile.parse(bytes);
-  final stream = file.stream('Workbook') ?? file.stream('Book') ?? failLegacy();
+  final stream = file.stream('Workbook') ?? file.stream('Book') ?? failSimple();
   final book = _Book(stream);
   final first = _recordAt(stream, 0);
   if (first == null || first.type != _bof || first.data.length < 4) {
-    failLegacy(LegacyProblem.tooOld);
+    failSimple(SimpleViewProblem.tooOld);
   }
   book.wide = first.u16(0) >= 0x0600;
 
@@ -183,13 +183,13 @@ _Book _readBook(Uint8List bytes) {
   final styleFormats = <int>[];
   var at = first.next;
   while (true) {
-    var record = _recordAt(stream, at) ?? failLegacy();
+    var record = _recordAt(stream, at) ?? failSimple();
     at = record.next;
     if (record.type == _eof) break;
     final data = record.data;
     switch (record.type) {
       case _filePass:
-        failLegacy(LegacyProblem.protected);
+        failSimple(SimpleViewProblem.protected);
       case _date1904 when data.length >= 2:
         book.date1904 = record.u16(0) == 1;
       case _format when data.length >= 3:
@@ -224,13 +224,13 @@ _Book _readBook(Uint8List bytes) {
         final cursor = _Parts(parts)..skip(4);
         final count = cursor.u32();
         // Each string takes three bytes at least.
-        if (count > stream.length ~/ 3) failLegacy();
+        if (count > stream.length ~/ 3) failSimple();
         for (var i = 0; i < count; i++) {
           book.strings.add(cursor.string());
         }
     }
     if (book.sheets.length > 1000 || formats.length > 10000) {
-      failLegacy(LegacyProblem.tooLarge);
+      failSimple(SimpleViewProblem.tooLarge);
     }
   }
   for (final id in styleFormats) {
@@ -307,14 +307,14 @@ Worksheet _readCells(_Book book, SheetEntry sheet, int maxCells) {
 
   var at = int.parse(sheet.path!);
   var record = _recordAt(book.stream, at);
-  if (record == null || record.type != _bof) failLegacy();
+  if (record == null || record.type != _bof) failSimple();
   // A chart inside the sheet opens a part of its own, which is passed over.
   var depth = 1;
   // The cell whose formula gave a text, which the next record holds.
   (int, int, int)? waiting;
   while (depth > 0) {
     at = record!.next;
-    record = _recordAt(book.stream, at) ?? failLegacy();
+    record = _recordAt(book.stream, at) ?? failSimple();
     final data = record.data;
     if (record.type == _bof) depth++;
     if (record.type == _eof) depth--;
@@ -325,7 +325,7 @@ Worksheet _readCells(_Book book, SheetEntry sheet, int maxCells) {
     switch (record.type) {
       case _labelShared when data.length >= 10:
         final index = record.u32(6);
-        if (index >= book.strings.length) failLegacy();
+        if (index >= book.strings.length) failSimple();
         words(cell!.$1, cell.$2, cell.$3, book.strings[index]);
       case _label || _richString when data.length >= 8:
         words(
@@ -436,7 +436,7 @@ Worksheet _readCells(_Book book, SheetEntry sheet, int maxCells) {
 
 // Top level, so that only plain data goes to the other isolate.
 Future<Worksheet> _readSheet(_Book book, SheetEntry sheet, int maxCells) =>
-    Isolate.run(() => readLegacy(() => _readCells(book, sheet, maxCells)));
+    Isolate.run(() => readSimple(() => _readCells(book, sheet, maxCells)));
 
 class XlsWorkbook implements Workbook {
   XlsWorkbook._(this._book, this._maxCells);
@@ -449,7 +449,7 @@ class XlsWorkbook implements Workbook {
     Uint8List bytes, {
     int maxCells = 200000,
   }) async => XlsWorkbook._(
-    await Isolate.run(() => readLegacy(() => _readBook(bytes))),
+    await Isolate.run(() => readSimple(() => _readBook(bytes))),
     maxCells,
   );
 

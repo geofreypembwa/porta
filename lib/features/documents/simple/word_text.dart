@@ -9,52 +9,52 @@ import 'compound_file.dart';
 
 const _maxCharacters = 4 * 1024 * 1024;
 
-String wordText(Uint8List bytes) => readLegacy(() => _wordText(bytes));
+String wordText(Uint8List bytes) => readSimple(() => _wordText(bytes));
 
 String _wordText(Uint8List bytes) {
   final file = CompoundFile.parse(bytes);
-  final main = file.stream('WordDocument') ?? failLegacy();
-  if (main.length < 34) failLegacy();
+  final main = file.stream('WordDocument') ?? failSimple();
+  if (main.length < 34) failSimple();
   final data = ByteData.sublistView(main);
   int u16(int at) => data.getUint16(at, Endian.little);
   int u32(int at) => data.getUint32(at, Endian.little);
 
   final ident = u16(0);
-  if (ident != 0xa5ec && ident != 0xa5dc) failLegacy();
+  if (ident != 0xa5ec && ident != 0xa5dc) failSimple();
   final flags = u16(10);
-  if (flags & 0x0100 != 0) failLegacy(LegacyProblem.protected);
+  if (flags & 0x0100 != 0) failSimple(SimpleViewProblem.protected);
 
   if (u16(2) < 0xc1) {
     // Word 6 and 95 keep the text in one run, unless saved "fast".
-    if (flags & 0x0004 != 0) failLegacy(LegacyProblem.tooOld);
+    if (flags & 0x0004 != 0) failSimple(SimpleViewProblem.tooOld);
     final from = u32(0x18);
     final to = u32(0x1c);
-    if (from > to || to > main.length) failLegacy();
-    if (to - from > _maxCharacters) failLegacy(LegacyProblem.tooLarge);
+    if (from > to || to > main.length) failSimple();
+    if (to - from > _maxCharacters) failSimple(SimpleViewProblem.tooLarge);
     return _clean([for (var i = from; i < to; i++) windows1252(main[i])]);
   }
 
   final table =
-      file.stream(flags & 0x0200 != 0 ? '1Table' : '0Table') ?? failLegacy();
+      file.stream(flags & 0x0200 != 0 ? '1Table' : '0Table') ?? failSimple();
   // The header has three lists, each led by how many items it holds.
   final longs = 34 + u16(32) * 2 + 2;
   final count = u16(longs - 2);
   final pairs = longs + count * 4 + 2;
-  if (count < 4 || u16(pairs - 2) < 34) failLegacy();
+  if (count < 4 || u16(pairs - 2) < 34) failSimple();
   final length = u32(longs + 12);
   final clxAt = u32(pairs + 33 * 8);
   final clxLength = u32(pairs + 33 * 8 + 4);
-  if (clxAt + clxLength > table.length) failLegacy();
+  if (clxAt + clxLength > table.length) failSimple();
 
   final clx = ByteData.sublistView(table, clxAt, clxAt + clxLength);
   var at = 0;
   while (at + 3 <= clxLength && clx.getUint8(at) == 1) {
     at += 3 + clx.getUint16(at + 1, Endian.little);
   }
-  if (at + 5 > clxLength || clx.getUint8(at) != 2) failLegacy();
+  if (at + 5 > clxLength || clx.getUint8(at) != 2) failSimple();
   final plcLength = clx.getUint32(at + 1, Endian.little);
   final plc = at + 5;
-  if (plcLength < 4 || plc + plcLength > clxLength) failLegacy();
+  if (plcLength < 4 || plc + plcLength > clxLength) failSimple();
   final pieces = (plcLength - 4) ~/ 12;
   final descriptors = plc + (pieces + 1) * 4;
 
@@ -63,16 +63,16 @@ String _wordText(Uint8List bytes) {
   for (var i = 0; i < pieces && reached < length; i++) {
     final start = clx.getUint32(plc + i * 4, Endian.little);
     final end = clx.getUint32(plc + i * 4 + 4, Endian.little);
-    if (start != reached || end < start) failLegacy();
+    if (start != reached || end < start) failSimple();
     final run = math.min(end, length) - start;
     reached = end;
     if (codes.length + run > _maxCharacters) {
-      failLegacy(LegacyProblem.tooLarge);
+      failSimple(SimpleViewProblem.tooLarge);
     }
     final place = clx.getUint32(descriptors + i * 8 + 2, Endian.little);
     final narrow = place & 0x40000000 != 0;
     final offset = (place & 0x3fffffff) ~/ (narrow ? 2 : 1);
-    if (offset + run * (narrow ? 1 : 2) > main.length) failLegacy();
+    if (offset + run * (narrow ? 1 : 2) > main.length) failSimple();
     for (var c = 0; c < run; c++) {
       codes.add(narrow ? windows1252(main[offset + c]) : u16(offset + c * 2));
     }

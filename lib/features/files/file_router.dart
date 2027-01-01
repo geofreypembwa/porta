@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import '../archives/archive_reader.dart';
-import '../documents/legacy/compound_file.dart';
+import '../documents/simple/compound_file.dart';
 import '../documents/text_format.dart';
 import '../images/formats/detect.dart';
 import '../media/media_format.dart';
@@ -74,8 +74,28 @@ class ArchiveRoute extends FileRoute {
 
 /// ZIP files that are documents, which wait for readers of their own rather
 /// than being shown as a list of parts.
-const _documentArchives = {
-  'odt', 'ods', 'odp', 'epub', 'docm', 'pptm', 'dotx', 'ppsx', 'xps', 'oxps', //
+const _documentArchives = {'epub', 'xps', 'oxps'};
+
+/// ZIP documents shown in a simple view: their words, or their sheets.
+const FileRoute _words = TextRoute(TextFormat.wordPackage);
+const FileRoute _slides = TextRoute(TextFormat.slidesPackage);
+const FileRoute _openText = TextRoute(TextFormat.openText);
+const FileRoute _openSlides = TextRoute(TextFormat.openSlides);
+const FileRoute _sheets = SpreadsheetRoute();
+
+const _simpleByExtension = {
+  'docm': _words, 'dotx': _words, 'dotm': _words, //
+  'pptm': _slides, 'ppsx': _slides, 'ppsm': _slides,
+  'potx': _slides, 'potm': _slides,
+  'odt': _openText, 'ott': _openText,
+  'odp': _openSlides, 'otp': _openSlides,
+  'ods': _sheets, 'ots': _sheets,
+};
+
+const _simpleByMime = {
+  'application/vnd.oasis.opendocument.text': _openText,
+  'application/vnd.oasis.opendocument.presentation': _openSlides,
+  'application/vnd.oasis.opendocument.spreadsheet': _sheets,
 };
 
 class PdfRoute extends FileRoute {
@@ -157,6 +177,9 @@ Future<FileRoute> routeFile(SelectedFile selection) async {
     if (_pdfHeader.hasMatch(latin1.decode(prefix))) {
       return const PdfRoute();
     }
+    if (latin1.decode(prefix).startsWith(r'{\rtf')) {
+      return const TextRoute(TextFormat.rich);
+    }
     final looksLikeOffice = OfficeKind.matchesHint(
       selection.details.extension,
       mime,
@@ -169,6 +192,10 @@ Future<FileRoute> routeFile(SelectedFile selection) async {
       return const SpreadsheetRoute();
     }
     if (hasOfficeZipHeader(prefix)) {
+      final simple =
+          _simpleByExtension[selection.details.extension] ??
+          _simpleByMime[mime];
+      if (simple != null) return simple;
       try {
         final package = await readOfficePackage(selection.access);
         if (package != null) {

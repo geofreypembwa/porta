@@ -4,8 +4,10 @@ import 'dart:math' as math;
 import '../files/file_access.dart';
 import 'formats/info_cards.dart';
 import 'formats/markdown.dart';
-import 'legacy/slide_text.dart';
-import 'legacy/word_text.dart';
+import 'simple/package_text.dart';
+import 'simple/rtf_text.dart';
+import 'simple/slide_text.dart';
+import 'simple/word_text.dart';
 import 'spreadsheet/delimited_reader.dart' show decodeText;
 import 'static_html.dart';
 import 'text_format.dart';
@@ -16,14 +18,15 @@ const documentByteLimit = 512 * 1024;
 /// The largest text or code file, which is drawn a piece at a time.
 const textByteLimit = 4 * 1024 * 1024;
 
-/// The largest old Word or PowerPoint file, most of which is often pictures.
-const legacyByteLimit = 64 * 1024 * 1024;
+/// The largest file whose words are taken out, most of which is often
+/// pictures.
+const extractedByteLimit = 64 * 1024 * 1024;
 
-int textLimitFor(TextFormat format) => switch (format) {
-  TextFormat.html => documentByteLimit,
-  TextFormat.word97 || TextFormat.slides97 => legacyByteLimit,
-  _ => textByteLimit,
-};
+int textLimitFor(TextFormat format) => format.extracted
+    ? extractedByteLimit
+    : format == TextFormat.html
+    ? documentByteLimit
+    : textByteLimit;
 
 /// [text] in pieces small enough to lay out one at a time: runs of whole
 /// lines, and a very long line cut near a space or a comma. A piece leaves
@@ -110,11 +113,17 @@ class DocumentContent {
     final bytes = await file.access.readAll(maxBytes: limit);
     final extension = file.details.extension;
     return Isolate.run(() {
-      if (format == TextFormat.word97 || format == TextFormat.slides97) {
+      if (format.extracted) {
         return DocumentContent(
-          text: format == TextFormat.word97
-              ? wordText(bytes)
-              : slideText(bytes),
+          text: switch (format) {
+            TextFormat.word97 => wordText(bytes),
+            TextFormat.slides97 => slideText(bytes),
+            TextFormat.rich => rtfText(bytes),
+            TextFormat.openText ||
+            TextFormat.openSlides => openDocumentText(bytes),
+            TextFormat.wordPackage => wordPackageText(bytes),
+            _ => slidesPackageText(bytes),
+          },
           tokens: const [],
         );
       }
@@ -168,11 +177,7 @@ const _tokenLimit = 15000;
 
 List<TextToken> _tokenize(String text, TextFormat format, String? extension) {
   final rules = switch (format) {
-    TextFormat.plain ||
-    TextFormat.contacts ||
-    TextFormat.calendar ||
-    TextFormat.word97 ||
-    TextFormat.slides97 => null,
+    TextFormat.plain || TextFormat.contacts || TextFormat.calendar => null,
     TextFormat.markdown => _markdownRules,
     TextFormat.html || TextFormat.xml => _markupRules,
     TextFormat.json => _jsonRules,
@@ -188,6 +193,8 @@ List<TextToken> _tokenize(String text, TextFormat format, String? extension) {
       'rs' => _rustRules,
       _ => _cRules,
     },
+    // Taken-out words are not coloured.
+    _ => null,
   };
   if (rules == null) return const [];
   final pattern = RegExp(

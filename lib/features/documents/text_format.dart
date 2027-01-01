@@ -17,13 +17,19 @@ enum TextFormat {
   markdown('Markdown'),
   contacts('Contacts'),
   calendar('Calendar'),
-  // Old binary files, whose words are taken out. No extension leads here:
-  // the router picks these after seeing how the file begins.
-  word97('Word 97–2003'),
-  slides97('PowerPoint 97–2003');
+  // Files whose words are taken out. No extension leads here: the router
+  // picks these after seeing how the file begins.
+  word97('Word 97–2003', extracted: true),
+  slides97('PowerPoint 97–2003', extracted: true),
+  rich('Rich Text', extracted: true),
+  openText('OpenDocument text', extracted: true),
+  openSlides('OpenDocument presentation', extracted: true),
+  wordPackage('Word document', extracted: true),
+  slidesPackage('PowerPoint presentation', extracted: true);
 
-  const TextFormat(this.label);
+  const TextFormat(this.label, {this.extracted = false});
   final String label;
+  final bool extracted;
 
   static TextFormat? fromHints(String? extension, String? mimeType) {
     final byExtension = switch (extension) {

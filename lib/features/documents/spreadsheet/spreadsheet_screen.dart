@@ -12,7 +12,7 @@ import '../../viewers/viewer_chrome.dart';
 import '../domain/document_format.dart';
 import '../domain/document_item.dart';
 import '../reading_tracker.dart';
-import '../legacy/compound_file.dart';
+import '../simple/compound_file.dart';
 import 'delimited_reader.dart';
 import 'open_workbook.dart';
 import 'sheet_model.dart';
@@ -68,7 +68,16 @@ class _SpreadsheetScreenState extends State<SpreadsheetScreen> {
   String get _format {
     final ext = extensionOf(widget.file.details.name);
     if (widget.delimited) return (ext ?? 'CSV').toUpperCase();
-    if (const {'xlsx', 'xlsm', 'xltx', 'xltm', 'xls', 'xlt'}.contains(ext)) {
+    if (const {
+      'xlsx',
+      'xlsm',
+      'xltx',
+      'xltm',
+      'xls',
+      'xlt',
+      'ods',
+      'ots',
+    }.contains(ext)) {
       return ext!.toUpperCase();
     }
     return 'XLSX';
@@ -133,7 +142,7 @@ class _SpreadsheetScreenState extends State<SpreadsheetScreen> {
       );
     } on XlsxException catch (error) {
       _fail(error.problem.message);
-    } on LegacyFileException catch (error) {
+    } on SimpleViewException catch (error) {
       _fail(error.problem.message);
     } on Object {
       _fail('PORTA could not open this workbook.');

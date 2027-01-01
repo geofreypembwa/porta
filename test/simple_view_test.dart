@@ -3,12 +3,16 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porta/features/documents/document_content.dart';
-import 'package:porta/features/documents/legacy/compound_file.dart';
-import 'package:porta/features/documents/legacy/slide_text.dart';
-import 'package:porta/features/documents/legacy/word_text.dart';
-import 'package:porta/features/documents/legacy/xls_reader.dart';
+import 'package:porta/features/documents/simple/compound_file.dart';
+import 'package:porta/features/documents/simple/ods_reader.dart';
+import 'package:porta/features/documents/simple/package_text.dart';
+import 'package:porta/features/documents/simple/rtf_text.dart';
+import 'package:porta/features/documents/simple/slide_text.dart';
+import 'package:porta/features/documents/simple/word_text.dart';
+import 'package:porta/features/documents/simple/xls_reader.dart';
 import 'package:porta/features/documents/spreadsheet/open_workbook.dart';
 import 'package:porta/features/documents/spreadsheet/sheet_model.dart';
 import 'package:porta/features/documents/text_format.dart';
@@ -18,8 +22,18 @@ import 'package:porta/features/files/file_router.dart';
 
 import 'support/test_file_access.dart';
 
-// letter.doc, book.xls and deck.ppt were saved by LibreOffice.
-const _fixtures = 'test/fixtures/legacy';
+// The files here were saved by LibreOffice.
+const _fixtures = 'test/fixtures/simple';
+
+Uint8List _file(String name) => File('$_fixtures/$name').readAsBytesSync();
+
+Uint8List _zip(Map<String, String> parts) {
+  final archive = Archive();
+  for (final MapEntry(:key, :value) in parts.entries) {
+    archive.addFile(ArchiveFile.string(key, value));
+  }
+  return Uint8List.fromList(ZipEncoder().encodeBytes(archive));
+}
 
 Uint8List _letter() => File('$_fixtures/letter.doc').readAsBytesSync();
 Uint8List _book() => File('$_fixtures/book.xls').readAsBytesSync();
@@ -135,8 +149,8 @@ Uint8List _excel95(List<List<int>> cells, {bool protected = false}) {
 }
 
 void main() {
-  Matcher problem(LegacyProblem expected) => throwsA(
-    isA<LegacyFileException>().having((e) => e.problem, 'problem', expected),
+  Matcher problem(SimpleViewProblem expected) => throwsA(
+    isA<SimpleViewException>().having((e) => e.problem, 'problem', expected),
   );
 
   test('the words of a DOC, with tables and field results', () {
@@ -209,11 +223,11 @@ void main() {
     );
     expect(
       () => wordText(_word6('x', flags: 0x100)),
-      problem(LegacyProblem.protected),
+      problem(SimpleViewProblem.protected),
     );
     expect(
       () => wordText(_word6('x', flags: 4)),
-      problem(LegacyProblem.tooOld),
+      problem(SimpleViewProblem.tooOld),
     );
 
     final workbook = await openWorkbook(
@@ -245,7 +259,7 @@ void main() {
 
     expect(
       () => openWorkbook(_excel95([], protected: true)),
-      problem(LegacyProblem.protected),
+      problem(SimpleViewProblem.protected),
     );
   });
 
@@ -269,14 +283,169 @@ void main() {
           '0Table': [0],
         }),
       ),
-      problem(LegacyProblem.damaged),
+      problem(SimpleViewProblem.damaged),
     );
+  });
+
+  const slides =
+      'Slide 1\nFirst slide title\nPoint Тест 東京\n\n'
+      'Slide 2\nSecond slide words\n\n'
+      'Slide 3\nPlaceholder title\nBullet one\nBullet two';
+
+  test('the words of ODT, RTF and DOCM', () {
+    for (final text in [
+      openDocumentText(_file('letter.odt')),
+      rtfText(_file('letter.rtf')),
+      wordPackageText(_file('letter.docm')),
+    ]) {
+      expect(
+        text,
+        startsWith('Porta legacy letter\nCafé “quoted” – Тест 東京\n'),
+      );
+      expect(text, matches(RegExp(r'a1 ?\tb1')));
+      // The page number is whatever the file saved for it.
+      expect(text, matches(RegExp(r'Page \d end')));
+      expect(text, isNot(contains('PAGE')));
+      expect(text, isNot(contains('Times New Roman')));
+      expect(text, endsWith('The very last line'));
+    }
+  });
+
+  test('the words of ODP and PPTM, slide by slide', () {
+    expect(openDocumentText(_file('deck.odp')), slides);
+    expect(slidesPackageText(_file('deck.pptm')), slides);
+  });
+
+  test('the sheets of an ODS', () async {
+    final workbook = await openWorkbook(_file('book.ods'));
+    expect(workbook, isA<OdsWorkbook>());
+    expect(workbook.visibleSheets.map((s) => s.name), ['Figures Тест', 'Many']);
+    final sheet = await workbook.readSheet(workbook.visibleSheets.first);
+    String at(String address) {
+      final (row, column) = parseCellAddress(address)!;
+      return sheet.cell(row, column)?.text ?? '';
+    }
+
+    expect(
+      [at('B2'), at('B3'), at('B6'), at('B7'), at('B9'), at('B10')],
+      ['42', '-7', '1,234.50 EUR', 'TRUE', 'whole!', '#DIV/0!'],
+    );
+    expect(sheet.cell(7, 1)!.formula, 'B2+B3');
+    expect(sheet.merges.single.contains(10, 1), isTrue);
+    final many = await workbook.readSheet(workbook.visibleSheets.last);
+    expect(many.cell(599, 0)!.text, startsWith('shared string number 599 '));
+
+    final few = await openWorkbook(_file('book.ods'), maxCells: 3);
+    final cut = await few.readSheet(few.visibleSheets.first);
+    expect(cut.cells, hasLength(3));
+    expect(cut.partial, isTrue);
+  });
+
+  test('repeated and enormous rows and columns stay small', () async {
+    const ns = 'xmlns:office="o" xmlns:table="t" xmlns:text="x"';
+    final workbook = await openWorkbook(
+      _zip({
+        'content.xml':
+            '<office:document-content $ns><table:table table:name="a">'
+            '<table:table-row table:number-rows-repeated="1000000000">'
+            '<table:table-cell table:number-columns-repeated="1000000000">'
+            '<text:p>x</text:p></table:table-cell></table:table-row>'
+            '<table:table-row><table:table-cell><text:p>y</text:p>'
+            '</table:table-cell></table:table-row>'
+            '</table:table></office:document-content>',
+      }),
+      maxCells: 50,
+    );
+    final sheet = await workbook.readSheet(workbook.visibleSheets.single);
+    expect(sheet.cells, hasLength(50));
+  });
+
+  test('protected, swollen and dangerous packages are refused', () {
+    const body = '<a xmlns:text="x"><text:p>hi</text:p></a>';
+    expect(openDocumentText(_zip({'content.xml': body})), 'hi');
+    expect(
+      () => openDocumentText(
+        _zip({
+          'content.xml': body,
+          'META-INF/manifest.xml': '<m><encryption-data/></m>',
+        }),
+      ),
+      problem(SimpleViewProblem.protected),
+    );
+    expect(
+      () => openDocumentText(
+        _zip({'content.xml': '<!DOCTYPE a [<!ENTITY b "c">]><a/>'}),
+      ),
+      problem(SimpleViewProblem.damaged),
+    );
+    expect(
+      () => openDocumentText(_zip({'content.xml': '<a>' * 200})),
+      problem(SimpleViewProblem.damaged),
+    );
+    expect(
+      () => openDocumentText(_zip({'content.xml': ' ' * (65 * 1024 * 1024)})),
+      problem(SimpleViewProblem.tooLarge),
+    );
+    expect(
+      () => openDocumentText(
+        _zip({
+          'content.xml':
+              '<a xmlns:text="x"><text:p>'
+              '${'<text:s text:c="1000"/>' * 5000}</text:p></a>',
+        }),
+      ),
+      problem(SimpleViewProblem.tooLarge),
+    );
+    expect(
+      () => wordPackageText(_zip({'other.xml': '<a/>'})),
+      problem(SimpleViewProblem.damaged),
+    );
+  });
+
+  test('RTF pictures, raw bytes and odd characters', () {
+    String read(String body) => rtfText(latin1.encode('{\\rtf1 $body}'));
+    expect(read(r'a{\pict 0102}{\*\unknown no}b'), 'ab');
+    expect(read('a\\bin3 }}}b'), 'ab');
+    expect(read(r"\uc1\u26481?\u20140\'97x \'93q\'94"), '東京x “q”');
+    expect(read(r'1\{2\}3\\4\par 5\tab 6'), '1{2}3\\4\n5\t6');
+    expect(
+      () => rtfText(latin1.encode('{' * 2000)),
+      problem(SimpleViewProblem.damaged),
+    );
+  });
+
+  test('ZIP documents and RTF are routed to their simple views', () async {
+    for (final (name, format) in [
+      ('letter.odt', TextFormat.openText),
+      ('deck.odp', TextFormat.openSlides),
+      ('letter.docm', TextFormat.wordPackage),
+      ('deck.pptm', TextFormat.slidesPackage),
+      ('letter.rtf', TextFormat.rich),
+    ]) {
+      final route = await routeFile(memorySelection(name, _file(name)));
+      expect((route as TextRoute).format, format, reason: name);
+      final content = await DocumentContent.load(
+        memorySelection(name, _file(name)),
+        format,
+      );
+      expect(content.text, isNotEmpty);
+    }
+    expect(
+      await routeFile(memorySelection('book.ods', _file('book.ods'))),
+      isA<SpreadsheetRoute>(),
+    );
+    // RTF saved under a Word name.
+    final doc = await routeFile(memorySelection('a.doc', _file('letter.rtf')));
+    expect((doc as TextRoute).format, TextFormat.rich);
   });
 
   test('cut and scrambled files fail cleanly and quickly', () async {
     final readers = <String, (Uint8List, Future<void> Function(Uint8List))>{
       'doc': (_letter(), (b) async => wordText(b)),
       'ppt': (_deck(), (b) async => slideText(b)),
+      'odt': (_file('letter.odt'), (b) async => openDocumentText(b)),
+      'rtf': (_file('letter.rtf'), (b) async => rtfText(b)),
+      'pptm': (_file('deck.pptm'), (b) async => slidesPackageText(b)),
       'xls': (
         _book(),
         (b) async {
@@ -292,7 +461,7 @@ void main() {
       Future<void> attempt(Uint8List broken) async {
         try {
           await read(broken);
-        } on LegacyFileException {
+        } on SimpleViewException {
           // The expected way to fail.
         }
       }
@@ -315,7 +484,7 @@ void main() {
           'Other': [1],
         }),
       ),
-      problem(LegacyProblem.damaged),
+      problem(SimpleViewProblem.damaged),
     );
   });
 

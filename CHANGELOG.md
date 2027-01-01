@@ -25,6 +25,7 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 - Markdown opens formatted, contact (.vcf) and calendar (.ics) files open as cards, each with **View source**. Subtitles, lyrics, playlists and more kinds of code open as text.
 - ZIP, TAR, GZ, BZ2 and XZ files open as a list of folders and files; tap one to view it. The archive is only read.
 - Old Office files open in a simple view: DOC and PPT as their words, XLS in the spreadsheet grid.
+- OpenDocument (ODT, ODS, ODP), RTF and macro-enabled or template Word and PowerPoint files open in a simple view. Macros are never read.
 
 ### Linux
 - Videos show thumbnails and covers on Linux. They were always blank before.

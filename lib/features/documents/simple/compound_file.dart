@@ -6,33 +6,33 @@ library;
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-enum LegacyProblem {
+enum SimpleViewProblem {
   damaged('This file is damaged or incomplete.'),
   protected('This file is password-protected, so PORTA cannot show it.'),
   tooOld('This file is in a format too old for PORTA to read.'),
   tooLarge('This file holds more than PORTA can show safely.');
 
-  const LegacyProblem(this.message);
+  const SimpleViewProblem(this.message);
   final String message;
 }
 
-class LegacyFileException implements Exception {
-  const LegacyFileException(this.problem);
-  final LegacyProblem problem;
+class SimpleViewException implements Exception {
+  const SimpleViewException(this.problem);
+  final SimpleViewProblem problem;
 
   @override
-  String toString() => 'LegacyFileException(${problem.name})';
+  String toString() => 'SimpleViewException(${problem.name})';
 }
 
-Never failLegacy([LegacyProblem problem = LegacyProblem.damaged]) =>
-    throw LegacyFileException(problem);
+Never failSimple([SimpleViewProblem problem = SimpleViewProblem.damaged]) =>
+    throw SimpleViewException(problem);
 
 /// Runs a reader, taking a number that points outside the file for damage.
-T readLegacy<T>(T Function() read) {
+T readSimple<T>(T Function() read) {
   try {
     return read();
   } on RangeError {
-    failLegacy();
+    failSimple();
   }
 }
 
@@ -78,11 +78,11 @@ class CompoundFile {
   final _streams = <String, _Entry>{};
 
   static CompoundFile parse(Uint8List bytes) {
-    if (bytes.length < 512 || !isCompoundFile(bytes)) failLegacy();
+    if (bytes.length < 512 || !isCompoundFile(bytes)) failSimple();
     final header = ByteData.sublistView(bytes);
     final shift = header.getUint16(0x1e, Endian.little);
-    if (shift != 9 && shift != 12) failLegacy();
-    if (header.getUint16(0x20, Endian.little) != 6) failLegacy();
+    if (shift != 9 && shift != 12) failSimple();
+    if (header.getUint16(0x20, Endian.little) != 6) failSimple();
     return CompoundFile._(bytes, 1 << shift).._read(header);
   }
 
@@ -90,7 +90,7 @@ class CompoundFile {
   Uint8List? stream(String name) {
     final entry = _streams[name];
     if (entry == null) return null;
-    if (entry.size > _bytes.length) failLegacy();
+    if (entry.size > _bytes.length) failSimple();
     if (entry.size >= _miniCutoff) {
       return _read64(_chain(entry.start, _fat, _sectors), entry.size);
     }
@@ -99,10 +99,10 @@ class CompoundFile {
     var at = 0;
     var sector = entry.start;
     while (at < entry.size) {
-      if (sector >= _miniFat.length) failLegacy();
+      if (sector >= _miniFat.length) failSimple();
       final from = sector * mini;
       final count = math.min(mini, entry.size - at);
-      if (from + count > _miniStream.length) failLegacy();
+      if (from + count > _miniStream.length) failSimple();
       out.setRange(at, at + count, _miniStream, from);
       at += count;
       sector = _miniFat[sector];
@@ -111,7 +111,7 @@ class CompoundFile {
   }
 
   Uint8List _sector(int index) {
-    if (index >= _sectors) failLegacy();
+    if (index >= _sectors) failSimple();
     final from = (index + 1) * _sectorSize;
     return Uint8List.sublistView(
       _bytes,
@@ -125,7 +125,7 @@ class CompoundFile {
     final sectors = <int>[];
     var sector = start;
     while (sector != _endOfChain) {
-      if (sector >= table.length || sectors.length >= limit) failLegacy();
+      if (sector >= table.length || sectors.length >= limit) failSimple();
       sectors.add(sector);
       sector = table[sector];
     }
@@ -134,7 +134,7 @@ class CompoundFile {
 
   /// [size] bytes of the [sectors], joined.
   Uint8List _read64(List<int> sectors, int size) {
-    if (size > sectors.length * _sectorSize) failLegacy();
+    if (size > sectors.length * _sectorSize) failSimple();
     final out = Uint8List(size);
     var at = 0;
     for (final index in sectors) {
@@ -145,7 +145,7 @@ class CompoundFile {
       at += count;
       if (sector.length < _sectorSize) break;
     }
-    if (at < size) failLegacy();
+    if (at < size) failSimple();
     return out;
   }
 
@@ -164,15 +164,15 @@ class CompoundFile {
     // Where the allocation table lies: 109 places in the header, and more in
     // sectors of their own.
     final count = at(0x2c);
-    if (count > _sectors) failLegacy();
+    if (count > _sectors) failSimple();
     final places = <int>[
       for (var i = 0; i < 109 && i < count; i++) at(0x4c + i * 4),
     ];
     var next = at(0x44);
     for (var seen = 0; places.length < count; seen++) {
-      if (seen >= _sectors) failLegacy();
+      if (seen >= _sectors) failSimple();
       final sector = _sector(next);
-      if (sector.length < _sectorSize) failLegacy();
+      if (sector.length < _sectorSize) failSimple();
       final data = ByteData.sublistView(sector);
       for (var i = 0; i < _sectorSize - 4 && places.length < count; i += 4) {
         places.add(data.getUint32(i, Endian.little));
@@ -180,14 +180,14 @@ class CompoundFile {
       next = data.getUint32(_sectorSize - 4, Endian.little);
     }
     // A table sector listed twice would let a small file claim a huge table.
-    if (places.toSet().length != places.length) failLegacy();
+    if (places.toSet().length != places.length) failSimple();
     _fat = _table(places);
 
     final directory = _chain(at(0x30), _fat, _sectors);
     final entries = _read64(directory, directory.length * _sectorSize);
     final data = ByteData.sublistView(entries);
     final total = entries.length ~/ 128;
-    if (total == 0) failLegacy();
+    if (total == 0) failSimple();
 
     _Entry entry(int index) => _Entry(
       data.getUint32(index * 128 + 0x74, Endian.little),
@@ -217,7 +217,7 @@ class CompoundFile {
     _miniCutoff = at(0x38);
     _miniFat = _table(_chain(at(0x3c), _fat, _sectors));
     final root = entry(0);
-    if (root.size > _bytes.length) failLegacy();
+    if (root.size > _bytes.length) failSimple();
     _miniStream = root.size == 0
         ? Uint8List(0)
         : _read64(_chain(root.start, _fat, _sectors), root.size);

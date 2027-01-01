@@ -81,7 +81,7 @@ class DocumentThumbnails {
         return PreviewKind.pdf;
       case 'docx' || 'pptx':
         return PreviewKind.office;
-      case 'xlsx' || 'xlsm' || 'xls':
+      case 'xlsx' || 'xlsm' || 'xls' || 'ods':
         return PreviewKind.workbook;
       case 'csv' || 'tsv':
         return PreviewKind.delimited;

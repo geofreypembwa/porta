@@ -37,21 +37,21 @@ class _Record {
   bool get container => version == 0xf;
 }
 
-String slideText(Uint8List bytes) => readLegacy(() => _slideText(bytes));
+String slideText(Uint8List bytes) => readSimple(() => _slideText(bytes));
 
 String _slideText(Uint8List bytes) {
   final file = CompoundFile.parse(bytes);
-  final stream = file.stream('PowerPoint Document') ?? failLegacy();
-  final user = file.stream('Current User') ?? failLegacy();
-  if (user.length < 20) failLegacy();
+  final stream = file.stream('PowerPoint Document') ?? failSimple();
+  final user = file.stream('Current User') ?? failSimple();
+  if (user.length < 20) failSimple();
   final data = ByteData.sublistView(stream);
   int u32(int at) => data.getUint32(at, Endian.little);
 
   _Record record(int at, int end) {
-    if (at < 0 || at + 8 > end) failLegacy();
+    if (at < 0 || at + 8 > end) failSimple();
     final head = data.getUint16(at, Endian.little);
     final length = u32(at + 4);
-    if (at + 8 + length > end) failLegacy();
+    if (at + 8 + length > end) failSimple();
     return _Record(
       data.getUint16(at + 2, Endian.little),
       head & 0xf,
@@ -64,7 +64,7 @@ String _slideText(Uint8List bytes) {
   var visited = 0;
   Iterable<_Record> children(_Record parent) sync* {
     for (var at = parent.start; at < parent.end;) {
-      if (++visited > _maxRecords) failLegacy(LegacyProblem.tooLarge);
+      if (++visited > _maxRecords) failSimple(SimpleViewProblem.tooLarge);
       final child = record(at, parent.end);
       yield child;
       at = child.end;
@@ -73,7 +73,7 @@ String _slideText(Uint8List bytes) {
 
   final current = ByteData.sublistView(user);
   if (current.getUint32(12, Endian.little) == 0xf3d1c4df) {
-    failLegacy(LegacyProblem.protected);
+    failSimple(SimpleViewProblem.protected);
   }
 
   // Each save adds a list of where things are; the newest comes first.
@@ -83,13 +83,13 @@ String _slideText(Uint8List bytes) {
   var edit = current.getUint32(16, Endian.little);
   while (edit != 0 && seen.add(edit)) {
     final atom = record(edit, stream.length);
-    if (atom.type != _userEdit || atom.end - atom.start < 20) failLegacy();
+    if (atom.type != _userEdit || atom.end - atom.start < 20) failSimple();
     if (atom.end - atom.start >= 32 && u32(atom.start + 28) != 0) {
-      failLegacy(LegacyProblem.protected);
+      failSimple(SimpleViewProblem.protected);
     }
     document ??= u32(atom.start + 16);
     final directory = record(u32(atom.start + 12), stream.length);
-    if (directory.type != _persistDirectory) failLegacy();
+    if (directory.type != _persistDirectory) failSimple();
     for (var at = directory.start; at + 4 <= directory.end;) {
       final head = u32(at);
       var id = head & 0xfffff;
@@ -105,9 +105,9 @@ String _slideText(Uint8List bytes) {
 
   _Record placed(int? id, int type) {
     final at = places[id];
-    if (at == null) failLegacy();
+    if (at == null) failSimple();
     final found = record(at, stream.length);
-    if (found.type != type) failLegacy();
+    if (found.type != type) failSimple();
     return found;
   }
 
@@ -115,7 +115,7 @@ String _slideText(Uint8List bytes) {
   String text(_Record atom) {
     final length = atom.end - atom.start;
     total += length;
-    if (total > _maxCharacters) failLegacy(LegacyProblem.tooLarge);
+    if (total > _maxCharacters) failSimple(SimpleViewProblem.tooLarge);
     final codes = atom.type == _textBytes
         ? stream.sublist(atom.start, atom.end)
         : [
@@ -134,7 +134,7 @@ String _slideText(Uint8List bytes) {
     if (list.type != _slideList || list.instance != 0) continue;
     for (final atom in children(list)) {
       if (atom.type == _slidePersist && atom.end - atom.start >= 4) {
-        if (slides.length >= _maxSlides) failLegacy(LegacyProblem.tooLarge);
+        if (slides.length >= _maxSlides) failSimple(SimpleViewProblem.tooLarge);
         slides.add((u32(atom.start), []));
       } else if (slides.isNotEmpty &&
           (atom.type == _textChars || atom.type == _textBytes)) {
@@ -149,7 +149,7 @@ String _slideText(Uint8List bytes) {
     final words = <String>[];
     final used = <int>{};
     void walk(_Record parent, int depth) {
-      if (depth > _maxDepth) failLegacy();
+      if (depth > _maxDepth) failSimple();
       for (final child in children(parent)) {
         if (child.type == _textbox) {
           for (final atom in children(child)) {

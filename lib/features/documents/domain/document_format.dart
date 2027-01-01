@@ -262,25 +262,41 @@ final Map<String, DocumentFormat> documentFormats = {
   'htm': _html,
   'xhtml': _html,
   'doc': _word97,
-  'docm': _unsupported(
+  'docm': DocumentFormat(
     'Word macro-enabled document',
     DocumentFamily.word,
-    'Macro-enabled Word files are not opened, so macros can never run. Save a DOCX copy.',
+    CapabilityTier.textOnly,
+    viewer: _text,
+    limits: [
+      'The words only: no layout or pictures. Macros are never read or run.',
+    ],
   ),
-  'dotx': _unsupported(
+  'dotx': DocumentFormat(
     'Word template',
     DocumentFamily.word,
-    'Templates are not opened yet. Save a DOCX copy.',
+    CapabilityTier.textOnly,
+    viewer: _text,
+    limits: [
+      'The words only: no layout, pictures, headers, footers, notes or comments.',
+    ],
   ),
-  'odt': _unsupported(
+  'odt': DocumentFormat(
     'OpenDocument text',
     DocumentFamily.word,
-    'OpenDocument text needs its own engine, which PORTA does not have yet.',
+    CapabilityTier.textOnly,
+    viewer: _text,
+    limits: [
+      'The words only: no layout, pictures, headers, footers, notes or comments.',
+    ],
   ),
-  'rtf': _unsupported(
+  'rtf': DocumentFormat(
     'Rich Text Format',
     DocumentFamily.word,
-    'RTF is not supported yet.',
+    CapabilityTier.textOnly,
+    viewer: _text,
+    limits: [
+      'The words only: no layout, pictures, headers, footers, notes or comments.',
+    ],
   ),
   'xls': DocumentFormat(
     'Excel 97–2003 workbook',
@@ -297,10 +313,12 @@ final Map<String, DocumentFormat> documentFormats = {
     DocumentFamily.spreadsheet,
     'Binary workbooks are not supported. Save an XLSX copy.',
   ),
-  'ods': _unsupported(
+  'ods': DocumentFormat(
     'OpenDocument spreadsheet',
     DocumentFamily.spreadsheet,
-    'OpenDocument spreadsheets are not supported yet.',
+    CapabilityTier.structured,
+    viewer: _grid,
+    limits: ['Saved values only: no colours, sizes or charts.'],
   ),
   'ppt': DocumentFormat(
     'PowerPoint 97–2003 presentation',
@@ -316,20 +334,28 @@ final Map<String, DocumentFormat> documentFormats = {
     viewer: _text,
     limits: ['The words of each slide only: no layout, pictures or notes.'],
   ),
-  'ppsx': _unsupported(
+  'ppsx': DocumentFormat(
     'PowerPoint show',
     DocumentFamily.presentation,
-    'PowerPoint shows are not opened yet. Save a PPTX copy.',
+    CapabilityTier.textOnly,
+    viewer: _text,
+    limits: ['The words of each slide only: no layout, pictures or notes.'],
   ),
-  'pptm': _unsupported(
+  'pptm': DocumentFormat(
     'PowerPoint macro-enabled presentation',
     DocumentFamily.presentation,
-    'Macro-enabled presentations are not opened, so macros can never run.',
+    CapabilityTier.textOnly,
+    viewer: _text,
+    limits: [
+      'The words of each slide only: no layout, pictures or notes. Macros are never read or run.',
+    ],
   ),
-  'odp': _unsupported(
+  'odp': DocumentFormat(
     'OpenDocument presentation',
     DocumentFamily.presentation,
-    'OpenDocument presentations are not supported yet.',
+    CapabilityTier.textOnly,
+    viewer: _text,
+    limits: ['The words of each slide only: no layout, pictures or notes.'],
   ),
   'epub': _unsupported(
     'EPUB eBook',
