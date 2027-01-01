@@ -133,7 +133,7 @@ void main() {
       );
       expect(
         await routeFile(memorySelection('notes.zip', zip)),
-        isA<MetadataRoute>(),
+        isA<ArchiveRoute>(),
       );
       expect(
         await routeFile(memorySelection('notes.docx', zip)),

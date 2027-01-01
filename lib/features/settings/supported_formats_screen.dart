@@ -109,6 +109,11 @@ class SupportedFormatsScreen extends StatelessWidget {
             video.join(', '),
             note: 'Playback depends on the codecs inside the file. Embedded subtitles are read; SRT and WebVTT files beside a video are found by name.',
           ),
+          block(
+            'Archives',
+            'ZIP (also JAR, APK, CBZ), TAR, GZIP, BZIP2, XZ',
+            note: 'PORTA lists what is inside and opens one entry at a time. It does not unpack a whole archive, open password-protected entries or read 7z and RAR.',
+          ),
           for (final tier in CapabilityTier.values)
             if (byTier[tier] != null)
               block(

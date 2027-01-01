@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import '../archives/archive_reader.dart';
 import '../documents/text_format.dart';
 import '../images/formats/detect.dart';
 import '../media/media_format.dart';
@@ -63,6 +64,18 @@ class TextRoute extends FileRoute {
   const TextRoute(this.format);
   final TextFormat format;
 }
+
+/// A ZIP or TAR archive, or a compressed file, whose entries are listed.
+class ArchiveRoute extends FileRoute {
+  const ArchiveRoute(this.kind);
+  final ArchiveKind kind;
+}
+
+/// ZIP files that are documents, which wait for readers of their own rather
+/// than being shown as a list of parts.
+const _documentArchives = {
+  'odt', 'ods', 'odp', 'epub', 'docm', 'pptm', 'dotx', 'ppsx', 'xps', 'oxps', //
+};
 
 class PdfRoute extends FileRoute {
   const PdfRoute();
@@ -169,9 +182,12 @@ Future<FileRoute> routeFile(SelectedFile selection) async {
         }
         if (looksLikeOffice) return OfficeProblemRoute(error.issue);
       }
-      return looksLikeOffice
-          ? const OfficeProblemRoute(OfficeIssue.corrupt)
-          : const MetadataRoute(FileIssue.unsupported);
+      if (looksLikeOffice) {
+        return const OfficeProblemRoute(OfficeIssue.corrupt);
+      }
+      return _documentArchives.contains(selection.details.extension)
+          ? const MetadataRoute(FileIssue.unsupported)
+          : const ArchiveRoute(ArchiveKind.zip);
     }
     const compoundHeader = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
     if (prefix.length >= compoundHeader.length &&
@@ -232,6 +248,8 @@ Future<FileRoute> routeFile(SelectedFile selection) async {
         supportedMediaMimes.contains(mime)) {
       return const MetadataRoute(FileIssue.invalidMedia);
     }
+    final archive = detectArchive(prefix, selection.details.extension);
+    if (archive != null) return ArchiveRoute(archive);
     if (delimited && (utf16 || !prefix.contains(0))) {
       return const SpreadsheetRoute(delimited: true);
     }
