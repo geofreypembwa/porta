@@ -8,7 +8,9 @@ import '../media/video_player_screen.dart';
 import '../office/office_package.dart';
 import '../office/office_screen.dart';
 import '../pdf/pdf_screen.dart';
+import 'any_file_screen.dart';
 import 'file_access.dart';
+import 'file_route_message.dart';
 import 'file_router.dart';
 
 Widget? viewerFor(
@@ -41,5 +43,10 @@ Widget? viewerFor(
     document: document,
     reference: selected.reference,
   ),
-  OfficeRoute() || OfficeProblemRoute() || MetadataRoute() => null,
+  MetadataRoute(issue: FileIssue.inaccessible) => null,
+  // Anything else still opens: its details, and its text or bytes.
+  OfficeRoute() || OfficeProblemRoute() || MetadataRoute() => AnyFileScreen(
+    file: selected,
+    reason: fileRouteMessage(selected.details, route),
+  ),
 };

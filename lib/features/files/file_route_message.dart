@@ -21,8 +21,8 @@ String fileRouteMessage(FileDetails file, FileRoute? route) => switch (route) {
     'This file could not be read. Choose it again or try another file.',
   MetadataRoute(issue: FileIssue.unsupported) =>
     file.category == null
-        ? 'Unsupported file type. Only file details are available.'
-        : 'Preview unavailable. Only file details are available.',
+        ? 'Unsupported file type. PORTA shows its details and raw contents.'
+        : 'Preview unavailable. PORTA shows its details and raw contents.',
   null => 'Checking file type…',
 };
 

@@ -36,6 +36,12 @@
 - A very small multi-script text can become a PDF of a few MB (not investigated).
 - Haven is locked, not encrypted. The image viewer and the other file menus offer it.
 
+## Phase 2: every file opens
+
+| Area | Status and evidence | Notes |
+| --- | --- | --- |
+| F1: no dead end | Done. Files no viewer claims open on a screen with details and text or bytes (first 256 KB). `any_file_test`, `widget_test`; three deliberate breaks each failed a test. | Not seen on a phone. Full suite not run. Next: F2 containers ([plan](DOCUMENTS.md#every-file-opens-the-formats-plan)). |
+
 ## Phase 1 summary
 
 | Area | Status | Notes & Evidence |

@@ -161,30 +161,26 @@ void main() {
   }
 
   testWidgets(
-    'opens unsupported file details on demand without adding a Home panel',
+    'opens a file no viewer claims on its own screen, not a Home panel',
     (tester) async {
-      SelectedFile? next = memorySelection('Lecture.DOC', const [
-        0xd0,
-        0xcf,
-        0x11,
-        0xe0,
-      ], byteLength: 2048);
-      await tester.pumpWidget(PortaApp(pickFile: () async => next));
+      await tester.pumpWidget(
+        PortaApp(
+          pickFile: () async => memorySelection('Lecture.DOC', const [
+            0xd0,
+            0xcf,
+            0x11,
+            0xe0,
+          ], byteLength: 2048),
+        ),
+      );
       await tester.tap(find.text('Open a file'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Lecture.DOC'), findsNothing);
-      expect(find.text('File information'), findsNothing);
-      await tester.tap(find.text('Details'));
-      await tester.pumpAndSettle();
       expect(find.text('Lecture.DOC'), findsOneWidget);
-      expect(find.text('Extension: doc'), findsOneWidget);
-      expect(find.text('Size: 2.0 KB'), findsOneWidget);
-      expect(find.text('Category: Office'), findsOneWidget);
+      expect(find.textContaining('2.0 KB'), findsOneWidget);
       expect(find.textContaining('Preview unavailable'), findsOneWidget);
 
-      next = null;
-      await tester.tap(find.text('Choose file'));
+      await tester.pageBack();
       await tester.pumpAndSettle();
       expect(find.text('Lecture.DOC'), findsNothing);
       expect(find.text('File information'), findsNothing);
@@ -304,26 +300,30 @@ void main() {
     expect(find.text('receipt.pdf'), findsOneWidget);
   });
 
-  for (final (name, selection, message) in <(String, SelectedFile?, String)>[
-    (
-      'unsupported',
-      memorySelection('unknown.bin', [1, 2, 3]),
-      'Unsupported file type',
-    ),
-    (
-      'unreadable',
-      const SelectedFile(
-        details: FileDetails(name: 'missing.pdf'),
-        access: _UnreadableFile(),
-      ),
-      'This file could not be read',
-    ),
-    (
-      'invalid PDF header',
-      memorySelection('corrupt.pdf', [1, 2, 3]),
-      'This file does not have a recognizable PDF header',
-    ),
-  ]) {
+  for (final (name, selection, message, opens)
+      in <(String, SelectedFile?, String, bool)>[
+        (
+          'unsupported',
+          memorySelection('unknown.bin', [1, 2, 3]),
+          'Unsupported file type',
+          true,
+        ),
+        (
+          'unreadable',
+          const SelectedFile(
+            details: FileDetails(name: 'missing.pdf'),
+            access: _UnreadableFile(),
+          ),
+          'This file could not be read',
+          false,
+        ),
+        (
+          'invalid PDF header',
+          memorySelection('corrupt.pdf', [1, 2, 3]),
+          'This file does not have a recognizable PDF header',
+          true,
+        ),
+      ]) {
     testWidgets('Browse reports $name on the current tab', (tester) async {
       await tester.pumpWidget(PortaApp(pickFile: () async => selection));
       await tester.tap(find.text('Browse'));
@@ -332,8 +332,13 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.textContaining(message), findsOneWidget);
-      expect(find.text('Details'), findsOneWidget);
+      // A file that can be read opens; one that cannot says so where you are.
+      expect(find.text('Details'), opens ? findsNothing : findsOneWidget);
       expect(find.text('File information'), findsNothing);
+      if (opens) {
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+      }
       expect(find.text('Browse'), findsWidgets);
     });
   }
