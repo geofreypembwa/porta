@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 
 import '../../files/file_access.dart';
+import '../../files/file_sharing.dart';
 import '../../files/system_file_picker.dart';
 import '../audio_services.dart';
 import '../data/audio_store.dart';
@@ -15,6 +16,7 @@ import '../domain/lyrics.dart';
 import '../playback/audio_controller.dart';
 import 'audio_common.dart';
 import 'find_lyrics_online.dart';
+import 'lyric_card.dart';
 import 'lyrics_stage_screen.dart';
 import 'lyrics_sync_screen.dart';
 import 'lyrics_view.dart';
@@ -284,6 +286,17 @@ class _LyricsScreenState extends State<LyricsScreen> {
     }
   }
 
+  Future<void> _shareLine() async {
+    final track = _track;
+    final lyrics = await _lyrics;
+    if (!mounted || track != _track) return;
+    if (lyrics == null) {
+      showMessage(context, 'There are no lyrics to share yet.');
+      return;
+    }
+    await shareLyricLine(context, track, lyrics);
+  }
+
   Future<void> _removeAdded() async {
     final track = _track;
     final removed = await runAudioAction(
@@ -358,6 +371,8 @@ class _LyricsScreenState extends State<LyricsScreen> {
                   unawaited(_openFile());
                 case 'sync':
                   unawaited(_sync());
+                case 'share':
+                  unawaited(_shareLine());
                 case 'save':
                   unawaited(_saveFile());
                 case 'embed':
@@ -406,6 +421,13 @@ class _LyricsScreenState extends State<LyricsScreen> {
                 value: 'open',
                 child: Text('Open lyrics file'),
               ),
+              // Nothing from Haven is handed to another app.
+              if (canShareFiles &&
+                  _track.reference.scheme != SelectedFile.privateScheme)
+                const PopupMenuItem(
+                  value: 'share',
+                  child: Text('Share a line'),
+                ),
               const PopupMenuItem(
                 value: 'sync',
                 child: Text('Sync these lyrics'),

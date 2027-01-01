@@ -15,6 +15,7 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 - A timing correction written into a file is no longer applied a second time when PORTA reads it.
 - **Sing along:** the Lyrics screen opens to a full screen over the blurred cover, with the line being sung large and the ones around it. Tap a line to jump to it. The controls fade while the song plays and the screen stays on.
 - **Sync these lyrics:** play the song and tap as each line begins, with undo and back 5 seconds, then check and correct the times and save them in PORTA.
+- **Share a line** makes a picture card of one line with the song's title and cover, shows it, and shares it (Android).
 
 ### Online lyrics
 - **Find lyrics online** now shows the results: look at them, change the title or artist, and pick one. Nothing is saved until you do.
