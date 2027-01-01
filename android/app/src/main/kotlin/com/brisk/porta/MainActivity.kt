@@ -83,6 +83,9 @@ class MainActivity : AudioServiceActivity() {
         channel.setMethodCallHandler { call, result ->
             handleMethodCall(appContext, channel, call, result)
         }
+        // The Flutter side can outlive a window (music keeps it running), and
+        // then does not ask again by itself for the file this one was given.
+        if (sharedUri != null) channel.invokeMethod("sharedFileAvailable", null)
     }
 
     private fun handleMethodCall(
@@ -167,7 +170,10 @@ class MainActivity : AudioServiceActivity() {
 
     private fun acceptSharedIntent(intent: Intent?) {
         val uri = intent?.data
-        if (intent?.action == Intent.ACTION_VIEW && uri?.scheme == "content") {
+        // Brought back from the list of recent apps, it repeats an old request
+        // whose permission is gone.
+        val repeated = (intent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (!repeated && intent?.action == Intent.ACTION_VIEW && uri?.scheme == "content") {
             sharedUri = uri
             // Consume this launch request only once for this Activity.
             intent.data = null

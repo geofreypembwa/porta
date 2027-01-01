@@ -48,6 +48,9 @@ class VideoPlayerScreen extends StatefulWidget {
 
   static final _open = <State<VideoPlayerScreen>>{};
 
+  /// Whether a player screen is open, on top or under another screen.
+  static bool get isOpen => _open.isNotEmpty;
+
   /// Whether [route] shows the player, on its own or inside a file's screen.
   static bool isOn(Route<dynamic>? route) =>
       route != null &&

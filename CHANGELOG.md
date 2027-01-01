@@ -49,6 +49,8 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 - A downloaded update is kept until you install it, instead of being downloaded again, and the daily update check now says that it also downloads a newer release, possibly over mobile data.
 - A sound or video opened from another app or from Haven can be repeated and retried, and a video that needs software decoding now plays.
 - Opening a finished video again plays it, instead of showing a black picture.
+- "Open with" on Android opens the file even when PORTA already has one open or is only playing music; Back returns to what you had before, and a video left underneath is paused.
+- A file sent from another app opens in PORTA's own window, so you can go back to that app without closing PORTA.
 - The note about software decoding goes away by itself instead of covering the rotate and speed buttons.
 - A screen reader reads the small video bar as one button.
 - A clip in a memory stops when the memory is paused or over.

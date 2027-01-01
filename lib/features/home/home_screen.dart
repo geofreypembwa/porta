@@ -45,6 +45,7 @@ import '../settings/library_folders_screen.dart';
 import '../settings/settings_host.dart';
 import '../settings/settings_screen.dart';
 import '../video/presentation/video_mini_player.dart';
+import '../video/presentation/video_player_screen.dart';
 import '../video/presentation/video_tools.dart';
 import '../video/presentation/video_workspace.dart';
 import '../video/video_services.dart';
@@ -104,6 +105,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     bool pickerFailed = !fromLibrary;
     setState(() => _opening = true);
     SelectedFile? selection;
+    var holding = true;
+    // Nothing else opens while a file is being chosen and read; once it is on
+    // screen, one sent from another app opens on top of it.
+    void done() {
+      if (!holding || !mounted) return;
+      holding = false;
+      setState(() => _opening = false);
+      if (_sharedWaiting) {
+        _sharedWaiting = false;
+        _openShared();
+      }
+    }
+
     try {
       final selected = selection = await (source ?? widget.pickFile)();
       pickerFailed = false;
@@ -149,7 +163,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         }
         if (viewer != null) {
           // Video pauses music through the shared media coordinator when it
-          // starts, so no pause is needed here.
+          // starts, so no pause is needed here. A video under the new screen
+          // would be left playing with no way to reach it, so that one pauses.
+          if (VideoPlayerScreen.isOpen) await _video.playback.pause();
+          if (!mounted) return;
           final navigator = Navigator.of(context);
           final page = MaterialPageRoute<void>(
             builder: (_) => CallbackShortcuts(
@@ -161,7 +178,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               child: Focus(autofocus: true, child: viewer),
             ),
           );
-          await navigator.push(page);
+          final shown = navigator.push(page);
+          done();
+          await shown;
+          // Closed: nothing new while this one is being let go of.
+          if (mounted && !_opening) {
+            holding = true;
+            setState(() => _opening = true);
+          }
           await page.completed;
         }
       }
@@ -183,13 +207,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       } on Exception {
         _notify('PORTA couldn’t finish closing this file.');
       } finally {
-        if (mounted) {
-          setState(() => _opening = false);
-          if (_sharedWaiting) {
-            _sharedWaiting = false;
-            _openShared();
-          }
-        }
+        done();
       }
     }
   }
