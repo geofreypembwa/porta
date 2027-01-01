@@ -5,13 +5,15 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/app_info.dart';
 import '../updates/app_updater.dart';
 import 'film_finder.dart';
+import 'home_gate.dart';
 import 'lyrics_finder.dart';
 import 'network_gateway.dart';
 import 'online_store.dart';
 import 'update_checker.dart';
 
 /// The application-wide online objects: what the user allowed, the one gateway
-/// to the internet and the features built on it.
+/// to the internet, the one to the home network and the features built on
+/// them.
 class OnlineServices {
   OnlineServices({
     required this.store,
@@ -19,6 +21,7 @@ class OnlineServices {
     UpdateChecker? updates,
     LyricsFinder? lyrics,
     AppUpdater? updater,
+    HomeGate? home,
   }) : gateway = gateway ?? NetworkGateway(store: store) {
     this.updates =
         updates ??
@@ -31,6 +34,7 @@ class OnlineServices {
     this.lyrics = lyrics ?? LyricsFinder(gateway: this.gateway);
     this.updater = updater ?? AppUpdater(gateway: this.gateway);
     films = FilmFinder(gateway: this.gateway, store: store);
+    this.home = home ?? HomeGate(store: store);
   }
 
   static Future<OnlineServices> start() async {
@@ -55,6 +59,9 @@ class OnlineServices {
   late final LyricsFinder lyrics;
   late final AppUpdater updater;
   late final FilmFinder films;
+
+  /// The home network, for media servers and casting.
+  late final HomeGate home;
 
   /// Runs the daily update check when it is allowed and due. When a newer
   /// release has a build for this phone, the update is downloaded in the

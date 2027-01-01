@@ -44,6 +44,17 @@ enum OnlineFeature {
     sends: 'the video’s title and length',
     hosts: [],
     built: false,
+  ),
+
+  /// Devices and servers on the home network, reached through `HomeGate`
+  /// (ADR-020). No hosts are listed, so `NetworkGateway` refuses every request
+  /// for it. Not built until something in PORTA uses it.
+  homeNetwork(
+    label: 'Home network',
+    summary: 'Reaches devices and servers you pick on your Wi-Fi.',
+    sends: 'searches, and requests to the one you pick',
+    hosts: [],
+    built: false,
   );
 
   const OnlineFeature({

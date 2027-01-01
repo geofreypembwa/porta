@@ -14,6 +14,10 @@ void main() {
       'NetworkImage': RegExp(r'\bNetworkImage\b'),
       'Socket': RegExp(r'\b(?:Secure)?Socket\.connect\b'),
       'WebSocket': RegExp(r'\bWebSocket\.connect\b'),
+      'RawDatagramSocket': RegExp(r'\bRawDatagramSocket\.bind\b'),
+      'server socket': RegExp(
+        r'\b(?:Server|SecureServer)Socket\.bind\b|\bHttpServer\.bind',
+      ),
       'Uri.https': RegExp(r'\bUri\.https?\s*\('),
     };
     final offenders = <String>[];

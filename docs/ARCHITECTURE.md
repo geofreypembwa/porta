@@ -419,11 +419,12 @@ Status: chosen by the owner on 2026-12-26.
 
 ### ADR-020 · PORTA may talk to devices on the home network
 
-**Status:** 2027-01-01. Approved by the owner ("yes i agree to home network features"), passed on by the session coordinating the release. Nothing is built. The owner confirmed the matching rule in `AGENTS.md` directly. The plan is in [Product](PRODUCT.md#casting-and-other-storage-plan-2027-01-01).
+**Status:** 2027-01-01. Approved by the owner ("yes i agree to home network features"), passed on by the session coordinating the release. Built so far: the gate (`HomeGate` in `lib/features/online/`, plain HTTP and SSDP only) and a read-only DLNA client (`lib/features/home_network/dlna.dart`); nothing in the app opens them yet. The owner confirmed the matching rule in `AGENTS.md` directly. The plan is in [Product](PRODUCT.md#casting-and-other-storage-plan-2027-01-01).
 
 - **Opt-in.** Off until the person switches it on, like every online feature.
 - **A second gate** in `lib/features/online/`, beside `NetworkGateway`: it lets PORTA reach only a device or server on the local network that the person chose (found there, or typed in), and what it did is listed in network activity. `NetworkGateway` keeps its HTTPS and listed-hosts rule for the internet.
 - **Protocols other than HTTPS** are allowed through that gate (DLNA, Chromecast, SMB, SFTP).
+- **How `HomeGate` holds to it:** the master switch and the feature's own switch must be on; a request goes only to a host the person chose, whose every address is private or link-local (a name is looked up and the checked address is used), over Wi-Fi or a cable, never following a redirect. Before a device is chosen only the description it pointed to in a search is read, and only from its own address.
 - **What leaves the phone:** a path goes only to the server it came from, with the sign-in typed for that server; a TV gets the file being cast and, if wanted, its title. PORTA answers requests only while casting.
 - **Not covered:** cloud accounts, stream addresses ([ADR-021](#adr-021--typed-stream-addresses-yes-conversion-while-casting-not-yet)), and the choices still open in the plan (the Chromecast protocol, an unencrypted media stream, new packages, which share protocols). Each feature still needs its own approved stage.
 
