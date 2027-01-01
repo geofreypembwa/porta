@@ -116,6 +116,17 @@ class AppUpdater extends ChangeNotifier {
     _progress = 0;
     _set(UpdateStage.downloading);
     try {
+      // A download kept from an earlier run is not fetched again.
+      final kept = File('${(await _folder()).path}/${plan.whole.name}');
+      if (await kept.exists() && await kept.length() == plan.whole.size) {
+        _set(UpdateStage.preparing);
+        if (await _hash(kept.path) == plan.whole.sha256) {
+          _apk = kept;
+          _set(UpdateStage.ready);
+          return;
+        }
+        _set(UpdateStage.downloading);
+      }
       final folder = await _empty();
       final apk = File('${folder.path}/${plan.whole.name}');
       if (patch == null) {
@@ -160,17 +171,36 @@ class AppUpdater extends ChangeNotifier {
   Future<bool> install() async {
     final apk = _apk;
     if (apk == null) return true;
+    if (!apk.existsSync()) {
+      // Android may empty the cache when it needs the room.
+      _apk = null;
+      _fail('The downloaded update was cleared. Download it again.');
+      return true;
+    }
     if (!await installer.canInstall()) return false;
     await installer.install(apk.path);
     return true;
   }
 
-  /// Removes downloads left behind, such as the APK of the last update.
-  Future<void> cleanUp() async {
+  /// Removes downloads left behind, such as the APK of the last update. An
+  /// APK newer than [installed] is kept: it is still waiting to be installed.
+  Future<void> cleanUp({ReleaseVersion? installed}) async {
     if (abi == null || busy || _apk != null) return;
+    final name = RegExp('^PORTA-(.+)-${RegExp.escape(abi!)}\\.apk\$');
     try {
       final folder = await _folder();
-      if (await folder.exists()) await folder.delete(recursive: true);
+      if (!await folder.exists()) return;
+      await for (final entry in folder.list()) {
+        final match = name.firstMatch(entry.uri.pathSegments.last);
+        final version = match == null
+            ? null
+            : ReleaseVersion.tryParse(match[1]!);
+        final waiting =
+            installed != null &&
+            version != null &&
+            version.compareTo(installed) > 0;
+        if (!waiting) await entry.delete(recursive: true);
+      }
     } on Exception {
       // Android clears the cache itself when it needs the room.
     }

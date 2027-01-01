@@ -4,6 +4,10 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 
 ## [Unreleased]
 
+### Updates
+- A downloaded update is kept until you install it, instead of being downloaded again the next time PORTA opens.
+- If Android cleared the download, PORTA says so and fetches it again.
+
 ### Music and other apps
 - Music comes back by itself after another app’s short sound, such as a status video or a short clip. It stays stopped after 10 minutes, after you pause, or when headphones were pulled out. **Continue after other sounds** in Audio settings turns this off.
 - Playing again after another app had taken the sound now takes it back properly, so the two no longer play over each other.

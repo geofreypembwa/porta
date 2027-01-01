@@ -203,6 +203,9 @@ void main() {
     for (final problem in [OnlineProblem.offline, OnlineProblem.timeout]) {
       host.failures.add(OnlineFailure(problem));
       host.downloads.clear();
+      // Nothing kept from the round before, which would not be fetched again.
+      final kept = Directory('${folder.path}/updates');
+      if (kept.existsSync()) kept.deleteSync(recursive: true);
       await updater.download(updater.planFor(await info())!);
       expect(updater.stage, UpdateStage.ready, reason: '$problem');
       expect(host.downloads, hasLength(3), reason: '$problem');
@@ -295,6 +298,57 @@ void main() {
     installer.allowed = false;
     expect(await updater.install(), isFalse);
     expect(installer.installed, isEmpty);
+  });
+
+  test('an update not yet installed is kept and not fetched again', () async {
+    final plan = updater.planFor(await info())!;
+    await updater.download(plan);
+    final fetched = host.downloads.length;
+
+    // The next start of the app.
+    final later = AppUpdater(
+      gateway: gateway,
+      installer: installer,
+      abi: 'arm64-v8a',
+      folder: () async => Directory('${folder.path}/updates'),
+    );
+    addTearDown(later.dispose);
+    await later.cleanUp(installed: ReleaseVersion.tryParse('0.0.2'));
+    await later.download(plan);
+    expect(later.stage, UpdateStage.ready);
+    expect(host.downloads, hasLength(fetched));
+    expect(await later.install(), isTrue);
+    expect(installer.installed, [downloaded(apkName).path]);
+  });
+
+  test('clean-up removes an installed update and half a download', () async {
+    Directory('${folder.path}/updates').createSync();
+    downloaded(apkName).writeAsBytesSync(next);
+    downloaded(patchName).writeAsBytesSync(patch);
+    await updater.cleanUp(installed: ReleaseVersion.tryParse('0.0.3'));
+    expect(downloaded(apkName).existsSync(), isFalse);
+    expect(downloaded(patchName).existsSync(), isFalse);
+  });
+
+  test('a kept file that is not the release is downloaded again', () async {
+    Directory('${folder.path}/updates').createSync();
+    downloaded(apkName).writeAsBytesSync(List.filled(next.length, 0));
+    await updater.download(updater.planFor(await info())!);
+    expect(updater.stage, UpdateStage.ready);
+    expect(host.downloads, isNotEmpty);
+    expect(downloaded(apkName).readAsBytesSync(), next);
+  });
+
+  test('a download Android cleared can be fetched again', () async {
+    final plan = updater.planFor(await info())!;
+    await updater.download(plan);
+    downloaded(apkName).deleteSync();
+    expect(await updater.install(), isTrue);
+    expect(installer.installed, isEmpty);
+    expect(updater.stage, UpdateStage.failed);
+    expect(updater.problem, contains('Download it again'));
+    await updater.download(plan);
+    expect(updater.stage, UpdateStage.ready);
   });
 
   test('only PORTA files of this repository on github.com are listed', () {

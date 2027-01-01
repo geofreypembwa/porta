@@ -62,7 +62,7 @@ class OnlineServices {
   /// failed automatic check or download waits for the next start or a tap.
   Future<void> checkForUpdateIfDue() async {
     // The APK of an update that has been installed is only taking room.
-    await updater.cleanUp();
+    await updater.cleanUp(installed: ReleaseVersion.tryParse(portaVersion));
     if (!updates.due) return;
     try {
       final info = await updates.check();
