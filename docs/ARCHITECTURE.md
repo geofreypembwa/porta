@@ -391,12 +391,12 @@ Status: chosen by the owner on 2026-12-26.
 - **An experience has no scanner, index or copy of its own.** It reads the libraries, so one file has one identity: a favorite, a rename or a delete shows everywhere.
 - **`LibraryCategory` stays a list of file types.** It drives search filters and the bin, so an experience is never added to it.
 
-### ADR-017 · Almost every file opens; 7z and RAR wait
+### ADR-017 · Almost every file opens
 
 **Status:** 2027-01-01. The owner's request and answers reached this session through the session coordinating the release.
 
 - **Macro files show their words.** DOCM and PPTM are read as simple view from their XML text parts only. Macros, ActiveX and embedded objects are never read or run. This narrows the earlier rule that macro packages are refused; the full Office preview still refuses them.
-- **7z and RAR are not added yet.** `koni_sevenz`, `koni_rar`, `koni_archive_core` and `koni_codecs` 0.9.0 (MIT; no network, process or native code; RAR adapted from BSD readers, whose notices would have to be shown in PORTA's licences) were approved on condition of a code review. The review found that a hostile file gets past their limits: an 84-byte 7z took 922 MB of memory, and a 450 KB one held the parser for 45 seconds, both with every limit set. Open question for the owner: carry a fixed copy under `third_party/`, use libarchive, or leave these two formats out.
+- **7z and RAR are read by copied code with PORTA's limits** (the owner's decision of 2027-01-01, on the coordinator's question and again in two sessions' terminals). As published, `koni_sevenz` and `koni_rar` 0.9.0 (MIT; no network, process or native code) let a hostile file past their limits: an 84-byte 7z took 922 MB of memory, and a 450 KB one held the parser for 45 seconds. The choices were this, libarchive built as native code, or leaving the formats out. Only the reading parts are copied, into `third_party/koni_reading` (see its `PORTA_CHANGES.md`); PORTA maintains them. Their decoders run apart from the screen and are stopped after a minute; memory has no such net, so each size read from a file is checked. A format whose memory and time cannot be bounded is left out. 7z is in; RAR follows.
 
 ### ADR-018 · PORTA on Linux
 

@@ -48,7 +48,8 @@ Future<ArchiveListing> _list(
   ArchiveKind kind,
   String workspace,
   String name,
-) => Isolate.run(
+) => _apart(
+  kind,
   () => listArchive(path, kind, workspace: workspace, name: name),
 );
 
@@ -56,7 +57,14 @@ Future<void> _extract(
   ArchiveListing listing,
   ArchiveItem item,
   String target,
-) => Isolate.run(() => extractEntry(listing, item, target));
+) => _apart(listing.kind, () => extractEntry(listing, item, target));
+
+/// Off the screen's thread. The 7z decoders are newer than the rest and get
+/// a time limit.
+Future<T> _apart<T>(ArchiveKind kind, T Function() work) =>
+    kind == ArchiveKind.sevenZip
+    ? runWithin(work, archiveTimeLimit)
+    : Isolate.run(work);
 
 Map<String, _Folder> _treeOf(List<ArchiveItem> items) {
   final tree = {'': _Folder()};

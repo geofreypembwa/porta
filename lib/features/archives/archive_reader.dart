@@ -1,19 +1,23 @@
-/// Looking inside ZIP and TAR archives, and GZIP, BZIP2 and XZ files. An
+/// Looking inside ZIP, TAR and 7z archives, and GZIP, BZIP2 and XZ files. An
 /// archive is untrusted: every size is checked against the file and against a
 /// limit, a name inside it is only ever shown (never used as a path), links
 /// are not followed and passwords are not asked for.
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:archive/archive_io.dart'
     show BZip2Decoder, InputFileStream, OutputFileStream, XZDecoder, getCrc32;
+import 'package:koni_reading/sevenz.dart';
 
 enum ArchiveKind {
   zip('ZIP archive'),
+  sevenZip('7-Zip archive'),
   tar('TAR archive'),
   gzip('GZIP'),
   bzip2('BZIP2'),
@@ -47,8 +51,9 @@ class ArchiveLimits {
 enum ArchiveProblem {
   damaged('This archive is damaged or not what its name says.'),
   tooLarge('This is larger than PORTA opens from an archive.'),
-  encrypted('This entry is protected by a password.'),
-  unsupported('This entry is packed in a way PORTA cannot read.');
+  encrypted('This is protected by a password.'),
+  unsupported('This entry is packed in a way PORTA cannot read.'),
+  slow('This took too long to unpack, so PORTA stopped.');
 
   const ArchiveProblem(this.message);
   final String message;
@@ -64,6 +69,44 @@ class ArchiveProblemException implements Exception {
 
 Never _fail([ArchiveProblem problem = ArchiveProblem.damaged]) =>
     throw ArchiveProblemException(problem);
+
+/// The longest the 7z reader may work on one request.
+const archiveTimeLimit = Duration(minutes: 1);
+
+/// As [Isolate.run], but stopped after [limit]: however a file is made, it
+/// does not keep PORTA busy for longer.
+Future<T> runWithin<T>(T Function() work, Duration limit) async {
+  final port = ReceivePort();
+  final isolate = await Isolate.spawn(
+    _answer<T>,
+    (port.sendPort, work),
+    onError: port.sendPort,
+    onExit: port.sendPort,
+  );
+  try {
+    final message = await port.first.timeout(limit);
+    return switch (message) {
+      (true, final Object? value) => value as T,
+      (false, final Object error) => throw error,
+      // It died without answering, for one for want of memory.
+      _ => throw const ArchiveProblemException(ArchiveProblem.tooLarge),
+    };
+  } on TimeoutException {
+    throw const ArchiveProblemException(ArchiveProblem.slow);
+  } finally {
+    isolate.kill(priority: Isolate.immediate);
+    port.close();
+  }
+}
+
+void _answer<T>((SendPort, T Function()) request) {
+  final (reply, work) = request;
+  try {
+    Isolate.exit(reply, (true, work()));
+  } on Exception catch (error) {
+    Isolate.exit(reply, (false, error));
+  }
+}
 
 class ArchiveItem {
   const ArchiveItem({
@@ -141,6 +184,9 @@ ArchiveKind? detectArchive(Uint8List prefix, String? extension) {
   if (starts(const [0xfd, 0x37, 0x7a, 0x58, 0x5a, 0x00])) {
     return ArchiveKind.xz;
   }
+  if (starts(const [0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c])) {
+    return ArchiveKind.sevenZip;
+  }
   // TAR's own mark is past what is read to tell files apart.
   if (extension == 'tar') return ArchiveKind.tar;
   return null;
@@ -179,6 +225,12 @@ ArchiveListing listArchive(
         return _listZip(path, limits);
       case ArchiveKind.tar:
         return _listTar(path, kind, limits);
+      case ArchiveKind.sevenZip:
+        return _sevenZ(
+          path,
+          limits,
+          (archive) => _listSevenZ(path, archive, limits),
+        );
       case ArchiveKind.gzip || ArchiveKind.bzip2 || ArchiveKind.xz:
         final unpacked = '$workspace/unpacked';
         _decompress(path, unpacked, kind, limits.containerBytes);
@@ -493,6 +545,79 @@ ArchiveListing _listTar(String path, ArchiveKind kind, ArchiveLimits limits) {
   }
 }
 
+// --- 7z ----------------------------------------------------------------
+
+/// Runs [action] on the archive at [path], giving its errors PORTA's names.
+T _sevenZ<T>(
+  String path,
+  ArchiveLimits limits,
+  T Function(SevenZArchive archive) action,
+) {
+  final file = File(path).openSync();
+  try {
+    return action(
+      SevenZArchive.open(
+        file,
+        limits: SevenZLimits(folderBytes: limits.entryBytes),
+      ),
+    );
+  } on SevenZException catch (error) {
+    _fail(_problemOf(error.problem));
+  } on ArchiveProblemException {
+    rethrow;
+  } on Object {
+    // Copied code: whatever else a damaged file trips in it.
+    _fail();
+  } finally {
+    file.closeSync();
+  }
+}
+
+ArchiveProblem _problemOf(SevenZProblem problem) => switch (problem) {
+  SevenZProblem.damaged => ArchiveProblem.damaged,
+  SevenZProblem.tooLarge => ArchiveProblem.tooLarge,
+  SevenZProblem.encrypted => ArchiveProblem.encrypted,
+  SevenZProblem.unsupported => ArchiveProblem.unsupported,
+};
+
+ArchiveListing _listSevenZ(
+  String path,
+  SevenZArchive archive,
+  ArchiveLimits limits,
+) {
+  final items = <ArchiveItem>[];
+  var cut = false;
+  for (var i = 0; i < archive.entries.length; i++) {
+    final entry = archive.entries[i];
+    final parts = _parts(entry.name);
+    if (parts.isEmpty) continue;
+    if (items.length >= limits.entries) {
+      cut = true;
+      break;
+    }
+    items.add(
+      ArchiveItem(
+        parts: parts,
+        size: entry.size,
+        // Its place in the archive's own list.
+        offset: i,
+        folder: entry.folder,
+        blocked: switch (entry.blocked) {
+          final problem? => _problemOf(problem),
+          null when entry.size > limits.entryBytes => ArchiveProblem.tooLarge,
+          null => null,
+        },
+      ),
+    );
+  }
+  return ArchiveListing(
+    kind: ArchiveKind.sevenZip,
+    items: items,
+    path: path,
+    cut: cut,
+  );
+}
+
 // --- unpacking ---------------------------------------------------------
 
 /// Inflates the [length] bytes of deflate data where [source] stands into
@@ -602,7 +727,7 @@ void _decompress(String from, String to, ArchiveKind kind, int limit) {
         input.closeSync();
         output.closeSync();
       }
-    case ArchiveKind.zip || ArchiveKind.tar:
+    case ArchiveKind.zip || ArchiveKind.tar || ArchiveKind.sevenZip:
       _fail();
   }
 }
@@ -616,6 +741,16 @@ void extractEntry(
 }) {
   if (item.blocked case final problem?) _fail(problem);
   if (item.folder) _fail(ArchiveProblem.unsupported);
+  if (listing.kind == ArchiveKind.sevenZip) {
+    // Read and checked whole before anything is written.
+    final content = _sevenZ(
+      listing.path,
+      limits,
+      (archive) => archive.read(archive.entries[item.offset]),
+    );
+    File(target).writeAsBytesSync(content);
+    return;
+  }
   RandomAccessFile? source;
   RandomAccessFile? out;
   var complete = false;

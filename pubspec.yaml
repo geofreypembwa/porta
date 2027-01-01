@@ -46,6 +46,10 @@ dependencies:
   # Vendored with PORTA layout fixes; see third_party/office_viewer_engine_dart/PORTA_CHANGES.md.
   office_viewer_engine_dart:
     path: third_party/office_viewer_engine_dart
+  # 7z reading copied from koni_archive, with PORTA's limits; see
+  # third_party/koni_reading/PORTA_CHANGES.md.
+  koni_reading:
+    path: third_party/koni_reading
   archive: 4.7.1
   xml: ^6.6.1
   audio_service: 0.18.19
