@@ -1,8 +1,10 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../archives/archive_screen.dart';
 import '../documents/books/book_screen.dart';
 import '../documents/document_screen.dart';
+import '../media/clip_screen.dart';
 import '../documents/spreadsheet/spreadsheet_screen.dart';
 import '../images/image_viewer_screen.dart';
 import '../media/audio_player_screen.dart';
@@ -34,6 +36,14 @@ Widget? viewerFor(
     format: format,
   ),
   PdfRoute() => PdfScreen(file: selected),
+  // Only Android has a player for these.
+  ClipRoute(:final kind) =>
+    defaultTargetPlatform == TargetPlatform.android
+        ? ClipScreen(file: selected, kind: kind)
+        : AnyFileScreen(
+            file: selected,
+            reason: '${kind.label}. PORTA can play it on Android only.',
+          ),
   BookRoute(:final kind) => BookScreen(file: selected, kind: kind),
   ArchiveRoute(:final kind) => ArchiveScreen(file: selected, kind: kind),
   SpreadsheetRoute(:final delimited) => SpreadsheetScreen(

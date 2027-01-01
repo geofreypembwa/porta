@@ -43,6 +43,7 @@ class MainActivity : AudioServiceActivity() {
     private var imageSupport: ImageSupport? = null
     private var havenKeys: HavenKeys? = null
     private var updateSupport: UpdateSupport? = null
+    private var clipSupport: ClipSupport? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // Draw into the display cutout of a phone held sideways instead of
@@ -68,6 +69,7 @@ class MainActivity : AudioServiceActivity() {
         imageSupport = ImageSupport(this, flutterEngine.dartExecutor.binaryMessenger, sharedStorage)
         havenKeys = HavenKeys(this, flutterEngine.dartExecutor.binaryMessenger)
         updateSupport = UpdateSupport(this, flutterEngine.dartExecutor.binaryMessenger)
+        clipSupport = ClipSupport(this, flutterEngine.dartExecutor.binaryMessenger)
         if (Build.VERSION.SDK_INT >= 30 && volumeCallback == null) {
             val callback = object : StorageManager.StorageVolumeCallback() {
                 override fun onStateChanged(volume: StorageVolume) {
@@ -138,6 +140,8 @@ class MainActivity : AudioServiceActivity() {
         havenKeys = null
         updateSupport?.dispose()
         updateSupport = null
+        clipSupport?.dispose()
+        clipSupport = null
         pendingSelection = null
         pendingNotificationResult = null
         pendingCreateContents = null

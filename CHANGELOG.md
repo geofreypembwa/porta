@@ -33,6 +33,7 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 - OpenDocument (ODT, ODS, ODP), RTF and macro-enabled or template Word and PowerPoint files open in a simple view. Macros are never read.
 - eBooks open in a reader with chapters, contents and your place: EPUB, FB2, MOBI and AZW3. Books locked with DRM are not opened.
 - Saved web pages (MHTML) and XPS documents open as their words.
+- AMR voice notes, 3GA and MIDI files play on Android.
 
 ### Linux
 - Videos show thumbnails and covers on Linux. They were always blank before.

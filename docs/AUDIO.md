@@ -132,8 +132,8 @@ Part of [Every file opens](DOCUMENTS.md#every-file-opens-the-formats-plan) (2027
 | Formats | What the person gets | Engine | Effort |
 | --- | --- | --- | --- |
 | AAC, M4B, M4A with other brands, MKA, WMA, AIFF, APE, WavPack (**recognised**, not yet played on a device) | The audio player | libmpv as bundled (its Android build lists these decoders) | S |
-| AMR, 3GA (voice notes) | A small player on Android. The bundled libmpv has no AMR demuxer | Android's `MediaPlayer`, no package | M |
-| MIDI | The same small player on Android; details only elsewhere | Android's `MediaPlayer`; a computer would need a synthesizer and a sound bank, not proposed | M |
+| AMR, 3GA (voice notes) | A small player on Android (**built**, not yet heard on a device). Elsewhere details only. The bundled libmpv has no AMR demuxer | Android's `MediaPlayer`, no package | M |
+| MIDI | The same small player on Android (**built**, not yet heard on a device); details only elsewhere | Android's `MediaPlayer`; a computer would need a synthesizer and a sound bank, not proposed | M |
 
 ## Privacy
 

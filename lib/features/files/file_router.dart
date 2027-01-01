@@ -6,6 +6,7 @@ import '../documents/books/book_screen.dart' show BookKind;
 import '../documents/books/mobi.dart' show isPalmBook;
 import '../documents/simple/compound_file.dart';
 import '../documents/text_format.dart';
+import '../media/clip_player.dart' show ClipKind;
 import '../images/formats/detect.dart';
 import '../media/media_format.dart';
 import '../office/office_package.dart';
@@ -104,6 +105,12 @@ class BookRoute extends FileRoute {
   final BookKind kind;
 }
 
+/// A voice recording or MIDI file, for which PORTA's own engine has no part.
+class ClipRoute extends FileRoute {
+  const ClipRoute(this.kind);
+  final ClipKind kind;
+}
+
 class PdfRoute extends FileRoute {
   const PdfRoute();
 }
@@ -170,6 +177,15 @@ Future<FileRoute> routeFile(SelectedFile selection) async {
         _delimitedExtensions.contains(selection.details.extension) ||
         _delimitedMimes.contains(mime);
     final text = TextFormat.fromHints(selection.details.extension, mime);
+    final opening = latin1.decode(prefix);
+    if (opening.startsWith('#!AMR')) return const ClipRoute(ClipKind.amr);
+    if (opening.startsWith('MThd')) return const ClipRoute(ClipKind.midi);
+    // A 3GA is AMR kept in the container of a phone video.
+    if (selection.details.extension == '3ga' &&
+        opening.length > 8 &&
+        opening.startsWith('ftyp', 4)) {
+      return const ClipRoute(ClipKind.amr);
+    }
     // The mark FF FE also passes for the start of an MP3 frame, so a file
     // that says it is text and opens with a text mark is read as text.
     if (!(utf16 && (delimited || text != null))) {
