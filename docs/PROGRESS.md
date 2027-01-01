@@ -63,6 +63,12 @@
 | Haven on Linux | Built. Files and records encrypted (OpenSSL), Argon2id PIN with a keyring secret, unlocked copies removed after viewing and at the next start. Haven tests pass and deliberate breaks fail them; set up, move in, view, and a kill while viewing were driven in the running app. | Only a stand-in keyring, never a real one. Move out and recovery code not driven in the app (tested). Not seen on a real desktop. Full suite not run. |
 | Release job | `release.yml` gets a second job that builds the `tar.gz` on `ubuntu-24.04`. | Never run: it runs on a tag. |
 
+## Casting and other storage
+
+| Area | Status and evidence | Notes |
+| --- | --- | --- |
+| Plan | Written: [Product](PRODUCT.md#casting-and-other-storage-plan-2027-01-01). Facts checked online. | No code or packages. Waits for the owner's decisions listed there. |
+
 ## Phase 2: consistency and finding your way
 
 | Area | Status and evidence | Notes |

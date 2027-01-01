@@ -194,6 +194,88 @@ Built (2027-01-01), except: Recent and Favorites' selection bar still scrolls wi
 
 Kept on purpose: holding a picture selects in Images and Gallery (holding other files previews), and Gallery has no sort because it is by date.
 
+### Casting and other storage (plan, 2027-01-01)
+
+Asked for by the owner. **A plan only: nothing here is approved or built, and no package is added.** Each feature that uses the network needs its own approved stage ([rules](../AGENTS.md#product-and-architecture)). Effort is relative: **S** no new network code, **M** one protocol with its screens and tests, **L** that plus native libraries, accounts or outside review.
+
+#### Casting to a TV
+
+| Option | Android, Linux, Windows | Package and licence | Effort |
+| --- | --- | --- | --- |
+| **Screen mirroring** or a cable | Android: a button that opens the system's cast panel (not every phone has one). Windows: Win+K. Linux: a separate app such as GNOME Network Displays. | None. No network code in PORTA. | S |
+| **DLNA/UPnP** (most smart TVs) | All three. | A small client of our own (SSDP and SOAP; `xml` is already a dependency), or [`dart_cast`](https://pub.dev/packages/dart_cast) (MIT, young: 0.8.1, 4 likes). | M |
+| **Chromecast** | All three. | Google's Cast SDK is proprietary, needs Google Play services and is Android only, so not for a free app. The open way speaks the protocol directly, as VLC does; it is unofficial and can break. Own code or `dart_cast`. | M to L |
+| **AirPlay** | No Apple sender library for these systems. | `dart_cast` has video by address only; AirPlay 2 unverified, never tried on an Apple TV. | L, no test hardware. Leave out. |
+
+**What a TV plays.** PORTA converts nothing, and converting would be a large feature of its own.
+
+- **Chromecast** [documents](https://developers.google.com/cast/docs/media) MP4, WebM, MP2T, MP3, OGG and WAV. **No MKV, AVI or MOV.** H.264 on every model; HEVC, VP9 and AV1 only on some. Photos show at 720p at most. Subtitles must be WebVTT or TTML, so SRT needs converting and ASS loses its styling.
+- **DLNA** differs from TV to TV. Ask the TV what it accepts and say plainly when it will not play a file.
+- For anything else, offer mirroring.
+
+**How the TV gets the file** (DLNA and Chromecast): it fetches it from a small web server inside PORTA, which therefore must:
+
+- run only while casting, on the home network interface, never mobile data, on a random port;
+- give out only the chosen file and its subtitle, at a long random address with no file name and no listing;
+- answer only the chosen TV, only to read, and stop when casting ends;
+- refuse Haven files.
+
+The stream is **not encrypted** (a TV will not accept a certificate PORTA makes itself), so others on the same network could see it. Chromecast's own connection uses a certificate that cannot be checked the usual way.
+
+**Android 17** [blocks the local network](https://developer.android.com/privacy-and-security/local-network-permission) for apps that target it, until the person grants `ACCESS_LOCAL_NETWORK` ("Nearby devices"). PORTA targets Android 16 today, so this starts when the target moves. Google's permission-free route for casting is part of the Cast SDK. A system device picker also lets an app connect to the one device chosen, but Google does not say whether that TV may then connect back.
+
+#### Other storage
+
+**Already there, each needing a check before we say so:**
+
+- **SD card and USB drives, Android:** listed on Home and Browse and updated when inserted or removed. [Milestones](MILESTONES.md) still lists the USB plug and unplug check by hand as open.
+- **Linux and Windows:** USB drives, shares mounted by the system (Linux file manager, Windows `\\server\share` and mapped drives) and cloud sync folders are ordinary folders.
+- **Android:** the system picker lists any app that offers files, including some cloud and network-share apps. Opening one file should work; granting a whole folder depends on the app.
+
+| Source | What building it takes | Package and licence | Effort |
+| --- | --- | --- | --- |
+| **WebDAV, Nextcloud** | HTTPS. Nextcloud's [login flow](https://docs.nextcloud.com/server/latest/developer_manual/client_apis/LoginFlow) gives an app password; no registration. | Own client, or [`webdav_client`](https://pub.dev/packages/webdav_client) (BSD-3, no release in about two years). | M |
+| **SMB** (routers, NAS, Windows shares) | Android needs it most; desktops mount shares themselves. | [`dart_smb2`](https://pub.dev/packages/dart_smb2) (BSD-3; uses libsmb2, LGPL-2.1, fetched at first build; SMB 2 and 3). | L |
+| **SFTP** | Must check and remember the server's key: the package accepts any key unless told. | [`dartssh2`](https://pub.dev/packages/dartssh2) (MIT). | M |
+| **FTP** | Plain FTP sends the password unprotected. | [`ftpconnect`](https://pub.dev/packages/ftpconnect) (MIT, also FTPS). | Leave out, or FTPS only. |
+| **Google Drive** | A Google Cloud project, a privacy policy page and Google's review. With `drive.file` PORTA sees only files the person picks; browsing all of Drive needs a [restricted scope](https://developers.google.com/identity/protocols/oauth2/production-readiness/restricted-scope-verification): stricter review, and a yearly security assessment if the data passes through a server (PORTA has none). | REST over HTTPS. | L |
+| **Dropbox** | App registration; sign-in with PKCE. Starts limited; after 50 linked users there are two weeks to [apply for production](https://www.dropbox.com/developers/reference/developer-guide). | REST over HTTPS. | M |
+| **OneDrive** | Microsoft app registration. Personal accounts can consent; verifying the publisher needs a work or school account. | REST over HTTPS. | M |
+
+Saved passwords and tokens go only into the system's protected storage (Android Keystore, the Linux keyring, Windows Credential Manager), never into settings or logs. Remote places start read-only, with no syncing.
+
+#### Rules these would change
+
+| AGENTS.md today | What changes |
+| --- | --- |
+| HTTPS only, to hosts listed per feature | TVs and home servers are found or typed by the person, and DLNA, Chromecast media, SMB and SFTP are not HTTPS. Proposed: a second gate in `lib/features/online/` that allows only the device or server the person chose, off until switched on, listed in network activity. |
+| Never a file name or path | Browsing a server sends paths to that server and nowhere else. A TV gets the file and, if wanted, its title. |
+| No account details | Storage sign-in is an account, an exception like the TMDB token. |
+| Only `lib/features/online/` opens connections | A package that opens its own would pass `online_boundary_test.dart` unseen, so each needs a wrapper there and a review. |
+| PORTA only makes requests | Casting makes PORTA answer requests, for the first time. The Android manifest also says no unencrypted traffic; the exception must be written down. |
+
+Opening local files stays offline and unchanged.
+
+#### Recommended order
+
+1. Try SD card and USB on hardware, and add the button to the system's cast panel (S, no rule changes).
+2. DLNA: it builds the gate and the file server.
+3. Chromecast, on the same server.
+4. WebDAV and Nextcloud, then SMB, then SFTP.
+5. Cloud accounts last: the system picker and sync folders cover much of it already.
+
+#### Decisions for the owner
+
+1. May PORTA talk to devices on the home network, with the rule changes above?
+2. Chromecast through the unofficial open protocol, or no Chromecast?
+3. Is unencrypted streaming at home acceptable, with a warning?
+4. Write our own DLNA and Chromecast code (recommended: less to trust), or add `dart_cast`?
+5. Which share protocols, and read-only at first (recommended)?
+6. Direct cloud sign-in at all? If so, who holds the developer accounts?
+7. Which TV, Chromecast or network share can be used for testing?
+
+Facts checked online 2027-01-01; check them again when a stage is approved.
+
 ### Future modules (the digital workspace)
 
 The next release work belongs to the universal viewer. Fix or formally scope Android video on physical hardware, write a supported-format and platform matrix, complete notices and signing, and verify native memory and 16 KiB compatibility. The BRISK workspace roadmap follows those gates.
@@ -204,7 +286,7 @@ The next release work belongs to the universal viewer. Fix or formally scope And
 | Metadata editing | Agree on writable formats and permissions. Require explicit edits, previews and safe export. | Round-trip a representative file with the requested metadata change and no payload damage. |
 | Downloading | Set an explicit user-requested network and save policy. Design cancellation, progress and a permission review. | Download a known test file to a user-selected location with visible progress and cancel behavior. |
 | Private Space | Review the threat model, key storage and recovery, locking, migration and deletion. | Independently verify a prototype on physical devices before describing the feature as protected. |
-| Network locations and cloud | Define opt-in credentials and sync boundaries, conflict behavior, and offline fallback. | Validate one provider on test data after explicit authorization and privacy review. |
+| Network locations and cloud ([plan](#casting-and-other-storage-plan-2027-01-01)) | Define opt-in credentials and sync boundaries, conflict behavior, and offline fallback. | Validate one provider on test data after explicit authorization and privacy review. |
 | Document editing | Select a supported format and engine. Assess fidelity, undo, and exports before modifying originals. | Open, edit and save a copy of a test document while preserving the source. |
 
 ## Release readiness
