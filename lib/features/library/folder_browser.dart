@@ -770,54 +770,61 @@ class _BrowserFolderPageState extends State<BrowserFolderPage>
           };
     return PreviewKey(
       onPreview: entry.directory ? null : () => _preview(entry),
-      child: ListTile(
-        selected: selected,
-        selectedTileColor: Theme.of(context).colorScheme.secondaryContainer,
-        leading: Icon(selected ? Icons.check_circle : icon),
-        title: Text(
-          file.details.name,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-        ),
-        subtitle: entry.directory
+      child: GestureDetector(
+        // A right-click does what the ⋮ button does.
+        onSecondaryTap:
+            entry.directory || _selecting || BrowserFolderPage.fileMenu == null
             ? null
-            : Text(
-                [
-                  file.details.sizeLabel,
-                  if (!_grid && entry.modified != null)
-                    dateLabel(entry.modified!),
-                ].join(' · '),
-              ),
-        trailing: entry.directory
-            ? (_grid ? null : const Icon(Icons.chevron_right))
-            : Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconButton(
-                    tooltip:
-                        '${selected ? 'Deselect' : 'Select'} ${file.details.name}',
-                    onPressed: _updating ? null : () => _toggle(entry),
-                    icon: Icon(
-                      selected
-                          ? Icons.check_box
-                          : Icons.check_box_outline_blank,
-                    ),
-                  ),
-                  if (!_grid &&
-                      !_selecting &&
-                      BrowserFolderPage.fileMenu != null)
+            : () => _menu(file),
+        child: ListTile(
+          selected: selected,
+          selectedTileColor: Theme.of(context).colorScheme.secondaryContainer,
+          leading: Icon(selected ? Icons.check_circle : icon),
+          title: Text(
+            file.details.name,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+          subtitle: entry.directory
+              ? null
+              : Text(
+                  [
+                    file.details.sizeLabel,
+                    if (!_grid && entry.modified != null)
+                      dateLabel(entry.modified!),
+                  ].join(' · '),
+                ),
+          trailing: entry.directory
+              ? (_grid ? null : const Icon(Icons.chevron_right))
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
                     IconButton(
-                      tooltip: 'More options for ${file.details.name}',
-                      onPressed: () => _menu(file),
-                      icon: const Icon(Icons.more_vert),
+                      tooltip:
+                          '${selected ? 'Deselect' : 'Select'} ${file.details.name}',
+                      onPressed: _updating ? null : () => _toggle(entry),
+                      icon: Icon(
+                        selected
+                            ? Icons.check_box
+                            : Icons.check_box_outline_blank,
+                      ),
                     ),
-                ],
-              ),
-        onTap: () => _activate(entry),
-        // Holding looks inside; while selecting it picks, as before.
-        onLongPress: entry.directory
-            ? null
-            : () => _selecting ? _toggle(entry) : _preview(entry),
+                    if (!_grid &&
+                        !_selecting &&
+                        BrowserFolderPage.fileMenu != null)
+                      IconButton(
+                        tooltip: 'More options for ${file.details.name}',
+                        onPressed: () => _menu(file),
+                        icon: const Icon(Icons.more_vert),
+                      ),
+                  ],
+                ),
+          onTap: () => _activate(entry),
+          // Holding looks inside; while selecting it picks, as before.
+          onLongPress: entry.directory
+              ? null
+              : () => _selecting ? _toggle(entry) : _preview(entry),
+        ),
       ),
     );
   }

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'app/licenses.dart';
 import 'app/porta_app.dart';
+import 'features/files/launch_file.dart';
 import 'features/files/system_file_picker.dart';
 import 'features/library/browse_preferences.dart';
 import 'features/library/local_library.dart';
@@ -19,13 +20,14 @@ import 'features/media/media_coordinator.dart';
 import 'features/online/online_services.dart';
 import 'features/video/video_services.dart';
 
-Future<void> main() async {
+Future<void> main([List<String> arguments = const []]) async {
   WidgetsFlutterBinding.ensureInitialized();
   // PORTA paints its own backgrounds from edge to edge. Without this the
   // operating system keeps the app out of the system bar insets and draws its
   // own opaque band under them, which shows as a strip below every screen.
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   registerBundledNotices();
+  launchFiles.add(arguments);
   final library = LocalLibrary.persistent(
     retainGrant: retainFile,
     pruneGrants: pruneFileGrants,
@@ -70,6 +72,10 @@ Future<void> main() async {
       gallery: gallery,
       online: online,
       haven: haven,
+      // Android delivers a file through its own channel instead.
+      takeExternalFile: Platform.isLinux || Platform.isWindows
+          ? launchFiles.take
+          : null,
     ),
   );
   // Giving back access PORTA no longer needs changes nothing on screen, so the

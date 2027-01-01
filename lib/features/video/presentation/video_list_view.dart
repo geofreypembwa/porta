@@ -746,9 +746,12 @@ class _VideoListViewState extends State<VideoListView> {
               SliverPadding(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 sliver: SliverGrid.builder(
-                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                  gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
                     maxCrossAxisExtent: 260,
-                    mainAxisExtent: 200,
+                    // Room for the two lines under the picture at any text
+                    // size.
+                    mainAxisExtent:
+                        160 + MediaQuery.textScalerOf(context).scale(40),
                     crossAxisSpacing: 8,
                     mainAxisSpacing: 4,
                   ),

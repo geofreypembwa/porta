@@ -7,6 +7,9 @@
 struct _MyApplication {
   GtkApplication parent_instance;
   char** dart_entrypoint_arguments;
+  GtkWindow* window;
+  // Carries the files a later launch asked for (lib/features/files).
+  FlMethodChannel* launch_channel;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
@@ -20,8 +23,16 @@ static void first_frame_cb(MyApplication* self, FlView* view) {
 static void my_application_activate(GApplication* application) {
   MyApplication* self = MY_APPLICATION(application);
 
+  if (self->window != nullptr) {
+    gtk_window_present(self->window);
+    return;
+  }
+
   GtkWindow* window =
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
+  self->window = window;
+  g_object_add_weak_pointer(G_OBJECT(window),
+                            reinterpret_cast<gpointer*>(&self->window));
   gtk_window_set_default_size(window, 1280, 720);
 
   // If you want to use a header bar, uncomment the following lines.
@@ -66,28 +77,55 @@ static void my_application_activate(GApplication* application) {
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
 
+  g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
+  g_clear_object(&self->launch_channel);
+  self->launch_channel = fl_method_channel_new(
+      fl_engine_get_binary_messenger(fl_view_get_engine(view)),
+      "porta/launch", FL_METHOD_CODEC(codec));
+
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }
 
-// Implements GApplication::local_command_line.
-static gboolean my_application_local_command_line(GApplication* application,
-                                                  gchar*** arguments,
-                                                  int* exit_status) {
+// Implements GApplication::command_line. PORTA runs once: two copies would
+// write the same data files, and the last to save would win. A later launch
+// hands its arguments to this one and ends.
+static int my_application_command_line(GApplication* application,
+                                       GApplicationCommandLine* command_line) {
   MyApplication* self = MY_APPLICATION(application);
-  // Strip out the first argument as it is the binary name.
-  self->dart_entrypoint_arguments = g_strdupv(*arguments + 1);
+  int count = 0;
+  g_auto(GStrv) given =
+      g_application_command_line_get_arguments(command_line, &count);
 
-  g_autoptr(GError) error = nullptr;
-  if (!g_application_register(application, nullptr, &error)) {
-    g_warning("Failed to register: %s", error->message);
-    *exit_status = 1;
-    return TRUE;
+  // Paths are read from the folder the launch was made in, which for a later
+  // launch is not this copy's. The first argument is the program.
+  g_autoptr(GPtrArray) arguments = g_ptr_array_new_with_free_func(g_free);
+  for (int i = 1; i < count; i++) {
+    char* path = nullptr;
+    if (given[i][0] != '-') {
+      g_autoptr(GFile) file = g_application_command_line_create_file_for_arg(
+          command_line, given[i]);
+      path = g_file_get_path(file);
+    }
+    g_ptr_array_add(arguments, path != nullptr ? path : g_strdup(given[i]));
+  }
+
+  if (self->window == nullptr) {
+    g_ptr_array_add(arguments, nullptr);
+    g_strfreev(self->dart_entrypoint_arguments);
+    self->dart_entrypoint_arguments =
+        g_strdupv(reinterpret_cast<char**>(arguments->pdata));
+  } else if (arguments->len > 0) {
+    g_autoptr(FlValue) list = fl_value_new_list();
+    for (guint i = 0; i < arguments->len; i++) {
+      fl_value_append_take(list, fl_value_new_string(static_cast<const char*>(
+                                     g_ptr_array_index(arguments, i))));
+    }
+    fl_method_channel_invoke_method(self->launch_channel, "open", list,
+                                    nullptr, nullptr, nullptr);
   }
 
   g_application_activate(application);
-  *exit_status = 0;
-
-  return TRUE;
+  return 0;
 }
 
 // Implements GApplication::startup.
@@ -112,13 +150,13 @@ static void my_application_shutdown(GApplication* application) {
 static void my_application_dispose(GObject* object) {
   MyApplication* self = MY_APPLICATION(object);
   g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
+  g_clear_object(&self->launch_channel);
   G_OBJECT_CLASS(my_application_parent_class)->dispose(object);
 }
 
 static void my_application_class_init(MyApplicationClass* klass) {
   G_APPLICATION_CLASS(klass)->activate = my_application_activate;
-  G_APPLICATION_CLASS(klass)->local_command_line =
-      my_application_local_command_line;
+  G_APPLICATION_CLASS(klass)->command_line = my_application_command_line;
   G_APPLICATION_CLASS(klass)->startup = my_application_startup;
   G_APPLICATION_CLASS(klass)->shutdown = my_application_shutdown;
   G_OBJECT_CLASS(klass)->dispose = my_application_dispose;
@@ -135,5 +173,6 @@ MyApplication* my_application_new() {
 
   return MY_APPLICATION(g_object_new(my_application_get_type(),
                                      "application-id", APPLICATION_ID, "flags",
-                                     G_APPLICATION_NON_UNIQUE, nullptr));
+                                     G_APPLICATION_HANDLES_COMMAND_LINE,
+                                     nullptr));
 }

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/porta_theme.dart';
@@ -38,13 +40,18 @@ class PortaSidebar extends StatelessWidget {
     final palette = PortaPalette.of(context);
     // A short window draws the rows closer, so every section stays in sight.
     final compact = MediaQuery.sizeOf(context).height < 900;
+    // Larger text gets a wider sidebar, so names are not broken in two, up to
+    // a share of the window that leaves the page its room.
+    final window = MediaQuery.sizeOf(context).width;
+    final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    final width = math.max(232.0, math.min(232 * scale, window * 0.3));
     return Semantics(
       container: true,
       label: 'Main navigation',
       child: Material(
         color: palette.surface,
         child: SizedBox(
-          width: 232,
+          width: width,
           child: FocusTraversalGroup(
             child: Column(
               children: [
@@ -58,7 +65,10 @@ class PortaSidebar extends StatelessWidget {
                             : const EdgeInsets.fromLTRB(10, 14, 10, 18),
                         child: const Align(
                           alignment: Alignment.centerLeft,
-                          child: PortaBrand(),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: PortaBrand(),
+                          ),
                         ),
                       ),
                       for (

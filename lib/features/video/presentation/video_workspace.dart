@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart';
@@ -478,7 +479,11 @@ class _PlayerViewState extends State<_PlayerView>
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 SizedBox(
-                  width: 180,
+                  // Wider with larger text, so a section's name stays whole.
+                  width: math.min(
+                    280,
+                    math.max(180, MediaQuery.textScalerOf(context).scale(180)),
+                  ),
                   child: ListenableBuilder(
                     listenable: _controller,
                     builder: (context, _) => ListView(

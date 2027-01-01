@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import '../library/local_library.dart' show LibraryFile;
 import 'file_access.dart';
 import 'file_details.dart';
+import 'launch_file.dart';
 
 const _androidPicker = MethodChannel('porta/file_picker');
 final _volumeEvents = StreamController<void>.broadcast();
@@ -139,6 +140,7 @@ Future<SelectedFile?> takeSharedFile() async {
 }
 
 void listenForSharedFiles(VoidCallback? onFile) {
+  if (Platform.isLinux) launchFiles.listen(onFile);
   if (!Platform.isAndroid) return;
   _defaultHandlerRegistered[0] = true;
   _androidPicker.setMethodCallHandler((call) async {

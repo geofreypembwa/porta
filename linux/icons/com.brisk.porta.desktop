@@ -7,3 +7,4 @@ Exec=porta %F
 Icon=com.brisk.porta
 Terminal=false
 Categories=Utility;Viewer;
+MimeType=application/pdf;text/plain;text/markdown;text/csv;text/html;text/xml;application/json;application/xml;application/vnd.openxmlformats-officedocument.wordprocessingml.document;application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;application/vnd.openxmlformats-officedocument.presentationml.presentation;image/jpeg;image/png;image/gif;image/webp;image/bmp;audio/mpeg;audio/flac;audio/ogg;audio/mp4;audio/x-wav;audio/x-opus+ogg;video/mp4;video/x-matroska;video/webm;video/quicktime;video/x-msvideo;

@@ -579,59 +579,63 @@ class DocumentTile extends StatelessWidget {
       if (position != null && position.meaningful) position.label,
       ?detail,
     ];
-    return ListTile(
-      selected: selected,
-      onTap: onTap,
-      onLongPress: onLongPress,
-      leading: selecting
-          ? Checkbox(value: selected, onChanged: (_) => onTap())
-          : ClipRRect(
-              borderRadius: BorderRadius.circular(6),
-              child: SizedBox(
-                width: 44,
-                height: 56,
-                child: DocumentThumbnail(
-                  item: item,
-                  thumbnails: services.store.previews
-                      ? services.thumbnails
-                      : null,
-                  iconSize: 24,
+    return GestureDetector(
+      // A right-click does what the ⋮ button does.
+      onSecondaryTap: selecting ? null : onMore,
+      child: ListTile(
+        selected: selected,
+        onTap: onTap,
+        onLongPress: onLongPress,
+        leading: selecting
+            ? Checkbox(value: selected, onChanged: (_) => onTap())
+            : ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: SizedBox(
+                  width: 44,
+                  height: 56,
+                  child: DocumentThumbnail(
+                    item: item,
+                    thumbnails: services.store.previews
+                        ? services.thumbnails
+                        : null,
+                    iconSize: 24,
+                  ),
                 ),
               ),
-            ),
-      title: Text(
-        item.name,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: documentNameStyle(context),
+        title: Text(
+          item.name,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: documentNameStyle(context),
+        ),
+        subtitle: Text(
+          [
+            parts.join(' · '),
+            if (secondLine.isNotEmpty) secondLine.join(' · '),
+          ].join('\n'),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: documentDetailStyle(context),
+        ),
+        trailing: selecting
+            ? null
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (favorite)
+                    Semantics(
+                      label: 'Favorite',
+                      child: Icon(Icons.star, size: 18, color: colors.primary),
+                    ),
+                  if (onMore != null)
+                    IconButton(
+                      tooltip: 'More options for ${item.name}',
+                      onPressed: onMore,
+                      icon: const Icon(Icons.more_vert),
+                    ),
+                ],
+              ),
       ),
-      subtitle: Text(
-        [
-          parts.join(' · '),
-          if (secondLine.isNotEmpty) secondLine.join(' · '),
-        ].join('\n'),
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-        style: documentDetailStyle(context),
-      ),
-      trailing: selecting
-          ? null
-          : Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (favorite)
-                  Semantics(
-                    label: 'Favorite',
-                    child: Icon(Icons.star, size: 18, color: colors.primary),
-                  ),
-                if (onMore != null)
-                  IconButton(
-                    tooltip: 'More options for ${item.name}',
-                    onPressed: onMore,
-                    icon: const Icon(Icons.more_vert),
-                  ),
-              ],
-            ),
     );
   }
 }
@@ -681,6 +685,7 @@ class DocumentGridTile extends StatelessWidget {
         child: InkWell(
           onTap: onTap,
           onLongPress: onLongPress,
+          onSecondaryTap: selecting ? null : onMore,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

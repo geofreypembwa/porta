@@ -536,71 +536,78 @@ class TrackTile extends StatelessWidget {
         return Semantics(
           selected: current,
           label: current ? (now.playing ? 'Playing' : 'Paused') : null,
-          child: ListTile(
-            contentPadding: const EdgeInsetsDirectional.only(start: 12, end: 4),
-            visualDensity: dense ? VisualDensity.compact : null,
-            selected: current || (selection ?? false),
-            selectedTileColor: current
-                ? colors.primaryContainer.withValues(alpha: 0.35)
-                : null,
-            leading: leading,
-            title: HighlightedText(
-              file ? track.filename : track.title,
-              terms: highlight,
-              style: unavailable
-                  ? TextStyle(color: colors.onSurfaceVariant)
+          child: GestureDetector(
+            // A right-click does what the ⋮ button does.
+            onSecondaryTap: selection == null ? onMenu : null,
+            child: ListTile(
+              contentPadding: const EdgeInsetsDirectional.only(
+                start: 12,
+                end: 4,
+              ),
+              visualDensity: dense ? VisualDensity.compact : null,
+              selected: current || (selection ?? false),
+              selectedTileColor: current
+                  ? colors.primaryContainer.withValues(alpha: 0.35)
                   : null,
-            ),
-            subtitle: HighlightedText(
-              unavailable ? 'Unavailable · $subtitle' : subtitle,
-              terms: highlight,
-            ),
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // The playing and paused indicators are state, not a
-                // measured audio visualization.
-                if (current)
-                  Icon(
-                    now.playing ? Icons.graphic_eq : Icons.pause_rounded,
-                    size: 18,
-                    color: colors.primary,
-                  ),
-                if (favorite)
-                  Padding(
-                    padding: const EdgeInsets.only(left: 4),
-                    child: Icon(
-                      Icons.star_rounded,
+              leading: leading,
+              title: HighlightedText(
+                file ? track.filename : track.title,
+                terms: highlight,
+                style: unavailable
+                    ? TextStyle(color: colors.onSurfaceVariant)
+                    : null,
+              ),
+              subtitle: HighlightedText(
+                unavailable ? 'Unavailable · $subtitle' : subtitle,
+                terms: highlight,
+              ),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // The playing and paused indicators are state, not a
+                  // measured audio visualization.
+                  if (current)
+                    Icon(
+                      now.playing ? Icons.graphic_eq : Icons.pause_rounded,
                       size: 18,
                       color: colors.primary,
-                      semanticLabel: 'Favorite',
                     ),
-                  ),
-                if (track.isVideo)
-                  const Padding(
-                    padding: EdgeInsets.only(left: 6),
-                    child: MusicVideoBadge(),
-                  ),
-                if (track.duration case final duration?)
-                  Padding(
-                    padding: const EdgeInsets.only(left: 8),
-                    child: Text(
-                      durationLabel(duration),
-                      style: TextStyle(color: colors.onSurfaceVariant),
+                  if (favorite)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 4),
+                      child: Icon(
+                        Icons.star_rounded,
+                        size: 18,
+                        color: colors.primary,
+                        semanticLabel: 'Favorite',
+                      ),
                     ),
-                  ),
-                if (onMenu != null && selection == null)
-                  IconButton(
-                    tooltip: 'More options for ${track.title}',
-                    icon: const Icon(Icons.more_vert),
-                    onPressed: onMenu,
-                  )
-                else
-                  const SizedBox(width: 12),
-              ],
+                  if (track.isVideo)
+                    const Padding(
+                      padding: EdgeInsets.only(left: 6),
+                      child: MusicVideoBadge(),
+                    ),
+                  if (track.duration case final duration?)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 8),
+                      child: Text(
+                        durationLabel(duration),
+                        style: TextStyle(color: colors.onSurfaceVariant),
+                      ),
+                    ),
+                  if (onMenu != null && selection == null)
+                    IconButton(
+                      tooltip: 'More options for ${track.title}',
+                      icon: const Icon(Icons.more_vert),
+                      onPressed: onMenu,
+                    )
+                  else
+                    const SizedBox(width: 12),
+                ],
+              ),
+              onTap: onTap,
+              onLongPress: onLongPress,
             ),
-            onTap: onTap,
-            onLongPress: onLongPress,
           ),
         );
       },
