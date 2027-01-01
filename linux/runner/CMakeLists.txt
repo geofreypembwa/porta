@@ -19,6 +19,13 @@ apply_standard_settings(${BINARY_NAME})
 # Add preprocessor definitions for the application ID.
 add_definitions(-DAPPLICATION_ID="${APPLICATION_ID}")
 
+# The Flutter engine exports its own copies of the C runtime's _Unwind_*
+# functions. Loaded ahead of libgcc_s, they are mixed with it when a library
+# cancels one of its threads, and PORTA crashes: with no sound server, about
+# half a minute into a video. Naming libgcc_s first makes its copies win.
+target_link_libraries(${BINARY_NAME} PRIVATE
+  -Wl,--push-state,--no-as-needed gcc_s -Wl,--pop-state)
+
 # Add dependency libraries. Add any application-specific dependencies here.
 target_link_libraries(${BINARY_NAME} PRIVATE flutter)
 target_link_libraries(${BINARY_NAME} PRIVATE PkgConfig::GTK)
