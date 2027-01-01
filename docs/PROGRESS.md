@@ -4,11 +4,11 @@
 
 *Last updated 2027-01-01. New session? Read this section, then [AGENTS.md](../AGENTS.md), then the design document of the area you will touch. Section "Several sessions at once" in [Development](DEVELOPMENT.md#several-sessions-at-once) says how to share the work.*
 
-- **Released:** PORTA **0.0.4** is public on GitHub Releases (`https://github.com/geofreypembwa/porta/releases/latest`, tag `v0.0.4`, published 2026-12-28): APKs for arm64-v8a, armeabi-v7a and x86_64 plus SHA256SUMS and patches from 0.0.2 and 0.0.3. An earlier `1.0.0` was withdrawn; the version stays `0.x` until the first complete app (see [Releasing](DEVELOPMENT.md#releasing)).
-- **Next:** **0.0.5** is frozen (2027-01-01, the owner: only fix what is broken). Its notes are in the [Changelog](../CHANGELOG.md). Releasing it is the owner's step: `tool/release.sh 0.0.5`, which commits the version, tags, and pushes everything on `main`. It needs a clean tree.
+- **Released:** PORTA **0.0.5** is public on GitHub Releases (`https://github.com/geofreypembwa/porta/releases/tag/v0.0.5`, published 2027-01-01): APKs for arm64-v8a, armeabi-v7a and x86_64, patches from 0.0.2, 0.0.3 and 0.0.4, checksums, and the first Linux download (x64 tar.gz). An earlier `1.0.0` was withdrawn; the version stays `0.x` until the first complete app (see [Releasing](DEVELOPMENT.md#releasing)).
+- **Next:** the 0.0.5 freeze is over. The next release’s scope is to be given by the owner.
 - **Built:** the four file sections, Gallery, Video's Clips, Movies and Series, Clean up, Continue (R1 to R4), Haven (also on Linux, encrypted), previews on hold, almost every file type, lyrics and music that comes back after other apps, and one map for More and Settings. Online features stay opt-in.
 - **Website:** the landing page (`site/`) is on GitHub Pages, rebuilt by `.github/workflows/site.yml` when `site/` changes on `main`.
-- **Checks:** 0.0.5 at 344d1fa, on a clean export with libmpv hidden and in UTC (as the release job runs): 1,897 passed, 19 skipped, format and analyze clean, and the Linux release build succeeded. The Linux job’s steps also passed in an Ubuntu 24.04 container (at 48d6614). Later code is not covered. A row below says what was and was not seen; a check counts only if it passed on the final edit.
+- **Checks:** 0.0.5 (1a64db5): the full suite in `tool/release.sh` (1,897 passed, 19 skipped) and both release jobs on GitHub passed. A row below says what was and was not seen; a check counts only if it passed on the final edit.
 
 ### What still needs a phone
 
@@ -21,15 +21,14 @@
 ### What still needs a Linux check
 
 - Rebuild after the latest work; the sidebar fix, previews with Space and a real drag of a video onto the window were not tried.
-- Known there: no video covers or thumbnails; after a restart Home says "None found yet" for a section until it is opened once.
+- Known there: after a restart Home says "None found yet" for a section until it is opened once.
 
 ### What needs the owner
 
 1. **Back up the signing key:** two copies of `~/porta-release.jks` and its password. Without it no update installs over a release.
-2. **Choose a project licence.**
-3. **Cover art:** what PORTA may send MusicBrainz in its User-Agent (see Open Gates).
-4. **Film details:** add a TMDB key and try one film.
-5. **Review** choices taken while away: More and Settings order, the less see-through dock, [ADR-006](ARCHITECTURE.md#adr-006--document-page-tools-and-marks-never-change-the-original), and the Gallery's motion.
+2. **Cover art:** what PORTA may send MusicBrainz in its User-Agent (see Open Gates).
+3. **Film details:** add a TMDB key and try one film.
+4. **Review** choices taken while away: More and Settings order, the less see-through dock, [ADR-006](ARCHITECTURE.md#adr-006--document-page-tools-and-marks-never-change-the-original), and the Gallery's motion.
 
 ### Known limits
 
