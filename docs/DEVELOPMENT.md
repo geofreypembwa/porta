@@ -40,7 +40,58 @@ The window takes its icon from the bundle. To list PORTA among the desktop's app
 install -Dm644 data/com.brisk.porta.png ~/.local/share/icons/hicolor/256x256/apps/com.brisk.porta.png
 install -Dm644 data/com.brisk.porta.svg ~/.local/share/icons/hicolor/scalable/apps/com.brisk.porta.svg
 install -Dm644 data/com.brisk.porta.desktop ~/.local/share/applications/com.brisk.porta.desktop
+update-desktop-database ~/.local/share/applications
 ```
+
+The entry lists the file types PORTA opens, so it appears under **Open with**;
+`porta <file>` opens a file from a terminal.
+
+## Linux and Windows
+
+Compared with Android on 2027-01-01. **Seen** means tried in the running Linux app in a private, invisible display; **code** means read in the source only. Nothing has been built or run on Windows.
+
+| Feature | Linux | Windows (expected, from code) |
+| --- | --- | --- |
+| Libraries for images, videos, audio, documents | Works from folders you choose; no device-wide scan (seen) | Same. Hiding a folder and folder names are **broken**: several places split paths on `/` only |
+| Video and audio playback | Works (video seen); needs the system's `libmpv.so.2` | Works; `libmpv` is bundled by `media_kit` |
+| Video thumbnails and covers | Works (seen; was blank until 2027-01-01) | Same code; not run |
+| Hold or Space preview | Works for videos and documents (seen) | Same code; not run |
+| PDF, text, CSV, JSON, HTML, image viewers | Works (seen for PDF, text, images) | Expected |
+| HEIC, AVIF and other picture formats | Being added separately | Same |
+| Open with, `porta <file>` | Works; one copy runs and later launches hand it the file (seen) | Argument handled; registering file types needs an installer or MSIX, and one-copy is not built |
+| Right-click menus | Videos, songs, documents, Browse (documents seen); not yet Images and Gallery | Same |
+| Large text | Sidebar, video grid and video sections adjust (seen at 200%) | Same |
+| Rename, copy, move, bin, delete | The code allows it; only "Copy to" was seen in a menu | Not run |
+| Drag a video onto the window | Never tried with a real mouse | Same |
+| File chooser | Never driven | Same |
+| Background playback | Keeps playing when minimised (code) | Same |
+| Media keys and lock-screen controls | **Missing**; planned over `dbus` | **Missing** (needs a package for system media controls) |
+| In-app updates | Update check shows the version and a link to copy (code; not tried online) | Same |
+| Share, print | **Missing** (Android only) | **Missing** |
+| Make a PDF, compress a PDF, trim a video | **Missing** (Android only) | **Missing** |
+| Preview picture while seeking | **Missing** (Android only) | **Missing** |
+| Haven | **Missing**; planned with encryption, may follow the first release | **Missing** |
+| Picture-in-picture | Not planned; the floating mini player covers it | Same |
+| Wallpaper, brightness and volume swipes, permissions | Android only by nature | Same |
+
+Known problems seen or found on Linux:
+
+- One `Atk-CRITICAL` line prints at start. PORTA's code makes no accessibility calls of its own; it comes from the toolkit layer.
+- Gallery starts empty on a computer: there is no camera folder, only folders you add.
+
+### Linux packaging and release
+
+- **Format: a `tar.gz` first** (`PORTA-<version>-linux-x64.tar.gz`, about 23 MB) with `SHA256SUMS-linux.txt` and [a README](../linux/README.txt) on what it needs: GTK 3 and `libmpv` (`mpv-libs` on Fedora, `libmpv2` on Ubuntu). AppImage would have to carry `libmpv` and its many libraries, with their licences. Flatpak on Flathub comes later (updates and `libmpv` included) and needs file access opened up.
+- **`release.yml`:** the `linux` job runs after the Android job, on the same tag, and only adds files to that release. It has not run yet. Build on `ubuntu-24.04`, not older: 22.04 links `libmpv.so.1`, which current distributions do not have. If it fails, the Android release is already published; re-run that job alone.
+- **Updates:** check, then download yourself. A Flatpak would update through Flathub, with PORTA's own check hidden there.
+
+### Windows plan (plan only)
+
+- **Build:** Flutter cannot build Windows programs on Linux. Let a GitHub Actions `windows-latest` runner build (free for a public repository, nothing to install here), and try its output in the owner's Windows VM. Building inside the VM instead needs Flutter and Visual Studio Build Tools, several GB.
+- **Packaging:** a portable ZIP first; then an installer (for file types and a Start menu entry) or MSIX for the Microsoft Store.
+- **Signing:** unsigned downloads show a SmartScreen warning. Options, checked 2027-01-01 by web search and to be confirmed before relying on them: the [Microsoft Store](https://developer.microsoft.com/en-us/store/register) (registration reported free for individuals; Microsoft signs Store apps); [SignPath Foundation](https://signpath.org/terms) (free for open-source projects, by application, releases must be built by CI); [Azure Artifact Signing](https://azure.microsoft.com/en-us/pricing/details/artifact-signing/) (paid monthly; reported closed to individuals outside the US and Canada). A bought certificate is a yearly cost.
+- **Updates:** check and link, as on Linux; the Store updates by itself.
+- **Order:** (1) fix `/`-only paths, with tests, and let only one copy run; (2) CI build and ZIP; (3) test in the VM: playback, thumbnails, folders, bin, drag and drop; (4) choose signing; (5) installer or Store, file types, media controls.
 
 ## Working on a feature
 

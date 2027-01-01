@@ -398,6 +398,16 @@ Status: chosen by the owner on 2026-12-26.
 - **Macro files show their words.** DOCM and PPTM are read as simple view from their XML text parts only. Macros, ActiveX and embedded objects are never read or run. This narrows the earlier rule that macro packages are refused; the full Office preview still refuses them.
 - **7z and RAR are not added yet.** `koni_sevenz`, `koni_rar`, `koni_archive_core` and `koni_codecs` 0.9.0 (MIT; no network, process or native code; RAR adapted from BSD readers, whose notices would have to be shown in PORTA's licences) were approved on condition of a code review. The review found that a hostile file gets past their limits: an 84-byte 7z took 922 MB of memory, and a 450 KB one held the parser for 45 seconds, both with every limit set. Open question for the owner: carry a fixed copy under `third_party/`, use libarchive, or leave these two formats out.
 
+### ADR-018 · PORTA on Linux
+
+**Status:** 2027-01-01. The owner's approvals reached this session through the session coordinating the release. The two packages wait for the owner to confirm them before they are added.
+
+- **One copy runs.** A later launch hands its file to the open window (channel `porta/launch`) and ends, because every copy writes the same data files.
+- **The runner links `libgcc_s` ahead of the Flutter engine.** The engine exports its own `_Unwind_*`; mixed with the system's, cancelling a thread crashed the app when no sound server was there. Keep the order when `linux/runner/CMakeLists.txt` changes.
+- **The first download is a `tar.gz`** built on Ubuntu 24.04 and added to the same release as the APKs. Flatpak comes later. PORTA does not update itself on Linux.
+- **Media keys:** PORTA's own MPRIS service over `dbus` (already in the app through `wakelock_plus`).
+- **Haven on Linux encrypts its files** with `cryptography`, because Linux keeps no app-private storage to lock them in. The PIN is protected through the system keyring over `dbus`; there is no fingerprint. Losing both PIN and recovery code loses the files, and PORTA says so before anything is moved in. The original stays until the encrypted copy is verified. Measure large files before relying on it. The first Linux release does not wait for Haven.
+
 ### ADR-005 · All files access in release builds
 
 **Status:** Accepted on the owner's request, 2026-12-22. Replaces the earlier plan to keep `MANAGE_EXTERNAL_STORAGE` in debug builds only.

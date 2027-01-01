@@ -132,3 +132,52 @@ jobs:
           gh release create "$GITHUB_REF_NAME" out/* \
             --title "PORTA $VERSION" \
             --notes-file release-notes.md
+
+  # The Linux download, added to the release the job above made. The Android
+  # updater only takes .apk and .patch files, so it passes this one by.
+  linux:
+    needs: release
+    # The oldest Ubuntu with libmpv.so.2, which current distributions have.
+    # 22.04 would link libmpv.so.1.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          # The same Flutter as the job above.
+          flutter-version: '3.50.0'
+          cache: true
+
+      - name: Install what the Linux build needs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config \
+            libgtk-3-dev liblzma-dev libstdc++-12-dev libmpv-dev
+
+      - name: Build
+        run: |
+          flutter pub get
+          flutter build linux --release \
+            --build-number="$GITHUB_RUN_NUMBER" \
+            --dart-define=PORTA_BUILD="$GITHUB_RUN_NUMBER"
+
+      - name: Pack
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          mkdir out
+          cp -a build/linux/x64/release/bundle "PORTA-$version"
+          cp LICENSE linux/README.txt "PORTA-$version/"
+          tar -czf "out/PORTA-$version-linux-x64.tar.gz" "PORTA-$version"
+          (cd out && sha256sum *.tar.gz > SHA256SUMS-linux.txt && cat SHA256SUMS-linux.txt)
+
+      - name: Add it to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" out/*
