@@ -8,5 +8,4 @@ The build is not signed, so Windows may say it protected your PC. Choose
 https://github.com/geofreypembwa/porta
 
 Not in the Windows version yet: Haven, media keys, Share, Print, making or
-compressing PDFs, trimming videos, and updating itself. Each start opens a new
-copy.
+compressing PDFs, trimming videos, and updating itself.

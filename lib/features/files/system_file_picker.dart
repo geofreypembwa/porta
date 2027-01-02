@@ -141,7 +141,7 @@ Future<SelectedFile?> takeSharedFile() async {
 }
 
 void listenForSharedFiles(VoidCallback? onFile) {
-  if (Platform.isLinux) launchFiles.listen(onFile);
+  if (Platform.isLinux || Platform.isWindows) launchFiles.listen(onFile);
   if (!Platform.isAndroid) return;
   _defaultHandlerRegistered[0] = true;
   _androidPicker.setMethodCallHandler((call) async {

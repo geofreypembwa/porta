@@ -86,19 +86,21 @@ Known problems seen or found on Linux:
 - **`release.yml`:** the `linux` job runs after the Android job, on the same tag, and only adds files to that release. It has not run yet. Build on `ubuntu-24.04`, not older: 22.04 links `libmpv.so.1`, which current distributions do not have. If it fails, the Android release is already published; re-run that job alone.
 - **Updates:** check, then download yourself. A Flatpak would update through Flathub, with PORTA's own check hidden there.
 
-### Windows plan (plan only)
+### Windows (0.0.7 work in progress)
 
-- **Build:** Flutter cannot build Windows programs on Linux. `.github/workflows/windows.yml` builds on a GitHub Actions `windows-latest` runner (free for a public repository, nothing to install here); try its output in the owner's Windows VM. Building inside the VM instead needs Flutter and Visual Studio Build Tools, several GB.
+- **Build:** Flutter cannot build Windows programs on Linux. `.github/workflows/windows.yml` builds on a GitHub Actions `windows-latest` runner; try its output in the owner's Windows VM. Building inside the VM instead needs Flutter and Visual Studio Build Tools, several GB.
 - **Packaging:** a portable ZIP first; then an installer (for file types and a Start menu entry) or MSIX for the Microsoft Store.
 - **Signing:** unsigned downloads show a SmartScreen warning. Options, checked 2027-01-01 by web search and to be confirmed before relying on them: the [Microsoft Store](https://developer.microsoft.com/en-us/store/register) (registration reported free for individuals; Microsoft signs Store apps); [SignPath Foundation](https://signpath.org/terms) (free for open-source projects, by application, releases must be built by CI); [Azure Artifact Signing](https://azure.microsoft.com/en-us/pricing/details/artifact-signing/) (paid monthly; reported closed to individuals outside the US and Canada). A bought certificate is a yearly cost.
 - **Updates:** check and link, as on Linux; the Store updates by itself.
-- **Order:** (1) fix `/`-only paths, with tests (done), and let only one copy run (not built); (2) CI build and ZIP (written, not run); (3) test in the VM: playback, thumbnails, folders, bin, drag and drop; (4) choose signing; (5) installer or Store, file types, media controls.
+- **Current work:** one-copy launch and handing later file opens to the running app are implemented in the working tree; Windows-only reserved names are rejected. The workflow now checks file operations as well as paths. None has run on Windows yet.
+- **Our video library:** `.github/workflows/libmpv-windows.yml` can build libmpv from the pinned public recipe and package the matching source. It has not run; publishing its prerelease is an explicit workflow input. `windows.yml` can select that build only after it exists.
+- **Next:** run the Windows build and tests, try the ZIP in the owner's VM, then complete playback, file-action, accessibility and installer checks. This work does not hold the Android 0.0.6 release.
 
 ### Trying the Windows build
 
-`.github/workflows/windows.yml` builds `PORTA-<version>-windows-x64.zip` with Microsoft's C++ runtime inside, then runs the folder path tests on Windows. It runs after a push that changes `windows/` or the workflow, and from the Actions tab ("Windows build"). It has never run. **The ZIP is not uploaded** until the licence question below is settled, so a run only shows whether PORTA builds and packs.
+`.github/workflows/windows.yml` builds `PORTA-<version>-windows-x64.zip` with Microsoft's C++ runtime inside, then runs the folder path and file-operation tests on Windows. It runs after a push that changes `windows/` or the workflow, and from the Actions tab ("Windows build"). The changed workflow has not run. **The ZIP is not uploaded** until the licence question below is settled, so a run only shows whether PORTA builds and packs.
 
-**Needed:** a push; a 64-bit Windows 10 or 11 VM; the ZIP in it, which means either the upload step back (after the licence question) or a build inside the VM with Flutter and Visual Studio Build Tools (several GB).
+**Needed:** a push or workflow dispatch; a 64-bit Windows 10 or 11 VM; the ZIP in it, which means either the upload step back (after the licence question) or a build inside the VM with Flutter and Visual Studio Build Tools (several GB).
 
 **To try**, with made-up files only:
 
@@ -111,13 +113,13 @@ Known problems seen or found on Linux:
 7. The update check and its link; an online feature switched on, then off.
 8. Resizing, display scaling at 150% and 200%, the keyboard alone.
 
-**Open before anyone else gets the ZIP:** its `libmpv` is not the Android one. `media_kit_libs_windows_video` 1.0.11 downloads `mpv-dev-x86_64-20230924-git-652a1dd.7z` from media-kit/libmpv-win32-video-build. Checked on 2027-01-02 by downloading it (with the owner’s yes) and reading `libmpv-2.dll` without running it:
+**Open before anyone else gets the ZIP:** its bundled `libmpv` is not the Android one. `media_kit_libs_windows_video` 1.0.11 downloads `mpv-dev-x86_64-20230924-git-652a1dd.7z` from media-kit/libmpv-win32-video-build. Checked on 2027-01-02 by downloading it (with the owner’s yes) and reading `libmpv-2.dll` without running it:
 
 - **An LGPL build by its own record.** The archive’s MD5 is the one the package pins; the DLL’s SHA-256 starts `d5f0694b`. Inside: mpv v0.36.0-403-g652a1dd907 with `-Dgpl=false`, FFmpeg n6.0 with `--disable-gpl --disable-nonfree --enable-version3`, and every `libav*` part reports LGPL 3 or later. No GPL-only library was found.
 - **Its source is still not published.** The release tag holds only a version file, and neither recipe repository keeps the state that built it; [media-kit issue 1460](https://github.com/media-kit/media-kit/issues/1460) asks for it and has no maintainer answer. The LGPL needs that source offered. Either wait for it, or build `libmpv` from media-kit’s current public LGPL recipe and publish that source.
 - The licences page names this build, and ANGLE with the files that come with it. It lists the libraries built into `libmpv` by name only, without each one’s own copyright notice (as for Android).
 
-`windows.yml` uploads no ZIP until the source is settled.
+Until PORTA's own libmpv workflow has built and published its library and matching source, `windows.yml` uploads no ZIP.
 
 ## Working on a feature
 

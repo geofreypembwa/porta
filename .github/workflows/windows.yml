@@ -8,6 +8,11 @@ name: Windows build
 # by hand from the Actions tab.
 on:
   workflow_dispatch:
+    inputs:
+      libmpv:
+        description: "A libmpv-windows release to build with (blank: media_kit's own)"
+        required: false
+        type: string
   push:
     branches: [main]
     paths:
@@ -45,6 +50,25 @@ jobs:
           "--build-number=$env:GITHUB_RUN_NUMBER"
           "--dart-define=PORTA_BUILD=$env:GITHUB_RUN_NUMBER"
 
+      # PORTA's own build (libmpv-windows.yml), in place of the one media_kit
+      # downloads. Same library interface; only the file is changed.
+      - name: Use PORTA's own libmpv
+        if: ${{ inputs.libmpv != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LIBMPV_TAG: ${{ inputs.libmpv }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:LIBMPV_TAG -notmatch '^libmpv-windows-\d{8}-\d+$') { throw 'Not a libmpv-windows release' }
+          gh release download $env:LIBMPV_TAG --repo $env:GITHUB_REPOSITORY --dir libmpv `
+            --pattern 'mpv-dev-x86_64-*.7z' --pattern SHA256SUMS-libmpv.txt
+          $archive = (Get-ChildItem libmpv\mpv-dev-x86_64-*.7z).FullName
+          $hash = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLower()
+          if (-not (Select-String -Path libmpv\SHA256SUMS-libmpv.txt -SimpleMatch $hash)) { throw 'libmpv does not match its checksum' }
+          7z e -olibmpv $archive libmpv-2.dll
+          if ($LASTEXITCODE -ne 0) { throw 'libmpv could not be unpacked' }
+          Copy-Item -Force libmpv\libmpv-2.dll build\windows\x64\runner\Release\libmpv-2.dll
+
       - name: Pack
         run: |
           $ErrorActionPreference = 'Stop'
@@ -62,5 +86,5 @@ jobs:
           $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
           "$hash  PORTA-$version-windows-x64.zip" | Out-File -Encoding ascii out\SHA256SUMS-windows.txt
 
-      - name: Check folder paths on Windows itself
-        run: flutter test --no-pub test/windows_paths_test.dart
+      - name: Check folder paths and file names on Windows itself
+        run: flutter test --no-pub test/windows_paths_test.dart test/file_operations_test.dart

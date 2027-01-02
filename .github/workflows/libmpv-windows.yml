@@ -1,0 +1,155 @@
+name: libmpv for Windows
+
+# Builds PORTA's own Windows libmpv, an LGPL build, from media-kit's public
+# recipe (mpv and FFmpeg pinned there to releases), and packs the source it was
+# built from beside it. By hand only, from the Actions tab. Nothing is
+# published unless "release" is ticked. See docs/DEVELOPMENT.md, "PORTA's own
+# libmpv".
+#
+# The recipe and the build steps are media-kit's:
+# https://github.com/media-kit/libmpv-win32-video-cmake (.github/workflows),
+# without its profile-guided second compiler pass and for x86_64 only.
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: 'Publish the build and its source as a prerelease'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+env:
+  # The recipe media-kit built its 20261123 release from (mpv 0.42.0,
+  # FFmpeg n9.1). Change it on purpose, after reading what changed.
+  RECIPE: db25acb742186a801daa136a22dc99284f473464
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    container:
+      # The recipe's build image, pinned to what it was on 2027-01-02.
+      image: ghcr.io/shinchiro/archlinux@sha256:2fdec48a1fc020670c7d00d746c7778c998144e7c1fde3551b52f2a90f89026e
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Set up git for the recipe's patches
+        run: |
+          git config --global user.name "github-actions"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config --global pull.rebase true
+          git config --global rebase.autoStash true
+          git config --global fetch.prune true
+          git config --global --add safe.directory "$PWD"
+
+      - uses: actions/checkout@v7
+        with:
+          repository: media-kit/libmpv-win32-video-cmake
+          ref: ${{ env.RECIPE }}
+          persist-credentials: false
+
+      - name: Build the cross compiler
+        run: |
+          flags=(-DTARGET_ARCH=x86_64-w64-mingw32 -DCOMPILER_TOOLCHAIN=clang
+            "-DCMAKE_INSTALL_PREFIX=$PWD/clang_root"
+            "-DMINGW_INSTALL_PREFIX=$PWD/build_x86_64/x86_64-w64-mingw32"
+            "-DSINGLE_SOURCE_LOCATION=$PWD/src_packages"
+            "-DRUSTUP_LOCATION=$PWD/clang_root/install_rustup")
+          cmake "${flags[@]}" -G Ninja -B build_x86_64 -S "$PWD"
+          ninja -C build_x86_64 llvm
+          ninja -C build_x86_64 rustup
+          ninja -C build_x86_64 cargo-clean
+          ninja -C build_x86_64 llvm-clang
+
+      - name: Build libmpv
+        run: |
+          flags=(-DTARGET_ARCH=x86_64-w64-mingw32 -DCOMPILER_TOOLCHAIN=clang
+            -DCLANG_PACKAGES_LTO=ON
+            "-DCMAKE_INSTALL_PREFIX=$PWD/clang_root"
+            "-DMINGW_INSTALL_PREFIX=$PWD/build_x86_64/x86_64-w64-mingw32"
+            "-DSINGLE_SOURCE_LOCATION=$PWD/src_packages"
+            "-DRUSTUP_LOCATION=$PWD/clang_root/install_rustup")
+          cmake "${flags[@]}" -G Ninja --fresh -B build_x86_64 -S "$PWD"
+          ninja -C build_x86_64 download || true
+          ninja -C build_x86_64 update
+          # mpv's dependencies that the update step leaves out.
+          ninja -C build_x86_64 curl-download libsixel-download
+          ninja -C build_x86_64 curl-fullclean libsixel-fullclean
+          ninja -C build_x86_64 mpv
+          ninja -C build_x86_64 mpv-packaging
+          mkdir out
+          mv build_x86_64/mpv-dev-x86_64-*.7z out/
+
+      - name: Check it is an LGPL build
+        run: |
+          7z e -ocheck out/mpv-dev-x86_64-*.7z libmpv-2.dll
+          for wanted in '-Dgpl=false' '--disable-gpl --disable-nonfree' \
+              'libavcodec license: LGPL version 3 or later'; do
+            grep -aqF -- "$wanted" check/libmpv-2.dll || { echo "Missing: $wanted"; exit 1; }
+          done
+          for refused in '-Dgpl=true' '--enable-gpl' '--enable-nonfree'; do
+            if grep -aqF -- "$refused" check/libmpv-2.dll; then
+              echo "Found: $refused"; exit 1
+            fi
+          done
+
+      # Everything that was compiled, as it was compiled (patches applied), and
+      # the recipe that compiled it. The compiler itself is not part of it.
+      - name: Pack the matching source
+        run: |
+          {
+            echo "recipe https://github.com/media-kit/libmpv-win32-video-cmake $RECIPE"
+            for dir in src_packages/*/; do
+              name=$(basename "$dir")
+              if [ "$name" != llvm ] && [ -d "$dir/.git" ]; then
+                echo "$name $(git -C "$dir" remote get-url origin) $(git -C "$dir" rev-parse HEAD)"
+              fi
+            done
+          } > out/SOURCES.txt
+          cat out/SOURCES.txt
+          grep -q '^mpv ' out/SOURCES.txt
+          grep -q '^ffmpeg ' out/SOURCES.txt
+          crates=clang_root/install_rustup/.cargo/registry
+          [ -d "$crates" ] || crates=
+          XZ_OPT=-T0 tar --exclude=.git --exclude=./src_packages/llvm \
+            --exclude=./build_x86_64 --exclude=./clang_root \
+            --exclude=./out --exclude=./check \
+            -cJf out/libmpv-windows-source.tar.xz . $crates
+          (cd out && sha256sum mpv-dev-x86_64-*.7z libmpv-windows-source.tar.xz SOURCES.txt > SHA256SUMS-libmpv.txt)
+          ls -l out
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: libmpv-windows
+          path: out/
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    needs: build
+    if: ${{ inputs.release }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: libmpv-windows
+          path: out
+
+      # A prerelease, so that neither PORTA's update check nor release.yml
+      # takes it for a version of PORTA.
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd out && sha256sum -c SHA256SUMS-libmpv.txt)
+          tag="libmpv-windows-$(date -u +%Y%m%d)-$GITHUB_RUN_NUMBER"
+          gh release create "$tag" out/* --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "$tag" \
+            --notes "The libmpv of PORTA's Windows app, LGPL version 3 or later, and the source it was built from (libmpv-windows-source.tar.xz, SOURCES.txt). Not a version of PORTA."
