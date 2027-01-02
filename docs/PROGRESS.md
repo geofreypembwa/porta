@@ -9,7 +9,7 @@
 - **Built:** the four file sections, Gallery, Video's Clips, Movies and Series, Clean up, Continue (R1 to R4), Haven (also on Linux, encrypted), previews on hold, almost every file type, lyrics and music that comes back after other apps, and one map for More and Settings. Online features stay opt-in.
 - **Website:** the landing page (`site/`) is on GitHub Pages, rebuilt by `.github/workflows/site.yml` when `site/` changes on `main`.
 - **Checks:** 0.0.5 (1a64db5): the full suite in `tool/release.sh` (1,897 passed, 19 skipped) and both release jobs on GitHub passed. A row below says what was and was not seen; a check counts only if it passed on the final edit.
-- **0.0.6 local checks:** format and analyze clean; full suite passed (2,023 passed, 26 skipped); debug APK built. No phone, TV, real media server, Windows runner, release build or release workflow was checked. `main` is 22 commits ahead of `origin/main`, and release changes are not pushed.
+- **0.0.6 local checks:** format and analyze clean; full suite passed (2,023 passed, 26 skipped); debug APK built. No phone, TV, real media server, Windows runner, release build or release workflow was checked. Local `main` is ahead of `origin/main`; release changes are not pushed.
 
 ### What still needs a phone
 
