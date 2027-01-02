@@ -115,10 +115,12 @@ void main() {
     List<String> folders,
   ) async {
     final root = Directory.systemTemp.createTempSync('porta-paths-');
-    addTearDown(() => root.deleteSync(recursive: true));
     final sep = Platform.pathSeparator;
     final video = VideoServices.inMemory();
-    addTearDown(video.dispose);
+    addTearDown(() {
+      video.dispose();
+      root.deleteSync(recursive: true);
+    });
     final videos = video.library(library: LocalLibrary());
     await tester.runAsync(() async {
       for (final name in folders) {
