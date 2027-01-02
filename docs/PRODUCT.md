@@ -218,7 +218,7 @@ Asked for by the owner. **Owner's answer (2027-01-01):** all four kinds of stora
 | **Screen mirroring** or a cable | Android: a button that opens the system's cast panel (not every phone has one). Windows: Win+K. Linux: a separate app such as GNOME Network Displays. | None. No network code in PORTA. | S |
 | **DLNA/UPnP** (most smart TVs) | All three. | A small client of our own (SSDP and SOAP; `xml` is already a dependency), or [`dart_cast`](https://pub.dev/packages/dart_cast) (MIT, young: 0.8.1, 4 likes). | M |
 | **Chromecast** | All three. | Google's Cast SDK is proprietary, needs Google Play services and is Android only, so not for a free app. The open way speaks the protocol directly, as VLC does; it is unofficial and can break. Own code or `dart_cast`. | M to L |
-| **AirPlay** | No Apple sender library for these systems. | The protocol is reverse-engineered. `dart_cast` sends video by address only; its AirPlay 2 is unverified and never tried on an Apple TV. | L. Last; needs a device to test on. |
+| **AirPlay** | No Apple sender library for these systems. | The protocol is reverse-engineered. `dart_cast` sends video by address only; its AirPlay 2 is unverified and never tried on an Apple TV. | L. Last. **Kept in the plan, not built (owner, 2027-01-02):** it waits for an Apple device to test with. A sender without pairing is expected to be refused by newer devices (unverified). |
 
 **Which devices each reaches.** No one method reaches everything, so broad coverage means one "Cast to" list fed by several methods, each behind the same interface. This table is mostly from third-party pages, not maker specifications; check a real model before promising it.
 
