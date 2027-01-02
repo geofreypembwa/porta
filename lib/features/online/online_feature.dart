@@ -47,23 +47,23 @@ enum OnlineFeature {
     built: false,
   ),
 
-  /// Devices and servers on the home network, reached through `HomeGate`
-  /// (ADR-020). No hosts are listed, so `NetworkGateway` refuses every request
-  /// for it. Not built until something in PORTA uses it.
-  homeNetwork(
-    label: 'Home network',
-    summary: 'Reaches devices and servers you pick on your Wi-Fi.',
-    sends: 'searches, and requests to the one you pick',
-    hosts: [],
-    built: false,
-  ),
-
   /// The player fetches a typed address itself (ADR-021), so no hosts are
   /// listed and `NetworkGateway` still refuses every request for it.
   streams(
     label: 'Stream addresses',
     summary: 'Plays a web or network address you type.',
     sends: 'a request to the server in the address',
+    hosts: [],
+    built: true,
+  ),
+
+  /// Devices and servers on the home network, reached through `HomeGate`
+  /// (ADR-020). No hosts are listed, so `NetworkGateway` refuses every request
+  /// for it.
+  homeNetwork(
+    label: 'Home network',
+    summary: 'Reaches devices and servers you pick on your Wi-Fi.',
+    sends: 'searches, and requests to the one you pick',
     hosts: [],
     built: true,
   );

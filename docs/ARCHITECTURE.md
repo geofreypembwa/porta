@@ -419,7 +419,7 @@ Status: chosen by the owner on 2026-12-26.
 
 ### ADR-020 · PORTA may talk to devices on the home network
 
-**Status:** 2027-01-01. Approved by the owner ("yes i agree to home network features"), passed on by the session coordinating the release. Built so far: the gate (`HomeGate` in `lib/features/online/`, plain HTTP and SSDP only) and a read-only DLNA client (`lib/features/home_network/dlna.dart`); nothing in the app opens them yet. The owner confirmed the matching rule in `AGENTS.md` directly. The plan is in [Product](PRODUCT.md#casting-and-other-storage-plan-2027-01-01).
+**Status:** 2027-01-01. Approved by the owner ("yes i agree to home network features"), passed on by the session coordinating the release. Built so far: the gate (`HomeGate` in `lib/features/online/`, plain HTTP and SSDP only) and a read-only DLNA client (`lib/features/home_network/dlna.dart`), opened by **Media servers** on Browse. A film or song goes to the player as an address already checked to be on the home network; the player then reads it itself, so a redirect or playlist sent by that server is not held to the rule. The owner confirmed the matching rule in `AGENTS.md` directly. The plan is in [Product](PRODUCT.md#casting-and-other-storage-plan-2027-01-01).
 
 - **Opt-in.** Off until the person switches it on, like every online feature.
 - **A second gate** in `lib/features/online/`, beside `NetworkGateway`: it lets PORTA reach only a device or server on the local network that the person chose (found there, or typed in), and what it did is listed in network activity. `NetworkGateway` keeps its HTTPS and listed-hosts rule for the internet.

@@ -105,6 +105,11 @@ const settingsEntries = <SettingsEntry>[
   (label: 'Gapless playback', page: SettingsPage.audio, words: 'albums'),
   (label: 'Lyrics text', page: SettingsPage.audio, words: 'size words'),
   (
+    label: 'Home network',
+    page: SettingsPage.online,
+    words: 'dlna upnp media server wifi nas lan',
+  ),
+  (
     label: 'Lyrics download',
     page: SettingsPage.online,
     words: 'internet find lrclib',

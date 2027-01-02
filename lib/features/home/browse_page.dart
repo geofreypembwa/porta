@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/porta_theme.dart';
+import '../home_network/presentation/open_media_servers.dart';
 import '../online/online_services.dart';
 import '../online/presentation/stream_screen.dart';
 
@@ -130,6 +131,15 @@ class BrowsePage extends StatelessWidget {
             onPressed: () => unawaited(openStreamAddress(context)),
             icon: const Icon(Icons.link),
             label: const Text('Open a stream address'),
+          ),
+        ),
+      if (OnlineScope.read(context) != null)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: () => unawaited(openMediaServers(context)),
+            icon: const Icon(Icons.dns_outlined),
+            label: const Text('Media servers'),
           ),
         ),
       _sectionHeading(context, 'Locations'),

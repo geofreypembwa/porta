@@ -316,7 +316,7 @@ Casting and storage can run side by side, apart from the gate both need. Followi
 | 4 | AirPlay, once there is a device to test with. It adds mainly Apple TV, and Roku without mirroring. | Direct Dropbox, OneDrive and Google Drive sign-in, if the picker and sync folders are not enough. |
 | 5 | Later, not yet: conversion for what a TV cannot play (L). | NFS, only if asked for. |
 
-Step 1 was built on 2027-01-01: **Cast screen** in the video player and **Open a stream address** on Browse ([ADR-021](ARCHITECTURE.md#adr-021--typed-stream-addresses-yes-conversion-while-casting-not-yet)); neither has been tried on a phone.
+Step 1 was built on 2027-01-01: **Cast screen** in the video player and **Open a stream address** on Browse ([ADR-021](ARCHITECTURE.md#adr-021--typed-stream-addresses-yes-conversion-while-casting-not-yet)); neither has been tried on a phone. From step 2, browsing DLNA media servers was built on 2027-01-02 (**Media servers** on Browse), not yet tried against a real server.
 
 #### Decisions for the owner
 

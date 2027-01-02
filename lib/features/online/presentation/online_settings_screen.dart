@@ -185,6 +185,7 @@ class _OnlineSettingsScreenState extends State<OnlineSettingsScreen> {
     return [
       _Heading(switch (feature) {
         OnlineFeature.lyrics => 'Lyrics',
+        OnlineFeature.homeNetwork => 'Devices and servers',
         _ => feature.label,
       }),
       SwitchListTile(
@@ -192,6 +193,7 @@ class _OnlineSettingsScreenState extends State<OnlineSettingsScreen> {
         secondary: Icon(switch (feature) {
           OnlineFeature.lyrics => Icons.lyrics_outlined,
           OnlineFeature.streams => Icons.link,
+          OnlineFeature.homeNetwork => Icons.lan_outlined,
           _ => Icons.cloud_outlined,
         }),
         title: Text(feature.label),
