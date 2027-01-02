@@ -129,6 +129,9 @@ void main() {
         await video.store.addVideoFolder(file.parent.path);
       }
       await videos.reload();
+      while (videos.readingDetails) {
+        await Future<void>.delayed(const Duration(milliseconds: 1));
+      }
     });
     expect(videos.items, hasLength(folders.length));
     return video;

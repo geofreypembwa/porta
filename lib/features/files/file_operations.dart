@@ -241,7 +241,7 @@ class FileOperations {
 
   static Future<void> _copyChecked(File source, File target) async {
     final size = await source.length();
-    await source.copy(target.path);
+    await source.openRead().pipe(target.openWrite());
     if (await target.length() != size || await source.length() != size) {
       throw const FileOperationException(FileOperationFailure.failed);
     }
