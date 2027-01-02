@@ -31,6 +31,7 @@ class FileListScreen extends StatefulWidget {
     this.onChanged,
     this.shrink,
     this.onlyEmpty = false,
+    this.initial = 0,
   });
 
   final String title;
@@ -40,6 +41,9 @@ class FileListScreen extends StatefulWidget {
 
   /// At least one. Chips are shown when there are several.
   final List<FileChoice> choices;
+
+  /// The choice shown first.
+  final int initial;
   final Bin bin;
   final LocalLibrary library;
   final ValueChanged<LibraryFile> onOpen;
@@ -54,7 +58,7 @@ class FileListScreen extends StatefulWidget {
 }
 
 class _FileListScreenState extends State<FileListScreen> {
-  var _choice = 0;
+  late var _choice = widget.initial;
   List<LibraryFile>? _files;
   final _chosen = <Uri>{};
 

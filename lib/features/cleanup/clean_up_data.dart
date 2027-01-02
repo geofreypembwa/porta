@@ -28,6 +28,14 @@ enum FileKind {
   };
 }
 
+/// How many files a card would offer, and their size.
+typedef Gain = ({int files, int bytes});
+
+Gain gainOf(List<LibraryFile> files) => (
+  files: files.length,
+  bytes: files.fold(0, (sum, file) => sum + (file.details.byteLength ?? 0)),
+);
+
 /// Where Clean up looks: all shared storage when Android lets PORTA read it,
 /// and otherwise only the files PORTA's libraries hold.
 class CleanUpData {
@@ -35,6 +43,9 @@ class CleanUpData {
 
   /// How many of the largest files are listed at once.
   static const listed = 100;
+
+  /// The most pages of the index read for one list, 500 files each.
+  static const _mostPages = 20;
 
   final DeviceLibrary? device;
 
@@ -100,6 +111,19 @@ class CleanUpData {
     return (sets: sets, truncated: truncated);
   }
 
+  /// Bytes by kind of the files PORTA's libraries hold, for where Android
+  /// cannot say.
+  Future<Map<String, int>> kindBytes() async {
+    final bytes = <String, int>{};
+    for (final file in <Uri, LibraryFile>{
+      for (final file in await libraryFiles()) file.reference: file,
+    }.values) {
+      final kind = FileKind.of(file).name;
+      bytes[kind] = (bytes[kind] ?? 0) + (file.details.byteLength ?? 0);
+    }
+    return bytes;
+  }
+
   /// The biggest files PORTA can delete, of one [kind] or of all.
   Future<List<LibraryFile>> largest(FileKind? kind) async => _deletable(
     wholeStorage
@@ -126,6 +150,7 @@ class CleanUpData {
           order: oldest ? 'oldest' : 'size',
           folder: folder,
           extension: installers ? 'apk' : null,
+          more: (_) => true,
         ))
           // The index matches any part of a path, so "Download-old" too.
           if (file.reference.toFilePath().startsWith('$folder/')) file,
@@ -149,8 +174,12 @@ class CleanUpData {
     final found = wholeStorage
         ? [
             // They say so in the folder, the name or both.
-            ...await _indexed(order: order, folder: 'screen'),
-            ...await _indexed(order: order, query: 'screen'),
+            ...await _indexed(
+              order: order,
+              folder: 'screen',
+              more: (_) => true,
+            ),
+            ...await _indexed(order: order, query: 'screen', more: (_) => true),
           ]
         : await libraryFiles();
     final files = _deletable([
@@ -172,10 +201,17 @@ class CleanUpData {
   /// Files with nothing in them. Hidden markers such as `.nomedia` are empty
   /// on purpose, so they are left out.
   Future<List<LibraryFile>> empty() async => _deletable(
-    wholeStorage ? await _indexed(order: 'smallest') : await libraryFiles(),
+    wholeStorage
+        ? await _indexed(
+            order: 'smallest',
+            more: (last) => last.details.byteLength == 0,
+          )
+        : await libraryFiles(),
     emptyOnly: true,
   );
 
+  /// Files from the index. [more] says, from the last file so far, whether
+  /// the next page is wanted too.
   Future<List<LibraryFile>> _indexed({
     required String order,
     String query = '',
@@ -183,18 +219,25 @@ class CleanUpData {
     String? folder,
     String? extension,
     int limit = 500,
+    bool Function(LibraryFile last)? more,
   }) async {
-    final page = await device!.page(
-      query: query,
-      kind: kind,
-      volume: null,
-      order: order,
-      offset: 0,
-      folder: folder,
-      extension: extension,
-      limit: limit,
-    );
-    return [for (final found in page.files) found.file];
+    final found = <LibraryFile>[];
+    for (var pages = 0; pages < _mostPages; pages++) {
+      final page = await device!.page(
+        query: query,
+        kind: kind,
+        volume: null,
+        order: order,
+        offset: found.length,
+        folder: folder,
+        extension: extension,
+        limit: limit,
+      );
+      found.addAll([for (final file in page.files) file.file]);
+      if (more == null || !page.hasMore || page.files.isEmpty) break;
+      if (!more(found.last)) break;
+    }
+    return found;
   }
 
   /// [files] once each, only those PORTA can delete and that are there.

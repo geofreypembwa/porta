@@ -46,6 +46,48 @@ String daysLeftLabel(DateTime day, DateTime now) {
 
 String _files(int count) => '$count ${count == 1 ? 'file' : 'files'}';
 
+/// Asks first, then removes [items] from [bin] for good and says what
+/// happened. [everything] says they are all the bin holds.
+Future<void> removeFromBin(
+  BuildContext context,
+  Bin bin,
+  List<BinItem> items, {
+  required bool everything,
+  bool single = false,
+}) async {
+  final sure = await confirmRemoval(
+    context,
+    title: everything ? 'Empty the bin?' : 'Delete for good?',
+    message: single
+        ? '“${items.single.name}” will be removed from this device. This '
+              'cannot be undone.'
+        : '${_files(items.length)} will be removed from this device. This '
+              'cannot be undone.',
+    confirm: everything ? 'Empty bin' : 'Delete for good',
+  );
+  if (!sure || !context.mounted) return;
+  final result = await bin.removeForGood(items, dropUnreachable: single);
+  if (!context.mounted) return;
+  showMessage(
+    context,
+    [
+      if (result.removed > 0 && result.unreachable == 0)
+        single
+            ? 'Deleted for good.'
+            : bin.items.isEmpty
+            ? 'The bin is empty.'
+            : 'Deleted ${_files(result.removed)} for good.',
+      if (result.unreachable > 0)
+        single
+            ? 'Taken off the list. Its storage is not connected, so the '
+                  'file may still be there.'
+            : '${_files(result.unreachable)} stayed in the bin: the storage '
+                  'is not connected.',
+      ?result.problem,
+    ].join(' '),
+  );
+}
+
 /// Every file the person deleted in PORTA, whatever its type. Each can be
 /// restored or removed for good, and PORTA removes them itself after
 /// [BinItem.keepDays] days.
@@ -90,38 +132,14 @@ class _BinScreenState extends State<BinScreen> {
     }
   }
 
-  Future<void> _removeForGood(List<BinItem> items, {bool all = false}) async {
-    final single = !all && items.length == 1;
-    final sure = await confirmRemoval(
-      context,
-      title: all && _shown == null ? 'Empty the bin?' : 'Delete for good?',
-      message: single
-          ? '“${items.single.name}” will be removed from this device. This '
-                'cannot be undone.'
-          : '${_files(items.length)} will be removed from this device. This '
-                'cannot be undone.',
-      confirm: all && _shown == null ? 'Empty bin' : 'Delete for good',
-    );
-    if (!sure || !mounted) return;
-    final result = await _bin.removeForGood(items, dropUnreachable: single);
-    _say(
-      [
-        if (result.removed > 0 && result.unreachable == 0)
-          single
-              ? 'Deleted for good.'
-              : _bin.items.isEmpty
-              ? 'The bin is empty.'
-              : 'Deleted ${_files(result.removed)} for good.',
-        if (result.unreachable > 0)
-          single
-              ? 'Taken off the list. Its storage is not connected, so the '
-                    'file may still be there.'
-              : '${_files(result.unreachable)} stayed in the bin: the storage '
-                    'is not connected.',
-        ?result.problem,
-      ].join(' '),
-    );
-  }
+  Future<void> _removeForGood(List<BinItem> items, {bool all = false}) =>
+      removeFromBin(
+        context,
+        _bin,
+        items,
+        everything: all && _shown == null,
+        single: !all && items.length == 1,
+      );
 
   List<LibraryCategory> get _kinds {
     final present = {for (final item in _bin.items) item.category};

@@ -10,6 +10,7 @@ import '../../shared/back_steps.dart';
 import '../../shared/list_notice.dart';
 import '../../shared/porta_page_route.dart';
 import '../audio/audio_services.dart';
+import '../audio/domain/duplicates.dart';
 import '../audio/presentation/audio_workspace.dart';
 import '../audio/presentation/duplicates_screen.dart';
 import '../audio/presentation/mini_player.dart';
@@ -44,6 +45,8 @@ import '../search/search_history.dart';
 import '../settings/library_folders_screen.dart';
 import '../settings/settings_host.dart';
 import '../settings/settings_screen.dart';
+import '../video/domain/cleanup.dart';
+import '../video/domain/video_item.dart' show WatchState;
 import '../video/presentation/video_mini_player.dart';
 import '../video/presentation/video_player_screen.dart';
 import '../video/presentation/video_tools.dart';
@@ -807,6 +810,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   await _video.loadedLibrary?.ensureLoaded();
                   return const VideoCleanupScreen();
                 },
+                measure: () async {
+                  await _video.loadedLibrary?.ensureLoaded();
+                  final store = _video.store;
+                  return cleanupGain(
+                    _video.loadedLibrary?.items ?? const [],
+                    watched: (item) =>
+                        store.watchState(item.reference) == WatchState.watched,
+                    lastWatched: (item) =>
+                        store.record(item.reference)?.lastWatched,
+                    now: DateTime.now(),
+                  );
+                },
               ),
               CleanUpTool(
                 title: 'Songs that look alike',
@@ -815,6 +830,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 open: () async {
                   await _audio.loadedLibrary?.ensureLoaded();
                   return const DuplicatesScreen();
+                },
+                measure: () async {
+                  await _audio.loadedLibrary?.ensureLoaded();
+                  return duplicateGain(
+                    _audio.loadedLibrary?.tracks ?? const [],
+                  );
                 },
               ),
             ],

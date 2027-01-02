@@ -101,5 +101,17 @@ List<DuplicateGroup> findDuplicateGroups(Iterable<AudioTrack> tracks) {
   return groups;
 }
 
+/// How many songs are extra look-alikes, and their size. One of each group is
+/// not counted.
+({int files, int bytes}) duplicateGain(Iterable<AudioTrack> tracks) {
+  final extra = [
+    for (final group in findDuplicateGroups(tracks)) ...group.tracks.skip(1),
+  ];
+  return (
+    files: extra.length,
+    bytes: extra.fold(0, (sum, t) => sum + (t.details.byteLength ?? 0)),
+  );
+}
+
 String _normalize(String value) =>
     value.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]', unicode: true), '');

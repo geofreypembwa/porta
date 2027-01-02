@@ -51,3 +51,30 @@ List<(String, int)> spaceByFolder(Iterable<VideoItem> items) {
     ..sort((a, b) => b.value.compareTo(a.value));
   return [for (final entry in sorted) (entry.key, entry.value)];
 }
+
+/// How many videos the clean-up would offer, and their size: the extra copies,
+/// the watched and old ones, and the broken ones, each once.
+({int files, int bytes}) cleanupGain(
+  Iterable<VideoItem> items, {
+  required bool Function(VideoItem item) watched,
+  required DateTime? Function(VideoItem item) lastWatched,
+  required DateTime now,
+}) {
+  final offered = <Uri, int>{
+    for (final item in [
+      for (final group in likelyDuplicates(items)) ...group.skip(1),
+      ...watchedAndOld(
+        items,
+        watched: watched,
+        lastWatched: lastWatched,
+        now: now,
+      ),
+      ...brokenVideos(items),
+    ])
+      item.reference: item.details.byteLength ?? 0,
+  };
+  return (
+    files: offered.length,
+    bytes: offered.values.fold(0, (sum, bytes) => sum + bytes),
+  );
+}

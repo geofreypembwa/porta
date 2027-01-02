@@ -131,7 +131,7 @@ One place that shows what takes up space, across every kind of file, and lets th
 
 **Name and entry.** "Clean up", not "optimise" or "boost": PORTA frees storage and does nothing else. It opens from **More → Storage → Clean up** (above Bin), from a row under Storage on Home, and beside Bin in the desktop sidebar. It gets no tile of its own on Home.
 
-**The screen.** At the top, used and free space per storage, then how much is Images, Videos, Audio, Documents, other files and the bin. Below, one card per finding with its size. A card opens a list to choose from.
+**The screen.** At the top, used and free space per storage, then one coloured bar of what takes it up: Images, Videos, Audio, Documents, other files, apps and system, and the free room. Each part is named with its size under the bar, and a kind opens its biggest files. Below, one card per finding with its file count and size, the biggest first. Identical copies claim no size until they have been compared, and cards with nothing in them wait under "Nothing to clear". A card opens a list to choose from.
 
 | Card | What it lists | Comes from |
 | --- | --- | --- |
@@ -147,7 +147,7 @@ One place that shows what takes up space, across every kind of file, and lets th
 **Rules.**
 - Nothing is chosen in advance and nothing is removed automatically or in the background. "Select extra copies" is a button the person presses.
 - One copy of every identical set always stays, and each file is compared again just before it goes. The suggested one to keep is the one PORTA knows about (favorite, playlist or collection), then the camera's, then the oldest.
-- Deleting uses the usual question, so the bin is the default. **A file in the bin still takes space**, so the result says so and offers Empty bin, which asks first.
+- Deleting uses the usual question, so the bin is the default. **A file in the bin still takes space**, so the result says so and offers "Empty bin to free X", which asks first.
 - Haven files are never listed. Hidden files and app media follow the existing library settings.
 - No clearing other apps' caches, no uninstalling, no memory "boost".
 
@@ -159,6 +159,12 @@ One place that shows what takes up space, across every kind of file, and lets th
 - **C2:** Identical copies for every kind. The comparison is shared with the Images and Gallery "Clean up", which keep their own screen for now.
 - **C3:** Downloads, screenshots and recordings, empty files. Watched videos and look-alikes are cards that open the Videos clean-up and Audio's duplicates.
 - **C4 (optional):** make a smaller copy of a large photo or PDF with the existing tools, then offer to bin the original.
+
+**Next (owner, 2027-01-02), one at a time:**
+
+1. Show what you would gain: sizes on the cards, the storage bar and "Empty bin to free X". **Built.**
+2. Find more: the folders taking the most space; chat app media (only with All files access); phone and SD card shown separately; Move to SD card beside delete, which never overwrites and removes the original only after the copy is verified.
+3. Later: similar photos, said to be a guess, and smaller copies of large videos. The video approach and any package are approved before anything is added.
 
 ### More and Settings: one map (built 2026-12-26)
 

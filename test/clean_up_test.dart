@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -6,6 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:porta/app/porta_app.dart';
 import 'package:porta/features/bin/bin.dart';
+import 'package:porta/features/audio/domain/audio_track.dart';
+import 'package:porta/features/audio/domain/duplicates.dart';
 import 'package:porta/features/bin/delete_files.dart';
 import 'package:porta/features/cleanup/clean_up_data.dart';
 import 'package:porta/features/cleanup/clean_up_home.dart';
@@ -16,6 +19,8 @@ import 'package:porta/features/images/data/image_platform.dart';
 import 'package:porta/features/device_library/device_library.dart';
 import 'package:porta/features/files/file_details.dart';
 import 'package:porta/features/library/local_library.dart';
+import 'package:porta/features/video/domain/cleanup.dart';
+import 'package:porta/features/video/domain/video_item.dart';
 
 void main() {
   late Directory root;
@@ -23,7 +28,9 @@ void main() {
   tearDown(() => root.deleteSync(recursive: true));
 
   LibraryFile file(String name, int bytes) {
-    final file = File('${root.path}/$name')..writeAsBytesSync(Uint8List(bytes));
+    final file = File('${root.path}/$name')
+      ..createSync(recursive: true)
+      ..writeAsBytesSync(Uint8List(bytes));
     return LibraryFile(file.uri, FileDetails(name: name, byteLength: bytes));
   }
 
@@ -433,6 +440,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    // A card with nothing in it waits under one line.
+    expect(find.text('Downloads'), findsNothing);
+    await tester.tap(find.text('Nothing to clear (4)'));
+    await tester.pumpAndSettle();
     for (final (card, chips) in const [
       ('Downloads', ['Biggest', 'Oldest', 'App installers']),
       ('Screenshots and recordings', ['Oldest', 'Biggest']),
@@ -625,6 +636,300 @@ void main() {
     expect(
       find.textContaining('still take space').hitTestable(),
       findsOneWidget,
+    );
+  });
+
+  testWidgets('each card says what it holds, the biggest first', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 1600);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CleanUpHome(
+          data: libraries([
+            file('film.mp4', 3000),
+            copy('Download/app.apk', List.filled(40, 1)),
+          ]),
+          bin: Bin(),
+          library: LocalLibrary(),
+          onOpen: (_) {},
+          tools: [
+            CleanUpTool(
+              title: 'Between',
+              subtitle: 'Elsewhere',
+              icon: Icons.star,
+              open: () async => const Scaffold(),
+              measure: () async => (files: 1, bytes: 500),
+            ),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    double top(String text) => tester.getTopLeft(find.text(text)).dy;
+    expect(top('Large files'), lessThan(top('Between')));
+    expect(top('Between'), lessThan(top('Downloads')));
+    // What has to be compared first claims no size, and comes after.
+    expect(top('Downloads'), lessThan(top('Identical copies')));
+    expect(
+      tester
+          .widget<ListTile>(find.widgetWithText(ListTile, 'Identical copies'))
+          .trailing,
+      isA<Row>().having((row) => row.children.length, 'no size', 1),
+    );
+    expect(find.text('2 files'), findsOneWidget);
+    for (final (card, size) in const [
+      ('Large files', '3.0 KB'),
+      ('Downloads', '40 bytes'),
+    ]) {
+      expect(
+        find.descendant(
+          of: find.widgetWithText(ListTile, card),
+          matching: find.text(size),
+        ),
+        findsOneWidget,
+        reason: card,
+      );
+    }
+    expect(find.text('Nothing to clear (2)'), findsOneWidget);
+  });
+
+  testWidgets('one look at a time, and a change meanwhile is looked at', (
+    tester,
+  ) async {
+    final asked = <Completer<Gain>>[];
+    final bin = Bin();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CleanUpHome(
+          data: libraries([]),
+          bin: bin,
+          library: LocalLibrary(),
+          onOpen: (_) {},
+          tools: [
+            CleanUpTool(
+              title: 'Slow',
+              subtitle: '',
+              icon: Icons.star,
+              open: () async => const Scaffold(),
+              measure: () {
+                asked.add(Completer<Gain>());
+                return asked.last.future;
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(asked, hasLength(1));
+
+    final binned = file('later.bin', 5);
+    await tester.runAsync(() => bin.moveIn(binned.reference));
+    await tester.pump();
+    expect(asked, hasLength(1));
+
+    asked.first.complete((files: 1, bytes: 10));
+    await tester.pump();
+    await tester.pump();
+    expect(asked, hasLength(2));
+    asked.last.complete((files: 2, bytes: 20));
+    await tester.pumpAndSettle();
+    expect(find.text('2 files'), findsOneWidget);
+    expect(find.text('20 bytes'), findsOneWidget);
+  });
+
+  testWidgets('a kind in the storage bar opens its files', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CleanUpHome(
+          data: libraries([file('film.mp4', 300), file('face.jpg', 20)]),
+          bin: Bin(),
+          library: LocalLibrary(),
+          onOpen: (_) {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    // A kind with nothing is not listed.
+    expect(find.text('Documents'), findsNothing);
+    await tester.tap(find.widgetWithText(ListTile, 'Images'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Images')),
+      isA<ChoiceChip>().having((chip) => chip.selected, 'selected', isTrue),
+    );
+    expect(find.text('face.jpg'), findsOneWidget);
+    expect(find.text('film.mp4'), findsNothing);
+  });
+
+  testWidgets('after deleting, the bin can be emptied, and it asks', (
+    tester,
+  ) async {
+    final files = [file('drop.jpg', 20)];
+    final bin = Bin();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CleanUpHome(
+          data: libraries(files),
+          bin: bin,
+          library: LocalLibrary(),
+          onOpen: (_) {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Large files'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(Checkbox));
+    await tester.pump();
+    await tester.tap(find.text('Delete (1)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Move to bin'));
+    await disk(tester);
+
+    await tester.tap(find.text('Empty bin to free 20 bytes'));
+    await tester.pumpAndSettle();
+    expect(find.text('Empty the bin?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await disk(tester);
+    expect(bin.items, hasLength(1));
+
+    await tester.tap(find.text('Empty bin to free 20 bytes'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Empty bin'));
+    await disk(tester);
+    expect(bin.items, isEmpty);
+    expect(find.textContaining('still take space'), findsNothing);
+  });
+
+  testWidgets('what nothing here counts is shown as apps and system', (
+    tester,
+  ) async {
+    const channel = MethodChannel('cleanup-pages');
+    final asked = <int>[];
+    final one = copy('Download/one.bin', List.filled(10, 1));
+    final two = copy('Download/two.bin', List.filled(20, 1));
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+      call,
+    ) async {
+      Map<String, Object?> row(LibraryFile found) => {
+        'uri': '${found.reference}',
+        'name': found.details.name,
+        'bytes': found.details.byteLength,
+        'parent': root.path,
+      };
+      switch (call.method) {
+        case 'deviceIndexStatus':
+          return {
+            'access': 'granted',
+            'last': 1000,
+            'mountedVolumes': [
+              {
+                'id': 'main',
+                'name': 'Phone',
+                'primary': true,
+                'downloadsUri': '${Uri.directory('${root.path}/Download')}',
+              },
+            ],
+          };
+        case 'deviceIndexSummary':
+          return {
+            'volumes': [
+              {'name': 'Phone', 'total': 4 << 30, 'free': 1 << 30},
+            ],
+            'bytes': {'other': 1 << 30},
+          };
+        case 'deviceIndexPage':
+          final arguments = call.arguments as Map;
+          // Download is the only list asked for by folder here.
+          if (arguments['folder'] == null || arguments['folder'] == 'screen') {
+            return {'items': <Object?>[]};
+          }
+          final offset = arguments['offset'] as int;
+          asked.add(offset);
+          return {
+            'items': [row(offset == 0 ? two : one)],
+            'hasMore': offset == 0,
+          };
+      }
+      return null;
+    });
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        channel,
+        null,
+      ),
+    );
+    final device = DeviceLibrary(android: true, channel: channel);
+    addTearDown(device.dispose);
+    await device.sync();
+    final data = CleanUpData(device: device, libraryFiles: () async => []);
+
+    // The index hands a long folder over page by page.
+    expect(names(await data.downloads()), ['two.bin', 'one.bin']);
+    expect(asked, [0, 1]);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CleanUpHome(
+          data: data,
+          bin: Bin(),
+          library: LocalLibrary(),
+          onOpen: (_) {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Apps and system'), findsOneWidget);
+    expect(find.text('2.0 GB'), findsOneWidget);
+    expect(find.text('Other files'), findsOneWidget);
+  });
+
+  test('the other clean-ups say what they would offer', () {
+    VideoItem video(
+      String name,
+      int bytes, {
+      Duration length = const Duration(seconds: 9),
+    }) => VideoItem(
+      reference: Uri.file('/v/$name'),
+      details: FileDetails(name: name, byteLength: bytes),
+      info: VideoInfo(duration: length),
+    );
+    final items = [
+      video('a.mp4', 100),
+      video('a copy.mp4', 100),
+      video('old.mp4', 30),
+      video('empty.mp4', 0),
+      video('fine.mp4', 70),
+    ];
+    // One of each set of copies stays, and nothing is counted twice.
+    expect(
+      cleanupGain(
+        items,
+        watched: (item) => item.details.name != 'fine.mp4',
+        lastWatched: (item) =>
+            item.details.name == 'old.mp4' ? DateTime(2026) : null,
+        now: DateTime(2027),
+      ),
+      (files: 3, bytes: 130),
+    );
+
+    AudioTrack song(String path, int bytes, String title) => AudioTrack(
+      reference: Uri.file(path),
+      details: FileDetails(name: '$title.mp3', byteLength: bytes),
+      tags: AudioTags(title: title, artist: 'Someone'),
+      duration: const Duration(minutes: 3),
+    );
+    expect(
+      duplicateGain([
+        song('/a/same.mp3', 40, 'Same'),
+        song('/b/same.mp3', 40, 'Same'),
+        song('/c/other.mp3', 90, 'Other'),
+      ]),
+      (files: 1, bytes: 40),
     );
   });
 
