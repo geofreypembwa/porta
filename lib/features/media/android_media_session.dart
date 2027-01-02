@@ -27,6 +27,7 @@ Future<PortaMediaSession?> startMediaSession(
   AudioController controller, {
   Future<Uint8List?> Function(AudioTrack track)? artwork,
   Future<Lyrics?> Function(AudioTrack track)? lyrics,
+  int? Function()? lyricsRevision,
   VideoPlayback? video,
   Future<String?> Function(VideoItem item)? videoArtwork,
   MediaCoordinator? coordinator,
@@ -53,6 +54,7 @@ Future<PortaMediaSession?> startMediaSession(
         controller,
         artwork: artwork,
         lyrics: lyrics,
+        lyricsRevision: lyricsRevision,
         video: video,
         onVideoArtwork: videoArtwork,
         coordinator: coordinator,
@@ -107,6 +109,7 @@ class PortaMediaSession extends BaseAudioHandler with SeekHandler {
     this._audio, {
     Future<Uint8List?> Function(AudioTrack track)? artwork,
     Future<Lyrics?> Function(AudioTrack track)? lyrics,
+    this.lyricsRevision,
     VideoPlayback? video,
     this.onVideoArtwork,
     this.onNothingToPlay,
@@ -143,6 +146,9 @@ class PortaMediaSession extends BaseAudioHandler with SeekHandler {
   Future<void> Function(Future<void> Function() stop)? keepQueue;
   final Future<Uint8List?> Function(AudioTrack track)? _audioArtwork;
   final Future<Lyrics?> Function(AudioTrack track)? _loadLyrics;
+
+  /// Changes when a lyrics file or the song itself was written.
+  final int? Function()? lyricsRevision;
   LocalLibrary? _library;
   VideoPlayback? _video;
   Future<String?> Function(VideoItem item)? get _videoArtwork => onVideoArtwork;
@@ -172,8 +178,16 @@ class PortaMediaSession extends BaseAudioHandler with SeekHandler {
   final _covers = <File>[];
 
   Lyrics? _lyrics;
-  Object? _addedLyrics;
+
+  /// What the lyrics held were read from, to see when to read them again.
+  Object? _lyricsFrom;
   int _lyricsVersion = 0;
+
+  Object _lyricsStamp(AudioTrack track) => (
+    _audio.store.addedLyricsFor(track.reference),
+    _audio.store.lyricsSource(track.reference),
+    lyricsRevision?.call(),
+  );
 
   static const _favoriteAction = 'porta.favorite';
 
@@ -294,11 +308,8 @@ class PortaMediaSession extends BaseAudioHandler with SeekHandler {
         unawaited(_findLyrics(entry.track));
       }
     } else if (!controller.private &&
-        !identical(
-          _addedLyrics,
-          controller.store.addedLyricsFor(entry.track.reference),
-        )) {
-      // The listener added, replaced or removed this song's lyrics.
+        _lyricsFrom != _lyricsStamp(entry.track)) {
+      // The listener added, chose, wrote or removed this song's lyrics.
       unawaited(_findLyrics(entry.track));
     }
     final item = MediaItem(
@@ -400,13 +411,13 @@ class PortaMediaSession extends BaseAudioHandler with SeekHandler {
   void _forgetLyrics() {
     _lyricsVersion++;
     _lyrics = null;
-    _addedLyrics = null;
+    _lyricsFrom = null;
   }
 
   Future<void> _findLyrics(AudioTrack track) async {
     final load = _loadLyrics;
     if (load == null) return;
-    _addedLyrics = _audio.store.addedLyricsFor(track.reference);
+    _lyricsFrom = _lyricsStamp(track);
     final version = ++_lyricsVersion;
     Lyrics? found;
     try {

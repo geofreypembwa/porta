@@ -259,17 +259,23 @@ class AudioLibrary extends ChangeNotifier {
 
   /// The lines of the lyrics [lyrics] would show for [track].
   Future<Iterable<String>> _lyricLines(AudioTrack track) async {
-    Iterable<String> lines(String text) =>
-        parseLyrics(text).lines.map((line) => line.text);
-    if (store.addedLyricsFor(track.reference) case final added?) {
-      return lines(added.text);
+    Iterable<String> lines(String? text) => text == null
+        ? const []
+        : parseLyrics(text).lines.map((line) => line.text);
+    final chosen = store.lyricsSource(track.reference);
+    for (final source in [?chosen, ...LyricsSource.values]) {
+      final found = switch (source) {
+        LyricsSource.added => lines(
+          store.addedLyricsFor(track.reference)?.text,
+        ),
+        LyricsSource.file =>
+          _fileLines[track.reference] ??
+              (_fileLines[track.reference] = await _readLines(track)),
+        LyricsSource.song => lines(resolve(track).tags.lyrics),
+      };
+      if (found.isNotEmpty) return found;
     }
-    final beside =
-        _fileLines[track.reference] ??
-        (_fileLines[track.reference] = await _readLines(track));
-    if (beside.isNotEmpty) return beside;
-    final embedded = resolve(track).tags.lyrics;
-    return embedded == null ? const [] : lines(embedded);
+    return const [];
   }
 
   Future<List<String>> _readLines(AudioTrack track) async {
@@ -692,32 +698,46 @@ class AudioLibrary extends ChangeNotifier {
     yield '$base.LRC';
   }
 
-  /// Finds lyrics for [track]: offline lyrics added by the listener first,
-  /// then a sibling `.lrc` file, and then lyrics embedded in the tags.
-  Future<Lyrics?> lyrics(AudioTrack track) async {
-    final saved = store.addedLyricsFor(track.reference);
-    if (saved != null) {
-      final parsed = parseLyrics(saved.text);
-      if (!parsed.isEmpty) {
-        _lyricsAvailable[track.reference] = true;
-        return parsed;
-      }
+  /// The lyrics to show for [track]: the ones the listener chose, else those
+  /// added in PORTA, the `.lrc` beside it, then the words inside the file.
+  Future<Lyrics?> lyrics(AudioTrack track) async =>
+      (await _shownLyrics(track))?.$2;
+
+  /// Where what [lyrics] shows comes from.
+  Future<LyricsSource?> lyricsShownFrom(AudioTrack track) async =>
+      (await _shownLyrics(track))?.$1;
+
+  Future<(LyricsSource, Lyrics)?> _shownLyrics(AudioTrack track) async {
+    final chosen = store.lyricsSource(track.reference);
+    for (final source in [?chosen, ...LyricsSource.values]) {
+      final found = await lyricsFrom(track, source);
+      if (found == null) continue;
+      _lyricsAvailable[track.reference] = true;
+      return (source, found);
     }
-    for (final candidate in _lyricsCandidates(track)) {
-      final text = await readLyrics(candidate);
-      if (text != null) {
-        final parsed = parseLyrics(text);
-        if (!parsed.isEmpty) {
-          _lyricsAvailable[track.reference] = true;
-          return parsed;
+    return null;
+  }
+
+  /// What one source holds for [track], or null when it has nothing to show.
+  Future<Lyrics?> lyricsFrom(AudioTrack track, LyricsSource source) async {
+    Lyrics? parsed(String? text) {
+      if (text == null) return null;
+      final lyrics = parseLyrics(text);
+      return lyrics.isEmpty ? null : lyrics;
+    }
+
+    switch (source) {
+      case LyricsSource.added:
+        return parsed(store.addedLyricsFor(track.reference)?.text);
+      case LyricsSource.file:
+        for (final candidate in _lyricsCandidates(track)) {
+          final found = parsed(await readLyrics(candidate));
+          if (found != null) return found;
         }
-      }
+        return null;
+      case LyricsSource.song:
+        return parsed(resolve(track).tags.lyrics);
     }
-    final embedded = resolve(track).tags.lyrics;
-    if (embedded == null) return null;
-    final parsed = parseLyrics(embedded);
-    if (!parsed.isEmpty) _lyricsAvailable[track.reference] = true;
-    return parsed.isEmpty ? null : parsed;
   }
 
   void _notify() {

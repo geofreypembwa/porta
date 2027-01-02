@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -15,6 +14,7 @@ import '../domain/audio_track.dart';
 import '../domain/lyrics.dart';
 import '../playback/audio_controller.dart';
 import 'audio_common.dart';
+import 'change_lyrics_screen.dart';
 import 'find_lyrics_online.dart';
 import 'lyric_card.dart';
 import 'lyrics_stage_screen.dart';
@@ -28,6 +28,7 @@ Future<Lyrics?> pickAndSaveOfflineLyrics(
   BuildContext context,
   AudioTrack track, {
   Future<SelectedFile?> Function() pickFile = pickSystemFile,
+  Future<bool> Function(String text)? confirm,
 }) async {
   final file = await pickFile();
   if (file == null) return null;
@@ -38,6 +39,9 @@ Future<Lyrics?> pickAndSaveOfflineLyrics(
     if (!context.mounted) return null;
     if (parsed.isEmpty) {
       showMessage(context, 'That file has no lyrics PORTA can read.');
+      return null;
+    }
+    if (confirm != null && !(await confirm(text) && context.mounted)) {
       return null;
     }
     final store = AudioScope.of(context).store;
@@ -67,10 +71,15 @@ Future<Lyrics?> pickAndSaveOfflineLyrics(
 /// The times just written into a file already carry the song's timing. Where
 /// PORTA now shows those, or lyrics added in PORTA, it must not apply the
 /// timing a second time.
-Future<void> _timingWritten(AudioStore store, Uri song, String written) async {
+Future<void> _timingWritten(
+  AudioStore store,
+  Uri song,
+  String written, {
+  required bool shownAreAdded,
+}) async {
   if (store.lyricsTiming(song).isNone) return;
   try {
-    final added = store.addedLyricsFor(song);
+    final added = shownAreAdded ? store.addedLyricsFor(song) : null;
     if (added != null) {
       await store.setAddedLyrics(song, written, sourceName: added.sourceName);
     }
@@ -83,8 +92,9 @@ Future<void> _timingWritten(AudioStore store, Uri song, String written) async {
 }
 
 /// "Save lyrics file": writes [lyrics], with the timing set for the song, as a
-/// `.lrc` file beside it. One that is already there is left as it is. True
-/// when the file was written.
+/// `.lrc` file beside it. One that is already there is replaced only once the
+/// listener agrees, and is kept as a backup (ADR-023). True when the file was
+/// written.
 Future<bool> saveLyricsFile(
   BuildContext context,
   AudioTrack track,
@@ -93,20 +103,57 @@ Future<bool> saveLyricsFile(
   if (track.reference.scheme != 'file') return false;
   final audio = AudioScope.of(context);
   final messages = ScaffoldMessenger.of(context);
+  final path = track.reference.toFilePath();
   final written = formatLrc(lyrics, audio.store.lyricsTiming(track.reference));
-  final result = await saveLyricsBeside(track.reference.toFilePath(), written);
-  if (result == LyricsFileResult.saved) {
-    await _timingWritten(audio.store, track.reference, written);
+  var result = await saveLyricsBeside(path, written);
+  if (result == LyricsFileResult.exists) {
+    final there = await lyricsFileBeside(path);
+    if (there == null || !context.mounted) return false;
+    final name = there.substring(there.lastIndexOf(RegExp(r'[/\\]')) + 1);
+    final agreed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        scrollable: true,
+        title: Text('Replace $name?'),
+        content: const Text('The old file is kept as a backup.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Replace'),
+          ),
+        ],
+      ),
+    );
+    if (agreed != true) return false;
+    result = await saveLyricsBeside(path, written, replace: true);
+  }
+  final done =
+      result == LyricsFileResult.saved || result == LyricsFileResult.replaced;
+  if (done) {
+    final shown = await audio.loadedLibrary?.lyricsShownFrom(track);
+    // Words inside the song keep their own timing: they were not written.
+    if (shown != LyricsSource.song) {
+      await _timingWritten(
+        audio.store,
+        track.reference,
+        written,
+        shownAreAdded: shown == LyricsSource.added,
+      );
+    }
     audio.loadedLibrary?.lyricsFileSaved(track);
   }
   messages.say(switch (result) {
     LyricsFileResult.saved => 'Saved a lyrics file beside the song.',
-    LyricsFileResult.exists =>
-      'There is already a lyrics file beside this song. It was left as it is.',
+    LyricsFileResult.replaced => 'Replaced the lyrics file.',
+    LyricsFileResult.exists => 'The lyrics file there was left as it is.',
     LyricsFileResult.failed =>
       'PORTA could not write a file in this song’s folder.',
   });
-  return result == LyricsFileResult.saved;
+  return done;
 }
 
 /// "Add lyrics to song file": once the listener agrees, writes [lyrics] into
@@ -150,18 +197,17 @@ Future<bool> addLyricsToSong(
   messages.say('Adding the lyrics…');
   final result = await embedLyrics(path, written);
   if (result == EmbedResult.written) {
-    // A lyrics file beside the song is still what PORTA shows, unless lyrics
-    // were added here: its timing then stays.
-    var beside = false;
-    try {
-      beside = await hasLyricsBeside(path);
-    } on FileSystemException {
-      // Taken as none.
-    }
-    if (!beside || audio.store.hasAddedLyrics(track.reference)) {
-      await _timingWritten(audio.store, track.reference, written);
-    }
     await audio.loadedLibrary?.songRewritten(track);
+    // A lyrics file that is still what PORTA shows keeps its timing.
+    final shown = await audio.loadedLibrary?.lyricsShownFrom(track);
+    if (shown != LyricsSource.file) {
+      await _timingWritten(
+        audio.store,
+        track.reference,
+        written,
+        shownAreAdded: shown == LyricsSource.added,
+      );
+    }
   }
   messages.say(switch (result) {
     EmbedResult.written => 'Added the lyrics to the song file.',
@@ -229,6 +275,16 @@ class _LyricsScreenState extends State<LyricsScreen> {
       return;
     }
     setState(() => _load(current));
+  }
+
+  Future<void> _change() async {
+    final track = _track;
+    final changed = await openChangeLyrics(
+      context,
+      track,
+      pickFile: widget.pickFile,
+    );
+    if (changed && mounted && track == _track) setState(() => _load(track));
   }
 
   Future<void> _openFile() async {
@@ -367,8 +423,8 @@ class _LyricsScreenState extends State<LyricsScreen> {
                       () => store.setLyricsStyle(centered: !centered),
                     ),
                   );
-                case 'open':
-                  unawaited(_openFile());
+                case 'change':
+                  unawaited(_change());
                 case 'sync':
                   unawaited(_sync());
                 case 'share':
@@ -418,8 +474,8 @@ class _LyricsScreenState extends State<LyricsScreen> {
                   ),
                 ),
               const PopupMenuItem(
-                value: 'open',
-                child: Text('Open lyrics file'),
+                value: 'change',
+                child: Text('Change lyrics'),
               ),
               // Nothing from Haven is handed to another app.
               if (canShareFiles &&

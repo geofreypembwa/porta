@@ -4,6 +4,10 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 
 ## [Unreleased]
 
+### Lyrics
+- **Change lyrics** on the Lyrics screen (it was Open lyrics file) lists what a song has: added in PORTA, its lyrics file, and inside the song. Choose which to show, or get others by searching online or opening a file, each previewed first. Choosing changes no file.
+- **Save lyrics file** can replace a song’s lyrics file: PORTA asks “Replace Song.lrc?” and keeps the old one as a backup.
+
 ### Casting and streams
 - **Open a stream address** on Browse plays a web or network address you type (http, https, rtsp, rtmp, rtmps or srt). Off until you switch on **Stream addresses** in Online features. PORTA keeps no history of them, and a playlist or other file on your device still never fetches anything.
 - **Cast screen** in the video player opens Android's own screen casting panel.

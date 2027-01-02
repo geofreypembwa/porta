@@ -104,7 +104,10 @@ class _LyricsSearchScreenState extends State<LyricsSearchScreen> {
 
   Future<void> _preview(LyricsMatch match) async {
     final use = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => _LyricsPreview(match: match)),
+      MaterialPageRoute(
+        builder: (_) =>
+            LyricsPreview(title: match.title, lyrics: match.lyrics.text),
+      ),
     );
     if (use != true || !mounted) return;
     final audio = AudioScope.of(context);
@@ -217,16 +220,18 @@ class _LyricsSearchScreenState extends State<LyricsSearchScreen> {
   );
 }
 
-class _LyricsPreview extends StatelessWidget {
-  const _LyricsPreview({required this.match});
+/// Lyrics read through before they are used; pops true when they are taken.
+class LyricsPreview extends StatelessWidget {
+  const LyricsPreview({super.key, required this.title, required this.lyrics});
 
-  final LyricsMatch match;
+  final String title;
+  final String lyrics;
 
   @override
   Widget build(BuildContext context) {
-    final lines = parseLyrics(match.lyrics.text).lines;
+    final lines = parseLyrics(lyrics).lines;
     return Scaffold(
-      appBar: AppBar(title: Text(match.title)),
+      appBar: AppBar(title: Text(title)),
       body: SafeArea(
         top: false,
         child: Column(

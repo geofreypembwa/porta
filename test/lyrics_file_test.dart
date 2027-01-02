@@ -163,10 +163,26 @@ void main() {
       '[00:01.50]Saved line\n',
     );
 
+    // A file that is there is replaced only once the listener agrees.
     File(path('Song.lrc')).writeAsStringSync('changed by hand');
     await save();
-    expect(find.textContaining('already a lyrics file'), findsOneWidget);
+    expect(find.text('Replace Song.lrc?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
     expect(File(path('Song.lrc')).readAsStringSync(), 'changed by hand');
+    expect(File(path('Song.lrc.bak')).existsSync(), isFalse);
+
+    await save();
+    await tester.tap(find.text('Replace'));
+    for (var i = 0; i < 60; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    await tester.pumpAndSettle();
+    expect(File(path('Song.lrc')).readAsStringSync(), '[00:01.50]Saved line\n');
+    expect(File(path('Song.lrc.bak')).readAsStringSync(), 'changed by hand');
   });
 
   testWidgets(

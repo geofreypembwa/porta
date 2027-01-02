@@ -141,7 +141,8 @@ class _LyricsSettings extends StatelessWidget {
                   const SizedBox(height: 2),
                   Text(
                     hasLyrics
-                        ? '${added?.sourceName ?? 'Lyrics for this song'} · '
+                        // The added file's name only where its words show.
+                        ? '${(store.lyricsSource(track.reference) == null ? added?.sourceName : null) ?? 'Lyrics for this song'} · '
                               '${synced ? 'Synced' : 'Plain text'}'
                         : 'No lyrics for this song yet',
                     style: TextStyle(color: colors.onSurfaceVariant),

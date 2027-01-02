@@ -238,6 +238,7 @@ class AudioStore extends ChangeNotifier {
   final _lyricsOffsets = <String, int>{};
   final _lyricsRates = <String, double>{};
   final _addedLyrics = <String, SavedLyrics>{};
+  final _lyricsSources = <String, LyricsSource>{};
   final _overrides = <String, AudioTags>{};
   bool _resumePositions = true;
   bool _rememberQueue = true;
@@ -302,6 +303,11 @@ class AudioStore extends ChangeNotifier {
 
   bool hasAddedLyrics(Uri reference) =>
       _addedLyrics.containsKey(reference.toString());
+
+  /// Which of the song's lyrics the listener chose to see; null for the usual
+  /// order of [LyricsSource].
+  LyricsSource? lyricsSource(Uri reference) =>
+      _lyricsSources[reference.toString()];
 
   /// Whether [text] can be added without an older song's lyrics being dropped
   /// to make room.
@@ -627,6 +633,13 @@ class AudioStore extends ChangeNotifier {
         }
       }
     }
+    _lyricsSources.clear();
+    if (data['lyricsSources'] case final Map<String, dynamic> sources) {
+      for (final MapEntry(:key, :value) in sources.entries.take(500)) {
+        final source = LyricsSource.values.asNameMap()[value];
+        if (source != null) _lyricsSources[key] = source;
+      }
+    }
     _addedLyrics.clear();
     if (data['addedLyrics'] case final Map<String, dynamic> addedLyrics) {
       var totalChars = 0;
@@ -774,6 +787,11 @@ class AudioStore extends ChangeNotifier {
     'musicVideos': _includeMusicVideos,
     'lyricsOffsets': {..._lyricsOffsets},
     if (_lyricsRates.isNotEmpty) 'lyricsRates': {..._lyricsRates},
+    if (_lyricsSources.isNotEmpty)
+      'lyricsSources': {
+        for (final MapEntry(:key, :value) in _lyricsSources.entries)
+          key: value.name,
+      },
     if (_addedLyrics.isNotEmpty)
       'addedLyrics': {
         for (final MapEntry(:key, :value) in _addedLyrics.entries)
@@ -945,6 +963,8 @@ class AudioStore extends ChangeNotifier {
     }
     await _save(() {
       final key = reference.toString();
+      // Newly added words are the ones to show.
+      _lyricsSources.remove(key);
       _addedLyrics.remove(key);
       _addedLyrics[key] = SavedLyrics(
         text: text,
@@ -963,6 +983,19 @@ class AudioStore extends ChangeNotifier {
       }
     });
   }
+
+  /// Remembers which of the song's lyrics to show; null goes back to the
+  /// usual order.
+  Future<void> setLyricsSource(Uri reference, LyricsSource? source) =>
+      _save(() {
+        final key = reference.toString();
+        _lyricsSources.remove(key);
+        if (source == null) return;
+        _lyricsSources[key] = source;
+        while (_lyricsSources.length > 500) {
+          _lyricsSources.remove(_lyricsSources.keys.first);
+        }
+      });
 
   /// Removes externally added offline lyrics for [reference].
   Future<void> clearAddedLyrics(Uri reference) => _save(() {
@@ -1110,6 +1143,7 @@ class AudioStore extends ChangeNotifier {
     moveText(_lyricsOffsets);
     moveText(_lyricsRates);
     moveText(_addedLyrics);
+    moveText(_lyricsSources);
     moveText(_overrides);
     for (final playlist in _playlists) {
       for (var i = playlist.entries.length - 1; i >= 0; i--) {

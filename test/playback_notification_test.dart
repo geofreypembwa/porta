@@ -41,6 +41,7 @@ class _Rig {
     Future<void> Function()? onNothingToPlay,
     Future<Uint8List?> Function(AudioTrack track)? artwork,
     Future<bool> Function()? onCall,
+    int Function()? lyricsRevision,
   }) {
     controller = AudioController(
       store: store,
@@ -58,6 +59,7 @@ class _Rig {
       controller,
       artwork: artwork,
       lyrics: lyrics,
+      lyricsRevision: lyricsRevision,
       onNothingToPlay: onNothingToPlay,
       onCall: onCall,
     );
@@ -365,6 +367,34 @@ void main() {
       rig.players.last.advance(const Duration(seconds: 1));
       await _settle();
       expect(rig.artist, 'New line');
+    });
+
+    test('other lyrics chosen or written are read again', () async {
+      var revision = 0;
+      var line = 'First';
+      late final _Rig rig;
+      rig = _Rig(
+        lyrics: (track) async => parseLyrics(
+          '[00:01.00]${rig.store.lyricsSource(track.reference)?.name ?? line}',
+        ),
+        lyricsRevision: () => revision,
+      );
+      final track = _track('a.mp3');
+      await rig.play([track]);
+      Future<void> on() async {
+        rig.players.last.advance(const Duration(seconds: 12));
+        await _settle();
+      }
+
+      await on();
+      expect(rig.artist, 'First');
+      line = 'Written';
+      revision++;
+      await on();
+      expect(rig.artist, 'Written');
+      await rig.store.setLyricsSource(track.reference, LyricsSource.song);
+      await on();
+      expect(rig.artist, 'song');
     });
   });
 

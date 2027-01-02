@@ -105,6 +105,7 @@ class AudioServices {
       controller,
       artwork: (track) => services.artworkFor(track),
       lyrics: (track) async => services._library?.lyrics(track),
+      lyricsRevision: () => services._library?.lyricsRevision,
       coordinator: coordinator,
     );
     background |= session != null;

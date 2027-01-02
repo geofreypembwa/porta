@@ -447,6 +447,14 @@ Status: chosen by the owner on 2026-12-26.
 - **Refuse rather than guess:** links, ID3v2.2, unsynchronisation, extended headers, footers, unknown bytes after the frames, odd FLAC blocks and text over 64 KiB are left alone.
 - **Formats:** MP3 (an ID3v1-only file keeps its words by copying them into the new ID3v2 tag) and FLAC. M4A later.
 
+### ADR-023 · A lyrics file may be replaced, with a backup
+
+**Status:** accepted by the owner, 2027-01-02 (asked in the coordinating session and confirmed in the building session), with the matching exception in `AGENTS.md`.
+
+- **The exception:** **Save lyrics file** may replace the `.lrc` beside a song, asked for each time with "Replace Song.lrc?". No other file is covered.
+- **Order:** the new text is written to a hidden file and read back; the old file is copied to `Song.lrc.bak` (or the next free number, reserved so that no earlier backup is overwritten) and read back; only then is the new file renamed over the old name, which is therefore never missing. Any failure leaves the old file.
+- **Refused:** a link, anything that is not a plain file, and a file over 8 MiB.
+
 ### ADR-005 · All files access in release builds
 
 **Status:** Accepted on the owner's request, 2026-12-22. Replaces the earlier plan to keep `MANAGE_EXTERNAL_STORAGE` in debug builds only.

@@ -1,3 +1,7 @@
+/// Where a song's lyrics can come from, in the order PORTA prefers them:
+/// added in PORTA, the `.lrc` file beside it, and the words inside the file.
+enum LyricsSource { added, file, song }
+
 class LyricLine {
   const LyricLine(this.text, [this.time]);
 
