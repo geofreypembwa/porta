@@ -36,6 +36,50 @@ Gain gainOf(List<LibraryFile> files) => (
   bytes: files.fold(0, (sum, file) => sum + (file.details.byteLength ?? 0)),
 );
 
+/// The phone and the memory card files can be moved to.
+typedef CardTarget = ({String phone, String card, String name});
+
+const _chatPackages = {
+  'com.whatsapp': 'WhatsApp',
+  'com.whatsapp.w4b': 'WhatsApp Business',
+  'org.telegram.messenger': 'Telegram',
+  'org.telegram.messenger.web': 'Telegram',
+  'org.thoughtcrime.securesms': 'Signal',
+  'com.facebook.orca': 'Messenger',
+  'com.viber.voip': 'Viber',
+  'com.snapchat.android': 'Snapchat',
+  'com.discord': 'Discord',
+};
+
+const _chatFolders = [
+  'WhatsApp',
+  'WhatsApp Business',
+  'Telegram',
+  'Signal',
+  'Viber',
+  'Messenger',
+  'Snapchat',
+  'Discord',
+];
+
+/// The chat app whose folder the file at [path] is in, or null.
+String? chatApp(String path) {
+  final folders = path.split('/')..removeLast();
+  final android = folders.indexOf('Android');
+  if (android >= 0) {
+    // Only media is ever listed, and a folder there is named after its app.
+    return folders.length > android + 2 && folders[android + 1] == 'media'
+        ? _chatPackages[folders[android + 2]]
+        : null;
+  }
+  for (final folder in folders) {
+    for (final app in _chatFolders) {
+      if (folder.toLowerCase() == app.toLowerCase()) return app;
+    }
+  }
+  return null;
+}
+
 /// Where Clean up looks: all shared storage when Android lets PORTA read it,
 /// and otherwise only the files PORTA's libraries hold.
 class CleanUpData {
@@ -53,6 +97,75 @@ class CleanUpData {
   final Future<List<LibraryFile>> Function() libraryFiles;
 
   bool get wholeStorage => device?.access == DeviceAccess.granted;
+
+  /// Where files can be moved to make room: a memory card that can be written
+  /// to, and only where PORTA can read all of the storage.
+  CardTarget? get card {
+    if (!wholeStorage) return null;
+    final volumes = device!.mountedVolumes;
+    final phone = volumes.where((v) => v.primary && v.rootUri != null);
+    final card = volumes.where(
+      (v) => !v.primary && v.removable && !v.readOnly && v.rootUri != null,
+    );
+    if (phone.isEmpty || card.isEmpty) return null;
+    String path(Uri uri) => uri.toFilePath().replaceFirst(RegExp(r'/$'), '');
+    return (
+      phone: path(phone.first.rootUri!),
+      card: path(card.first.rootUri!),
+      name: card.first.name,
+    );
+  }
+
+  /// The folders whose own files take the most room, biggest first.
+  Future<List<FolderUse>> folders() async {
+    if (wholeStorage) return device!.folders();
+    final sums = <String, (int, int)>{};
+    for (final file in <Uri, LibraryFile>{
+      for (final file in await libraryFiles()) file.reference: file,
+    }.values) {
+      final size = file.details.byteLength ?? 0;
+      if (size <= 0 || !FileOperations.canModify(file.reference)) continue;
+      final folder = File.fromUri(file.reference).parent.path;
+      final (bytes, files) = sums[folder] ?? (0, 0);
+      sums[folder] = (bytes + size, files + 1);
+    }
+    return [
+      for (final MapEntry(:key, value: (bytes, files)) in sums.entries)
+        FolderUse(key, bytes: bytes, files: files),
+    ]..sort((a, b) => b.bytes.compareTo(a.bytes));
+  }
+
+  /// The files right in the folder at [path], biggest first.
+  Future<List<LibraryFile>> folder(String path) async => _deletable(
+    wholeStorage
+        ? await _indexed(order: 'size', parent: path, more: (_) => true)
+        : [
+            for (final file in await libraryFiles())
+              if (file.reference.isScheme('file') &&
+                  File.fromUri(file.reference).parent.path == path)
+                file,
+          ],
+  ).bySize();
+
+  /// What chat apps have kept, biggest first, of one [app] or of all. Only
+  /// where PORTA reads all of the storage.
+  Future<List<LibraryFile>> chatMedia({String? app}) async {
+    if (!wholeStorage) return const [];
+    return _deletable([
+      for (final term in [
+        'android/media',
+        for (final name in _chatFolders) name.toLowerCase(),
+      ])
+        for (final file in await _indexed(
+          order: 'size',
+          folder: term,
+          more: (_) => true,
+        ))
+          if (file.reference.isScheme('file'))
+            if (chatApp(file.reference.toFilePath()) case final found?)
+              if (app == null || found == app) file,
+    ]).bySize();
+  }
 
   /// Sets of files that are byte for byte the same, each with the one worth
   /// keeping first: one in [library]'s favorites or collections, then as
@@ -125,14 +238,21 @@ class CleanUpData {
   }
 
   /// The biggest files PORTA can delete, of one [kind] or of all.
-  Future<List<LibraryFile>> largest(FileKind? kind) async => _deletable(
-    wholeStorage
-        ? await _indexed(order: 'size', kind: kind?.name, limit: listed)
-        : [
-            for (final file in await libraryFiles())
-              if (kind == null || FileKind.of(file) == kind) file,
-          ],
-  ).bySize().take(listed).toList();
+  /// [volume], a storage's root folder, keeps to that storage.
+  Future<List<LibraryFile>> largest(FileKind? kind, {String? volume}) async =>
+      _deletable(
+        wholeStorage
+            ? await _indexed(
+                order: 'size',
+                kind: kind?.name,
+                volume: volume,
+                limit: listed,
+              )
+            : [
+                for (final file in await libraryFiles())
+                  if (kind == null || FileKind.of(file) == kind) file,
+              ],
+      ).bySize().take(listed).toList();
 
   /// What is in Download, [oldest] first or biggest first. [installers]
   /// keeps only app packages.
@@ -217,6 +337,8 @@ class CleanUpData {
     String query = '',
     String? kind,
     String? folder,
+    String? parent,
+    String? volume,
     String? extension,
     int limit = 500,
     bool Function(LibraryFile last)? more,
@@ -226,10 +348,11 @@ class CleanUpData {
       final page = await device!.page(
         query: query,
         kind: kind,
-        volume: null,
+        volume: volume,
         order: order,
         offset: found.length,
         folder: folder,
+        parent: parent,
         extension: extension,
         limit: limit,
       );

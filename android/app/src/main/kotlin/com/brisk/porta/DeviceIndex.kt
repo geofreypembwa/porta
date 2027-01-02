@@ -131,6 +131,7 @@ internal class DeviceIndex private constructor(context: Context) {
                     "deviceIndexStatus" -> status()
                     "deviceIndexSummary" -> summary()
                     "deviceIndexSameSize" -> sameSize()
+                    "deviceIndexFolders" -> folders()
                     else -> page(call)
                 }
             }
@@ -347,6 +348,7 @@ internal class DeviceIndex private constructor(context: Context) {
         if (!storage.granted()) return emptyMap()
         val volumes = storage.mountedVolumes()
         val bytes = mutableMapOf<String, Long>()
+        val onVolume = mutableMapOf<String, MutableMap<String, Long>>()
         if (volumes.isNotEmpty()) {
             val db = store.readableDatabase
             val ids = volumes.map { it.root.toString() }
@@ -354,17 +356,53 @@ internal class DeviceIndex private constructor(context: Context) {
             val where = if (generation == null) "" else " AND generation = ?"
             val args = if (generation == null) ids else ids + generation
             db.rawQuery(
-                "SELECT kind,sum(bytes) FROM files WHERE volume IN (${ids.joinToString(",") { "?" }})$where GROUP BY kind",
+                "SELECT volume,kind,sum(bytes) FROM files WHERE volume IN (${ids.joinToString(",") { "?" }})$where GROUP BY volume,kind",
                 args.toTypedArray(),
-            ).use { while (it.moveToNext()) bytes[it.getString(0)] = it.getLong(1) }
+            ).use {
+                while (it.moveToNext()) {
+                    val kind = it.getString(1)
+                    onVolume.getOrPut(it.getString(0)) { mutableMapOf() }[kind] = it.getLong(2)
+                    bytes[kind] = (bytes[kind] ?: 0) + it.getLong(2)
+                }
+            }
         }
         return mapOf(
             "bytes" to bytes,
             "volumes" to volumes.map {
                 val root = it.root.toFile()
-                mapOf("name" to it.name, "total" to root.totalSpace, "free" to root.usableSpace)
+                val id = it.root.toString()
+                mapOf(
+                    "id" to id,
+                    "name" to it.name,
+                    "total" to root.totalSpace,
+                    "free" to root.usableSpace,
+                    "bytes" to onVolume[id].orEmpty(),
+                )
             },
         )
+    }
+
+    /** The folders whose own files take the most room, biggest first. */
+    private fun folders(): Map<String, Any?> {
+        if (!storage.granted()) return emptyMap()
+        val ids = storage.mountedVolumes().map { it.root.toString() }
+        if (ids.isEmpty()) return emptyMap()
+        val db = store.readableDatabase
+        val generation = activeGeneration(db)
+        val where = "volume IN (${ids.joinToString(",") { "?" }})" +
+            if (generation == null) "" else " AND generation = ?"
+        val args = if (generation == null) ids else ids + generation
+        val items = ArrayList<Map<String, Any?>>()
+        db.rawQuery(
+            "SELECT parent,sum(bytes),count(*) FROM files WHERE $where GROUP BY parent " +
+                "HAVING sum(bytes) > 0 ORDER BY sum(bytes) DESC,parent LIMIT $MAX_FOLDERS",
+            args.toTypedArray(),
+        ).use { rows ->
+            while (rows.moveToNext()) {
+                items.add(mapOf("path" to rows.getString(0), "bytes" to rows.getLong(1), "files" to rows.getInt(2)))
+            }
+        }
+        return mapOf("items" to items)
     }
 
     /**
@@ -440,6 +478,12 @@ internal class DeviceIndex private constructor(context: Context) {
         if (folder.isNotEmpty()) {
             constraints.add("instr(lower(parent), ?) > 0")
             arguments.add(folder)
+        }
+        // Only the files right in this folder.
+        val parent = call.argument<String>("parent")
+        if (!parent.isNullOrEmpty()) {
+            constraints.add("parent = ?")
+            arguments.add(parent)
         }
         val order = when (call.argument<String>("order")) {
             "date" -> "modified DESC,folded,path"
@@ -527,6 +571,7 @@ internal class DeviceIndex private constructor(context: Context) {
         private const val PAGE_SIZE = 60
         private const val MAX_PAGE_SIZE = 500
         private const val MAX_SAME_SIZE = 4000
+        private const val MAX_FOLDERS = 100
         // The same as `imageExtensions` in `image_item.dart`.
         private val images = setOf("jpg", "jpeg", "png", "gif", "webp", "bmp", "svg", "svgz", "heic", "heif", "avif",
             "tiff", "tif", "ico", "cur", "wbmp", "tga", "pbm", "pgm", "ppm", "pnm", "qoi", "pcx", "exr", "psd", "psb",

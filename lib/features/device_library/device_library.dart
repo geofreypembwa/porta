@@ -117,10 +117,30 @@ class DevicePage {
   final bool partial;
 }
 
+/// One folder and the room the files right in it take.
+class FolderUse {
+  const FolderUse(this.path, {required this.bytes, required this.files});
+
+  final String path;
+  final int bytes;
+  final int files;
+}
+
 /// Room on one storage, in bytes.
 class VolumeSpace {
-  const VolumeSpace(this.name, {required this.total, required this.free});
+  const VolumeSpace(
+    this.name, {
+    required this.total,
+    required this.free,
+    this.id = '',
+    this.bytes = const {},
+  });
 
+  /// The storage's root folder.
+  final String id;
+
+  /// Indexed bytes on this storage, by kind.
+  final Map<String, int> bytes;
   final String name;
   final int total;
   final int free;
@@ -386,6 +406,9 @@ class DeviceLibrary extends ChangeNotifier {
     String? extension,
     String? folder,
 
+    /// Only the files right in this folder.
+    String? parent,
+
     /// How many files to return, up to 500. The index's own page when null.
     int? limit,
   }) async {
@@ -400,6 +423,7 @@ class DeviceLibrary extends ChangeNotifier {
         'offset': offset,
         'extension': extension,
         'folder': folder,
+        'parent': ?parent,
         'limit': ?limit,
       },
     );
@@ -430,6 +454,8 @@ class DeviceLibrary extends ChangeNotifier {
                 map['name'] as String? ?? 'Storage',
                 total: map['total'] as int? ?? 0,
                 free: map['free'] as int? ?? 0,
+                id: map['id'] as String? ?? '',
+                bytes: (map['bytes'] as Map?)?.cast<String, int>() ?? const {},
               ),
         ],
         bytes: (result['bytes'] as Map? ?? const {}).cast<String, int>(),
@@ -438,6 +464,31 @@ class DeviceLibrary extends ChangeNotifier {
       return null;
     } on MissingPluginException {
       return null;
+    }
+  }
+
+  /// The folders whose own files take the most room, biggest first. Empty
+  /// when PORTA may not read the storage or the phone cannot say.
+  Future<List<FolderUse>> folders() async {
+    if (access != DeviceAccess.granted) return const [];
+    try {
+      final result = await channel.invokeMapMethod<String, Object?>(
+        'deviceIndexFolders',
+      );
+      return [
+        for (final item in result?['items'] as List? ?? const [])
+          if (item case final Map<Object?, Object?> map)
+            if (map['path'] case final String path)
+              FolderUse(
+                path,
+                bytes: map['bytes'] as int? ?? 0,
+                files: map['files'] as int? ?? 0,
+              ),
+      ];
+    } on PlatformException {
+      return const [];
+    } on MissingPluginException {
+      return const [];
     }
   }
 

@@ -13,6 +13,7 @@ import '../library/local_library.dart';
 import 'bin_note.dart';
 import 'clean_up_data.dart';
 import 'file_list_screen.dart';
+import 'folders_screen.dart';
 import 'identical_screen.dart';
 import 'storage_bar.dart';
 
@@ -134,9 +135,10 @@ class _CleanUpHomeState extends State<CleanUpHome> {
     final data = widget.data;
     Future<Gain?> of(Future<List<LibraryFile>> Function() load) =>
         _try(() async => gainOf(await load()));
-    final (summary, kinds, gains) = await (
+    final (summary, kinds, chat, gains) = await (
       _try(() async => data.wholeStorage ? data.device!.summary() : null),
       _try(() async => data.wholeStorage ? null : data.kindBytes()),
+      _try(data.chatMedia),
       Future.wait([
         of(() => data.largest(null)),
         of(() => data.downloads()),
@@ -146,7 +148,12 @@ class _CleanUpHomeState extends State<CleanUpHome> {
           tool.measure == null ? Future.value(null) : _try(tool.measure!),
       ]),
     ).wait;
-    return _Looked(summary, kinds ?? summary?.bytes ?? const {}, gains);
+    return _Looked(
+      summary,
+      kinds ?? summary?.bytes ?? const {},
+      chat ?? const [],
+      gains,
+    );
   }
 
   /// Opens [screen] and looks again afterwards, as files may have gone.
@@ -173,19 +180,79 @@ class _CleanUpHomeState extends State<CleanUpHome> {
         onOpen: widget.onOpen,
         onChanged: widget.onChanged,
         shrink: widget.shrink,
+        card: widget.data.card,
       ),
     ),
   );
 
-  void _openLargest([FileKind? first]) {
+  void _openFolders() => unawaited(
+    _open(
+      FoldersScreen(
+        load: widget.data.folders,
+        open: (folder) => _open(
+          FileListScreen(
+            title: folderTitle(folder.path),
+            choices: [('All', () => widget.data.folder(folder.path))],
+            bin: widget.bin,
+            library: widget.library,
+            onOpen: widget.onOpen,
+            onChanged: widget.onChanged,
+            shrink: widget.shrink,
+            card: widget.data.card,
+          ),
+        ),
+      ),
+    ),
+  );
+
+  void _openChat(List<LibraryFile> found) {
+    final apps = {
+      for (final file in found) ?chatApp(file.reference.toFilePath()),
+    }.toList()..sort();
+    _list('Chat app media', [
+      ('All', widget.data.chatMedia),
+      if (apps.length > 1)
+        for (final app in apps) (app, () => widget.data.chatMedia(app: app)),
+    ]);
+  }
+
+  /// Apps' media is only listed once the person asks for it.
+  Future<void> _addChatMedia() async {
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Add chat app media?'),
+        content: const Text(
+          'Pictures and videos that apps such as WhatsApp keep. Images and '
+          'Videos list them too.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('Add'),
+          ),
+        ],
+      ),
+    );
+    if (sure == true) await widget.data.device!.setAppMedia(true);
+  }
+
+  void _openLargest([FileKind? first, VolumeSpace? volume]) {
     final kinds = [
       null,
       for (final kind in FileKind.values)
         if (widget.data.wholeStorage || kind != FileKind.other) kind,
     ];
-    _list('Large files', [
+    _list(volume == null ? 'Large files' : 'Large files · ${volume.name}', [
       for (final kind in kinds)
-        (kind?.label ?? 'All', () => widget.data.largest(kind)),
+        (
+          kind?.label ?? 'All',
+          () => widget.data.largest(kind, volume: volume?.id),
+        ),
     ], initial: kinds.indexOf(first));
   }
 
@@ -244,7 +311,9 @@ class _CleanUpHomeState extends State<CleanUpHome> {
 
   /// The cards, once their sizes are known: the biggest first, then those
   /// that have to be opened to tell, then those with nothing in them.
-  List<Widget> _cards(List<Gain?> gains) {
+  List<Widget> _cards(List<Gain?> gains, List<LibraryFile> chat) {
+    // Not yet added: there may be a lot, and nothing says how much.
+    final chatAway = chat.isEmpty && !(widget.data.device?.appMedia ?? false);
     final all = [
       _Card(
         Icons.sd_card_outlined,
@@ -274,6 +343,21 @@ class _CleanUpHomeState extends State<CleanUpHome> {
         _openEmpty,
         gains[3],
       ),
+      _Card(
+        Icons.folder_outlined,
+        'Biggest folders',
+        'Where the room goes',
+        _openFolders,
+        null,
+      ),
+      if (widget.data.wholeStorage)
+        _Card(
+          Icons.chat_outlined,
+          'Chat app media',
+          chatAway ? 'Not added to PORTA yet' : 'Pictures and videos',
+          chatAway ? () => unawaited(_addChatMedia()) : () => _openChat(chat),
+          chatAway ? null : gainOf(chat),
+        ),
       _Card(
         Icons.file_copy_outlined,
         'Identical copies',
@@ -322,24 +406,31 @@ class _CleanUpHomeState extends State<CleanUpHome> {
       for (final volume in summary?.volumes ?? const <VolumeSpace>[])
         if (volume.total > 0) volume,
     ];
+    // Each storage has its own bar when the index can tell them apart.
+    final apart =
+        volumes.length > 1 && volumes.every((v) => v.bytes.isNotEmpty);
     final total = volumes.fold(0, (sum, v) => sum + v.total);
     final used = volumes.fold(0, (sum, v) => sum + v.total - v.free);
-    final listed = view?.kinds.values.fold(0, (sum, bytes) => sum + bytes) ?? 0;
-    final rest = used - listed - binSize;
+    Widget space(VolumeSpace volume) => ListTile(
+      leading: const Icon(Icons.storage_outlined),
+      title: Text(volume.name),
+      subtitle: Text(
+        '${sizeLabel(volume.free)} free of ${sizeLabel(volume.total)}',
+      ),
+    );
+    int over(int used, Map<String, int> listed, int binned) {
+      final rest = used - listed.values.fold<int>(0, (a, b) => a + b) - binned;
+      return rest > 0 ? rest : 0;
+    }
+
     return Scaffold(
       appBar: AppBar(title: const Text('Clean up')),
       body: ListView(
         padding: EdgeInsets.only(bottom: 24 + bottomOverlayClearance(context)),
         children: [
           if (view == null) const LinearProgressIndicator(),
-          for (final volume in volumes)
-            ListTile(
-              leading: const Icon(Icons.storage_outlined),
-              title: Text(volume.name),
-              subtitle: Text(
-                '${sizeLabel(volume.free)} free of ${sizeLabel(volume.total)}',
-              ),
-            ),
+          if (!apart)
+            for (final volume in volumes) space(volume),
           if (summary != null && (device?.running ?? false))
             const ListTile(
               dense: true,
@@ -363,14 +454,31 @@ class _CleanUpHomeState extends State<CleanUpHome> {
               ),
           ],
           if (view != null) ...[
-            StorageBar(
-              bytes: view.kinds,
-              total: total,
-              rest: rest > 0 ? rest : 0,
-              onKind: _openLargest,
-            ),
+            if (apart)
+              for (final (index, volume) in volumes.indexed) ...[
+                space(volume),
+                StorageBar(
+                  bytes: volume.bytes,
+                  total: volume.total,
+                  rest: over(
+                    volume.total - volume.free,
+                    volume.bytes,
+                    binBytes(widget.bin, on: volume.id),
+                  ),
+                  // Android puts the phone's own storage first.
+                  restLabel: index == 0 ? 'Apps and system' : 'Not listed',
+                  onKind: (kind) => _openLargest(kind, volume),
+                ),
+              ]
+            else
+              StorageBar(
+                bytes: view.kinds,
+                total: total,
+                rest: over(used, view.kinds, binSize),
+                onKind: _openLargest,
+              ),
             const Divider(),
-            ..._cards(view.gains),
+            ..._cards(view.gains, view.chat),
           ],
           ListTile(
             leading: const Icon(Icons.delete_outline),
@@ -404,12 +512,15 @@ class _Card {
 
 /// The answer of one look, so "no summary" differs from "not asked yet".
 class _Looked {
-  const _Looked(this.summary, this.kinds, this.gains);
+  const _Looked(this.summary, this.kinds, this.chat, this.gains);
 
   final DeviceSummary? summary;
 
   /// Bytes by [FileKind.name].
   final Map<String, int> kinds;
+
+  /// What chat apps have kept.
+  final List<LibraryFile> chat;
 
   /// In the order the cards are built, the tools last.
   final List<Gain?> gains;

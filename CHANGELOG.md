@@ -2,12 +2,13 @@
 
 All notable user- and contributor-facing capabilities in PORTA are summarized here.
 
-## [Unreleased]
+## [0.0.6] — 2027-01-02
 
 ### Clean up
 - A coloured storage bar shows what takes up the space, by kind; tap a kind to see its biggest files.
 - Each card says how many files it holds and their size, the biggest first. Cards with nothing to clear are tucked away.
 - After deleting to the bin, **Empty bin to free …** is offered. It asks first.
+- With **All files access**, Clean up can show the biggest folders and chat-app media. On a device with a writable memory card, selected files can be moved there after the copy is checked; existing files are not overwritten.
 
 ### Licences
 - The licences page also names the video libraries of the Windows build: libmpv and ANGLE.
@@ -20,7 +21,7 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 - **Open a stream address** on Browse plays a web or network address you type (http, https, rtsp, rtmp, rtmps or srt). Off until you switch on **Stream addresses** in Online features. PORTA keeps no history of them, and a playlist or other file on your device still never fetches anything.
 - **Cast screen** in the video player opens Android's own screen casting panel.
 - **Cast to TV** in the video player plays the video on a DLNA TV on your Wi-Fi, with play, pause, seek and stop. The TV fetches that one file from PORTA while you cast; the stream is not encrypted, and the title is sent only if you choose. It needs **Home network** switched on. Not tried on a TV yet.
-- **Media servers** on Browse finds DLNA servers on your Wi-Fi, plays their films and music and shows their pictures, read-only. Off until you switch on **Home network** in Online features.
+- **Media servers** on Browse finds DLNA servers on your Wi-Fi, plays their films and music and shows their pictures, read-only. Off until you switch on **Home network** in Online features. Not tried against a real server yet.
 
 ### Folders
 - Folders look the same in Images, Videos, Audio and Documents: a picture from inside where there is one, the count and size, where it is only when two share a name, and a pin instead of "Pinned".

@@ -49,6 +49,38 @@ void main() {
     expect(FileOperations.checkName('Holiday photo (1).jpg'), isNull);
   });
 
+  test('refuses the names Windows cannot keep, on Windows only', () {
+    for (final bad in ['CON', 'nul.txt', 'Com1.tar.gz', 'LPT9 .jpg', 'a.']) {
+      expect(
+        FileOperations.checkName(bad, windows: true),
+        FileOperationFailure.reservedName,
+        reason: bad,
+      );
+      expect(FileOperations.checkName(bad, windows: false), isNull);
+    }
+    for (final good in ['console.txt', 'Conan.mp4', 'com10', '.nomedia']) {
+      expect(
+        FileOperations.checkName(good, windows: true),
+        isNull,
+        reason: good,
+      );
+    }
+  });
+
+  test('a rename that only changes capital letters works', () async {
+    final original = make('photo.txt');
+    // On Windows and memory cards both names are one file already. A second
+    // name for the same file stands for that here.
+    if (!Platform.isWindows) {
+      await Process.run('ln', [original.path, '${folder.path}/Photo.txt']);
+    }
+
+    final renamed = await FileOperations.rename(original.uri, 'Photo.txt');
+
+    expect(renamed.pathSegments.last, 'Photo.txt');
+    expect(File.fromUri(renamed).readAsStringSync(), 'hello');
+  });
+
   test('renames in place and never overwrites', () async {
     final original = make('a.txt');
     make('taken.txt', 'other');

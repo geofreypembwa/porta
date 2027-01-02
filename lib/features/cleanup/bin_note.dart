@@ -53,6 +53,10 @@ class BinNote extends StatelessWidget {
   );
 }
 
-/// What the bin holds, in bytes.
-int binBytes(Bin bin) =>
-    bin.items.fold(0, (sum, item) => sum + (item.bytes ?? 0));
+/// What the bin holds, in bytes: all of it, or what is [on] one storage.
+int binBytes(Bin bin, {String? on}) => bin.items.fold(
+  0,
+  (sum, item) => on == null || item.stored.path.startsWith('$on/')
+      ? sum + (item.bytes ?? 0)
+      : sum,
+);

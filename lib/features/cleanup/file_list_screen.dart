@@ -11,8 +11,12 @@ import '../../shared/file_labels.dart';
 import '../../shared/messages.dart';
 import '../bin/bin.dart';
 import '../bin/delete_files.dart';
+import '../files/file_actions.dart' show followMovedFile, movedButNotKept;
+import '../files/file_operations.dart';
 import '../library/local_library.dart';
 import 'bin_note.dart';
+import 'clean_up_data.dart' show CardTarget;
+import 'move_to_card.dart';
 import 'smaller_copy.dart';
 
 /// One way of looking at a list: its chip and where the files come from.
@@ -32,6 +36,7 @@ class FileListScreen extends StatefulWidget {
     this.shrink,
     this.onlyEmpty = false,
     this.initial = 0,
+    this.card,
   });
 
   final String title;
@@ -44,6 +49,9 @@ class FileListScreen extends StatefulWidget {
 
   /// The choice shown first.
   final int initial;
+
+  /// Where files can be moved to, when there is a memory card.
+  final CardTarget? card;
   final Bin bin;
   final LocalLibrary library;
   final ValueChanged<LibraryFile> onOpen;
@@ -112,6 +120,131 @@ class _FileListScreenState extends State<FileListScreen> {
       _deleted = true;
       _chosen.clear();
     });
+    await _load();
+  }
+
+  /// The chosen files, when every one of them is on the phone.
+  List<LibraryFile>? get _movable {
+    final card = widget.card;
+    if (card == null || _chosen.isEmpty) return null;
+    final files = [
+      for (final file in _files ?? const <LibraryFile>[])
+        if (_chosen.contains(file.reference)) file,
+    ];
+    final onPhone = files.every(
+      (file) => file.reference.toFilePath().startsWith('${card.phone}/'),
+    );
+    return onPhone && files.isNotEmpty ? files : null;
+  }
+
+  Future<void> _move() async {
+    final card = widget.card!;
+    final files = _movable!;
+    final bytes = files.fold(
+      0,
+      (sum, file) => sum + (file.details.byteLength ?? 0),
+    );
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(
+          'Move ${files.length} ${files.length == 1 ? 'file' : 'files'} to '
+          '${card.name}?',
+        ),
+        content: Text(
+          '${sizeLabel(bytes)}. Each is copied and checked, then removed from '
+          'the phone. Nothing is overwritten.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('Move'),
+          ),
+        ],
+      ),
+    );
+    if (sure != true || !mounted) return;
+
+    final done = ValueNotifier(0);
+    var stop = false;
+    final navigator = Navigator.of(context, rootNavigator: true);
+    final progress = DialogRoute<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          content: ValueListenableBuilder(
+            valueListenable: done,
+            builder: (_, count, _) => Column(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 12,
+              children: [
+                const LinearProgressIndicator(),
+                Text('Moving ${count + 1} of ${files.length}'),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => stop = true,
+              child: const Text('Stop after this one'),
+            ),
+          ],
+        ),
+      ),
+    );
+    unawaited(navigator.push(progress));
+
+    var moved = 0;
+    var kept = true;
+    String? problem;
+    for (final (index, file) in files.indexed) {
+      if (stop) break;
+      done.value = index;
+      try {
+        final from = file.reference;
+        final to = await moveVerified(
+          from,
+          cardFolder(
+            File.fromUri(from).parent.path,
+            phone: card.phone,
+            card: card.card,
+          ),
+        );
+        moved++;
+        // Favorites, playlists and the rest follow the file.
+        kept =
+            await followMovedFile(
+              widget.bin,
+              widget.library,
+              from,
+              LibraryFile(to, file.details.copyWithName(to.pathSegments.last)),
+            ) &&
+            kept;
+      } on FileOperationException catch (error) {
+        problem = error.message;
+      }
+    }
+    navigator.removeRoute(progress);
+    if (moved > 0) {
+      await widget.bin.findChanged();
+      widget.onChanged?.call();
+    }
+    if (!mounted) return;
+    showMessage(
+      context,
+      [
+        'Moved $moved of ${files.length} to ${card.name}.',
+        ?problem,
+        if (!kept) movedButNotKept,
+      ].join(' '),
+    );
+    _chosen.clear();
     await _load();
   }
 
@@ -184,6 +317,12 @@ class _FileListScreenState extends State<FileListScreen> {
       appBar: AppBar(
         title: Text(widget.title),
         actions: [
+          if (widget.card case final card? when !widget.onlyEmpty)
+            IconButton(
+              tooltip: 'Move to ${card.name}',
+              icon: const Icon(Icons.sd_card_outlined),
+              onPressed: _movable == null ? null : () => unawaited(_move()),
+            ),
           TextButton(
             onPressed: _chosen.isEmpty ? null : () => unawaited(_delete()),
             child: Text(

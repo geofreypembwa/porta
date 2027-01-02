@@ -641,7 +641,7 @@ class MainActivity : AudioServiceActivity() {
                 "deviceIndexStatus", "deviceIndexPage", "deviceIndexStart",
                 "deviceIndexCancel", "deviceIndexClear", "deviceIndexHidden", "deviceIndexExclude",
                 "deviceIndexForget", "deviceIndexAppMedia", "deviceIndexSummary",
-                "deviceIndexSameSize" ->
+                "deviceIndexSameSize", "deviceIndexFolders" ->
                     DeviceIndex.get(context).handle(call, result)
                 "sharedStorageStatus", "sharedStorageRoots",
                 "sharedStorageDownloads", "sharedStorageFolder" -> storage.handle(call, result)

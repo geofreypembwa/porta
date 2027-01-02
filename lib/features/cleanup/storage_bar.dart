@@ -26,6 +26,7 @@ class StorageBar extends StatelessWidget {
     required this.onKind,
     this.total = 0,
     this.rest = 0,
+    this.restLabel = 'Apps and system',
   });
 
   /// Bytes by [FileKind.name].
@@ -37,6 +38,7 @@ class StorageBar extends StatelessWidget {
 
   /// Used, but by nothing listed here.
   final int rest;
+  final String restLabel;
   final ValueChanged<FileKind> onKind;
 
   @override
@@ -110,7 +112,7 @@ class StorageBar extends StatelessWidget {
             dense: true,
             visualDensity: VisualDensity.compact,
             leading: swatch(restColor),
-            title: const Text('Apps and system'),
+            title: Text(restLabel),
             trailing: Padding(
               // Level with the sizes that have a chevron after them.
               padding: const EdgeInsets.only(right: 28),

@@ -9,6 +9,9 @@ enum FileOperationFailure {
     'PORTA can only change files it can reach by path. Files opened through the system picker cannot be changed here.',
   ),
   invalidName('Use a name without slashes or colons, up to 255 characters.'),
+  reservedName(
+    'Windows cannot keep that name, such as CON or one ending in a dot. Choose another.',
+  ),
   exists('A file with that name is already in that folder.'),
   missing('PORTA can no longer find this file.'),
   denied('Android or this device did not allow that change.'),
@@ -38,8 +41,16 @@ class FileOperations {
   /// Whether PORTA can change the file behind [reference].
   static bool canModify(Uri reference) => reference.scheme == 'file';
 
+  /// Names that are devices to Windows, whatever their ending: writing to one
+  /// would not make a file.
+  static final _device = RegExp(
+    r'^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]) *(\..*)?$',
+    caseSensitive: false,
+  );
+
   /// Returns the problem with [name], or null when it is a usable file name.
-  static FileOperationFailure? checkName(String name) {
+  /// [windows] adds that system's own rules; it is the system PORTA is on.
+  static FileOperationFailure? checkName(String name, {bool? windows}) {
     final trimmed = name.trim();
     if (trimmed.isEmpty ||
         trimmed == '.' ||
@@ -47,6 +58,11 @@ class FileOperations {
         trimmed.length > 255 ||
         trimmed.contains(RegExp(r'[\\/:*?"<>|\x00-\x1f]'))) {
       return FileOperationFailure.invalidName;
+    }
+    // Windows drops a dot at the end, so another file could be meant.
+    if ((windows ?? Platform.isWindows) &&
+        (trimmed.endsWith('.') || _device.hasMatch(trimmed))) {
+      return FileOperationFailure.reservedName;
     }
     return null;
   }
@@ -82,6 +98,13 @@ class FileOperations {
     }
     final target = File(_join(source.parent.path, name.trim()));
     if (target.path == source.path) return reference;
+    // Where the file system takes no notice of case (Windows, memory cards),
+    // a name that differs only in case is already "taken" by this very file.
+    if (target.path.toLowerCase() == source.path.toLowerCase() &&
+        await _taken(target) &&
+        await FileSystemEntity.identical(source.path, target.path)) {
+      return (await source.rename(target.path)).uri;
+    }
     await _reserve(target);
     try {
       return (await source.rename(target.path)).uri;
