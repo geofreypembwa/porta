@@ -118,6 +118,7 @@ void main() {
     addTearDown(() => root.deleteSync(recursive: true));
     final sep = Platform.pathSeparator;
     final video = VideoServices.inMemory();
+    addTearDown(video.dispose);
     final videos = video.library(library: LocalLibrary());
     await tester.runAsync(() async {
       for (final name in folders) {
