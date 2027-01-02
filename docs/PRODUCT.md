@@ -203,6 +203,8 @@ Asked for by the owner. **Owner's answer (2027-01-01):** all four kinds of stora
 
 **A plan only: nothing here is approved or built, and no package is added.** Each feature that uses the network needs its own approved stage ([rules](../AGENTS.md#product-and-architecture)). Effort is relative: **S** no new network code, **M** one protocol with its screens and tests, **L** that plus native libraries, accounts or outside review.
 
+**Since built (2027-01-02): casting video to DLNA TVs**, under **Home network** (ADR-020): video player → Cast to TV. The TV gets an address on the phone for that one file and, if the person chooses, its title. Audio, photos and subtitles are not cast; AirPlay and Chromecast are not built.
+
 #### Casting to a TV
 
 | Option | Android, Linux, Windows | Package and licence | Effort |

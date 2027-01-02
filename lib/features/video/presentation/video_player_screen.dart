@@ -12,8 +12,12 @@ import '../../../app/porta_theme.dart';
 import '../../files/file_access.dart';
 import '../../files/file_sharing.dart';
 import '../../files/system_file_picker.dart';
+import '../../home_network/cast_session.dart';
+import '../../home_network/presentation/cast_screen.dart';
 import '../../media/play_queue.dart';
 import '../../media/playback_session.dart';
+import '../../online/online_feature.dart';
+import '../../online/online_services.dart';
 import '../data/video_store.dart';
 import '../domain/video_item.dart';
 import '../playback/video_playback.dart';
@@ -2680,6 +2684,26 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                   }
                 }),
               ),
+            ),
+          // Nothing from Haven leaves the device.
+          if (OnlineFeature.homeNetwork.built &&
+              OnlineScope.read(context) != null &&
+              !playback.private &&
+              castType(item.filename) != null)
+            PanelAction(
+              icon: Icons.tv_rounded,
+              label: 'Cast to TV',
+              onTap: () => _fromPanel(() {
+                final from = playback.state.position;
+                unawaited(playback.pause());
+                return openCast(
+                  context,
+                  reference: item.reference,
+                  details: item.details,
+                  title: item.title,
+                  from: from,
+                );
+              }),
             ),
           PanelAction(
             icon: Icons.bookmark_border_rounded,

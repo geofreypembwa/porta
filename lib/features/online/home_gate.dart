@@ -1,11 +1,19 @@
 import 'dart:io';
 
 import '../../app/app_info.dart';
+import 'cast_server.dart';
 import 'home_address.dart';
 import 'home_transport.dart';
 import 'network_gateway.dart';
 import 'online_feature.dart';
 import 'online_store.dart';
+
+/// Starts the server that hands a TV its file.
+typedef CastServing = Future<CastServer> Function({
+  required InternetAddress bind,
+  required InternetAddress only,
+  required CastFile file,
+});
 
 /// A device that answered a search. It has not been chosen yet: all that may
 /// be read from it is the description it pointed to.
@@ -34,6 +42,7 @@ class HomeGate {
     this.timeout = const Duration(seconds: 10),
     this.searchWait = const Duration(seconds: 3),
     this.defaultMaxBytes = 2 << 20,
+    this.startServer = CastServer.start,
   }) : _transport = transport ?? const IoHomeTransport(),
        _clock = clock ?? DateTime.now;
 
@@ -46,6 +55,9 @@ class HomeGate {
   final Duration timeout;
   final Duration searchWait;
   final int defaultMaxBytes;
+
+  /// Replaced in tests, which open no socket.
+  final CastServing startServer;
 
   /// The devices and servers the person chose, by host as found or typed. Any
   /// port of theirs may then be used: a media server can serve its files on
@@ -120,7 +132,9 @@ class HomeGate {
   );
 
   /// One request to a chosen server. [sends] says in plain words what it
-  /// carries, for the activity list; it never holds a name or a path.
+  /// carries, for the activity list; it never holds a name or a path. [record]
+  /// is off for questions asked over and over, which are listed only when they
+  /// fail.
   Future<GatewayResponse> send(
     Uri uri, {
     required String sends,
@@ -128,14 +142,51 @@ class HomeGate {
     Map<String, String> headers = const {},
     List<int>? body,
     int? maxBytes,
+    bool record = true,
   }) => _send(
     uri,
+    record: record,
     sends: sends,
     method: method,
     headers: headers,
     body: body,
     maxBytes: maxBytes ?? defaultMaxBytes,
   );
+
+  /// Makes [file] available to the chosen [device] only, on the network it is
+  /// on, until the server is closed (ADR-020).
+  Future<CastServer> serve(Uri device, CastFile file) async {
+    _requireAllowed();
+    final address = await _check(device, chosen: true);
+    final local = _sameNetwork(await _transport.localAddresses(), address);
+    final CastServer server;
+    try {
+      server = await startServer(bind: local, only: address, file: file);
+    } on SocketException {
+      throw const OnlineFailure(OnlineProblem.offline);
+    }
+    await _record(device.host, 'the file you are casting', null);
+    return server;
+  }
+
+  /// Of this device's addresses, the one sharing most of its start with
+  /// [other]: the network they are both on.
+  static InternetAddress _sameNetwork(
+    List<InternetAddress> local,
+    InternetAddress other,
+  ) {
+    int shared(InternetAddress address) {
+      final a = address.rawAddress;
+      final b = other.rawAddress;
+      var count = 0;
+      while (count < a.length && count < b.length && a[count] == b[count]) {
+        count++;
+      }
+      return count;
+    }
+
+    return local.reduce((a, b) => shared(b) > shared(a) ? b : a);
+  }
 
   /// The address of something on a chosen server, checked, with a name already
   /// looked up, for a player or a connection of its own.
@@ -153,6 +204,7 @@ class HomeGate {
     Map<String, String> headers = const {},
     List<int>? body,
     bool chosen = true,
+    bool record = true,
   }) async {
     _requireAllowed();
     try {
@@ -172,7 +224,7 @@ class HomeGate {
       if (response.body.length > maxBytes) {
         throw const OnlineFailure(OnlineProblem.tooLarge);
       }
-      await _record(uri.host, sends, null);
+      if (record) await _record(uri.host, sends, null);
       return GatewayResponse(response.status, response.body);
     } on OnlineFailure catch (failure) {
       await _record(uri.host, sends, failure.message);
