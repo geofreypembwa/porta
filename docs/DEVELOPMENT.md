@@ -237,7 +237,7 @@ keytool -genkey -v -keystore porta-release.jks -keyalg RSA -keysize 2048 \
 
 To do the same steps by hand: change `version:` in `pubspec.yaml` and
 `portaVersion` and the default build number in `lib/app/app_info.dart`,
-commit, then tag and push: `git tag -a v1.1.0 -m "PORTA 1.1.0" && git push origin main && git push origin v1.1.0`.
+commit, then SSH-sign the tag and push: `git tag -s v1.1.0 -m "PORTA 1.1.0" && git push origin main && git push origin v1.1.0`.
 
 ### Small updates
 
@@ -264,7 +264,7 @@ update. Without a fitting patch the whole APK is offered instead.
 Read the failing step with `gh run view <id> --log-failed`. Nothing is published until the last step, so a failed run costs only time.
 
 - A wrong secret: set it again, typing the password once and sending it with `printf %s "$PW" | gh secret set NAME -R geofreypembwa/porta` (no trailing newline), then `gh run rerun <id> --failed`. The tag does not move.
-- A workflow or code fix: push the fix to `main`, then move the tag (only while no release exists): `git tag -d v1.1.0`, `git push origin :refs/tags/v1.1.0`, `git tag -a v1.1.0 -m "PORTA 1.1.0"`, `git push origin v1.1.0`.
+- A workflow or code fix: push the fix to `main`, then move the tag (only while no release exists): `git tag -d v1.1.0`, `git push origin :refs/tags/v1.1.0`, `git tag -s v1.1.0 -m "PORTA 1.1.0"`, `git push origin v1.1.0`.
 - Lessons from 1.0.0: the job runs on Java 21 (Android lint crashes on 17); the app's `flutter analyze` must not scan `site/` (excluded in `analysis_options.yaml`); runners have several Android build-tools versions, so pick one `apksigner`.
 
 ### If a release is bad

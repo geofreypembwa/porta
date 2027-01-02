@@ -35,6 +35,10 @@ void main() {
   test('the release helper exists and documents its use', () {
     final script = File('tool/release.sh');
     expect(script.existsSync(), isTrue);
-    expect(script.readAsStringSync(), contains('tool/release.sh <version>'));
+    final contents = script.readAsStringSync();
+    expect(contents, contains('tool/release.sh <version>'));
+    expect(contents, contains('git commit -S'));
+    expect(contents, contains('git tag -s'));
+    expect(contents, contains('git verify-tag'));
   });
 }

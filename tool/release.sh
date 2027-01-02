@@ -58,8 +58,10 @@ echo "Running the full test suite (about ten minutes)…"
 NO_PROXY=127.0.0.1,localhost flutter test --no-pub
 
 git add pubspec.yaml lib/app/app_info.dart
-git commit -m "chore(release): PORTA $version"
-git tag -a "v$version" -m "PORTA $version"
+git commit -S -m "chore(release): PORTA $version"
+git verify-commit HEAD
+git tag -s "v$version" -m "PORTA $version"
+git verify-tag "v$version"
 git push origin main
 git push origin "v$version"
 echo "Pushed v$version. Watch the release run: gh run watch"

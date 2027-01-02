@@ -116,7 +116,7 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 - After you turn on “Allow from this source” in Android settings, coming back to PORTA opens Android's installer without another tap.
 
 ### Releases (contributor-facing)
-- `tool/release.sh <version>` cuts a release: it checks the tree and the changelog, sets the version, runs the checks, commits, tags and pushes.
+- `tool/release.sh <version>` cuts a release: it checks the tree and the changelog, sets the version, runs the checks, SSH-signs and verifies the commit and tag, then pushes.
 - Release notes come from the `CHANGELOG.md` section for the version, not a list of commits.
 
 ## [0.0.2] — 2026-12-27
