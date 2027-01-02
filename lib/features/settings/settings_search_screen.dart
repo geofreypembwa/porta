@@ -52,16 +52,16 @@ typedef SettingsEntry = ({String label, SettingsPage page, String words});
 /// Rows every device shows, so a result never leads to a page without it.
 /// `settings_search_test.dart` opens each page and looks for its rows.
 const settingsEntries = <SettingsEntry>[
-  (
-    label: 'Check for updates now',
-    page: SettingsPage.updates,
-    words: 'version upgrade new release',
-  ),
   (label: 'Accent colour', page: SettingsPage.appearance, words: 'theme color'),
   (
     label: 'Black background',
     page: SettingsPage.appearance,
     words: 'theme amoled oled true black dark night',
+  ),
+  (
+    label: 'Check for updates now',
+    page: SettingsPage.updates,
+    words: 'version upgrade new release',
   ),
   (
     label: 'Reset sort and view choices',
