@@ -111,11 +111,13 @@ Known problems seen or found on Linux:
 7. The update check and its link; an online feature switched on, then off.
 8. Resizing, display scaling at 150% and 200%, the keyboard alone.
 
-**Open before anyone else gets the ZIP:** its `libmpv` is not the Android one. `media_kit_libs_windows_video` 1.0.11 downloads `mpv-dev-x86_64-20230924-git-652a1dd.7z` from media-kit/libmpv-win32-video-build. Read on 2027-01-02, without downloading it:
+**Open before anyone else gets the ZIP:** its `libmpv` is not the Android one. `media_kit_libs_windows_video` 1.0.11 downloads `mpv-dev-x86_64-20230924-git-652a1dd.7z` from media-kit/libmpv-win32-video-build. Checked on 2027-01-02 by downloading it (with the owner’s yes) and reading `libmpv-2.dll` without running it:
 
-- **Probably LGPL, not confirmed here.** [media-kit issue 1460](https://github.com/media-kit/media-kit/issues/1460) reports the DLL was configured `-Dgpl=false`, FFmpeg n6.0 `--disable-gpl --disable-nonfree --enable-version3`, and the maintainer calls these builds stripped and LGPL. The 8.8 MB archive fits that.
-- **Its source is not published.** The release tag holds only a version file, and neither recipe repository keeps the state that built it; the same issue asks for it and has no maintainer answer. At the release date their history shows only upstream recipes with `--enable-gpl --enable-nonfree`, which are not what built this file.
-- PORTA's licence screen names neither this build nor ANGLE, which comes with it.
+- **An LGPL build by its own record.** The archive’s MD5 is the one the package pins; the DLL’s SHA-256 starts `d5f0694b`. Inside: mpv v0.36.0-403-g652a1dd907 with `-Dgpl=false`, FFmpeg n6.0 with `--disable-gpl --disable-nonfree --enable-version3`, and every `libav*` part reports LGPL 3 or later. No GPL-only library was found.
+- **Its source is still not published.** The release tag holds only a version file, and neither recipe repository keeps the state that built it; [media-kit issue 1460](https://github.com/media-kit/media-kit/issues/1460) asks for it and has no maintainer answer. The LGPL needs that source offered. Either wait for it, or build `libmpv` from media-kit’s current public LGPL recipe and publish that source.
+- The licences page names this build, and ANGLE with the files that come with it. It lists the libraries built into `libmpv` by name only, without each one’s own copyright notice (as for Android).
+
+`windows.yml` uploads no ZIP until the source is settled.
 
 ## Working on a feature
 

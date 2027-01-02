@@ -5,7 +5,21 @@ built without GPL parts (mpv -Dgpl=false; FFmpeg --disable-gpl --enable-version3
 so mpv and FFmpeg are under the GNU LGPL version 3 or later. It is a separate
 library in the APK (libmpv.so) and may be replaced with your own build.
 
-Built in: mpv (https://mpv.io), FFmpeg (https://ffmpeg.org), libass, FreeType,
+The Windows app carries libmpv-2.dll, unchanged, from
+mpv-dev-x86_64-20230924-git-652a1dd.7z at
+https://github.com/media-kit/libmpv-win32-video-build/releases/tag/2023-09-24
+The library records that it was built without GPL parts (mpv
+v0.36.0-403-g652a1dd907 with -Dgpl=false; FFmpeg n6.0 with --disable-gpl
+--disable-nonfree --enable-version3) and reports the GNU LGPL version 3 or later.
+It is a separate file beside porta.exe and may be replaced with your own build.
+Its recorded settings name, among others: libass, FreeType, HarfBuzz, FriBidi,
+dav1d, libxml2, Mbed TLS, libjxl, libwebp, zimg, libsoxr, Speex, libbs2b,
+libmysofa, Shaderc, SPIRV-Cross, Little CMS, uchardet, MuJS, zlib, libvpl,
+libmfx and the AMF and NVIDIA codec headers.
+
+The Linux app uses the libmpv installed on the computer.
+
+Built into the Android library: mpv (https://mpv.io), FFmpeg (https://ffmpeg.org), libass, FreeType,
 HarfBuzz, FriBidi, dav1d, libxml2 and Mbed TLS.
 Portions of this software are copyright © The FreeType Project (www.freetype.org).
 

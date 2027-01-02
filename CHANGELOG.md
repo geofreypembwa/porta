@@ -9,6 +9,9 @@ All notable user- and contributor-facing capabilities in PORTA are summarized he
 - Each card says how many files it holds and their size, the biggest first. Cards with nothing to clear are tucked away.
 - After deleting to the bin, **Empty bin to free …** is offered. It asks first.
 
+### Licences
+- The licences page also names the video libraries of the Windows build: libmpv and ANGLE.
+
 ### Lyrics
 - **Change lyrics** on the Lyrics screen (it was Open lyrics file) lists what a song has: added in PORTA, its lyrics file, and inside the song. Choose which to show, or get others by searching online or opening a file, each previewed first. Choosing changes no file.
 - **Save lyrics file** can replace a song’s lyrics file: PORTA asks “Replace Song.lrc?” and keeps the old one as a backup.

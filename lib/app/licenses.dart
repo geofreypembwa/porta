@@ -12,6 +12,7 @@ const bundledNotices = [
   ),
   ('libmpv, FFmpeg and what is built into them', 'assets/licenses/libmpv.txt'),
   ('PDFium and what is built into it', 'assets/licenses/pdfium.txt'),
+  ('ANGLE and what comes with it (Windows)', 'assets/licenses/angle.txt'),
 ];
 
 /// Puts [bundledNotices] on the open-source licences page. Each file is read
